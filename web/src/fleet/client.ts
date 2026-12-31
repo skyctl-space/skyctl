@@ -3,6 +3,7 @@
 import { api } from '../api'
 import { tr } from '../i18n'
 import { homeFetch } from './managed'
+import { forgetProof, proveBox } from './proof'
 
 /** Another box, as this browser remembers it. The key is kept here and nowhere else. */
 export interface Peer { box_id: string; name: string; origin: string; token: string; rights: Rights; scope_id: string
@@ -85,7 +86,7 @@ export async function pair(origin: string, code: string, label: string): Promise
 
 // which box answers at an address was checked once (an honest-mistake guard, not proof): the key goes only to the box it was made by
 const checked = new Map<string, string>()
-export const forgetChecked = (origin: string): void => { checked.delete(origin) }
+export const forgetChecked = (origin: string): void => { checked.delete(origin); forgetProof() }
 
 const matching = (rev: number | undefined): Record<string, string> => (rev === undefined ? {} : { 'if-match': `"${rev}"` })
 
@@ -94,6 +95,12 @@ async function keyed(peer: Peer, path: string, method = 'GET', body?: unknown, i
     const h = await hello(peer.origin)
     if (h.box_id !== peer.box_id) throw new FleetError('wrong_box')
     checked.set(peer.origin, peer.box_id)
+  }
+  // the computer proves it holds this key before the key is sent (ADR 0093, addendum of 2026-12-31); nothing is sent to one that does not
+  const proof = await proveBox(peer, (p) => call(peer.origin, p))
+  if (proof !== 'ok') {
+    checked.delete(peer.origin)
+    throw new FleetError(proof === 'wrong' ? 'wrong_box' : proof === 'no_key' ? 'key' : 'fleet_off')
   }
   let r: Response
   try {
@@ -165,7 +172,9 @@ export const glanceOf = (peer: Peer | null): Promise<Glance> => boxClient(peer).
 export const endKey = (peer: Peer): Promise<void> => boxClient(peer).api<void>('DELETE', '/fleet/key')
 
 /** A box in the home box's list: where it is and what it is called, never a key. */
-export interface HomePeer { origin: string; box_id: string; name: string; scope_id: string }
+export interface HomePeer { origin: string; box_id: string; name: string; scope_id: string
+  /** the page address (of the home computer) that added or paired it last: where that browser keeps its key */
+  added_from?: string }
 export const homePeers = async (): Promise<HomePeer[]> => (await api<{ peers: HomePeer[] }>('GET', '/fleet/peers')).peers
 export const addHomePeer = async (origin: string, box?: { box_id: string; name: string; scope_id: string }): Promise<HomePeer[]> => (await api<{ peers: HomePeer[] }>('POST', '/fleet/peers', { origin, ...box })).peers
 export const dropHomePeer = (origin: string): Promise<unknown> => api('DELETE', '/fleet/peers', { origin })

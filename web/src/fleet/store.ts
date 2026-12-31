@@ -155,6 +155,25 @@ export async function removePeer(peer: Peer): Promise<boolean> {
 }
 
 /** Every box, the home box first; polled while at least one component uses this. `withPictures` also fetches the last picture of each. */
+const ADDRESS = /^https?:\/\/[a-z0-9.-]+(:\d{1,5})?$/
+
+/**
+ * Computers this browser has no key for, that the home computer says were added from a page at ANOTHER address of itself (`:8080`, its IP, its
+ * hotspot's): the keys live per page address, so the scopes are there, not here. The address most of them were added from, and which they are.
+ */
+export function scopesElsewhere(list: Box[]): { address: string; ids: Set<string> } | null {
+  const here = window.location.origin
+  const by = new Map<string, Set<string>>()
+  for (const b of list) {
+    if (b.problem !== 'unpaired' || !b.peer) continue
+    const from = remembered.find((r) => r.box_id === b.peer?.box_id)?.added_from ?? ''
+    if (!ADDRESS.test(from) || from === here) continue
+    by.set(from, (by.get(from) ?? new Set()).add(b.peer.box_id))
+  }
+  const best = [...by.entries()].sort((a, c) => c[1].size - a[1].size)[0]
+  return best ? { address: best[0], ids: best[1] } : null
+}
+
 export function useFleet(on: boolean, withPictures = false): Box[] {
   const list = useSyncExternalStore((f) => { listeners.add(f); return () => { listeners.delete(f) } }, () => boxes)
   useEffect(() => {
