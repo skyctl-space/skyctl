@@ -2444,7 +2444,7 @@ checksum = "33f4fe9184a62d842c9ef383018f3306d8ba224fd9d836f56d7288308847c256"
 
 [[package]]
 name = "skyctl-access"
-version = "1.0.0-beta7"
+version = "1.0.0-beta8"
 dependencies = [
  "argon2",
  "base64 0.22.1",
@@ -2458,7 +2458,7 @@ dependencies = [
 
 [[package]]
 name = "skyctl-camera"
-version = "1.0.0-beta7"
+version = "1.0.0-beta8"
 dependencies = [
  "libloading",
  "log",
@@ -2468,7 +2468,7 @@ dependencies = [
 
 [[package]]
 name = "skyctl-capture"
-version = "1.0.0-beta7"
+version = "1.0.0-beta8"
 dependencies = [
  "libc",
  "log",
@@ -2479,7 +2479,7 @@ dependencies = [
 
 [[package]]
 name = "skyctl-core"
-version = "1.0.0-beta7"
+version = "1.0.0-beta8"
 dependencies = [
  "libc",
  "log",
@@ -2491,7 +2491,7 @@ dependencies = [
 
 [[package]]
 name = "skyctl-cover"
-version = "1.0.0-beta7"
+version = "1.0.0-beta8"
 dependencies = [
  "serialport",
  "skyctl-core",
@@ -2500,7 +2500,7 @@ dependencies = [
 
 [[package]]
 name = "skyctl-filterwheel"
-version = "1.0.0-beta7"
+version = "1.0.0-beta8"
 dependencies = [
  "libloading",
  "log",
@@ -2510,7 +2510,7 @@ dependencies = [
 
 [[package]]
 name = "skyctl-focuser"
-version = "1.0.0-beta7"
+version = "1.0.0-beta8"
 dependencies = [
  "libc",
  "libloading",
@@ -2522,7 +2522,7 @@ dependencies = [
 
 [[package]]
 name = "skyctl-mount"
-version = "1.0.0-beta7"
+version = "1.0.0-beta8"
 dependencies = [
  "btleplug",
  "chrono",
@@ -2537,7 +2537,7 @@ dependencies = [
 
 [[package]]
 name = "skyctl-ring"
-version = "1.0.0-beta7"
+version = "1.0.0-beta8"
 dependencies = [
  "libc",
  "windows-sys 0.61.2",
@@ -2545,7 +2545,7 @@ dependencies = [
 
 [[package]]
 name = "skyctl-rotator"
-version = "1.0.0-beta7"
+version = "1.0.0-beta8"
 dependencies = [
  "libloading",
  "log",
@@ -2554,7 +2554,7 @@ dependencies = [
 
 [[package]]
 name = "skyctl-server"
-version = "1.0.0-beta7"
+version = "1.0.0-beta8"
 dependencies = [
  "axum",
  "base64 0.22.1",
@@ -2624,7 +2624,7 @@ dependencies = [
 
 [[package]]
 name = "skyctl-sky"
-version = "1.0.0-beta7"
+version = "1.0.0-beta8"
 dependencies = [
  "serde",
  "serde_json",
@@ -2635,7 +2635,7 @@ dependencies = [
 
 [[package]]
 name = "skyctl-stack"
-version = "1.0.0-beta7"
+version = "1.0.0-beta8"
 dependencies = [
  "chrono",
  "libc",
@@ -2650,7 +2650,7 @@ dependencies = [
 
 [[package]]
 name = "skyctl-tracking"
-version = "1.0.0-beta7"
+version = "1.0.0-beta8"
 dependencies = [
  "schemars",
  "serde",
@@ -2660,7 +2660,7 @@ dependencies = [
 
 [[package]]
 name = "skyctl-update-helper"
-version = "1.0.0-beta7"
+version = "1.0.0-beta8"
 dependencies = [
  "libc",
  "serde",
@@ -2670,7 +2670,7 @@ dependencies = [
 
 [[package]]
 name = "skyctl-wifi-helper"
-version = "1.0.0-beta7"
+version = "1.0.0-beta8"
 dependencies = [
  "libc",
  "serde",
