@@ -297,7 +297,7 @@ export function CameraTab({ status, region, openOptics, openCalibration }: { sta
       <div className="setup-group">
       <h3 className="grp">{t('cameratab.setup')}</h3>
       <ProfilePicker status={status} helper />
-      <Disclosure tour="frame-size" title={t('cameratab.frame_size')} summary={((status?.camera?.binning_modes?.length ?? 0) > 1 ? `binning ${status?.camera?.binning && status.camera.binning > 1 ? `${status.camera.binning}×${status.camera.binning}` : 'off'} · ` : '') + (status?.roi ? regionLabel({ x: status.roi.x, y: status.roi.y, w: status.roi.width, h: status.roi.height }, { w: status.roi.sensor_width, h: status.roi.sensor_height }, status.roi.limits, status.camera?.binning ?? 1) : '')}>
+      <Disclosure tour="frame-size" title={t('cameratab.frame_size')} summary={[(status?.camera?.binning_modes?.length ?? 0) > 1 ? t('cameratab.binning_summary', { mode: status?.camera?.binning && status.camera.binning > 1 ? `${status.camera.binning}×${status.camera.binning}` : t('cameratab.binning_off') }) : '', status?.roi ? regionLabel({ x: status.roi.x, y: status.roi.y, w: status.roi.width, h: status.roi.height }, { w: status.roi.sensor_width, h: status.roi.sensor_height }, status.roi.limits, status.camera?.binning ?? 1) : ''].filter(Boolean).join(' · ')}>
         <ChoiceControl status={status} />
         <RoiControl status={status} region={region} />
       </Disclosure>

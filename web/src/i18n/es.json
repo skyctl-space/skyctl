@@ -304,6 +304,8 @@
   "calibrationmodal.entries_still_have": "entradas aún tienen",
   "calibrationmodal.entry_still_has": "entrada aún tiene",
   "calibrationmodal.flat_applied": "Flat aplicado",
+  "cameratab.binning_off": "no",
+  "cameratab.binning_summary": "binning {mode}",
   "cameratab.cooler_on_ask": "El enfriador está encendido: el sensor está a {temp} °C, {power} % de potencia. Una cámara que sigue con corriente puede seguir enfriando cuando SkyCtl la suelta, sin que nada la regule. Caliéntala primero y desenchúfala después.",
   "cameratab.cooler_on_ask_nopower": "El enfriador está encendido: el sensor está a {temp} °C. Una cámara que sigue con corriente puede seguir enfriando cuando SkyCtl la suelta, sin que nada la regule. Caliéntala primero y desenchúfala después.",
   "cameratab.cooler_on_qhy": "Las cámaras QHY lo hacen. QHY aconseja bajar el enfriador poco a poco antes de cortar su alimentación.",
