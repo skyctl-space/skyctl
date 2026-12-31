@@ -68,7 +68,7 @@ test.describe('Sky sheet', () => {
     await expect(entry).toBeFocused()
   })
 
-  test('a link to the sheet opens it and the Go to card has the same row', async ({ page }) => {
+  test('a link to the sheet opens it and the Go to card has the same row @webkit', async ({ page }) => {
     await page.goto('/#sky')
     await expect(page.getByTestId('sky-sheet')).toBeVisible()
     await page.keyboard.press('Escape')

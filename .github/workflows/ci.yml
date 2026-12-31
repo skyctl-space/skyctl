@@ -187,6 +187,8 @@ jobs:
           node-version: 20
       - name: The walkthrough and glossary pages match the app's tour content
         run: node web/scripts/gen-guide-docs.mjs --check
+      - name: "The page's pure logic (Vitest, web/unit/*.test.ts, the translation layer, the calibration quality, the sky map's maths; no browser, no server)"
+        run: cd web && npm ci && npm run test:unit
       - name: The translation files (every key used exists, no file has a key English lacks, parameters, numbers and units kept, the server's messages match its catalog)
         run: node web/scripts/check-i18n.mjs
       - name: Every deep-sky panel is listed with a status in docs/project/deep-sky/panels.md
@@ -518,6 +520,157 @@ jobs:
           name: playwright-traces-quarantine
           path: web/test-results
 
+  # ---- the lanes of the nightly run (and of a run by hand): what a pull request and a push to main leave out. A failure here fails "CI passed" of that run, so the
+  # job "Nightly run failed" opens its issue the same way (docs/project/testing.md, "Decided 2026-12-31"). A pull request and main never start them.
+
+  # Safari on the iPhone and iPad and the Mac app's window are WebKit; every other browser test is Chromium. A small set tagged @webkit, on an iPhone viewport.
+  webkit:
+    name: Browser tests in WebKit, iPhone (nightly)
+    needs: [changes, build]
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - uses: actions/download-artifact@v4
+        with:
+          name: app
+      - name: Browser tests (Playwright, WebKit, the tests tagged @webkit)
+        run: |
+          chmod +x target/release/skyctl-server target/release/skyctl-stack
+          cd web
+          npm ci
+          npx playwright install --with-deps webkit
+          SKYCTL_WEBKIT=1 npx playwright test --project=webkit
+      - name: Browser tests that needed a retry
+        if: always()
+        run: cd web && node scripts/flaky-summary.mjs test-results/report.json "WebKit"
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: playwright-traces-webkit
+          path: web/test-results
+
+  # CI runs in UTC, in a browser in UTC. File and folder names are local time (ADR 0031) and the night planner works in the box's time: the servers run in
+  # Pacific/Auckland (UTC+13 now, a daylight saving zone) and the pages in America/Los_Angeles, one shard of the browser tests (a fourth of everything).
+  browser-timezone:
+    name: Browser tests in other time zones (nightly)
+    needs: [changes, build]
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - uses: actions/download-artifact@v4
+        with:
+          name: app
+      - name: Browser tests (shard 1 of 4, servers in Pacific/Auckland, pages in America/Los_Angeles)
+        env:
+          SKYCTL_TZ: Pacific/Auckland
+          SKYCTL_BROWSER_TZ: America/Los_Angeles
+        run: |
+          chmod +x target/release/skyctl-server target/release/skyctl-stack
+          cd web
+          npm ci
+          npx playwright install --with-deps chromium
+          npx playwright test --shard=1/4 --grep-invert @quarantine
+      - name: Browser tests that needed a retry
+        if: always()
+        run: cd web && node scripts/flaky-summary.mjs test-results/report.json "time zones"
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: playwright-traces-timezone
+          path: web/test-results
+
+  unit-timezone:
+    name: Unit tests in another time zone (nightly)
+    needs: changes
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [0, 1, 2, 3, 4]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          save-if: false
+          shared-key: debug
+      - name: "Unit tests with TZ=Pacific/Auckland (part 0 the other crates, parts 1 to 4 the server's four)"
+        env:
+          TZ: Pacific/Auckland
+          PART: ${{ matrix.part }}
+        run: |
+          if [ "$PART" = 0 ]; then scripts/ci-rust-tests.sh --workspace --exclude skyctl-server; else scripts/ci-test-parts.sh run "$PART" 4; fi
+
+  # The multi-step scenarios on the simulators (scripts/sim/), each to its end: an exit status that is not zero or a server that panicked fails.
+  scenarios:
+    name: Scenario scripts on the simulators (nightly)
+    needs: build
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: app
+      - name: The scenarios
+        env:
+          TMPDIR: ${{ runner.temp }}
+        run: |
+          chmod +x target/release/skyctl-server target/release/skyctl-stack
+          scripts/sim/nightly.sh
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: scenario-logs
+          path: ${{ runner.temp }}/skyctl-sim
+          retention-days: 7
+
+  # A night of power cuts on the real binary: needs the crash points, which only a build with the feature `sim-faults` has (never the package).
+  power-cut-night:
+    name: A night of power cuts, on a sim-faults build (nightly)
+    needs: build
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          save-if: false
+          shared-key: release
+      - uses: actions/download-artifact@v4
+        with:
+          name: app
+          path: app
+      - name: Build the server with the crash points
+        run: cargo build --release -p skyctl-server --features sim-faults
+      - name: Eight power cuts at points the seed chooses (the seed is printed; SEED=<n> scripts/sim/power-cut-night.sh repeats a night)
+        env:
+          BIN: target/release/skyctl-server
+          WEB: ${{ github.workspace }}/app/web/dist
+          ROUNDS: "8"
+          TMPDIR: ${{ runner.temp }}
+        run: scripts/sim/power-cut-night.sh
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: power-cut-night
+          path: ${{ runner.temp }}/skyctl-sim/power-cut-night
+          retention-days: 7
+
   # one name for "everything passed", for a branch protection rule to require
   # (a run for a label other than ci:full is all skipped; it must not carry the required name, or its "skipped" would count as a pass)
   ci:
@@ -525,7 +678,7 @@ jobs:
     if: always() && (github.event.action != 'labeled' || github.event.label.name == 'ci:full')
     # every job but the quarantine is listed, "changes" and "build" too: a job that failed makes the jobs that need it "skipped", so a green "CI passed" must
     # also see the failure itself.
-    needs: [changes, docs, licences, unit, build, eclipse, smoke, browser, browser-changed, package-arm64, package-amd64, install-amd64, update-apt]
+    needs: [changes, docs, licences, unit, build, eclipse, smoke, browser, browser-changed, package-arm64, package-amd64, install-amd64, update-apt, webkit, browser-timezone, unit-timezone, scenarios, power-cut-night]
     runs-on: ubuntu-latest
     steps:
       # skipped is not a failure: a check nothing in the change can affect is not run (see the top of this file); failure and cancelled are
@@ -787,7 +940,7 @@ jobs:
           if [ "$open" = 0 ]; then
             gh label create nightly-ci --repo "$GITHUB_REPOSITORY" --color B60205 --description "the nightly CI run failed" 2>/dev/null || true
             gh issue create --repo "$GITHUB_REPOSITORY" --label nightly-ci --title "The nightly CI run failed" \
-              --body "The nightly run of main failed: $RUN_URL. It runs what a pull request skips (the package builds, the install tests on Debian 12 and Ubuntu 22.04 and 24.04, the licence check, all four browser shards, the quarantined tests, the eclipse simulations). Find the red job, fix forward, close this issue."
+              --body "The nightly run of main failed: $RUN_URL. It runs what a pull request skips (the package builds, the install tests on Debian 12 and Ubuntu 22.04 and 24.04, the licence check, all four browser shards, the quarantined tests, the eclipse simulations, and its own lanes: WebKit, the other time zones, the scenario scripts and the night of power cuts). Find the red job, fix forward, close this issue."
           else
             echo "An issue about the nightly run is already open."
           fi

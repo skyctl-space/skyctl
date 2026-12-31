@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test'
+import { expect, test } from 'vitest'
 import { axesApart, calQuality } from '../src/calquality'
 
 // The calibration's quality line (Track tab): the angle between the axes folded to 0..180 and the speed ratio, in three tones.

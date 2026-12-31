@@ -2,7 +2,7 @@ import { expect, test } from '@playwright/test'
 import { resetSimulators } from './reset'
 
 // The Calibrate step says how far apart the two axes came out, with a tone icon and a word (not the colour alone) and an i. The simulator's mount is
-// a clean one: its axes are at about 90 degrees. The tones themselves are tested without a browser in calquality-unit.spec.ts.
+// a clean one: its axes are at about 90 degrees. The tones themselves are tested without a browser in web/unit/calquality-unit.test.ts.
 test('a finished calibration shows the angle between the axes, in words, with its explanation', async ({ page }) => {
   test.setTimeout(150_000)
   await resetSimulators(page)

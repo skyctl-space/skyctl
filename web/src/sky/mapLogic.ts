@@ -2,7 +2,7 @@ import type { Status } from '../api'
 
 /**
  * The pure part of the sky map's wrapper (milestone I6): what to hand to `<sky-view>` from what the box says, and nothing else. No DOM, no network,
- * so `sky-map-logic.spec.ts` runs it without a browser. The map draws; the box decides (the Sun model, the site, the clock, a move).
+ * so `web/unit/sky-map-logic.test.ts` (Vitest) runs it without a browser. The map draws; the box decides (the Sun model, the site, the clock, a move).
  */
 
 /** The app's theme (`data-theme`) as skyview's built-in theme (plan D.4). The names differ: the app's `night` is dark, skyview's `night` is strict red. */
