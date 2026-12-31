@@ -599,8 +599,11 @@ test('both nights on one axis, side by side, every scope under Monitor, and a ta
     await expect(page.getByTestId('fleet-add-ack')).toContainText('Garden field')
     await expect.poll(domeTargets).toContain(gardenId)
     expect(await copies()).toEqual([expect.objectContaining({ name: 'Garden field', origin: 'import' })])
-    await page.getByTestId('fleet-add-undo').click()
-    await expect.poll(domeTargets).not.toContain(gardenId)
+    // a Manage key writes in a burst of ten and then one a second: the page's Undo says so and is pressed again
+    await expect(async () => {
+      await page.getByTestId('fleet-add-undo').click()
+      await expect.poll(domeTargets, { timeout: 2500 }).not.toContain(gardenId)
+    }).toPass({ timeout: 30_000 })
   }
   await page.getByTestId('targets-row').first().click()
 
