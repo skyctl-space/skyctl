@@ -235,7 +235,7 @@ There is no variable: these routes are on every computer (ADR 0093, addendum of 
 | GET | `/api/fleet/peers` | `read` | any signed-in caller | `{peers: [{origin, box_id, name, scope_id, added_from?}]}`, the other computers that were added (`added_from`: the address of the page of this computer that added or paired it last); all but `origin` are empty until a page paired. Never a key |
 | POST / DELETE | `/api/fleet/peers` | `security` | admin | `{origin, box_id?, name?, scope_id?}` → `{peers}`. A computer on the local network or tailnet, at most 8, never a wildcard or a public address. Named in the page's `connect-src` from the next load |
 | DELETE | `/api/fleet/key` | `session` | a fleet key | the key ends itself (204) |
-| GET | `/api/boxes/nearby` | `read` | any signed-in caller | `{available, boxes: [{box_id, name, version, mode, origin}]}` (needs `avahi-browse`, package `avahi-utils`; `available: false` without it; one browse at a time, kept 10 s) |
+| GET | `/api/boxes/nearby` | `read` | any signed-in caller | `{available, source, boxes: [{box_id, name, version, mode, origin}]}` (asks `avahi-browse` first, `source: avahi`; without it the server's own mDNS listener browses, `source: mdns`, no tailnet listing; `available: false` only when neither could; one browse at a time, kept 10 s) |
 
 **Pairing from another computer's page.** With the fleet on, `POST /api/auth/pair` answers the preflight of a page at a local-network origin. With the right code and `token: true` it gives a token bound to that `Origin` (never a cookie).
 

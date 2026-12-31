@@ -2629,7 +2629,7 @@
   "path": "/api/boxes/nearby",
   "tag": "read",
   "summary": "Computers heard on the local network (mDNS).",
-  "description": "`{available, boxes: [{box_id, name, version, mode, origin}]}`; `available` is false where `avahi-browse` is not installed. Always there, labelled Beta (ADR 0093, addendum of 2026-12-31)."
+  "description": "`{available, source, boxes: [{box_id, name, version, mode, origin}]}`; `avahi-browse` is asked first (`source` avahi), else the server listens itself (`source` mdns, no tailnet listing); `available` is false only when neither could. Always there, labelled Beta (ADR 0093, addendum of 2026-12-31)."
  },
  {
   "method": "GET",

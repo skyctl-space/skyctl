@@ -192,3 +192,8 @@ Issue [#1346](https://github.com/skyctl-space/skyctl/issues/1346). Only Start an
 |---|---|---|
 | A compromised home page fills the disk with plans or rewrites a running night in a loop | ten writes, then one a second per key; each audited and journalled; the key can be revoked | about 3,600 small plans an hour from one key until somebody revokes it; each plan is as big as the box already allows |
 
+
+
+## Addendum (2026-12-31, later): the nearby list without avahi's tools
+
+`GET /api/boxes/nearby` asks `avahi-browse` first. Where it is not installed (`avahi-utils` is only recommended) the server browses `_skyctl._tcp` itself (`crates/server/src/mdnsbrowse.rs`): one multicast DNS question from an ephemeral port, the answers read for 2.5 s, no group joined, nothing announced. It lists nothing on a tailnet (owner's decision). What it hears is somebody else's text and goes through the same path as the avahi output (`clean_text`, `peer_origin`, this computer's id left out, at most 32), and a packet is read with every length, compression jump and count bounded. One interface (the system's choice for multicast) is asked; a computer on another network of a multi-homed one is typed by address. The route's answer gains `source` (`avahi` or `mdns`). Tested against a responder on a local socket; not yet run on a real network.
