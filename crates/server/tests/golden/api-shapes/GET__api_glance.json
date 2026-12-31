@@ -32,8 +32,10 @@
         "temperature_c": "float"
       }
     ],
+    "mode": "string",
     "mount": "bool",
     "name": "string",
+    "parked": "bool",
     "rig": {
       "camera": "string",
       "mount": "string",

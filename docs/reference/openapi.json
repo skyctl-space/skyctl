@@ -15506,7 +15506,7 @@
     },
     "/api/glance": {
       "get": {
-        "description": "`{box_id, name, version, scope, heads: [{id, role, camera, filter, temperature_c, capture, last_frame_unix}], events: {epoch, seq}, state, alerts, run, guide, mount, rig, focal_mm, drive, server_time_unix_ms}`. No site, serial number, path or address. `state` is `need`, `running`, `waiting`, `paused`, `recording` or `idle`. Always there, labelled Beta (ADR 0093, addendum of 2026-12-31).",
+        "description": "`{box_id, name, version, scope, heads: [{id, role, camera, filter, temperature_c, capture, last_frame_unix}], events: {epoch, seq}, mode, state, alerts: [{level, text, key?, params?, at_unix}], run, guide, mount, parked, rig, focal_mm, drive, server_time_unix_ms}`. `mode` is what the computer is for (`solar`, `deepsky`, ...); `parked` is the mount's park state; each alert has the time it was raised. No site, serial number, path or address. `state` is `need`, `running`, `waiting`, `paused`, `recording` or `idle`. Always there, labelled Beta (ADR 0093, addendum of 2026-12-31).",
         "operationId": "get_api_glance",
         "responses": {
           "200": {

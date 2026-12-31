@@ -6,7 +6,7 @@ import { clock } from '../sky/skyCard'
 import { targetColour } from '../deepsky/TargetDisc'
 import '../deepsky/target.css'
 import { scopesOf, useFleet } from './store'
-import { scopeOf, stateWord } from './Card'
+import { lineOf, scopeOf, stateWord } from './Card'
 import { barsOf, darkOf, idOf, manageable, useNights } from './nights'
 import './fleet.css'
 
@@ -25,7 +25,9 @@ export function EveryScope({ tz }: { tz?: string }) {
     const dark = darkOf(night)
     const near = !!dark && Math.abs(dark.a - now) < NEAR_S
     const run = b.glance?.run && (b.glance.run.ended_unix ?? now) > now - NEAR_S ? b.glance.run : null
-    return { b, night, dark: near ? dark : null, bars: near ? barsOf(night) : [], run }
+    // a solar, parked or idle computer has no night to draw: one line (mockup 14)
+    const line = lineOf(b, night, now)
+    return { b, night, dark: near && !line ? dark : null, bars: near && !line ? barsOf(night) : [], run: line ? null : run, line }
   })
   const starts = rows.flatMap((r) => [r.dark?.a, r.run?.started_unix, ...r.bars.map((x) => x.a)]).filter((x): x is number => !!x)
   const ends = rows.flatMap((r) => [r.dark?.b, r.run?.waiting_until_unix, ...r.bars.map((x) => x.b)]).filter((x): x is number => !!x)
@@ -39,20 +41,20 @@ export function EveryScope({ tz }: { tz?: string }) {
   return (
     <section className="every-scope" data-testid="every-scope" aria-label={t('fleet.lanes')}>
       <h3>{t('fleet.lanes')}</h3>
-      {rows.map(({ b, bars, run }) => {
+      {rows.map(({ b, bars, run, line }) => {
         const silent = !!b.problem && b.problem !== 'unpaired'
         const heard = b.seen ? b.seen / 1000 : now
         return (
           <div className="fleet-lane" key={idOf(b)} data-testid="every-scope-lane" data-box={idOf(b)}>
             <span>{scopeOf(b)}</span>
-            <div className="fleet-axis">
+            {line ? <div className="fleet-axis line" data-testid="every-scope-line"><em className="scope-none">{line === 'parked' ? t('fleet.state_parked') : stateWord(b)}</em></div> : <div className="fleet-axis">
               {bars.map((x) => <b key={`${x.n}-${x.a}`} className="scope-bar" data-colour={targetColour(x.n)} style={span(x.a, x.b)} title={x.name}>{`${x.n} ${x.name}`}</b>)}
               {!bars.length && run && <i className="ran" style={span(run.started_unix, run.ended_unix ?? (silent ? heard : now))} title={run.target ?? run.plan} />}
               {!bars.length && run?.waiting_until_unix ? <i className="hatched" style={span(now, run.waiting_until_unix)} /> : null}
               {silent && <i className="hatched" style={span(heard, Math.max(now, ...bars.map((x) => x.b)))} />}
               {!bars.length && !run && !silent && <em className="scope-none">{t('fleet.lane_nothing')}</em>}
               <i className="now" style={{ left: `${pct(now)}%` }} />
-            </div>
+            </div>}
             <small>{silent && b.seen ? t('fleet.not_heard', { time: clock(heard, tz) }) : stateWord(b)}</small>
           </div>
         )
