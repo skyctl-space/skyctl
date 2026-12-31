@@ -7,11 +7,13 @@ import { byNeed, scopesOf, useFleet } from './store'
 import { homeOrigin } from './home'
 import { managed, scopeHref } from './managed'
 import { BetaBadge } from './Beta'
-import { openHref, scopeOf, stateTone, stateWord } from './Card'
+import { openHref, RigDraw, scopeOf, stateTone, stateWord } from './Card'
+import { AddScope } from './AddScope'
 import './fleet.css'
 
 export function RigSwitcher({ children }: { children: ReactNode }) {
   const [open, setOpen] = useState(false)
+  const [adding, setAdding] = useState(false)
   const boxes = scopesOf(useFleet(true))
   const all = useHash() === '#fleet'
   const needing = boxes.filter((b) => stateTone(b) === 'need').length
@@ -33,14 +35,17 @@ export function RigSwitcher({ children }: { children: ReactNode }) {
               return (
                 <a key={b.peer?.box_id ?? 'home'} href={runs ? scopeHref(b.peer?.box_id ?? null) : openHref(b)} aria-current={here ? 'true' : undefined}>
                   <b>{scopeOf(b)}</b><small>{b.glance?.name ?? b.peer?.name}</small><span className={`fleet-state ${stateTone(b)}`}>{stateWord(b)}</span>
+                  <RigDraw box={b} className="fleet-rigdraw" />
                   {b.peer && <span className="fleet-right">{b.peer.rights === 'manage' ? t('fleet.right_manage') : t('fleet.right_watch')}</span>}
                 </a>
               )
             })}
             <button type="button" onClick={() => goTo('#fleet')}>{t('shell.all_scopes')} <BetaBadge /></button>
+            <button type="button" className="fleet-switch-add" data-testid="fleet-switch-add" onClick={() => setAdding(true)}>{t('fleet.add')} <BetaBadge /></button>
           </div>
         )}
       </div>
+      {adding && <AddScope onClose={() => setAdding(false)} />}
       {home && <a className="tb-chip fleet-home" data-testid="fleet-home" href={`${home}/#fleet`}>{t('fleet.back_home')}</a>}
       {need && <button type="button" className="tb-chip bad" data-testid="fleet-need" onClick={() => goTo('#fleet')}>{t('fleet.chip_need', { name: scopeOf(need) })}</button>}
     </>

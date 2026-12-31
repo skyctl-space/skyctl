@@ -21,7 +21,11 @@ export interface Glance {
   heads: Head[]
   events: { epoch: string; seq: number }
   state: 'need' | 'running' | 'waiting' | 'paused' | 'recording' | 'idle'
-  alerts: { level: string; text: string; key?: string | null; params?: Record<string, string> | null }[]
+  /** `at_unix`: when the computer raised it */
+  alerts: { level: string; text: string; key?: string | null; params?: Record<string, string> | null; at_unix?: number }[]
+  /** what the computer is for: a solar one has no night to draw */
+  mode?: string
+  parked?: boolean
   run: { plan: string; state: string; target: string | null; target_index: number; targets_total: number; waiting_for: string | null; waiting_until_unix: number | null; started_unix: number; ended_unix: number | null } | null
   guide: { state: string; rms_arcsec: number | null; rms_px: number | null } | null
   mount: boolean

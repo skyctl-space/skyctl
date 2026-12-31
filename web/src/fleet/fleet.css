@@ -123,3 +123,30 @@ button.tb-chip[aria-pressed='true'] { border-color: var(--accent); background: v
 .fleet-narrow-card { max-width: 420px; padding: 16px; border: 1px solid var(--accent); border-radius: 12px; background: var(--surface); }
 .fleet-narrow-card .btnrow { flex-wrap: wrap; }
 .tb-chip.fleet-managed, .tb-chip.fleet-here { max-width: 40vw; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; display: inline-block; font-weight: 400; }
+
+/* Tonight on a card (mockups 02 and 03): the dark hours, the targets as bars, flips and autofocus as marks, and now. */
+.fleet-night-axis { position: relative; height: 22px; border: 1px solid var(--line-soft); border-radius: 4px; overflow: hidden; }
+.fleet-night-axis i { position: absolute; top: 0; bottom: 0; }
+.fleet-night-axis .dark { background: var(--raised); }
+.fleet-night-axis .hatched { background: repeating-linear-gradient(45deg, var(--control-line) 0 2px, transparent 2px 6px); }
+.fleet-night-axis .now { width: 2px; background: var(--fg); }
+.fleet-night-axis .flip { width: 0; border-left: 2px dotted var(--warn); }
+.fleet-night-axis .af { width: 0; border-left: 1px solid var(--muted); }
+.fleet-night-axis .scope-bar { line-height: 20px; }
+.fleet-night-hours { display: flex; justify-content: space-between; color: var(--muted); font-size: 12px; }
+.fleet-link { color: var(--muted); font-size: 12px; }
+.fleet-alert-list { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 4px; }
+.fleet-alert-list time { color: var(--muted); margin-right: 6px; }
+.fleet-alert-list a { margin-left: 6px; color: var(--accent); }
+
+/* A computer with no night to draw is one line (mockups 02 and 14). */
+.fleet-others { display: flex; flex-direction: column; gap: 6px; padding: 10px; background: var(--surface); border: 1px solid var(--line-soft); border-radius: var(--radius); }
+.fleet-others h3 { margin: 0; font-size: 15px; }
+.fleet-line { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; min-height: var(--tap); }
+.fleet-line b { flex: 1 1 8rem; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fleet-line small { color: var(--muted); }
+.fleet-switch .tb-sheet a .fleet-rigdraw { grid-column: 3; grid-row: 1 / span 2; width: 64px; align-self: center; }
+.fleet-switch .tb-sheet a { grid-template-columns: 1fr auto auto; }
+.fleet-lines { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 4px; }
+.fleet-axis.line { border-style: dashed; }
+.fleet-switch .tb-sheet button.fleet-switch-add { border-style: dashed; }

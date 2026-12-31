@@ -218,6 +218,9 @@ async fn the_glance_carries_nothing_private() {
         assert!(!r.text.contains(word), "{word}: {}", r.text);
     }
     assert_eq!(r.json["state"], "idle");
+    // what the computer is for, and whether its mount is parked, for the one line a solar computer gets; no alert is without its time
+    assert!(r.json["mode"].is_string() && r.json["parked"].is_boolean(), "{}", r.text);
+    assert!(r.json["alerts"].as_array().unwrap().iter().all(|a| a["at_unix"].is_i64()), "{}", r.text);
 }
 
 /// The key of another box's page only watches (owner's decision 2026-12-23): whatever its role, with or without an Origin.

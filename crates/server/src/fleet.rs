@@ -246,6 +246,8 @@ fn alert(level: &str, key: &str, params: &[(&str, String)]) -> Value {
     let mut v = error_body(&text);
     v["text"] = v.as_object_mut().and_then(|o| o.remove("error")).unwrap_or(Value::Null);
     v["level"] = json!(level);
+    // the alerts the box makes from its state are as of now
+    v["at_unix"] = json!(chrono::Utc::now().timestamp());
     v
 }
 
@@ -268,7 +270,8 @@ pub fn glance(s: &crate::status::Status) -> Value {
         alerts.push(alert("error", "fleet.alert.run", &[]));
     }
     for n in s.notices.iter().rev().filter(|n| n.level != "info").take(3) {
-        alerts.push(json!({ "level": n.level, "text": n.text, "key": n.key, "params": n.params }));
+        let at = chrono::DateTime::parse_from_rfc3339(&n.at).map_or_else(|_| chrono::Utc::now().timestamp(), |d| d.timestamp());
+        alerts.push(json!({ "level": n.level, "text": n.text, "key": n.key, "params": n.params, "at_unix": at }));
     }
     let need = alerts.iter().any(|a| a["level"] == "error");
     let run = s.plan_run.as_ref().filter(|r| !OVER.contains(&r.state));
@@ -294,6 +297,8 @@ pub fn glance(s: &crate::status::Status) -> Value {
         })),
         "guide": s.guide.as_ref().map(|g| json!({ "state": g.state, "rms_arcsec": g.rms_arcsec, "rms_px": g.rms_px })),
         "mount": s.mount.is_some(),
+        // a mount that is parked (not unparked, not on the way): a solar computer left parked is one line on All scopes
+        "parked": s.mount.as_ref().is_some_and(|m| m.park == Some(skyctl_core::ParkState::Parked)),
         "rig": s.rig.as_ref().map(|r| json!({ "setup": r.setup, "camera": r.camera, "mount": r.mount })),
         "focal_mm": s.optics.effective_focal_mm,
     })
@@ -358,6 +363,8 @@ pub async fn glance_get(State(st): State<AppState>, Extension(last): Extension<L
     body["box_id"] = json!(id);
     body["name"] = json!(crate::boxinfo::effective_name(&b, id));
     body["version"] = json!(crate::status::build_version());
+    // what the computer is for (the same word `hello` says): a solar computer has no night to draw
+    body["mode"] = json!(crate::boxinfo::effective_mode(&b.mode, crate::boxinfo::deepsky_offered()).0);
     body["scope"] = crate::boxinfo::scope(st.storage.config_file(), id);
     body["events"] = json!({ "epoch": st.engine.journal.epoch(), "seq": st.engine.journal.head() });
     body["server_time_unix_ms"] = json!(chrono::Utc::now().timestamp_millis());
