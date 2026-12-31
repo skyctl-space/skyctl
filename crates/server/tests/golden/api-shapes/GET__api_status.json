@@ -177,6 +177,7 @@
       "load_error": "null",
       "name": "null"
     },
+    "fleet": "bool",
     "flip": "null",
     "flip_abortable": "bool",
     "flip_ask": "null",

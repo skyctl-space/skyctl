@@ -1,5 +1,5 @@
 import { expect, Page, test } from '@playwright/test'
-import { resetSimulators } from './reset'
+import { resetSimulators, skipWhereUnsupported } from './reset'
 import { readFileSync } from 'node:fs'
 import path from 'node:path'
 import { resolve } from '../src/i18n/core'
@@ -93,7 +93,7 @@ test.describe('Spanish', () => {
     test.setTimeout(90_000)
     await page.goto('/')
     await page.request.post('/api/notices/ack', { data: {} })
-    await page.request.put('/api/power-off-when-done', { data: { enabled: true } })
+    await skipWhereUnsupported(page, () => page.request.put('/api/power-off-when-done', { data: { enabled: true } }))
     // a short recording that finishes by itself: the power-off is announced (a dry run on the test server, see playwright.config.ts)
     expect((await page.request.post('/api/capture/sequence', { data: { name: 'i18n-notice', frames: 5, format: 'ser' } })).ok()).toBe(true)
     const found = async () => ((await (await page.request.get('/api/status')).json()).notices as { text: string; key?: string; params?: object; acked: boolean }[]).find((x) => !x.acked && x.key === 'notice.dry_run_the_pi_would_be')

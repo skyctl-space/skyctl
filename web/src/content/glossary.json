@@ -162,7 +162,7 @@
   {
     "id": "pointing-offset",
     "term": "Pointing offset",
-    "short": "How far the mount's own coordinates are from the sky's, in degrees. Go to and the flip add it to their target so the object lands in the picture. It is kept for each side of the pier. It is learned by itself, or when you frame the object and tap Learn now."
+    "short": "How far the mount's own coordinates are from the sky's, in degrees. Go to and the flip add it to their target so the object lands in the picture. It is kept for each side of the pier. It is learned by itself after a Go to once the object stands still in view, or when you frame the object and tap Learn now."
   },
   {
     "id": "meridian",
@@ -463,5 +463,10 @@
     "id": "pin",
     "term": "Pin",
     "short": "Stay on this version: in Settings, Updates, a pinned version is not replaced by a newer one, and the version button shows it. Unpin to follow the updates again."
+  },
+  {
+    "id": "beta",
+    "term": "Beta",
+    "short": "Works on the simulators, being tried on real computers. Several telescopes on one page is Beta: use it, and tell us what you find."
   }
 ]

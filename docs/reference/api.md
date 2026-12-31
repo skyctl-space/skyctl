@@ -224,9 +224,9 @@ A pairing grant is one thing in two forms: the six digits and the QR secret (`ht
 
 **Reset.** `sudo skyctl-server --reset-password` prints a code valid 15 minutes, used once through `PUT /api/auth/password {reset_code, new}` (the sign-in sheet's "Forgot the password?"); `--state-dir` or `SKYCTL_STATE_DIR` names the folder if the settings are not in `/var/lib/skyctl`. On a Pi an empty file `skyctl-reset` in `/boot/firmware/` clears the password, sessions and tokens at the next start (`skyctl-reset.service`, a root oneshot that moves the file away first and runs `tailscale serve reset` when Tailscale is there; never `tailscale down`). `SKYCTL_PASSWORD` is imported once as the hash, a marker file (`env-password-imported`) records it, and it is never imported again, also after a reset or a removed password (`status.access.env_password_left` says to delete the line). The root part of both reset commands is only the boot partition and `tailscale serve reset`: everything in the state folder is done after the program has become the folder's owner.
 
-## The fleet: several computers on one page ([ADR 0093](../adr/0093-a-fleet-of-independent-boxes-seen-from-one-page.md), only with `SKYCTL_FLEET=1`)
+## The fleet: several computers on one page ([ADR 0093](../adr/0093-a-fleet-of-independent-boxes-seen-from-one-page.md), always there, labelled Beta)
 
-Without the variable these routes answer 404 and nothing else differs. `status.fleet` is `true` while it is on.
+There is no variable: these routes are on every computer (ADR 0093, addendum of 2026-12-31) and the interface labels them Beta. `status.fleet` and `GET /api/hello`'s `fleet` are always `true`.
 
 | Method | Path | Tag | Who | Body and answer |
 |---|---|---|---|---|

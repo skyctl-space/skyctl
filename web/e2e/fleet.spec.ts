@@ -1,7 +1,8 @@
 import { expect, Page, request, test } from '@playwright/test'
 import { overflowing } from './overflow'
+import { skipOnDesktopApp } from './reset'
 
-// The fleet (ADR 0093): three servers, all started with SKYCTL_FLEET=1 (the third is only watched, in the last test). The page is served by box A (no password); box B has a password and is
+// The fleet (ADR 0093): three servers, started with no flag (the fleet is always there, Beta; the third is only watched, in the last test). The page is served by box A (no password); box B has a password and is
 // added with its 6-digit code. Only two fresh servers can run this: B keeps its password.
 const port = Number(process.env.E2E_PORT ?? '18101')
 const A = `http://127.0.0.1:${port + 8}`
@@ -27,6 +28,11 @@ test.beforeAll(async () => {
     const api = await request.newContext({ baseURL: base, extraHTTPHeaders: { origin: base } })
     expect((await api.post('/api/debug/sim-box-setup', { data: { step: 'done', mode: 'deepsky' } })).ok()).toBeTruthy()
     await api.put('/api/box', { data: { name: base === A ? 'garden-pi' : base === B ? 'dome-nuc' : 'attic-pi' } })
+    if (base === A) {
+      // a run that is tried again (a failed test in a serial group runs the group from its start) must not find the peers the first run left
+      const peers = ((await (await api.get('/api/fleet/peers')).json()) as { peers: { origin: string }[] }).peers
+      for (const peer of peers) await api.delete('/api/fleet/peers', { data: { origin: peer.origin } })
+    }
     await api.dispose()
   }
 })
@@ -128,7 +134,54 @@ test('a phone has a Scopes tab, by need', async ({ browser }) => {
   await context.close()
 })
 
+// The owner's decision of 2026-12-31: no flag, and the word Beta wherever the fleet is offered.
+test('the fleet is labelled Beta where it is offered', async ({ page, browser }) => {
+  await page.goto(`${A}/#fleet`)
+  // the switcher (the name of the screen and the sheet), the Add a scope button and its sheet
+  await expect(page.getByTestId('fleet-switcher').getByTestId('beta-badge')).toHaveText('Beta')
+  await expect(page.getByTestId('fleet-add-open').getByTestId('beta-badge')).toBeVisible()
+  await page.getByTestId('fleet-switcher').click()
+  await expect(page.locator('.fleet-switch .tb-sheet').getByTestId('beta-badge')).toHaveCount(1)
+  await page.keyboard.press('Escape')
+  await page.getByTestId('fleet-add-open').click()
+  await expect(page.getByTestId('fleet-add').getByTestId('beta-badge')).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(page.getByTestId('fleet-add')).toHaveCount(0)
+  await expect(page.getByTestId('beta-badge').first()).toHaveAttribute('title', /works on the simulators/i)
+  // Settings: the hotspot of another computer
+  await page.goto(`${A}/#settings/wifi`)
+  await expect(page.getByTestId('wifi-join-box').getByTestId('beta-badge')).toBeVisible()
+  // the phone's Scopes tab
+  const context = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, locale: 'en-US' })
+  const phone = await context.newPage()
+  await phone.goto(A)
+  await expect(phone.getByTestId('ds-nav-scopes').getByTestId('beta-badge')).toBeVisible()  // box A has another computer added by now
+  expect((await overflowing(phone)).filter((o) => !o.clippedBy)).toEqual([])
+  await context.close()
+})
+
+// A box with no other computer added looks as it always did (owner's decision of 2026-12-31): no switcher, no Scopes tab. The way in is Settings, Box.
+test('a box with no other computer shows no fleet in its screens, and Settings, Box is the way in', async ({ page, browser }) => {
+  await page.goto(`${C}/#/monitor`)
+  await expect(page.getByTestId('rig')).toBeVisible()
+  await expect(page.getByTestId('fleet-switcher')).toHaveCount(0)
+  await expect(page.getByTestId('beta-badge')).toHaveCount(0)
+  const context = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, locale: 'en-US' })
+  const phone = await context.newPage()
+  await phone.goto(C)
+  await expect(phone.getByTestId('ds-nav-live')).toBeVisible()
+  await expect(phone.getByTestId('ds-nav-scopes')).toHaveCount(0)
+  await context.close()
+  await page.goto(`${C}/#settings/box`)
+  await expect(page.getByTestId('box-add-scope')).toBeVisible()
+  await expect(page.getByTestId('box-page').getByTestId('beta-badge')).toBeVisible()
+  await page.getByTestId('box-add-scope').click()
+  await expect(page.getByTestId('fleet-screen')).toBeVisible()
+  await expect(page.getByTestId('fleet-switcher')).toBeVisible()
+})
+
 test('the second box offers to join the other box’s hotspot, through the ordinary change with Keep', async ({ page }) => {
+  await skipOnDesktopApp(page, 'Joining a Wi-Fi network')
   await page.route('**/api/wifi/scan', (r) => r.fulfill({ json: { networks: [{ ssid: 'SkyCtl-garden-pi', signal: 80, security: 'WPA2', channel: 6, freq: '2437' }, { ssid: 'Home', signal: 70, security: 'WPA2', channel: 1, freq: '2412' }] } }))
   await page.goto(`${A}/#settings/wifi`)
   await page.getByTestId('wifi-join-box-start').click()
@@ -461,29 +514,34 @@ test('a narrow window keeps the managed box and asks, a plan that switches off s
 })
 
 // A box that does not answer is tried after 1, 2, 5, 15, 30 and 60 s (issue 480). The clock is the page's own, moved by the test, so nothing waits for real time.
+// It is PAUSED from the first moment: a clock that also runs on its own could pass a gap before the page had scheduled it (the failure is handled a moment after the request is aborted), and
+// the test then saw a retry that came late. Each step waits for the card to say "Trying again in <gap> s" (the page has scheduled it, to the second) before the clock is moved.
 async function silentBox(page: Page, keep: boolean) {
   let hellos = 0
   await page.route(`${C}/**`, (route) => { if (new URL(route.request().url()).pathname === '/api/hello') hellos += 1; void route.abort() })
-  await page.clock.install()
   // the page's policy names only the boxes this computer remembers
   await page.request.post(`${A}/api/fleet/peers`, { headers: { origin: A }, data: { origin: C, box_id: 'ghost-box', name: 'ghost', scope_id: '' } })
-  await page.goto(`${A}/#fleet`)
   const peer = { box_id: 'ghost-box', name: 'ghost', origin: C, token: 'not-a-key', rights: 'watch', scope_id: '', keep }
-  await page.evaluate((p) => localStorage.setItem('skyctl.fleet', JSON.stringify([p])), peer)
-  await page.reload()
+  await page.addInitScript(([origin, p]) => { if (location.origin === origin) localStorage.setItem('skyctl.fleet', JSON.stringify([p])) }, [A, peer] as const)
+  const t0 = Date.now()
+  await page.clock.install({ time: t0 })
+  await page.clock.pauseAt(t0 + 1000)
+  await page.goto(`${A}/#fleet`)
   const card = page.locator('[data-testid="fleet-card"][data-box="ghost-box"]')
-  return { card, hellos: () => hellos, run: (s: number) => page.clock.runFor(s * 1000) }
+  const run = (s: number) => page.clock.runFor(s * 1000)
+  const scheduled = (gap: number) => expect(card.getByTestId('fleet-retry')).toHaveText(`Trying again in ${gap} s.`)
+  return { card, hellos: () => hellos, run, scheduled }
 }
 
 test.describe('a silent box', () => {
   test.afterEach(async ({ page }) => { await page.request.delete(`${A}/api/fleet/peers`, { headers: { origin: A }, data: { origin: C } }).catch(() => undefined) })
 
   test('a silent box is tried after 1, 2, 5, 15, 30 s, then left alone with a way back', async ({ page }) => {
-    const { card, hellos, run } = await silentBox(page, false)
+    const { card, hellos, run, scheduled } = await silentBox(page, false)
     await expect.poll(hellos).toBe(1)
-    await expect(card.getByTestId('fleet-retry')).toContainText('Trying again in')
     let n = 1
     for (const gap of [1, 2, 5, 15, 30]) {
+      await scheduled(gap)
       await run(gap - 1)
       expect(hellos()).toBe(n)
       await run(1)
@@ -501,10 +559,11 @@ test.describe('a silent box', () => {
   })
 
   test('with Keep trying the 60 s step repeats until Stop retrying', async ({ page }) => {
-    const { card, hellos, run } = await silentBox(page, true)
+    const { card, hellos, run, scheduled } = await silentBox(page, true)
     await expect.poll(hellos).toBe(1)
     let n = 1
     for (const gap of [1, 2, 5, 15, 30, 60, 60]) {
+      await scheduled(gap)
       await run(gap - 1)
       expect(hellos()).toBe(n)
       await run(1)

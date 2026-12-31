@@ -1,5 +1,5 @@
 import { expect, Page, test } from '@playwright/test'
-import { openSettings } from './reset'
+import { openSettings, skipOnDesktopApp } from './reset'
 
 /**
  * Settings > Power and Settings > Computer (the box, its USB 3 and Wi-Fi state, the antenna, Restart and Shut down) against a server with a simulated ASIAIR or
@@ -18,6 +18,7 @@ async function networkRow(page: Page) {
 const put = (page: Page, path: string, data: unknown) => page.request.put(`/api${path}`, { data })
 
 test.beforeEach(async ({ page }) => {
+  await skipOnDesktopApp(page, 'The simulated Raspberry Pi or ASIAIR with its 12 V ports')
   await sim(page, { kind: 'asiair' })
   for (const [id, name, role] of [['dc1', 'Mount', 'none'], ['dc2', '', 'none'], ['dc3', '', 'none'], ['dc4', '', 'none']]) {
     expect((await put(page, `/power/outputs/${id}/config`, { name, role, boot_on: false })).ok()).toBe(true)

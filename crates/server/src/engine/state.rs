@@ -104,8 +104,10 @@ pub(super) struct PointingState {
     pub(super) last_learn: Option<Instant>,
     /// What the last Go to or flip was given, for the status.
     pub(super) used: Option<crate::pointing::Used>,
-    /// From when the screen asks the owner to centre the object and say so (set when a Go to or a flip ends; it ends when an offset is learned, after 10 minutes, or when cleared).
+    /// From when the screen asks the owner to centre the object and say so (set when a Go to or a flip ends; it ends when an offset is learned (by itself or by a tap), when it is cleared, or when the mount goes home or is parked; it does not time out (#1277)).
     pub(super) prompt_after: Option<Instant>,
+    /// Since when the object has been in view, tracked and still after a Go to (and where it was then): the by-itself learning of `maybe_learn_after_goto`.
+    pub(super) settled: Option<(Instant, Vec2)>,
 }
 
 pub(super) struct SiteTimeState {

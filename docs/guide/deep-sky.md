@@ -196,7 +196,7 @@ A phone shows **status, the rescue set and the logs**, nothing that edits the pl
 
 ## Several telescopes
 
-**Not released yet:** it is off unless the computer is started with `SKYCTL_FLEET=1` (set it on every computer that takes part), and it has run on simulators only.
+**Beta:** it works on the simulators and is being tried on real computers. There is nothing to switch on: every computer has it, and the interface marks it **Beta** (All scopes, Add a scope, the name of the rig, the phone's Scopes tab, and the Settings that make a code for another computer's page or join its hotspot). A computer with no other one added looks as before; to add the first, open Settings, **Box**, **Several telescopes**, **Add a scope**.
 
 Each telescope keeps its own computer. One of them serves the page you use, and **All scopes** (in the name of the rig, top left; on a phone the **Scopes** tab) shows every computer you added: what needs you first, its picture, guiding, sensor, drive and tonight's targets. Nothing can be moved from that screen: **Open** goes to the computer's own page, and **Back to All scopes** there brings you back.
 
@@ -217,7 +217,7 @@ Three things a page of another telescope cannot do, so that nothing happens that
 
 * **It never switches that computer off.** A plan's *switch off at the end* is only set on the computer's own page; a night that another page started or resumed, or cut short with **Skip** or **End**, leaves the computer on. The Start sheet says so.
 * **A narrow window does not change telescopes by itself.** It asks: stay on that telescope (its Stop, Stop motion, Pause and Abort act on it) or show this one. The header names the computer.
-* **When that computer no longer takes the page's key** (ended there, or the computer has the fleet switched off), the page says so and **Start** and **Stop motion** are greyed: pair again, or use the computer's own page. With `SKYCTL_FLEET` off a computer refuses every such key until it is on again (the keys are not removed).
+* **When that computer no longer takes the page's key** (ended there, or the computer runs an older SkyCtl without it), the page says so and **Start** and **Stop motion** are greyed: pair again, or use the computer's own page.
 
 With another telescope you can run, the screens also show the nights together:
 

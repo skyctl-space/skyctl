@@ -35,6 +35,8 @@ export interface ShellProps {
   cover?: ReactNode
   /** Workspaces that have something to look at: a warn dot on their rail item. */
   attention?: string[]
+  /** A mark beside a destination's name on the phone (the fleet's Beta, ADR 0093). */
+  badges?: Record<string, ReactNode>
   /** With several boxes (ADR 0093): what wraps the rig name (the switcher), and the phone gets its Scopes destination. */
   rigMenu?: (rig: ReactNode) => ReactNode
   /** Drawn in place of the workspace's panels (another box's screen). */
@@ -105,7 +107,7 @@ export function Shell(p: ShellProps) {
   )
 
   const navItem = (id: string, label: string, on: boolean, go: () => void) => (
-    <button key={id} type="button" className={`nav-item${on ? ' on' : ''}${p.off?.[id] ? ' off' : ''}`} aria-current={on ? 'page' : undefined} data-testid={`ds-nav-${id}`} title={p.off?.[id] ?? label} onClick={go}><Icon name={id} /><span>{label}</span>{p.off?.[id] && <small>{p.off[id]}</small>}{!on && p.attention?.includes(id) && <i className="nav-dot" data-testid={`ds-nav-dot-${id}`} aria-hidden="true" />}</button>
+    <button key={id} type="button" className={`nav-item${on ? ' on' : ''}${p.off?.[id] ? ' off' : ''}`} aria-current={on ? 'page' : undefined} data-testid={`ds-nav-${id}`} title={p.off?.[id] ?? label} onClick={go}><Icon name={id} /><span>{label}</span>{p.badges?.[id]}{p.off?.[id] && <small>{p.off[id]}</small>}{!on && p.attention?.includes(id) && <i className="nav-dot" data-testid={`ds-nav-dot-${id}`} aria-hidden="true" />}</button>
   )
   const nav = portrait ? null : (
     <nav className="rail" data-slot="rail" aria-label={t('shell.workspaces')} data-scrolls="">

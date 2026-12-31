@@ -75,7 +75,7 @@ export function chipsFor(status: Status | null): ChipSpec[] {
     const trace = status.eclipse_settings?.trace_running ? tx('statusstrip.a_debug_trace_is_being') : status.eclipse_settings?.trace === false ? tx('statusstrip.the_debug_trace_is_off') : ''
     chips.push({ key: 'eclipse', tone: ec.warning ? 'warn' : 'info', label, tab: 'more', title: [what, how, ec.warning ?? '', trace].filter(Boolean).join(' ') })
   }
-  if (status.mount?.pointing_prompt) chips.push({ key: 'pointing', tone: 'info', label: tx('statusstrip.frame_the_status_then_tap', { status: noun(profileOf(status)).replace(/^./, (c) => c.toUpperCase()) }), tab: 'aim', action: 'pointing', title: tx('statusstrip.frame_the_status_in_the', { status: noun(profileOf(status)) }) })
+  if (status.mount?.pointing_prompt) chips.push({ key: 'pointing', tone: 'info', label: tx('statusstrip.frame_the_status_then_tap', { status: noun(profileOf(status)).replace(/^./, (c) => c.toUpperCase()) }), tab: 'aim', action: 'pointing', fixed: true /* the question stays until it is answered (#1277): no discard cross */, title: tx('statusstrip.frame_the_status_in_the', { status: noun(profileOf(status)) }) })
   // a Sun autofocus runs: on the picture of every tab, and a tap opens the Focus tab (its run block has the Stop)
   const af = status.focuser?.autofocus
   if (af?.state === 'running') chips.push({ key: 'autofocus', tone: 'info', label: runWords(af).chip, tab: 'focus', title: tx('focustab.chip_title', { start: af.start }) })

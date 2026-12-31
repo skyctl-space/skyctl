@@ -77,8 +77,6 @@ pub struct Options {
     pub screens: std::sync::Arc<crate::rig::Screens>,
     /// The cooler's history, filled from the status by a task (`coolerhistory.rs`). The default is empty.
     pub cooler_history: std::sync::Arc<crate::coolerhistory::CoolerHistory>,
-    /// Several boxes seen from one page (`fleet.rs`, ADR 0093): off in production, on with `SKYCTL_FLEET=1`.
-    pub fleet: bool,
     /// The Windows app (ADR 0094): what it does not have is refused at the door (`unsupported.rs`), and its addresses are the network's numbers.
     /// On by itself on Windows and nowhere else.
     pub windows: bool,
@@ -96,7 +94,7 @@ impl std::fmt::Debug for Options {
 
 impl Default for Options {
     fn default() -> Self {
-        Options { ws_ping_interval: WS_PING_INTERVAL, ws_missed_pings: WS_MISSED_PINGS, test_routes: false, sky: Default::default(), skyview_dirs: Vec::new(), colour_dirs: Vec::new(), colour: Default::default(), deep_dirs: Vec::new(), night: Default::default(), downloads: Default::default(), wifi: Default::default(), power: Default::default(), computer: Default::default(), plans: Default::default(), secure: Default::default(), notify: Default::default(), updates: Default::default(), screens: Default::default(), cooler_history: Default::default(), fleet: false, windows: cfg!(windows), macos: cfg!(all(target_os = "macos", not(test))), reach: Default::default() }
+        Options { ws_ping_interval: WS_PING_INTERVAL, ws_missed_pings: WS_MISSED_PINGS, test_routes: false, sky: Default::default(), skyview_dirs: Vec::new(), colour_dirs: Vec::new(), colour: Default::default(), deep_dirs: Vec::new(), night: Default::default(), downloads: Default::default(), wifi: Default::default(), power: Default::default(), computer: Default::default(), plans: Default::default(), secure: Default::default(), notify: Default::default(), updates: Default::default(), screens: Default::default(), cooler_history: Default::default(), windows: cfg!(windows), macos: cfg!(all(target_os = "macos", not(test))), reach: Default::default() }
     }
 }
 
@@ -114,7 +112,6 @@ impl Options {
         o.downloads = std::sync::Arc::new(crate::downloads::DownloadGovernor::from_env());
         o.wifi = std::sync::Arc::new(crate::wifi::Wifi::from_env());
         o.computer = std::sync::Arc::new(crate::computer::Computer::from_env());
-        o.fleet = crate::fleet::flag(std::env::var("SKYCTL_FLEET").ok().as_deref());
         o.test_routes = std::env::var("SKYCTL_TEST_ROUTES").is_ok_and(|v| v == "1" || v.eq_ignore_ascii_case("true"));
         o
     }
@@ -156,8 +153,7 @@ async fn test_route_off() -> Res {
     (StatusCode::NOT_FOUND, Json(json!({ "error": "not found" }))).into_response()
 }
 
-/// The routes of the fleet (`SKYCTL_FLEET=1`).
-pub const FLEET_ROUTES: &[&str] = &["/api/fleet/peers", "/api/fleet/key", "/api/glance", "/api/boxes/nearby"];
+/// The routes of the fleet (ADR 0093).
 
 fn fleet_routes(engine: &Handle) -> Router<AppState> {
     Router::new()
@@ -514,13 +510,8 @@ pub fn router(state: AppState, web_dir: PathBuf) -> Router {
     };
     // every box is the master of a scope of its own (ADR 0093): its id is made at the first start, so that nothing is moved under it later
     crate::boxinfo::scope_id(state.storage.config_file());
-    // the fleet (ADR 0093): without the flag its routes answer 404 and nothing else differs
-    state.access.set_fleet(state.opts.fleet);
-    let app = if state.opts.fleet {
-        app.merge(fleet_routes(&state.engine))
-    } else {
-        FLEET_ROUTES.iter().fold(app, |a, p| a.route(p, axum::routing::any(test_route_off)))
-    };
+    // the fleet (ADR 0093, addendum of 2026-12-31): always there, no flag
+    let app = app.merge(fleet_routes(&state.engine));
     app.fallback_service(spa)
         // innermost: what Windows does not have (ADR 0094), after the caller has been let in
         .layer(axum::middleware::from_fn_with_state(state.opts.desktop(), crate::unsupported::layer))
@@ -639,7 +630,7 @@ async fn status(State(st): State<AppState>) -> Json<Value> {
 
 /// `access` and `pairing` on a status: filled on the HTTP side, the same for every caller (the page learns its own role from `GET /api/auth/me`).
 fn stamp_access(s: &mut crate::status::Status, access: &crate::access_http::Access) {
-    s.fleet = access.fleet().then_some(true);
+    s.fleet = Some(true);
     s.access = Some(access.status());
     s.pairing = access.pairing_status();
 }

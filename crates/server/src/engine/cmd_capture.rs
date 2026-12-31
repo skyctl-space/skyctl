@@ -575,6 +575,7 @@ impl Engine {
         self.cam.last_frame = None; // the picture of the last exposure is what a plate solve and Save use: not one from the live view before
         self.cam.camera.halt_stream();
         self.cam.frame_wait = self.now();
+        self.remember_camera_state();
         Ok(json!({ "manual_exposure": self.cam.manual_exposure }))
     }
     pub(super) fn cmd_save_last_exposure(&mut self, format: Option<String>) -> Reply {
@@ -643,7 +644,7 @@ impl Engine {
         }
         let now = self.now();
         // the mount is where the run left it: only the stacking and the files are waited for, then the countdown (cancel: the power button)
-        self.power.off = Some(PowerOff { armed_at: now, phase: PowerOffPhase::WaitingStacker, since: now, countdown_until: None });
+        self.power.off = Some(PowerOff { armed_at: now, armed_unix: unix_now(), phase: PowerOffPhase::WaitingStacker, since: now, countdown_until: None });
         self.event("power_off_armed", json!({ "by": "plan" }));
         self.step_power_off();
         self.publish();
@@ -655,7 +656,7 @@ impl Engine {
                 return Err(crate::msg::keyed(if cfg!(windows) { "error.windows.power_off" } else if cfg!(target_os = "macos") { "error.macos.power_off" } else { "error.powering_the_pi_off_needs_the" }, &[]));
             }
             let now = self.now();
-            self.power.off = Some(PowerOff { armed_at: now, phase: PowerOffPhase::Armed, since: now, countdown_until: None });
+            self.power.off = Some(PowerOff { armed_at: now, armed_unix: unix_now(), phase: PowerOffPhase::Armed, since: now, countdown_until: None });
             self.event("power_off_armed", json!({}));
             self.step_power_off();
             self.publish();

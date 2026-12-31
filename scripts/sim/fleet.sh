@@ -12,7 +12,7 @@ pids=()
 cleanup() { for p in "${pids[@]}"; do kill "$p" 2>/dev/null || true; wait "$p" 2>/dev/null || true; done; rm -rf "$D"; }
 trap cleanup EXIT
 for n in 0 1; do
-  SKYCTL_FLEET=1 SKYCTL_REMOTE_BIND=off "$BIN" --bind 127.0.0.1:$((P + n)) --data-dir "$D/$n/data" --config-file "$D/$n/cfg.json" >"$D/$n.log" 2>&1 &
+  SKYCTL_REMOTE_BIND=off "$BIN" --bind 127.0.0.1:$((P + n)) --data-dir "$D/$n/data" --config-file "$D/$n/cfg.json" >"$D/$n.log" 2>&1 &
   pids+=($!)
 done
 for u in "$A" "$B"; do for _ in $(seq 100); do curl -fs "$u/api/hello" >/dev/null 2>&1 && break; sleep 0.1; done; done

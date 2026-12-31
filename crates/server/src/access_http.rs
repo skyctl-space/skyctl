@@ -216,8 +216,6 @@ pub struct Access {
     env_password_set: AtomicBool,
     /// Raised by every password set, change, removal and reset: a socket opened with HTTP Basic is alive only while it is the value it was checked at.
     password_gen: AtomicU64,
-    /// The fleet is on (`SKYCTL_FLEET=1`, ADR 0093): set by the router. Off, no page of another box is let in and no header names one.
-    fleet: AtomicBool,
     /// SHA-256 of the current local read-only token (see [`LOCAL_TOKEN_FILE`]); memory only, new at every start and at every password change.
     local_read: Mutex<String>,
     /// `SKYCTL_TEST_NO_REMINDER=1` (the browser tests' default server only): an open box says `reminder: false`, so the chip and the gear's dot stay away.
@@ -275,7 +273,6 @@ impl Access {
             basic_seen: Mutex::new(HashMap::new()),
             env_password_set: AtomicBool::new(false),
             password_gen: AtomicU64::new(0),
-            fleet: AtomicBool::new(false),
             local_read: Mutex::new(String::new()),
             // only on a test server (SKYCTL_TEST_ROUTES=1): a production box never hides its "no password" reminder (review 2 of #507, N8)
             no_reminder: reminder_hidden(std::env::var("SKYCTL_TEST_NO_REMINDER").ok().as_deref(), crate::api::Options::from_env().test_routes),
@@ -459,14 +456,6 @@ impl Access {
 
     // ------------------------------------------------------------------ the fleet (ADR 0093): pages of other boxes
 
-    pub fn set_fleet(&self, on: bool) {
-        self.fleet.store(on, Ordering::Relaxed);
-    }
-
-    pub fn fleet(&self) -> bool {
-        self.fleet.load(Ordering::Relaxed)
-    }
-
     /// Is this caller a key that was made for another box's page?
     pub fn is_bound(&self, who: &Principal) -> bool {
         who.kind == PKind::Token && who.id.as_deref().is_some_and(|id| self.store.token_binding(id).is_some())
@@ -516,14 +505,11 @@ impl Access {
 
     /// A key that was made for this origin is alive (so the origin may ask, and be answered).
     fn origin_has_key(&self, origin: &str) -> bool {
-        self.fleet() && self.store.origin_has_token(origin.trim().trim_end_matches('/'), skyctl_access::unix_now())
+        self.store.origin_has_token(origin.trim().trim_end_matches('/'), skyctl_access::unix_now())
     }
 
     /// May a page that holds a key for its origin be let ask for this? Only for what one of those keys reaches.
     fn origin_may_ask(&self, origin: &str, method: &str, path: &str) -> bool {
-        if !self.fleet() {
-            return false;
-        }
         let rights = self.store.origin_rights(origin.trim().trim_end_matches('/'), skyctl_access::unix_now());
         Method::from_bytes(method.as_bytes()).is_ok_and(|m| {
             let resolved = self.resolve(&m, path);
@@ -531,10 +517,10 @@ impl Access {
         })
     }
 
-    /// The other box's page that is asking to pair, if this request is that: the fleet is on, the route is `POST` (or the preflight of)
+    /// The other box's page that is asking to pair, if this request is that: the route is `POST` (or the preflight of)
     /// `/api/auth/pair`, the `Origin` is not the box's own, and it is one an admin listed or one that looks like a box on the local network.
     fn pairing_page(&self, path: &str, origin: Option<&str>, host: Option<&str>, secure: bool) -> Option<String> {
-        if !self.fleet() || path != "/api/auth/pair" {
+        if path != "/api/auth/pair" {
             return None;
         }
         let o = origin?;
@@ -806,7 +792,7 @@ async fn authenticate(acc: &Arc<Access>, method: &Method, uri: &axum::http::Uri,
     }
     // another box's page opening its status socket (ADR 0093): a browser adds this box's cookie to it where the two share a site, and the ticket
     // is what that page came with. The cookie stays this box's own page's.
-    if acc.fleet() && *method == Method::GET && h.get(header::ORIGIN).and_then(|v| v.to_str().ok()).is_some_and(|o| !acc.origin_allowed(o, Some(&conn.host), conn.secure, true)) {
+    if *method == Method::GET && h.get(header::ORIGIN).and_then(|v| v.to_str().ok()).is_some_and(|o| !acc.origin_allowed(o, Some(&conn.host), conn.secure, true)) {
         if let Some(mut p) = query_param(uri, "ticket").and_then(|t| acc.tickets.redeem(&t, uri.path(), Instant::now())) {
             if acc.principal_alive(&p) && acc.is_bound(&p) {
                 p.ambient = false;
@@ -1142,10 +1128,6 @@ pub async fn layer(State(acc): State<Arc<Access>>, mut req: Request, next: Next)
             return deny(StatusCode::FORBIDDEN, "error.access.origin_not_allowed", &[]);
         }
     }
-    // with the fleet switched off (`SKYCTL_FLEET`) every such key is suspended: not revoked, it works again when the fleet is on
-    if binding.is_some() && !acc.fleet() && !resolved.public && !resolved.page {
-        return deny(StatusCode::UNAUTHORIZED, "error.fleet.off", &[]);
-    }
     if binding.is_some() {
         req.extensions_mut().insert(BoundKey);
     }
@@ -1153,7 +1135,7 @@ pub async fn layer(State(acc): State<Arc<Access>>, mut req: Request, next: Next)
     if binding.as_ref().is_some_and(|b| !key_may(&b.rights, method.as_str(), &resolved)) {
         let why = if binding.as_ref().is_some_and(|b| b.rights == skyctl_access::store::RIGHTS_MANAGE) { "error.fleet.own_page" } else { "error.fleet.watch_only" };
         let mut r = deny(StatusCode::FORBIDDEN, why, &[]);
-        if let Some(o) = origin.as_deref().filter(|_| acc.fleet()) {
+        if let Some(o) = origin.as_deref() {
             cors_headers(&mut r, o);
         }
         return r;
@@ -1206,7 +1188,7 @@ pub async fn layer(State(acc): State<Arc<Access>>, mut req: Request, next: Next)
             Ok(slot) => Some(slot),
             Err(wait) => {
                 let mut r = deny(StatusCode::TOO_MANY_REQUESTS, "error.fleet.start_too_soon", &[("seconds", wait.as_secs().max(1).to_string())]);
-                if let Some(o) = origin.as_deref().filter(|_| acc.fleet()) {
+                if let Some(o) = origin.as_deref() {
                     cors_headers(&mut r, o);
                 }
                 return r;
@@ -1234,11 +1216,11 @@ pub async fn layer(State(acc): State<Arc<Access>>, mut req: Request, next: Next)
         res = scrubbed(res).await;
         res.headers_mut().append(header::ACCESS_CONTROL_EXPOSE_HEADERS, HeaderValue::from_static("etag"));
     }
-    if let Some(o) = origin.as_deref().filter(|o| acc.origin_listed(o) || pairing_page.is_some() || (acc.fleet() && bound.is_some_and(|b| b.eq_ignore_ascii_case(o)))) {
+    if let Some(o) = origin.as_deref().filter(|o| acc.origin_listed(o) || pairing_page.is_some() || bound.is_some_and(|b| b.eq_ignore_ascii_case(o))) {
         cors_headers(&mut res, o);
     }
     // the page names the other boxes in its policy only for somebody who is signed in (or on an open box): their names are not for a stranger
-    if acc.fleet() && who.role.is_some() {
+    if who.role.is_some() {
         let peers: Vec<String> = acc.store.fleet_peers().into_iter().map(|p| p.origin).collect();
         if !peers.is_empty() {
             res.extensions_mut().insert(crate::webheaders::Peers(peers));
@@ -1579,7 +1561,7 @@ pub async fn pairing_create(State(st): State<AppState>, Extension(conn): Extensi
     }
     let Ok(label) = clean_label(&b.label, "Device") else { return deny(StatusCode::BAD_REQUEST, "error.access.label_invalid", &[("max", MAX_LABEL_CHARS.to_string())]) };
     let page_rights = b.page_rights.as_deref();
-    if page_rights.is_some_and(|r| !acc.fleet() || !matches!(r, skyctl_access::store::RIGHTS_WATCH | skyctl_access::store::RIGHTS_MANAGE)) {
+    if page_rights.is_some_and(|r| !matches!(r, skyctl_access::store::RIGHTS_WATCH | skyctl_access::store::RIGHTS_MANAGE)) {
         return deny(StatusCode::BAD_REQUEST, "error.access.role_not_grantable", &[]);
     }
     let made = match acc.pairing.make_for_page(&label, page_rights, Instant::now()) {

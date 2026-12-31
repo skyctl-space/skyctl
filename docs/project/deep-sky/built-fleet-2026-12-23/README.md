@@ -1,6 +1,6 @@
 # The fleet as built (2026-12-23), beside the mockups
 
-Taken on two simulator boxes (`SKYCTL_FLEET=1`), iPad size 1180 x 820 and a phone. Compare with [multiscope/](../multiscope/README.md) pages 02, 04, 05 and 09.
+Taken on two simulator boxes (then behind `SKYCTL_FLEET=1`, now no flag), iPad size 1180 x 820 and a phone. Compare with [multiscope/](../multiscope/README.md) pages 02, 04, 05 and 09.
 
 | Built | Mockup | Differences |
 |---|---|---|

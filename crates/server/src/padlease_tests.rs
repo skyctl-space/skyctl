@@ -69,6 +69,8 @@ async fn a_press_with_a_lease_and_no_renewal_is_stopped_with_a_notice_and_an_eve
     assert!(t0.elapsed() < Duration::from_millis(500 + 600), "lease plus a tick: {:?}", t0.elapsed());
     assert!(t0.elapsed() >= Duration::from_millis(450), "not before the lease: {:?}", t0.elapsed());
     wait_for(5, "the notice", || expired(&h) == 1).await;
+    // the event goes to the session log on its own thread: wait for it, the notice may come first
+    wait_for(10, "the event reaches the log", || !events(&dir, "pad_lease_expired").is_empty()).await;
     let ev = events(&dir, "pad_lease_expired");
     assert_eq!(ev.len(), 1, "{ev:?}");
     assert_eq!(ev[0]["detail"]["axis"], "primary");
@@ -182,6 +184,8 @@ async fn an_expiry_where_the_zero_speed_command_fails_still_clears_the_pad_and_r
     let m = connect(&h, "fail", Script { fail_zero: true, ..Default::default() }).await;
     h.call(press(Axis::Primary, Some(300))).await.unwrap();
     wait_for(5, "the notice", || expired(&h) == 1).await;
+    // the event goes to the session log on its own thread: wait for it, the notice may come first
+    wait_for(10, "the event reaches the log", || !events(&dir, "pad_lease_expired").is_empty()).await;
     let ev = events(&dir, "pad_lease_expired");
     assert_eq!(ev.len(), 1);
     assert!(ev[0]["detail"]["error"].as_str().unwrap().contains("did not answer"), "{ev:?}");

@@ -1,6 +1,6 @@
 # Built: every scope's night together, against mockups 12 to 14
 
-What [the first Manage build](../built-fleet-manage-2026-12-23/README.md) left out. Screens from the browser test (`web/e2e/fleet.spec.ts`, three simulator servers: this box, one with Manage, one only watched), at 1180 x 820; Night side by side at 1280 x 800. Only with `SKYCTL_FLEET=1` and another scope to show; a single box is drawn as before. No new route. Simulators only.
+What [the first Manage build](../built-fleet-manage-2026-12-23/README.md) left out. Screens from the browser test (`web/e2e/fleet.spec.ts`, three simulator servers: this box, one with Manage, one only watched), at 1180 x 820; Night side by side at 1280 x 800. Only with another scope to show (the flag was removed 2026-12-31); a single box is drawn as before. No new route. Simulators only.
 
 | Mockup | Built |
 |---|---|

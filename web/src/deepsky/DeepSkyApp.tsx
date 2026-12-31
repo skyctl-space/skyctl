@@ -30,6 +30,8 @@ import { useWizardOpen } from '../setup/state'
 import { layerSettingKey } from '../sky/views'
 import { registerDeepSkyPanels } from './panels'
 import { registerFleet } from '../fleet/register'
+import { homeOrigin } from '../fleet/home'
+import { BetaBadge } from '../fleet/Beta'
 import { RigSwitcher } from '../fleet/Switcher'
 import { setScopeName } from '../fleet/scopeName'
 import { HOME_ONLY_PANELS, keyProblemText, managed, scopeHref, useKeyProblem } from '../fleet/managed'
@@ -97,10 +99,13 @@ export function DeepSkyApp() {
   const assistantOpen = useAssistantOpen()
   const fleet = !!status?.fleet
   useEffect(() => { if (fleet) registerFleet() }, [fleet])
-  setScopeName(fleet ? status?.rig?.setup || status?.box?.name || managed?.name || null : null)
   // several scopes this page can run: Monitor can show them side by side
   const boxes = useFleet(fleet)
   const canSide = manageable(boxes).length > 1
+  // a box with no other computer looks as it always did: the switcher, the Scopes tab and the Beta label come with a second computer, or on the All scopes screen (Settings, Box has the way in)
+  const fleetShown = fleet && (scopesOf(boxes).length > 1 || route?.at === 'fleet' || !!managed || !!homeOrigin())
+  // the scope's name in the words of Start, Stop and the like is for a page that has several to tell apart
+  setScopeName(fleetShown ? status?.rig?.setup || status?.box?.name || managed?.name || null : null)
   const [side, setSide] = useState(false)
   // two nights side by side need a laptop's width (mockup 13)
   const [sideNights, setSideNights] = useState(false)
@@ -127,7 +132,7 @@ export function DeepSkyApp() {
     <Shell
       runLine={runLine}
       cover={status && assistantOpen && atWs === 'monitor' ? <GuidingAssistant status={status} /> : null}
-      rigMenu={fleet ? (rig) => <RigSwitcher>{rig}</RigSwitcher> : undefined}
+      rigMenu={fleetShown ? (rig) => <RigSwitcher>{rig}</RigSwitcher> : undefined}
       instead={screen.size === 'phone' || route?.at === 'fleet' || route?.at === 'kit' ? undefined
         : ws === 'monitor' && (managed || (side && canSide)) ? <ScopeMonitor all={side} tz={status?.server_tz?.name} />
         : ws === 'sequence' && sideNights && canSide && wide ? <NightPair c={{ ...ctx, region: 'main', workspace: 'sequence' }} />
@@ -148,6 +153,7 @@ export function DeepSkyApp() {
       themeLabel={theme === 'day' ? t('app.switch_to_the_night_theme') : theme === 'night' ? t('app.switch_to_the_red_theme') : t('app.switch_to_the_daylight_theme')}
       onTheme={() => setTheme(nextTheme(theme))}
       onSettings={(id) => (managed ? goTo('#/equipment') : openSettings(id))}
+      badges={fleetShown ? { scopes: <BetaBadge /> } : undefined}
       attention={status?.plan_run?.hfr_rise && !grewOf(status)?.silenced ? ['monitor'] : []}
       kit={<Kit ctx={ctx} panel={at.at === 'kit' ? at.panel : null} />}
       statusBar={managed ? <div className="sbar" role="status"><span className="sbar-btn"><span className="sbar-idle" data-testid="fleet-served">{keyWhy ?? t('fleet.served_by', { name: managed.name })}</span></span></div> : <StatusBar status={status} connected={connected} storage={storage?.current ?? null} saved={saved} onRecordTab={false} coolerOnScreen={at.at === 'workspace' && at.ws === 'equipment'} deepsky night={night}

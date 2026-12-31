@@ -1,5 +1,5 @@
 import { expect, test, Locator, Page } from '@playwright/test'
-import { openSettings, resetSimulators, stopCapture } from './reset'
+import { openSettings, resetSimulators, skipOnDesktopApp, stopCapture } from './reset'
 
 /**
  * Settings > Wi-Fi (ADR 0081, docs/project/wifi-hotspot-and-client.md) against the real server with the Wi-Fi SIMULATOR (SKYCTL_WIFI_SIM=1, in memory,
@@ -10,6 +10,8 @@ import { openSettings, resetSimulators, stopCapture } from './reset'
  * Not covered here: a change that goes back by ITSELF when the window ends (the simulator waits 5 minutes and has no shortcut), and a real radio.
  */
 test.describe.configure({ mode: 'serial', retries: 0 })
+// the Wi-Fi is the Linux box's (a Mac or Windows app refuses every route, and the specs that follow a failure in a serial file never run)
+test.beforeEach(async ({ page }) => { await skipOnDesktopApp(page, 'The Wi-Fi') })
 
 const page_ = (page: Page) => page.getByTestId('wifi-page')
 const open = async (page: Page) => {

@@ -6,6 +6,7 @@ import { goTo, useHash } from '../shell/route'
 import { byNeed, scopesOf, useFleet } from './store'
 import { homeOrigin } from './home'
 import { managed, scopeHref } from './managed'
+import { BetaBadge } from './Beta'
 import { openHref, scopeOf, stateTone, stateWord } from './Card'
 import './fleet.css'
 
@@ -20,7 +21,7 @@ export function RigSwitcher({ children }: { children: ReactNode }) {
     <>
       <div className="tb-pop fleet-switch" onKeyDown={(e) => { if (e.key === 'Escape') setOpen(false) }} onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node)) setOpen(false) }}>
         <button type="button" className="tb-btn fleet-rigbtn" data-testid="fleet-switcher" aria-expanded={open} aria-label={t('fleet.switch')} onClick={() => setOpen(!open)}>
-          {all ? <span className="tb-rig" data-testid="rig"><b>{t('shell.all_scopes')}</b><small>{needing ? t('fleet.count_need', { count: boxes.length, need: needing }) : t('fleet.count', { count: boxes.length })}</small></span> : children}
+          {all ? <span className="tb-rig" data-testid="rig"><b>{t('shell.all_scopes')} <BetaBadge /></b><small>{needing ? t('fleet.count_need', { count: boxes.length, need: needing }) : t('fleet.count', { count: boxes.length })}</small></span> : children}
           <span aria-hidden="true">▾</span>
         </button>
         {open && (
@@ -36,7 +37,7 @@ export function RigSwitcher({ children }: { children: ReactNode }) {
                 </a>
               )
             })}
-            <button type="button" onClick={() => goTo('#fleet')}>{t('shell.all_scopes')}</button>
+            <button type="button" onClick={() => goTo('#fleet')}>{t('shell.all_scopes')} <BetaBadge /></button>
           </div>
         )}
       </div>
