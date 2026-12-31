@@ -16,6 +16,7 @@ mod ledger;
 mod motion_intent;
 mod night_by_hand;
 mod mount_stop;
+mod pointing_after_goto;
 mod pointing_reset;
 mod polar_run;
 mod polar_turn;

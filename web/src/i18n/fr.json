@@ -4455,6 +4455,7 @@
   "srv.flip.status_clock_differs": "{noun_The} est à {sun_min} min du méridien et la monture à {mount_min} min : le retournement suit l'horloge propre de la monture.",
   "srv.flip.status_past_meridian": "{noun_The} a passé le méridien ; la monture se retourne quand elle atteint le sien (dans environ {minutes} min).",
   "srv.notice.flip_offset_learned": "Retournement au méridien : le décalage de ce côté est appris : le prochain Go to l'utilise.",
+  "srv.notice.pointing_offset_learned": "Le décalage de pointage de ce côté du pilier est appris : le prochain Go to l'utilise.",
   "journal.away_digest_one": "Pendant votre absence : {count} chose est arrivée",
   "journal.away_digest_other": "Pendant votre absence : {count} choses sont arrivées",
   "awaydigest.guiding_diverged_one": "Le guidage a perdu la cible et s'est arrêté (à {first})",

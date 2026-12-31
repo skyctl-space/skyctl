@@ -7632,6 +7632,7 @@
   "srv.notice.night_plan_interrupted_by_restart": "The app ended in the middle of a night plan. The step that was running was not taken again (its frames are kept as they are) and the plan was not carried on: start the night plan again.",
   "srv.notice.pi_power_off_failed": "The Pi could not be powered off: {reason}",
   "srv.notice.pi_powers_off_countdown": "The recording is finished, the mount is home and the stacking is done: the Pi powers off in {seconds} s. Switch off \"Power off the Pi\" (Record tab) to cancel.",
+  "srv.notice.pointing_offset_learned": "Learned where the mount points on this side of the pier: the next Go to uses it.",
   "srv.notice.power_is_back_the_computer_will": "Power is back: the computer will not be powered off.",
   "srv.notice.power_off_cancelled_the_mount_link_was_lost": "The mount's link was lost before it reached home or parked, so the computer was not powered off. Check the mount and park it, then arm \"Power off the Pi\" again if you still want it.",
   "srv.notice.qhy_firmware_uploaded": "A QHY camera was plugged in and its firmware was loaded. It is listed in the camera search now.",
