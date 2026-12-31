@@ -11,6 +11,7 @@ test.beforeEach(async ({ page }) => {
   await listView(page)
   await page.goto('/')
   await resetSimulators(page)
+  await page.request.post('/api/debug/sim-box-setup', { data: { step: 'done', mode: 'solar' } }) // the Beta notice not read yet
 })
 test.afterEach(async ({ page }) => {
   await page.request.post('/api/guide-camera/disconnect')
