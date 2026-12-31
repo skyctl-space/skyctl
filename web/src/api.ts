@@ -191,7 +191,7 @@ export interface Status {
   power_outputs?: PowerOutputs
   /** What the stacks of the running (or last) recording got from the library, per lane. */
   calibration?: { lanes: LaneCalibration[] }
-  /** The deep-sky preview screen is switched on for review (`SKYCTL_DEEPSKY=1`); absent otherwise. */
+  /** The computer offers the Deep sky mode (Beta): always true since 2026-12-31, kept so that an older page still reads it. */
   deepsky?: boolean
   /** the fleet is there (always, ADR 0093; older boxes only with a flag): several boxes on one page */
   fleet?: boolean
@@ -352,7 +352,7 @@ export interface Status {
   /** Windows only: a phone or tablet cannot reach the box as things are */
   phone_blocked?: PhoneBlockedInfo | null
   /** The box's id, name and mode (ADR 0060, 0061); set from the settings by the HTTP side. */
-  box?: { id: string; name: string; mode: string; unavailable_mode?: string } | null
+  box?: { id: string; name: string; mode: string; /** the Beta notice of Deep sky was accepted on this computer */ deepsky_beta_ack?: boolean } | null
   /** The optical setup in use, the camera and the mount, for the deep-sky top bar. */
   rig?: { setup: string | null; camera: string | null; mount: string | null } | null
   /** Where the first-run setup stands: the next step to show (`name`, `mode`, `location`, `done`). */

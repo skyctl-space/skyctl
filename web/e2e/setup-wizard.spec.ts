@@ -44,11 +44,11 @@ test('a new box opens the wizard at the welcome screen and walks name, mode and 
   expect(await page.getByTestId('setup-name').evaluate((e) => e.scrollWidth - e.clientWidth)).toBeLessThanOrEqual(0)
   await next.click()
 
-  // the mode: Deep sky is shown, greyed, with its reason
+  // the mode: Deep sky is offered, labelled Beta, and solar is the default
   await expect(page.getByTestId('setup-mode')).toBeVisible()
   const deep = page.getByRole('radio', { name: 'Deep sky' })
-  await expect(deep).toBeDisabled()
-  await expect(page.locator(`[id="${await deep.getAttribute('aria-describedby')}"]`)).toContainText('Not supported yet')
+  await expect(deep).toBeEnabled()
+  await expect(deep.getByTestId('beta-badge')).toBeVisible()
   await expect(page.getByRole('radio', { name: 'Solar and planetary' })).toBeChecked()
   expect((await boxState(page)).name).toBe('Garden scope')
   expect((await boxState(page)).setup.step).toBe('mode')

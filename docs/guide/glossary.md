@@ -26,7 +26,7 @@ The words the app uses, in the same wording as the **i** bubbles in the app (the
 :   The Wi-Fi network the computer joins: your home router, or the Personal Hotspot of a phone.
 
 **Beta**
-:   Works on the simulators, being tried on real computers. Several telescopes on one page is Beta: use it, and tell us what you find.
+:   Works on the simulators, being tried on real computers. Several telescopes on one page and the Deep sky screen are Beta: use them, and tell us what you find.
 
 **Binning**
 :   The camera adds up neighbouring pixels (2×2, 4×4) into one: a smaller picture, more light in each pixel, a higher frame rate. A ZWO colour camera keeps its colour (it bins pixels of the same colour); darks and flats must be retaken.

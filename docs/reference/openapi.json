@@ -9988,7 +9988,7 @@
         "x-skyctl-role": "device"
       },
       "put": {
-        "description": "Body: `{name?, mode?, setup?: {step}}`, any subset, all or nothing. `name` is 1 to 40 characters (trimmed, no control characters). `mode` is `solar` or `deepsky` (`deepsky` while the computer offers it, else a 400 with the key `error.box.mode_not_supported_yet`); a mode change is a 409 while a recording runs. `setup.step` moves only forward or to `done` (`name`, `mode`, `location`, `done`; `password` and `phone` are reserved). Answers like `GET /api/box`.",
+        "description": "Body: `{name?, mode?, setup?: {step}, deepsky_beta_ack?}`, any subset, all or nothing. `name` is 1 to 40 characters (trimmed, no control characters). `mode` is `solar` or `deepsky` (every computer offers Deep sky, labelled Beta; the page asks once before the first switch and sends `deepsky_beta_ack: true`, which the computer keeps and never takes back); a mode change is a 409 while a recording runs. `setup.step` moves only forward or to `done` (`name`, `mode`, `location`, `done`; `password` and `phone` are reserved). Answers like `GET /api/box`.",
         "operationId": "put_api_box",
         "requestBody": {
           "content": {

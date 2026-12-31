@@ -125,7 +125,6 @@ export function messagesFor(status: Status | null, storage: StorageInfo | null, 
     else if (sa?.enabled && sa.state === 'rate_limited') out.push({ id: 'safari.secure_limited', sig: sa.retry_at ?? 'limited', severity: 'info', text: tx('messages.secure_limited'), detail: tx('messages.secure_limited_detail'), action: { label: tx('messages.secure_action'), go: 'secure' } })
     else if (!sa?.enabled) out.push({ id: 'safari.secure_offer', sig: 'off', severity: 'warn', text: tx('messages.secure_offer'), detail: tx('messages.secure_offer_detail'), action: { label: tx('messages.secure_action'), go: 'secure' } })
   }
-  if (status.box?.unavailable_mode) out.push({ id: 'box.mode_unavailable', sig: status.box.unavailable_mode, severity: 'warn', text: tx('messages.mode_unavailable'), detail: tx('messages.mode_unavailable_detail'), action: { label: tx('messages.change'), go: 'box' } })
   // a box with no password: advice, so it can be dismissed; the chip on the picture is what stays
   if (status.access?.mode === 'open' && status.access.reminder !== false) out.push({ id: 'security.no_password', sig: 'open', severity: 'warn', text: tx('access.msg_open'), detail: tx('access.msg_open_detail'), action: { label: tx('access.msg_open_action'), go: 'security' } })
   // sign-in is being throttled (many wrong tries from many places): a signed-in device is not held, and is told why a person at the door is
