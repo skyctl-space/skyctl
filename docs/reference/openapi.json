@@ -10197,7 +10197,7 @@
     },
     "/api/boxes/nearby": {
       "get": {
-        "description": "`{available, boxes: [{box_id, name, version, mode, origin}]}`; `available` is false where `avahi-browse` is not installed. Always there, labelled Beta (ADR 0093, addendum of 2026-12-31).",
+        "description": "`{available, source, boxes: [{box_id, name, version, mode, origin}]}`; `avahi-browse` is asked first (`source` avahi), else the server listens itself (`source` mdns, no tailnet listing); `available` is false only when neither could. Always there, labelled Beta (ADR 0093, addendum of 2026-12-31).",
         "operationId": "get_api_boxes_nearby",
         "responses": {
           "200": {

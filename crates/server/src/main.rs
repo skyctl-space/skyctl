@@ -60,6 +60,7 @@ mod diag;
 mod diag_api;
 mod files;
 mod fleet;
+mod mdnsbrowse;
 mod remoteview;
 mod layout;
 mod logs;
