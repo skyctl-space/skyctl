@@ -135,6 +135,7 @@ impl Engine {
         self.out.status.sun = None;
         self.cam.last_frame = None;
         self.refresh_roi();
+        self.remember_camera_state();
         Ok(json!({ "width": roi.width, "height": roi.height, "x": roi.x, "y": roi.y }))
     }
     pub(super) fn cmd_set_binning(&mut self, bin: u32) -> Reply {
@@ -157,6 +158,7 @@ impl Engine {
         self.refresh_roi();
         self.event("binning", json!({ "binning": bin }));
         self.load_calibration_for_camera();
+        self.remember_camera_state();
         self.publish();
         Ok(json!({ "binning": bin }))
     }
@@ -190,6 +192,7 @@ impl Engine {
             self.cam.controls_dirty = Some(self.now());
         }
         self.refresh_roi();
+        self.remember_camera_state();
         self.event("read_mode", json!({ "read_mode": index, "name": name }));
         self.load_calibration_for_camera();
         self.publish();

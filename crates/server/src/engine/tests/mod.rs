@@ -48,6 +48,9 @@ mod cooler_restore_tests;
 mod cooler_warmup_tests;
 #[cfg(test)]
 mod awb_restart_tests;
+/// #771: a restart keeps the binning and region, Still mode, "power off when done" and the tracker's anchor.
+#[cfg(test)]
+mod restart_keeps_tests;
 mod controls_saved_tests;
 mod deep_sky_camera_tests;
 /// A mount that takes its position at power-on (Sky-Watcher) after its link was lost: Home and Go to wait for a sync or the owner's word (issue #600).

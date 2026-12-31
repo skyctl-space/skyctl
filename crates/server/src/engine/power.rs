@@ -11,6 +11,8 @@ pub(super) struct LowBatteryStop {
 /// cooler on (the cooler is the owner's), and not left armed for ever.
 pub(super) struct PowerOff {
     pub(super) armed_at: Instant,
+    /// When it was armed, in Unix seconds: kept across a restart so that its 24 hours do not start over.
+    pub(super) armed_unix: u64,
     pub(super) phase: PowerOffPhase,
     pub(super) since: Instant,
     pub(super) countdown_until: Option<Instant>,
@@ -69,6 +71,7 @@ impl Engine {
             self.event("power_off_cancelled", json!({ "why": why }));
             if let Some(w) = why { self.notice("warning", w.to_string()); }
             self.out.status.power_off = None;
+            self.sync_power_off_record();
             self.publish();
         }
     }
@@ -79,6 +82,7 @@ impl Engine {
             self.event("power_off_cancelled", json!({ "why": "mount_link_lost" }));
             self.notice_key("error", "notice.power_off_cancelled_the_mount_link_was_lost", &[]);
             self.out.status.power_off = None;
+            self.sync_power_off_record();
             self.publish();
         }
     }
@@ -124,6 +128,7 @@ impl Engine {
         }
         let cooler_armed = self.power.cooler_off_armed.is_some();
         if self.out.status.cooler_off_when_done != cooler_armed { self.out.status.cooler_off_when_done = cooler_armed; self.publish(); }
+        self.sync_power_off_record(); // the phase and whether a recording runs are what a restart would need
         let Some(po) = self.power.off.as_ref() else {
             if self.out.status.power_off.is_some() { self.out.status.power_off = None; }
             let available = power_off_available();
@@ -197,6 +202,7 @@ impl Engine {
         log::warn!("the recording finished by itself and powering off was armed: powering the Pi off");
         self.power.off = None;
         self.out.status.power_off = None;
+        self.sync_power_off_record();
         #[cfg(test)]
         { POWER_OFF_CALLS.fetch_add(1, std::sync::atomic::Ordering::SeqCst); }
         #[cfg(not(test))]

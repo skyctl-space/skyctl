@@ -958,6 +958,7 @@ impl Engine {
         self.refresh_cooler();
         self.restore_cooler_after_restart();
         self.apply_deep_sky_camera();
+        self.restore_camera_after_restart();
         Ok(())
     }
 
