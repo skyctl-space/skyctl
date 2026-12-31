@@ -231,3 +231,172 @@ async fn an_anchor_outside_the_picture_is_not_put_back() {
     jh.join().unwrap();
     let _ = std::fs::remove_dir_all(dir);
 }
+
+// ---- "power off when done" across a restart in the middle of a run that starts again by itself (#771, the owner's decision of 2026-12-31)
+
+/// What a restart in the middle of a recording leaves: the arm (with a recording running), the plan of a short sequence, and auto-resume on or off.
+fn seed_running(dir: &std::path::Path, auto_resume: bool, armed_ago_s: u64, bursts: u32) {
+    std::fs::create_dir_all(dir).unwrap();
+    let cfg = dir.join("cfg.json");
+    let now = unix_now();
+    crate::config::set(&cfg, "sequence_resume", json!({ "enabled": auto_resume, "delay_s": 0.5 })).unwrap();
+    crate::config::set(&cfg, "power_off_armed", json!({ "armed_unix": now - armed_ago_s, "recording": true })).unwrap();
+    let plan = crate::seqplan::Plan {
+        version: crate::seqplan::new_version(),
+        spec: ResumeSpec::Bursts { name: Some("armedrun".into()), frames: None, seconds: Some(0.5), interval_s: Some(1.0), bursts: Some(bursts), format: Some("ser".into()), on_full: Some("drop".into()), home_when_done: false, filter: None, until_stopped: false },
+        lanes_dir: None, burst_no: 1, bursts_total: Some(bursts), started_unix: now - 600, last_burst_unix: now - 20, alive_unix: now - 20, resumes: vec![],
+    };
+    crate::seqplan::save(&crate::seqplan::path(&cfg), &plan).unwrap();
+}
+
+fn powered_off(dir: &std::path::Path) -> bool { POWER_OFF_FROM.lock().unwrap_or_else(|e| e.into_inner()).iter().any(|p| p.starts_with(dir)) }
+
+async fn until_resumed(h: &Handle) { until(h, 30.0, "the run started again", |s| s.capture.last_resume.is_some() && s.capture.state != "idle").await; }
+
+fn notice_text(h: &Handle, part: &str) -> bool { h.status.borrow().notices.iter().any(|n| n.text.contains(part)) }
+
+#[tokio::test]
+async fn a_restart_in_a_run_that_starts_again_and_finishes_powers_the_box_off() {
+    let _turn = crate::engine::real_time_turn().await;
+    let dir = fresh("power-resumed-finish");
+    seed_running(&dir, true, 600, 3);
+    let (h, jh) = start(&dir);
+    until(&h, 10.0, "armed for the resumed run", |s| s.power_off.as_ref().is_some_and(|p| p.phase == "armed")).await;
+    assert!(has_notice(&h, "notice.restart_power_off_armed_for_resume"), "the screen says the arm is still on");
+    assert!(!powered_off(&dir), "nothing powers off for the restart itself");
+    open(&h).await;
+    until_resumed(&h).await;
+    assert!(h.status.borrow().power_off.is_some(), "still armed while the resumed run goes");
+    until(&h, 40.0, "the resumed run finished and the countdown began", |s| s.capture.state == "idle" && s.power_off.as_ref().is_some_and(|p| p.phase != "armed")).await;
+    let t0 = Instant::now();
+    while !powered_off(&dir) {
+        assert!(t0.elapsed().as_secs_f64() < 30.0 * test_slack(), "the box never powered off");
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
+    assert!(cfg(&dir).get("power_off_armed").is_none());
+    drop(h);
+    jh.join().unwrap();
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+#[tokio::test]
+async fn a_resumed_run_that_is_stopped_leaves_the_box_on_and_says_so() {
+    let _turn = crate::engine::real_time_turn().await;
+    let dir = fresh("power-resumed-stop");
+    seed_running(&dir, true, 600, 100);
+    let (h, jh) = start(&dir);
+    until(&h, 10.0, "armed for the resumed run", |s| s.power_off.is_some()).await;
+    open(&h).await;
+    until_resumed(&h).await;
+    h.call(Command::CaptureStop).await.unwrap();
+    until(&h, 15.0, "stopped", |s| s.capture.state == "idle").await;
+    assert!(h.status.borrow().power_off.is_none(), "a stopped run disarms it");
+    assert!(notice_text(&h, "stopped or failed before it finished by itself"), "and says why");
+    assert!(cfg(&dir).get("power_off_armed").is_none(), "a restart does not bring it back");
+    tokio::time::sleep(Duration::from_secs(4)).await; // longer than the countdown
+    assert!(!powered_off(&dir));
+    drop(h);
+    jh.join().unwrap();
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+#[tokio::test]
+async fn a_resumed_run_that_fails_leaves_the_box_on() {
+    let _turn = crate::engine::real_time_turn().await;
+    let dir = fresh("power-resumed-fail");
+    seed_running(&dir, true, 600, 100);
+    let (h, jh) = start(&dir);
+    until(&h, 10.0, "armed for the resumed run", |s| s.power_off.is_some()).await;
+    open(&h).await;
+    until_resumed(&h).await;
+    h.call(Command::SimCameraDrop).await.unwrap(); // the camera drops: the run fails
+    until(&h, 15.0, "disarmed", |s| s.power_off.is_none()).await;
+    assert!(notice_text(&h, "stopped or failed before it finished by itself"));
+    tokio::time::sleep(Duration::from_secs(4)).await;
+    assert!(!powered_off(&dir));
+    drop(h);
+    jh.join().unwrap();
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+#[tokio::test]
+async fn without_auto_resume_the_arm_is_dropped_with_a_notice() {
+    let dir = fresh("power-no-resume");
+    seed_running(&dir, false, 600, 3);
+    let (h, jh) = start(&dir);
+    until(&h, 10.0, "the notice", |s| s.notices.iter().any(|n| n.key.as_deref() == Some("notice.restart_power_off_not_kept"))).await;
+    assert!(h.status.borrow().power_off.is_none());
+    assert!(!has_notice(&h, "notice.restart_power_off_armed_for_resume"));
+    assert!(cfg(&dir).get("power_off_armed").is_none(), "and a second restart does not bring it back");
+    open(&h).await;
+    tokio::time::sleep(Duration::from_secs(1)).await;
+    assert!(h.status.borrow().capture.last_resume.is_none(), "nothing started again");
+    assert!(!powered_off(&dir));
+    drop(h);
+    jh.join().unwrap();
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+/// A resume that is cancelled while it waits (here: the person's Cancel) takes the arm with it, and says so.
+#[tokio::test]
+async fn a_resume_that_is_cancelled_while_it_waits_drops_the_arm() {
+    let dir = fresh("power-resume-cancelled");
+    seed_running(&dir, true, 600, 100);
+    let (h, jh) = start(&dir);
+    until(&h, 10.0, "armed for the resumed run", |s| s.power_off.is_some() && s.capture.resume_pending.is_some()).await;
+    h.call(Command::CancelSequenceResume).await.unwrap();
+    until(&h, 10.0, "the arm is dropped", |s| s.power_off.is_none()).await;
+    assert!(has_notice(&h, "notice.restart_power_off_not_kept"));
+    assert!(cfg(&dir).get("power_off_armed").is_none());
+    drop(h);
+    jh.join().unwrap();
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+/// The 24 hours are counted from the first arm: a restart does not start them over, and they run out in the middle of the resumed run.
+#[tokio::test]
+async fn the_24_hours_running_out_during_a_resumed_run_leave_the_box_on() {
+    let _turn = crate::engine::real_time_turn().await;
+    let dir = fresh("power-resumed-24h");
+    seed_running(&dir, true, 24 * 3600 - 2, 100);
+    let (h, jh) = start(&dir);
+    until(&h, 10.0, "armed for the resumed run", |s| s.power_off.is_some()).await;
+    open(&h).await;
+    until_resumed(&h).await;
+    until(&h, 20.0, "the 24 hours ran out", |s| s.power_off.is_none()).await;
+    assert!(notice_text(&h, "armed for 24 hours"));
+    h.call(Command::CaptureStop).await.unwrap();
+    until(&h, 15.0, "stopped", |s| s.capture.state == "idle").await;
+    tokio::time::sleep(Duration::from_secs(4)).await;
+    assert!(!powered_off(&dir));
+    drop(h);
+    jh.join().unwrap();
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+/// A clean restart (not a crash) in the middle of a recording keeps the arm on file: the shutdown ends the run but is not a stop by the person.
+#[tokio::test]
+async fn a_clean_restart_in_the_middle_of_a_recording_keeps_the_arm_for_the_run_that_starts_again() {
+    let _turn = crate::engine::real_time_turn().await;
+    let dir = fresh("power-clean-restart");
+    std::fs::create_dir_all(&dir).unwrap();
+    crate::config::set(&dir.join("cfg.json"), "sequence_resume", json!({ "enabled": true, "delay_s": 0.5 })).unwrap();
+    let (h, jh) = start(&dir);
+    open(&h).await;
+    h.call(Command::SetPowerOff { enabled: true }).await.unwrap();
+    h.call(Command::CaptureBursts { name: Some("armedrun".into()), frames: None, seconds: Some(0.5), interval_s: Some(1.0), bursts: Some(100), format: Some("ser".into()), on_full: Some("drop".into()), home_when_done: false, until_stopped: false, filter: None }).await.unwrap();
+    until(&h, 10.0, "recording", |s| s.capture.state != "idle").await;
+    tokio::time::sleep(Duration::from_millis(500)).await;
+    let (h, jh) = restart(h, jh, &dir);
+    until(&h, 10.0, "armed for the resumed run", |s| s.power_off.is_some()).await;
+    assert!(has_notice(&h, "notice.restart_power_off_armed_for_resume"));
+    open(&h).await;
+    until_resumed(&h).await;
+    assert!(h.status.borrow().power_off.is_some());
+    h.call(Command::CaptureStop).await.unwrap();
+    until(&h, 15.0, "stopped", |s| s.capture.state == "idle").await;
+    assert!(!powered_off(&dir));
+    drop(h);
+    jh.join().unwrap();
+    let _ = std::fs::remove_dir_all(dir);
+}
