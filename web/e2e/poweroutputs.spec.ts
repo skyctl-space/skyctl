@@ -1,5 +1,5 @@
 import { expect, Page, test } from '@playwright/test'
-import { openSettings, resetSimulators, stopCapture, tool } from './reset'
+import { openSettings, resetSimulators, skipOnDesktopApp, stopCapture, tool } from './reset'
 
 /**
  * The 12 V outputs (ADR 0095) against the real server with a simulated box of four ports (SKYCTL_POWER_SIM=1; see playwright.config.ts). Real ports and
@@ -17,6 +17,7 @@ const openCard = async (page: Page) => {
 
 test.beforeEach(async ({ page }) => {
   await resetSimulators(page)
+  await skipOnDesktopApp(page, 'Switching the 12 V ports')
   const roles = [['dc1', 'Mount', 'mount'], ['dc2', 'Camera', 'camera'], ['dc3', 'Dew heater, main', 'dew_heater'], ['dc4', '', 'none']]
   for (const [id, name, role] of roles) {
     expect((await put(page, `${id}/config`, { name, role, boot_on: false })).ok()).toBe(true)

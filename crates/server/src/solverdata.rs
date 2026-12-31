@@ -380,6 +380,9 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
     }
 
+    /// A `file://` address of a folder: curl wants a space written as `%20` (a temp folder on a volume called "Extreme Pro" has one).
+    fn file_url(p: &std::path::Path) -> String { format!("file://{}", p.display().to_string().replace(' ', "%20")) }
+
     fn wait_until(d: &Downloader, what: &str, f: impl Fn(&DownloadState) -> bool) -> DownloadState {
         for _ in 0..200 {
             let s = d.state();
@@ -398,7 +401,7 @@ mod tests {
         // the whole of band 4208 (one file) and 4209 (one file) on a "server" that is a folder
         let body: Vec<u8> = (0..200_000u32).map(|i| (i % 251) as u8).collect();
         for n in ["index-4208.fits", "index-4209.fits"] { std::fs::write(server.join(n), &body).unwrap(); }
-        let base = format!("file://{}", server.display());
+        let base = file_url(&server);
         // 4208 is half there as a .part: the download continues it and the bytes match
         std::fs::write(dir.join("index-4208.fits.part"), &body[..100_000]).unwrap();
         let mut d = Downloader::new();
@@ -418,10 +421,10 @@ mod tests {
         assert_eq!(s.files_done, 2);
         // a file the server does not have is an error, not a hang
         let mut d2 = Downloader::new();
-        d2.start(&root.join("other"), &[4208], &format!("file://{}", root.join("nothing").display()), &[]);
+        d2.start(&root.join("other"), &[4208], &file_url(&root.join("nothing")), &[]);
         // a file that is in another folder already is not fetched again
         let mut d3 = Downloader::new();
-        d3.start(&root.join("third"), &[4208], &format!("file://{}", root.join("nothing").display()), &[dir.clone()]);
+        d3.start(&root.join("third"), &[4208], &file_url(&root.join("nothing")), &[dir.clone()]);
         let s = wait_until(&d3, "skipped", |s| s.finished);
         assert_eq!(s.files_done, 1);
         let s = wait_until(&d2, "error", |s| s.error.is_some());

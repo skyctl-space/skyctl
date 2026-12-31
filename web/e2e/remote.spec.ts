@@ -1,7 +1,7 @@
 import { expect, test, Locator, Page } from '@playwright/test'
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
-import { openSettings } from './reset'
+import { openSettings, skipOnDesktopApp } from './reset'
 
 /**
  * Settings > Remote access (ADR 0069, setup track slice 3, P6.S3.4) against the real server with a STAND-IN `tailscale`
@@ -12,6 +12,8 @@ import { openSettings } from './reset'
  * would start again from the first test on a server that already has a password). REMOTE_SHOTS=<dir> saves a screenshot of each state.
  */
 test.describe.configure({ mode: 'serial', retries: 0 })
+// remote access (Tailscale) is the Linux box's: a Mac or Windows app refuses it, and the specs that follow a failure in a serial file never run
+test.beforeEach(async ({ page }) => { await skipOnDesktopApp(page, 'Remote access') })
 
 /** A name that is not this computer's own, so the page on it is a plain `http://` page like the box on a home network (127.0.0.1 counts as secure). */
 const PLAIN_HOST = 'plain.skyctl.test'

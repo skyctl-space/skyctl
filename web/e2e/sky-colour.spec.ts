@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test'
+import { asLinuxBox } from './reset'
 import { needArtifact, serveArtifact } from './skyview'
 
 // The colour sky picture is a package of its own (ADR 0089): a box without it is a normal box. The setup route says which state it is in (`colour`), Settings > Sky says it in
@@ -10,6 +11,7 @@ test.describe('the colour sky picture package', () => {
   test.afterEach(async ({ page }) => { await page.unrouteAll({ behavior: 'ignoreErrors' }) })
 
   test('Settings > Sky says, in one calm line, that the colour picture is not installed and what installs it', async ({ page }) => {
+    await asLinuxBox(page) // the line is the Linux box's: a Mac or Windows app offers the download instead (ColourDownload)
     await page.route('**/api/sky/setup', (r) => r.fulfill({ contentType: 'application/json', body: JSON.stringify(setup({ state: 'missing' })) }))
     const asked: string[] = []
     page.on('request', (r) => { if (r.url().includes('/sky/colour/')) asked.push(r.url()) })
@@ -22,6 +24,7 @@ test.describe('the colour sky picture package', () => {
   })
 
   test('Settings > Sky names the version of the colour picture when the package is installed, and says nothing about installing it', async ({ page }) => {
+    await asLinuxBox(page) // the line is the Linux box's: a Mac or Windows app offers the download instead (ColourDownload)
     await page.route('**/api/sky/setup', (r) => r.fulfill({ contentType: 'application/json', body: JSON.stringify(setup({ state: 'ready', version: '0.1.0-beta.5' })) }))
     await page.goto('/#settings/sky')
     await expect(page.getByTestId('sky-colour-ready')).toHaveText('The colour sky picture is installed (version 0.1.0-beta.5).')

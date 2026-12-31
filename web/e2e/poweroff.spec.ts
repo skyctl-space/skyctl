@@ -1,5 +1,5 @@
 import { expect, Page, test } from '@playwright/test'
-import { resetSimulators, stopCapture } from './reset'
+import { resetSimulators, skipWhereUnsupported, stopCapture } from './reset'
 
 // Power the Pi off when a recording finishes by itself. The test server runs with SKYCTL_POWER_OFF_DRY_RUN (see playwright.config.ts): the power-off is
 // announced with a notice and never done, and the countdown is 4 s instead of 60.
@@ -10,7 +10,12 @@ const fresh = async (page: Page) => JSON.stringify((await status(page)).notices.
 const power = (page: Page) => page.getByRole('switch', { name: 'Power off the Pi when the recording finishes by itself' })
 
 test.describe('Power off the Pi when the recording finishes by itself', () => {
-  test.beforeEach(async ({ page }) => { await resetSimulators(page) })
+  test.beforeEach(async ({ page }) => {
+    await resetSimulators(page)
+    // a Mac or a Windows computer is never powered off by the box (it says so), so these tests have nothing to run there; the probe leaves the switch off
+    await skipWhereUnsupported(page, () => page.request.put('/api/power-off-when-done', { data: { enabled: true } }))
+    await page.request.put('/api/power-off-when-done', { data: { enabled: false } })
+  })
   test.afterEach(async ({ page }) => {
     await stopCapture(page)
     await page.request.put('/api/power-off-when-done', { data: { enabled: false } })

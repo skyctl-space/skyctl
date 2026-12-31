@@ -1,5 +1,6 @@
 import { expect, Page, request, test } from '@playwright/test'
 import { overflowing } from './overflow'
+import { skipOnDesktopApp } from './reset'
 
 // The fleet (ADR 0093): three servers, all started with SKYCTL_FLEET=1 (the third is only watched, in the last test). The page is served by box A (no password); box B has a password and is
 // added with its 6-digit code. Only two fresh servers can run this: B keeps its password.
@@ -134,6 +135,7 @@ test('a phone has a Scopes tab, by need', async ({ browser }) => {
 })
 
 test('the second box offers to join the other box’s hotspot, through the ordinary change with Keep', async ({ page }) => {
+  await skipOnDesktopApp(page, 'Joining a Wi-Fi network')
   await page.route('**/api/wifi/scan', (r) => r.fulfill({ json: { networks: [{ ssid: 'SkyCtl-garden-pi', signal: 80, security: 'WPA2', channel: 6, freq: '2437' }, { ssid: 'Home', signal: 70, security: 'WPA2', channel: 1, freq: '2412' }] } }))
   await page.goto(`${A}/#settings/wifi`)
   await page.getByTestId('wifi-join-box-start').click()
