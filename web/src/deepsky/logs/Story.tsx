@@ -1,5 +1,6 @@
 import { Fragment, useEffect, useState } from 'react'
 import { t } from '../../i18n'
+import { useBoxSrc } from '../../fleet/boxSrc'
 import { ToneIcon } from '../../components/ui'
 import { PanelMenu } from '../../shell/PanelFrame'
 import { formatTime } from '../../timeofday'
@@ -54,10 +55,12 @@ function Thumb({ runId, n, label }: { runId: string; n: number; label: string })
     const id = window.setTimeout(() => { setTries(wait); setWait(null) }, 2000)
     return () => window.clearTimeout(id)
   }, [wait])
+  // on a managed computer the picture is fetched from THAT computer with its key (ADR 0093); '' while it is on its way
+  const src = useBoxSrc(`/api/run/${encodeURIComponent(runId)}/frames/${n}/thumb.jpg?try=${tries}`)
   if (lost) return null
   return (
     <figure className="lg-thumb">
-      <span className="lg-pic"><img data-testid="logs-thumb" src={`/api/run/${encodeURIComponent(runId)}/frames/${n}/thumb.jpg?try=${tries}`} alt={label} onError={() => (tries < 5 ? setWait(tries + 1) : setLost(true))} /></span>
+      <span className="lg-pic">{src ? <img data-testid="logs-thumb" src={src} alt={label} onError={() => (tries < 5 ? setWait(tries + 1) : setLost(true))} /> : null}</span>
       <figcaption>{label}</figcaption>
     </figure>
   )
