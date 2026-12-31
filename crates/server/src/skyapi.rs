@@ -451,6 +451,13 @@ pub(crate) fn body_target(name: &str) -> Option<Target> {
     Body::ALL.into_iter().find(|b| b.name() == name).map(Target::Body)
 }
 
+/// Where to look in the page's words (#1388): the compass point (16), the height in fists (the page shows the degrees beside it) and the level
+/// (`below`, `low`, `above`, `overhead`); the sentence is the page's, by key (ADR 0053).
+pub(crate) fn look_json(alt_deg: f64, az_deg: f64) -> Value {
+    let l = skyctl_sky::look::look(alt_deg, az_deg);
+    json!({ "compass": l.compass, "fists": l.fists, "level": l.level.word() })
+}
+
 /// The visibility block of a target for a site at a time.
 fn visibility_json(target: Target, site: Site, t: f64, limit: f64, horizon: &crate::limits::Horizon) -> Value {
     // with a horizon the curve is finer (the target's azimuth moves along it) and each point says the floor there
@@ -462,7 +469,7 @@ fn visibility_json(target: Target, site: Site, t: f64, limit: f64, horizon: &cra
     json!({
         "site": { "lat_deg": site.lat_deg, "lon_deg": site.lon_east_deg },
         "t": secs(t), "limit_deg": limit,
-        "now": { "alt_deg": r3(r.alt_deg), "az_deg": r3(r.az_deg), "above_limit": r.alt_deg >= horizon.alt_at(r.az_deg).map_or(limit, |f| f.max(limit)) },
+        "now": { "alt_deg": r3(r.alt_deg), "az_deg": r3(r.az_deg), "above_limit": r.alt_deg >= horizon.alt_at(r.az_deg).map_or(limit, |f| f.max(limit)), "look": look_json(r.alt_deg, r.az_deg) },
         "state": state_word(r.events.visibility),
         "rise": r.events.rise.map(secs), "transit": r.events.transit.map(secs), "set": r.events.set.map(secs),
         "transit_alt_deg": r.events.transit_altitude_deg.map(r3),
@@ -1483,5 +1490,142 @@ mod tests {
                 assert!(!text.contains(word), "{} names {word}: the sky is not the engine's (issue #655)", f.display());
             }
         }
+    }
+
+    async fn put(app: &axum::Router, uri: &str, body: Value) -> (StatusCode, Value) {
+        let req = axum::http::Request::put(uri).header("content-type", "application/json").body(Body::from(body.to_string())).unwrap();
+        let r = app.clone().oneshot(req).await.unwrap();
+        let st = r.status();
+        let b = axum::body::to_bytes(r.into_body(), 4_000_000).await.unwrap();
+        (st, serde_json::from_slice(&b).unwrap_or(Value::Null))
+    }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+    async fn an_objects_place_comes_with_where_to_look_in_sixteen_points_and_fists() {
+        let r = rig("look");
+        let (s, _, v) = get(&r.app, &format!("/api/sky/visibility?ra_hours=5.588&dec_deg=-5.39&lat=51.5&lon=0&{T}")).await;
+        assert_eq!(s, StatusCode::OK, "{v}");
+        let now = &v["visibility"]["now"];
+        let (alt, az) = (now["alt_deg"].as_f64().unwrap(), now["az_deg"].as_f64().unwrap());
+        let l = &now["look"];
+        assert_eq!(l["compass"], json!(skyctl_sky::look::compass_point(az)), "{now}");
+        assert!(skyctl_sky::look::COMPASS.contains(&l["compass"].as_str().unwrap()));
+        assert_eq!(l["level"], json!(skyctl_sky::look::look(alt, az).level.word()));
+        if alt >= 10.0 && alt < 80.0 {
+            assert_eq!(l["fists"], json!((alt / 10.0).round() as i64));
+        }
+    }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+    async fn the_night_has_altitude_samples_every_ten_minutes() {
+        let r = rig("samples");
+        let (s, _, v) = get(&r.app, "/api/sky/night?date=2026-10-15&lat=51.5&lon=0").await;
+        assert_eq!(s, StatusCode::OK, "{v}");
+        let sm = &v["samples"];
+        assert_eq!(sm["step_s"], 600);
+        for k in ["sun", "moon"] {
+            assert_eq!(sm[k].as_array().unwrap().len(), 145, "{k}");
+        }
+        assert!(sm.get("target").is_none());
+        // the Sun is up at noon and down at midnight (the samples start at the local noon)
+        assert!(sm["sun"][0].as_f64().unwrap() > 10.0 && sm["sun"][72].as_f64().unwrap() < -20.0, "{}", sm["sun"]);
+        let (_, _, w) = get(&r.app, "/api/sky/night?date=2026-10-15&lat=51.5&lon=0&ra_hours=0.712&dec_deg=41.27").await;
+        assert_eq!(w["samples"]["target"].as_array().unwrap().len(), 145);
+        assert_eq!(get(&r.app, "/api/sky/night?lat=51.5&lon=0&ra_hours=1").await.0, StatusCode::BAD_REQUEST);
+    }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+    async fn what_is_coming_is_offline_checked_and_filtered() {
+        let r = rig("events");
+        // 1 Jan 2024 00:00 UTC, 30 days: the full Moon of 25 January at 17:54 UTC is in it
+        let (s, _, v) = get(&r.app, "/api/sky/events?from=1704067200&days=30&lat=51.5&lon=0").await;
+        assert_eq!(s, StatusCode::OK, "{v}");
+        let ev = v["events"].as_array().unwrap();
+        let full = ev.iter().find(|e| e["kind"] == "moon_phase" && e["phase"] == "full").expect("a full Moon");
+        assert!((full["t"].as_i64().unwrap() - 1706205240).abs() < 300, "{full}");
+        assert!(full["alt_deg"].is_number() && full["t_local"].is_string());
+        assert!(ev.windows(2).all(|w| w[0]["t"].as_i64() <= w[1]["t"].as_i64()));
+        // the default is eight weeks, and a kind filter keeps only that kind
+        let (_, _, d) = get(&r.app, "/api/sky/events?from=1704067200").await;
+        assert_eq!(d["days"], 56);
+        let (_, _, f) = get(&r.app, "/api/sky/events?from=1704067200&days=120&kinds=meteor_shower,solar_eclipse").await;
+        assert!(f["events"].as_array().unwrap().iter().all(|e| e["kind"] == "meteor_shower" || e["kind"] == "solar_eclipse"));
+        assert!(f["events"].as_array().unwrap().iter().any(|e| e["name"] == "quadrantids"));
+        // the eclipse of 8 April 2024 is the tracker's own for the place: a site in the path or out of it says so
+        let (_, _, e) = get(&r.app, "/api/sky/events?from=1712500000&days=10&kinds=solar_eclipse&lat=30&lon=-98").await;
+        let x = &e["events"][0];
+        assert_eq!((x["kind"].clone(), x["phase"].clone()), (json!("solar_eclipse"), json!("total")), "{e}");
+        assert_eq!(x["here"]["visible"], true, "{x}");
+        let (_, _, e2) = get(&r.app, "/api/sky/events?from=1712500000&days=10&kinds=solar_eclipse&lat=-35&lon=150").await;
+        assert_eq!(e2["events"][0]["here"]["visible"], false, "{e2}");
+        // no site: no heights
+        let (_, _, n) = get(&r.app, "/api/sky/events?from=1704067200&days=10").await;
+        assert!(n["events"][0].get("alt_deg").is_none() && n["site"].is_null());
+        // checks
+        for bad in ["kinds=nope", "days=0", "days=400", "from=-9999999999", "from=x"] {
+            assert_eq!(get(&r.app, &format!("/api/sky/events?{bad}")).await.0, StatusCode::BAD_REQUEST, "{bad}");
+        }
+    }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+    async fn the_moon_route_names_what_the_terminator_crosses() {
+        let r = rig("moon");
+        // 1969-07-20 20:17 UTC (Apollo 11): JPL says the Sun was over 102.79 east, so the colongitude is 347.21
+        let (s, _, v) = get(&r.app, "/api/sky/moon?t=-14182980&limit=60").await;
+        assert_eq!(s, StatusCode::OK, "{v}");
+        assert!((v["colongitude_deg"].as_f64().unwrap() - 347.21).abs() < 0.1, "{v}");
+        let (s, _, v) = get(&r.app, "/api/sky/moon?t=1706205240&limit=8").await;
+        assert_eq!(s, StatusCode::OK, "{v}");
+        // full Moon of 25 Jan 2024: the colongitude is about 90
+        assert!((v["colongitude_deg"].as_f64().unwrap() - 90.0).abs() < 9.0, "{v}");
+        let (_, _, q) = get(&r.app, "/api/sky/moon?t=1705550000&limit=8").await; // first quarter, 18 Jan 2024
+        assert!(q["colongitude_deg"].as_f64().unwrap() < 9.0 || q["colongitude_deg"].as_f64().unwrap() > 351.0, "{q}");
+        assert_eq!(q["terminator"], "sunrise");
+        let f = q["features"].as_array().unwrap();
+        assert!(!f.is_empty() && f.len() <= 8);
+        assert!(f.iter().all(|x| x["name"].is_string() && x["sun_alt_deg"].as_f64().unwrap() >= -2.0 && x["sun_alt_deg"].as_f64().unwrap() <= 12.0));
+        assert!(q["source"].as_str().unwrap().contains("Gazetteer"));
+        for bad in ["window_deg=0", "window_deg=31", "limit=0", "limit=61", "t=x", "t=-9999999999"] {
+            assert_eq!(get(&r.app, &format!("/api/sky/moon?{bad}")).await.0, StatusCode::BAD_REQUEST, "{bad}");
+        }
+    }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+    async fn the_sky_darkness_is_kept_and_not_set_ranks_exactly_as_before() {
+        let r = rig("darkness");
+        let q = "/api/sky/tonight?lat=40&lon=-100&date=2026-10-15&min_hours=0&min_alt_deg=10&limit=200";
+        let (_, _, before) = get(&r.app, q).await;
+        assert!(before["params"].get("sky").is_none(), "an unset sky leaves the answer as it was");
+        let ids = |v: &Value| v["objects"].as_array().unwrap().iter().map(|o| o["id"].as_str().unwrap().to_string()).collect::<Vec<_>>();
+        assert!(ids(&before).len() >= 3, "{}", ids(&before).len());
+        // not set, in every way of saying it
+        let (_, _, a) = get(&r.app, &format!("{q}&darkness=unknown")).await;
+        assert_eq!(a, before);
+        let (s, d) = put(&r.app, "/api/sky/darkness", json!({ "level": "unknown" })).await;
+        assert_eq!((s, d["set"].clone()), (StatusCode::OK, json!(false)), "{d}");
+        assert_eq!(get(&r.app, q).await.2, before);
+        // a city sky: kept, reported, and it can only lower an object, never raise it or drop it
+        let (s, d) = put(&r.app, "/api/sky/darkness", json!({ "level": "city" })).await;
+        assert_eq!((s, d["sky_mag_arcsec2"].clone()), (StatusCode::OK, json!(18.0)), "{d}");
+        assert_eq!(get(&r.app, "/api/sky/darkness").await.2["level"], "city");
+        let (_, _, city) = get(&r.app, q).await;
+        assert_eq!(city["params"]["sky"]["level"], "city");
+        let mut a1 = ids(&before);
+        let mut a2 = ids(&city);
+        a1.sort();
+        a2.sort();
+        assert_eq!(a1, a2, "the same objects, ranked differently");
+        assert_eq!(city["total"], before["total"]);
+        // a meter reading replaces the level
+        let (s, d) = put(&r.app, "/api/sky/darkness", json!({ "level": "city", "sqm": 21.3 })).await;
+        assert_eq!((s, d["sky_mag_arcsec2"].clone()), (StatusCode::OK, json!(21.3)));
+        // refused
+        for body in [json!({ "level": "Bortle 4" }), json!({}), json!({ "level": "dark", "sqm": 30 }), json!({ "level": "dark", "sqm": "x" })] {
+            assert_eq!(put(&r.app, "/api/sky/darkness", body.clone()).await.0, StatusCode::BAD_REQUEST, "{body}");
+        }
+        assert_eq!(get(&r.app, &format!("{q}&darkness=murky")).await.0, StatusCode::BAD_REQUEST);
+        // taking the setting away restores the old answer, byte for byte
+        put(&r.app, "/api/sky/darkness", json!({ "level": "unknown" })).await;
+        assert_eq!(get(&r.app, q).await.2, before);
     }
 }

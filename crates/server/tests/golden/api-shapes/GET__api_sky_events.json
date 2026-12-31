@@ -1,0 +1,25 @@
+{
+  "content_type": "application/json",
+  "request": "GET /api/sky/events",
+  "route": "GET /api/sky/events",
+  "shape": {
+    "days": "int",
+    "events": [
+      {
+        "body?": "string",
+        "kind": "string",
+        "moon_illuminated?": "float",
+        "name?": "string",
+        "other?": "string",
+        "phase?": "string",
+        "t": "int",
+        "t_local": "string",
+        "value?": "float",
+        "zhr?": "int"
+      }
+    ],
+    "from": "int",
+    "site": "null"
+  },
+  "status": 200
+}

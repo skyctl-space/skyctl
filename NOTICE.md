@@ -89,6 +89,10 @@ The sky map is skyview (<https://github.com/skyctl-space/skyview>), Copyright (c
 
 The positions of the Sun, the Moon and the planets, and the sky maths (`crates/sky`), are SkyCtl's own and MIT.
 
+## Names and places of features of the Moon (`crates/sky/src/moonterm.rs`)
+
+The names, the selenographic latitude and longitude and the diameters of the 307 features of the Moon that the terminator list can name (`GET /api/sky/moon`) are those of the Gazetteer of Planetary Nomenclature: International Astronomical Union Working Group for Planetary System Nomenclature, "Gazetteer of Planetary Nomenclature", published by the USGS Astrogeology Science Center, <https://planetarynames.wr.usgs.gov/>, read on 2026-12-31 (the Moon's `MOON_nomenclature_center_pts`). The Gazetteer's FAQ says that everything in it is in the public domain, with this citation. The selection is ours. The meteor showers' solar longitudes and rates (`crates/sky/src/coming.rs`) are facts from the International Meteor Organization's calendar (<https://www.imo.net/calendar/>).
+
 ## Device photos (`web/public/devices`)
 
 The cut-out photos of cameras, mounts and focusers in the device cards are the manufacturers' product photos (ZWO, Player One Astronomy, Sky-Watcher, iOptron; the HAE69C from a retailer's page), each with its page in `image_source` of `crates/server/data/catalog.json`. They stay the property of their owners and are shown only to identify the device in use; they are removed if a rights holder asks ([docs/reference/device-images.md](docs/reference/device-images.md)). No permission is on file: `scripts/licences.json` marks them `needs-owner-decision`.

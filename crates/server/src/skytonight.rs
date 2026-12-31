@@ -71,6 +71,8 @@ struct Ask {
     limit: usize,
     offset: usize,
     date: Option<(i64, i64, i64)>,
+    /// The site's sky (#1391): not set ranks exactly as before the setting existed.
+    sky: skyctl_sky::darkness::Sky,
 }
 
 fn parse_ask(p: &Params, now: f64) -> Result<Ask, SkyError> {
@@ -107,7 +109,7 @@ fn parse_ask(p: &Params, now: f64) -> Result<Ask, SkyError> {
         None => None,
         Some(s) => Some(parse_date(s, now).ok_or_else(|| bad("error.sky.bad_date", &[]))?),
     };
-    Ok(Ask { min_alt, min_hours, types, max_mag, limit, offset, date })
+    Ok(Ask { min_alt, min_hours, types, max_mag, limit, offset, date, sky: Default::default() })
 }
 
 /// `YYYY-MM-DD`, a real day within 100 years of now.
@@ -382,6 +384,9 @@ fn tonight_answer(sky: &Sky, site: Site, t0: f64, a: &Ask, horizon: &Horizon) ->
         .map(|(c, o, target)| {
             let t = c.best.map_or(t0 + 43200.0, |b| b.0);
             let penalty = moon_penalty(illuminated, moon.alt_az(site, t).0 > 0.0, moon_separation_deg(target, site, t), o.kind);
+            // the sky's own discount (#1391): zero, and the Moon's penalty untouched to the bit, when the darkness is not set
+            let lp = skyctl_sky::darkness::penalty(a.sky, moon_sensitivity(o.kind), o.mag, o.major_arcmin, o.minor_arcmin);
+            let penalty = skyctl_sky::darkness::combine(penalty, lp);
             (ranked_half_hours(c.hours, penalty), c, o, target)
         })
         .collect();
@@ -417,7 +422,12 @@ fn tonight_answer(sky: &Sky, site: Site, t0: f64, a: &Ask, horizon: &Horizon) ->
 }
 
 fn params_json(a: &Ask) -> Value {
-    json!({ "min_alt_deg": a.min_alt, "min_hours": a.min_hours, "types": a.types, "max_mag": a.max_mag, "limit": a.limit, "offset": a.offset })
+    let mut v = json!({ "min_alt_deg": a.min_alt, "min_hours": a.min_hours, "types": a.types, "max_mag": a.max_mag, "limit": a.limit, "offset": a.offset });
+    // only when set, so that an answer without it is the answer there always was
+    if a.sky.is_set() {
+        v["sky"] = json!({ "level": a.sky.level.word(), "sqm": a.sky.sqm, "sky_mag_arcsec2": a.sky.sky_mag() });
+    }
+    v
 }
 
 /// The answer when there is no site: 200, not an error (a page shows its empty state from the key).
@@ -442,11 +452,25 @@ pub async fn tonight(State(st): State<AppState>, Query(q): Query<HashMap<String,
         };
         Ok((a, list, place(&p, &st)?))
     })();
-    let (a, list, site) = match parsed {
+    let (mut a, list, site) = match parsed {
         Ok(v) => v,
         Err(e) => return respond(Err(e), pack),
     };
+    // the site's sky: the box's setting, or `darkness=` (and `sqm=`) to see what another sky would do
+    a.sky = crate::skycoming::read_darkness(st.storage.config_file());
+    if let Some(w) = p.0.get("darkness") {
+        match skyctl_sky::darkness::Darkness::from_word(w) {
+            Some(l) => a.sky = skyctl_sky::darkness::Sky { level: l, sqm: None },
+            None => return respond(Err(bad("error.sky.bad_darkness", &[])), pack),
+        }
+    }
+    match p.num("sqm", 15.0, 23.0) {
+        Ok(Some(v)) => a.sky.sqm = Some(v),
+        Ok(None) => {}
+        Err(e) => return respond(Err(e), pack),
+    }
     let Some(site) = site else { return no_site() };
+    let sky_key = if a.sky.is_set() { format!("{}:{:?}", a.sky.level.word(), a.sky.sqm) } else { "-".to_string() };
     let t0 = night_t0(site, a.date, now);
     let pack_version = match sky.pack_info() {
         v if v["state"] == "ready" => v["version"].as_str().unwrap_or("").to_string(),
@@ -457,7 +481,7 @@ pub async fn tonight(State(st): State<AppState>, Query(q): Query<HashMap<String,
     let rec = recording(&st);
     let r = match list {
         None => {
-            let key = format!("tonight|{}|{night}|{}|{}|{}|{}|{}|{}|{}|{pack_version}|u{}|{}", site_key(Some(site)), a.min_alt, a.min_hours, a.types.join(","), mag_key(a.max_mag), a.limit, a.offset, "-", sky.store.objects_rev(), horizon.key());
+            let key = format!("tonight|{}|{night}|{}|{}|{}|{}|{}|{}|{}|{pack_version}|u{}|{}|{sky_key}", site_key(Some(site)), a.min_alt, a.min_hours, a.types.join(","), mag_key(a.max_mag), a.limit, a.offset, "-", sky.store.objects_rev(), horizon.key());
             let a2 = a.clone();
             sky.run(key, FOREVER, rec, move |sky| tonight_answer(sky, site, t0, &a2, &horizon)).await
         }

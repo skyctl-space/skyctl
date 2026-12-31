@@ -44,6 +44,17 @@ fn limit(z: &dyn Zone, l: &SunLimit) -> Value {
 
 /// The night that starts at `t0` (a local mean solar noon), in `z`'s local times.
 pub fn night_facts(site: Site, t0: f64, z: &dyn Zone) -> Value {
+    night_facts_with(site, t0, z, None)
+}
+
+/// The altitude of a body every 10 minutes from `t0` for 24 hours, 145 values to a tenth of a degree.
+const SAMPLE_STEP_S: f64 = 600.0;
+fn altitudes(t0: f64, f: impl Fn(f64) -> f64) -> Vec<f64> {
+    (0..=144).map(|i| (f(t0 + f64::from(i) * SAMPLE_STEP_S) * 10.0).round() / 10.0).collect()
+}
+
+/// `night_facts` and, with a `target`, the altitude samples of that target too (`samples.target`).
+pub fn night_facts_with(site: Site, t0: f64, z: &dyn Zone, target: Option<Target>) -> Value {
     let t1 = t0 + 86400.0;
     let mut twi = serde_json::Map::new();
     for (w, l) in twilights(site, t0) {
@@ -61,9 +72,19 @@ pub fn night_facts(site: Site, t0: f64, z: &dyn Zone) -> Value {
     let mid = t0 + 43200.0;
     let ph = moon_phase(mid);
     let (y, m, d, ..) = civil_from_unix(t0 + site.lon_east_deg / 15.0 * 3600.0);
+    let moon_t = Target::Body(Body::Moon);
+    let mut samples = json!({
+        "start": t0.round() as i64, "step_s": SAMPLE_STEP_S as i64,
+        "sun": altitudes(t0, |t| skyctl_sky::twilight::sun_altitude(site, t)),
+        "moon": altitudes(t0, |t| moon_t.alt_az(site, t).0),
+    });
+    if let Some(tg) = target {
+        samples["target"] = json!(altitudes(t0, |t| tg.alt_az(site, t).0));
+    }
     json!({
         "site": { "lat_deg": site.lat_deg, "lon_deg": site.lon_east_deg },
         "date": format!("{y:04}-{m:02}-{d:02}"),
+        "samples": samples,
         "window": { "start": at(z, t0), "end": at(z, t1) },
         "twilight": twi,
         "dark": dark.iter().map(|i| span(z, i)).collect::<Vec<_>>(),
@@ -85,9 +106,15 @@ pub async fn night(State(st): State<AppState>, Query(q): Query<HashMap<String, S
             None => None,
             Some(s) => Some(parse_date(s, now).ok_or_else(|| bad("error.sky.bad_date", &[]))?),
         };
-        Ok((date, place(&p, &st)?))
+        // a target's samples: its J2000 place, both or neither
+        let tg = match (p.num("ra_hours", 0.0, 24.0)?, p.num("dec_deg", -90.0, 90.0)?) {
+            (Some(ra), Some(dec)) => Some(Target::fixed(ra, dec)),
+            (None, None) => None,
+            _ => return Err(bad("error.sky.bad_number", &[("name", "ra_hours and dec_deg together".into()), ("min", "-".into()), ("max", "-".into())])),
+        };
+        Ok((date, place(&p, &st)?, tg))
     })();
-    let (date, site) = match parsed {
+    let (date, site, tg) = match parsed {
         Ok(v) => v,
         Err(e) => return respond(Err(e), pack),
     };
@@ -95,9 +122,10 @@ pub async fn night(State(st): State<AppState>, Query(q): Query<HashMap<String, S
         return Json(json!({ "site": null, "reason_key": "error.sky.no_site", "dark": [] })).into_response();
     };
     let t0 = night_t0(site, date, now);
-    let key = format!("night|{}|{}", site_key(Some(site)), (t0 / 60.0).round() as i64);
+    let tkey = tg.map_or("-".to_string(), |t| format!("{t:?}"));
+    let key = format!("night|{}|{}|{tkey}", site_key(Some(site)), (t0 / 60.0).round() as i64);
     let rec = crate::skyapi::recording(&st);
-    let r = Sky::run(&sky, key, FOREVER, rec, move |_| Ok(night_facts(site, t0, &chrono::Local))).await;
+    let r = Sky::run(&sky, key, FOREVER, rec, move |_| Ok(night_facts_with(site, t0, &chrono::Local, tg))).await;
     respond(r, pack)
 }
 
