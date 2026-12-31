@@ -93,7 +93,7 @@ function Power({ f, cooler, onDone }: { f: ComputerFacts; cooler: Cooler | null;
         <div className="confirm" role="alertdialog" aria-label={t(asking === 'restart' ? 'computer.restart' : 'computer.shutdown')} data-testid="cmp-ask">
           <p>{t(asking === 'restart' ? 'computer.ask_restart' : 'computer.ask_shutdown')}</p>
           {asking === 'shutdown' && f.actions.has_ports && (
-            <Switch label={t('computer.ports_off_first')} checked={portsOff} onChange={setPortsOff} hint={f.actions.ports_on > 0 ? t('computer.ports_off_first_hint', { count: f.actions.ports_on }) : t('computer.ports_off_first_none')} />
+            <Switch label={t('computer.ports_off_first')} checked={portsOff && f.actions.ports_on > 0} disabled={f.actions.ports_on === 0} onChange={setPortsOff} hint={f.actions.ports_on > 0 ? t('computer.ports_off_first_hint', { count: f.actions.ports_on }) : t('computer.ports_off_first_none')} />
           )}
           {asking === 'shutdown' && cold && cooler && (
             <Switch label={t('computer.warm_first')} checked={warm} onChange={setWarm} hint={t(cooler.power_pct != null ? 'computer.warm_first_hint' : 'computer.warm_first_hint_nopower', { temp: cooler.temp_c != null ? cooler.temp_c.toFixed(0) : '?', power: cooler.power_pct != null ? Math.round(cooler.power_pct) : 0, minutes: warmupDefault(cooler) })} />

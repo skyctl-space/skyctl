@@ -304,6 +304,8 @@
   "calibrationmodal.entries_still_have": "entrées ont encore",
   "calibrationmodal.entry_still_has": "entrée a encore",
   "calibrationmodal.flat_applied": "Flat appliqué",
+  "cameratab.binning_off": "non",
+  "cameratab.binning_summary": "binning {mode}",
   "cameratab.cooler_on_ask": "Le refroidissement est allumé : le capteur est à {temp} °C, {power} % de puissance. Une caméra laissée sous tension peut continuer à refroidir quand SkyCtl la lâche, sans aucune régulation. Réchauffez-la d'abord, puis débranchez-la.",
   "cameratab.cooler_on_ask_nopower": "Le refroidissement est allumé : le capteur est à {temp} °C. Une caméra laissée sous tension peut continuer à refroidir quand SkyCtl la lâche, sans aucune régulation. Réchauffez-la d'abord, puis débranchez-la.",
   "cameratab.cooler_on_qhy": "Les caméras QHY le font. QHY conseille de baisser le refroidissement progressivement avant de couper son alimentation.",
