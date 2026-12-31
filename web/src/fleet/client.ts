@@ -5,7 +5,9 @@ import { tr } from '../i18n'
 import { homeFetch } from './managed'
 
 /** Another box, as this browser remembers it. The key is kept here and nowhere else. */
-export interface Peer { box_id: string; name: string; origin: string; token: string; rights: Rights; scope_id: string }
+export interface Peer { box_id: string; name: string; origin: string; token: string; rights: Rights; scope_id: string
+  /** keep trying to reach it for ever (until Stop retrying); off by default, an added box is tried six times */
+  keep?: boolean }
 /** What the key may do there, as the box said when it made it (ADR 0093): that box's admin chose it with the code. */
 export type Rights = 'watch' | 'manage'
 /** One mount and everything on it; a box by itself is a scope of one head. */
@@ -36,7 +38,7 @@ const KEY = 'skyctl.fleet'
 export function loadPeers(): Peer[] {
   try {
     const v = JSON.parse(window.localStorage.getItem(KEY) ?? '[]') as unknown
-    return Array.isArray(v) ? v.filter((p): p is Peer => !!p && typeof p.box_id === 'string' && typeof p.origin === 'string' && typeof p.token === 'string').map((p) => ({ ...p, rights: p.rights === 'manage' ? 'manage' : 'watch', scope_id: p.scope_id ?? '' })) : []
+    return Array.isArray(v) ? v.filter((p): p is Peer => !!p && typeof p.box_id === 'string' && typeof p.origin === 'string' && typeof p.token === 'string').map((p) => ({ ...p, rights: p.rights === 'manage' ? 'manage' : 'watch', scope_id: p.scope_id ?? '', keep: p.keep === true })) : []
   } catch { return [] }
 }
 export function storePeers(list: Peer[]): void { window.localStorage.setItem(KEY, JSON.stringify(list)) }

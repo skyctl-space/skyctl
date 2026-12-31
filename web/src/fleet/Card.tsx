@@ -1,11 +1,12 @@
 // One scope on the all-scopes screen (mockup 02-fleet-ipad): its rig drawing, the last picture and its age, what it does now, the guiding number,
 // sensor and drive, tonight's targets, what needs saying, and Open. There is no control of the mount here: rescue is on the scope's own screen.
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { t, tr } from '../i18n'
 import { Drawing } from '../drawing/Drawing'
 import { builtin, guessType, tubeSize } from '../drawing/builtins'
 import { goTo } from '../shell/route'
-import { Box, reconnect, removePeer } from './store'
+import { Switch } from '../components/ui'
+import { Box, reconnect, removePeer, setKeepTrying, stopRetrying } from './store'
 import type { Glance, Problem } from './client'
 import { scopeHref } from './managed'
 
@@ -58,6 +59,17 @@ function Targets({ g }: { g: Glance }) {
   )
 }
 
+/** The seconds until `at` (ms), counted down on the screen. */
+function useSecondsTo(at: number | null): number | null {
+  const [, tick] = useState(0)
+  useEffect(() => {
+    if (at == null) return
+    const id = window.setInterval(() => tick((n) => n + 1), 500)
+    return () => window.clearInterval(id)
+  }, [at])
+  return at == null ? null : Math.max(1, Math.ceil((at - Date.now()) / 1000))
+}
+
 export function Card({ box, onPair }: { box: Box; onPair: (origin: string) => void }) {
   const [asking, setAsking] = useState(false)
   const [kept, setKept] = useState(false)
@@ -66,6 +78,7 @@ export function Card({ box, onPair }: { box: Box; onPair: (origin: string) => vo
   const name = nameOf(box)
   const serverNow = g ? g.server_time_unix_ms + (box.seen ? Date.now() - box.seen : 0) : null
   const rms = g?.guide?.rms_arcsec ?? null
+  const retryIn = useSecondsTo(box.retryAt)
   return (
     <article className={`fleet-card ${stateTone(box)}`} data-testid="fleet-card" data-box={box.peer?.box_id ?? 'home'} aria-label={scopeOf(box)}>
       <header>
@@ -75,6 +88,9 @@ export function Card({ box, onPair }: { box: Box; onPair: (origin: string) => vo
         {box.peer && <span className="fleet-right">{box.peer.rights === 'manage' ? t('fleet.right_manage') : t('fleet.right_watch')}</span>}
       </header>
       {box.problem && <p className="fleet-problem" role="status">{problemText(box.problem, scopeOf(box))}{box.seen ? ` ${t('fleet.last_heard', { when: ago(Date.now() - box.seen) })}` : ''}</p>}
+      {box.problem && box.problem !== 'unpaired' && (retryIn != null || box.stopped) && (
+        <p className="fleet-retry" role="status" data-testid="fleet-retry">{box.stopped ? t('fleet.retry_stopped') : t('fleet.retry_in', { n: String(retryIn) })}</p>
+      )}
       {g && (
         <div className="fleet-body">
           <div className="fleet-pics">
@@ -93,6 +109,7 @@ export function Card({ box, onPair }: { box: Box; onPair: (origin: string) => vo
           {g.alerts[0] && <p className={`fleet-alert ${g.alerts[0].level}`}>{tr(g.alerts[0].key, g.alerts[0].params, g.alerts[0].text)}</p>}
         </div>
       )}
+      {box.peer?.token && <Switch label={t('fleet.keep_trying')} checked={!!box.peer.keep} onChange={(on) => setKeepTrying(box.peer!, on)} hint={t('fleet.keep_trying_hint')} />}
       {kept && <p className="fleet-problem" role="alert">{t('fleet.forget_admin')}</p>}
       <footer>
         {asking && box.peer ? (
@@ -104,6 +121,7 @@ export function Card({ box, onPair }: { box: Box; onPair: (origin: string) => vo
         ) : (
           <div className="btnrow tight">
             {box.peer && <button type="button" onClick={() => setAsking(true)}>{t('fleet.forget')}</button>}
+            {box.retryAt != null && <button type="button" data-testid="fleet-stop-retry" onClick={() => stopRetrying(box.peer)}>{t('fleet.stop_retrying')}</button>}
             {box.problem && box.problem !== 'unpaired' && <button type="button" onClick={() => reconnect(box.peer)}>{t('fleet.reconnect')}</button>}
             {box.peer && (box.problem === 'unpaired' || box.problem === 'key') && <button type="button" className="primary" onClick={() => onPair(box.peer!.origin)}>{t('fleet.pair_browser')}</button>}
             {box.peer?.rights === 'manage' && box.peer.token && !box.problem && <a className="fleet-open" data-testid="fleet-manage" href={scopeHref(box.peer.box_id, '#/monitor')}>{t('fleet.plan_named', { name })}</a>}

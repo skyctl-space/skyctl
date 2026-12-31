@@ -31,7 +31,8 @@
 .fleet-strip li { flex: 1; text-align: center; font-size: 11px; border: 1px solid var(--control-line); border-radius: 4px; color: var(--muted); }
 .fleet-strip li.done { background: var(--raised); }
 .fleet-strip li.now { border-color: var(--accent); border-width: 2px; color: var(--fg); font-weight: 700; }
-.fleet-alert, .fleet-problem { margin: 0; }
+.fleet-alert, .fleet-problem, .fleet-retry { margin: 0; }
+.fleet-retry { color: var(--muted); font-size: 0.9em; }
 .fleet-alert.error, .fleet-problem { color: var(--bad); }
 .fleet-alert.warning { color: var(--warn); }
 .fleet-card footer { margin-top: auto; }

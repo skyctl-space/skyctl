@@ -200,6 +200,10 @@ A phone shows **status, the rescue set and the logs**, nothing that edits the pl
 
 Each telescope keeps its own computer. One of them serves the page you use, and **All scopes** (in the name of the rig, top left; on a phone the **Scopes** tab) shows every computer you added: what needs you first, its picture, guiding, sensor, drive and tonight's targets. Nothing can be moved from that screen: **Open** goes to the computer's own page, and **Back to All scopes** there brings you back.
 
+### When a computer does not answer
+
+Its card says so and when the next try is (**Trying again in 5 s**). The pauses between tries are 1, 2, 5, 15, 30 and 60 seconds, then every 60 seconds. The computer that serves the page is tried like this until it answers. A computer you added is tried those six times and then left alone: the card says **Stopped trying**, and **Reconnect** starts again. Turn on **Keep trying** on its card to have it tried every 60 seconds for as long as the page is open. **Stop retrying** on the card ends the tries of any computer until you press **Reconnect**.
+
 ### Run another telescope's nights from this page
 
 What your page may do on another computer is decided **on that computer**, when you make its code (Settings, Security, **Add a device**):

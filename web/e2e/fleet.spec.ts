@@ -459,3 +459,66 @@ test('a narrow window keeps the managed box and asks, a plan that switches off s
   await expect(page.getByTestId('fleet-dropped')).toContainText('garden-pi')
   await dome.dispose()
 })
+
+// A box that does not answer is tried after 1, 2, 5, 15, 30 and 60 s (issue 480). The clock is the page's own, moved by the test, so nothing waits for real time.
+async function silentBox(page: Page, keep: boolean) {
+  let hellos = 0
+  await page.route(`${C}/**`, (route) => { if (new URL(route.request().url()).pathname === '/api/hello') hellos += 1; void route.abort() })
+  await page.clock.install()
+  // the page's policy names only the boxes this computer remembers
+  await page.request.post(`${A}/api/fleet/peers`, { headers: { origin: A }, data: { origin: C, box_id: 'ghost-box', name: 'ghost', scope_id: '' } })
+  await page.goto(`${A}/#fleet`)
+  const peer = { box_id: 'ghost-box', name: 'ghost', origin: C, token: 'not-a-key', rights: 'watch', scope_id: '', keep }
+  await page.evaluate((p) => localStorage.setItem('skyctl.fleet', JSON.stringify([p])), peer)
+  await page.reload()
+  const card = page.locator('[data-testid="fleet-card"][data-box="ghost-box"]')
+  return { card, hellos: () => hellos, run: (s: number) => page.clock.runFor(s * 1000) }
+}
+
+test.describe('a silent box', () => {
+  test.afterEach(async ({ page }) => { await page.request.delete(`${A}/api/fleet/peers`, { headers: { origin: A }, data: { origin: C } }).catch(() => undefined) })
+
+  test('a silent box is tried after 1, 2, 5, 15, 30 s, then left alone with a way back', async ({ page }) => {
+    const { card, hellos, run } = await silentBox(page, false)
+    await expect.poll(hellos).toBe(1)
+    await expect(card.getByTestId('fleet-retry')).toContainText('Trying again in')
+    let n = 1
+    for (const gap of [1, 2, 5, 15, 30]) {
+      await run(gap - 1)
+      expect(hellos()).toBe(n)
+      await run(1)
+      n += 1
+      await expect.poll(hellos).toBe(n)
+    }
+    // the sixth failure ends the tries: it says so, and Reconnect asks again
+    await expect(card.getByTestId('fleet-retry')).toHaveText('Stopped trying. Press Reconnect to try again.')
+    await expect(card.getByTestId('fleet-stop-retry')).toHaveCount(0)
+    await run(200)
+    expect(hellos()).toBe(n)
+    await card.getByRole('button', { name: 'Reconnect' }).click()
+    await expect.poll(hellos).toBe(n + 1)
+    await expect(card.getByTestId('fleet-retry')).toContainText('Trying again in')
+  })
+
+  test('with Keep trying the 60 s step repeats until Stop retrying', async ({ page }) => {
+    const { card, hellos, run } = await silentBox(page, true)
+    await expect.poll(hellos).toBe(1)
+    let n = 1
+    for (const gap of [1, 2, 5, 15, 30, 60, 60]) {
+      await run(gap - 1)
+      expect(hellos()).toBe(n)
+      await run(1)
+      n += 1
+      await expect.poll(hellos).toBe(n)
+    }
+    await expect(card.getByLabel('Keep trying')).toBeChecked()
+    await card.getByTestId('fleet-stop-retry').click()
+    await expect(card.getByTestId('fleet-retry')).toHaveText('Stopped trying. Press Reconnect to try again.')
+    await run(300)
+    expect(hellos()).toBe(n)
+    // switching Keep trying off and on again asks at once
+    await card.getByLabel('Keep trying').uncheck()
+    await card.getByLabel('Keep trying').check()
+    await expect.poll(hellos).toBe(n + 1)
+  })
+})
