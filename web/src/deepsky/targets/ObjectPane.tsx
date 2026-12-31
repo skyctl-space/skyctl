@@ -104,7 +104,7 @@ export function ObjectBody({ c }: { c: PanelCtx }) {
       {x && doc && (
         <p className="ob-in" data-testid="plan-card-in"><TargetDisc n={idx + 1} hidden /><span data-testid="plan-card-position">{t('plan.card.target_of', { n: idx + 1, total: doc.form.targets.length, plan: doc.name })}{x.enabled === false ? ` ${t('plan.card.off')}` : ''}{info?.start && info.end ? ` ${t('plan.list.window', { start: clock(info.start.t, tz), end: clock(info.end.t, tz) })}` : ''}</span></p>
       )}
-      <div className="btnrow ob-actions">
+      <div className={`btnrow ob-actions${scopes.length ? ' ob-multi' : ''}`}>
         {x ? <button type="button" data-testid="plan-edit-seq" onClick={openNight}>{t('plan.card.edit_seq')}</button> : <PlanActions id={o.id} name={o.name} phone={c.phone} addOnly addLabel={scopes.length && scopeName() ? t('fleet.add_named_night', { name: scopeName()! }) : undefined} />}
         <button type="button" data-testid="ds-to-frame" disabled={c.phone} onClick={() => { setSelection('frame', o.id); goTo('#/frame') }}>{t('targets.frame_it')}</button>
         <AddElsewhere id={o.id} name={o.name} others={scopes} />

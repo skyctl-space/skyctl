@@ -13,7 +13,8 @@ import './fleet.css'
 const OVER = ['done', 'ended', 'stopped', 'failed']
 
 function RunLine({ box }: { box: Box }) {
-  const [asking, setAsking] = useState(false)
+  const [asking, setAsking] = useState<'skip' | 'end' | 'abort' | null>(null)
+  const [menu, setMenu] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const g = box.glance
   const r = g?.run && !OVER.includes(g.run.state) ? g.run : null
@@ -21,17 +22,18 @@ function RunLine({ box }: { box: Box }) {
   const paused = g?.state === 'paused'
   const dead = box.problem === 'key' || box.problem === 'fleet_off'
   const act = (path: string, body?: unknown) => {
-    setError(null); setAsking(false)
+    setError(null); setAsking(null); setMenu(false)
     boxClient(box.peer).api('POST', path, body).catch((e: unknown) => setError(e instanceof FleetError ? problemText(e.problem, name) : (e as Error).message))
   }
+  const question = asking && r ? (asking === 'skip' ? t('fleet.skip_ask', { target: r.target ?? r.plan, name }) : t(asking === 'end' ? 'fleet.end_ask' : 'fleet.abort_ask', { name })) : ''
   return (
     <div className="scope-run">
       <span className={`fleet-state ${stateTone(box)}`}>{stateWord(box)}</span>
       {asking && r ? (
-        <div className="btnrow tight" role="alertdialog" aria-label={t('fleet.skip_ask', { target: r.target ?? r.plan, name })}>
-          <p>{t('fleet.skip_ask', { target: r.target ?? r.plan, name })}</p>
-          <button type="button" autoFocus onClick={() => setAsking(false)}>{t('confirm.cancel')}</button>
-          <button type="button" className="danger" onClick={() => act('/run/active/skip', { confirm: true })}>{t('fleet.skip_on', { name })}</button>
+        <div className="btnrow tight" role="alertdialog" aria-label={question}>
+          <p>{question}</p>
+          <button type="button" autoFocus onClick={() => setAsking(null)}>{t('confirm.cancel')}</button>
+          <button type="button" className="danger" data-testid={`scope-${asking}-go`} onClick={() => (asking === 'skip' ? act('/run/active/skip', { confirm: true }) : asking === 'end' ? act('/run/active/end', { confirm: true }) : act('/night/plan/stop'))}>{t(`fleet.${asking}_on`, { name })}</button>
         </div>
       ) : (
         <>
@@ -40,7 +42,18 @@ function RunLine({ box }: { box: Box }) {
             : t('fleet.doing_target', { target: r.target ?? r.plan })}</p>
           <div className="btnrow tight">
             {r && <button type="button" disabled={dead} onClick={() => act(paused ? '/run/active/resume' : '/run/active/pause')}>{paused ? t('fleet.resume') : t('fleet.pause')}</button>}
-            {r && <button type="button" disabled={dead} onClick={() => setAsking(true)}>{t('fleet.skip')}</button>}
+            {r && <button type="button" disabled={dead} onClick={() => setAsking('skip')}>{t('fleet.skip')}</button>}
+            {r && (
+              <span className="scope-more">
+                <button type="button" disabled={dead} aria-haspopup="menu" aria-expanded={menu} aria-label={t('fleet.more_on', { name })} data-testid="scope-more" onClick={() => setMenu(!menu)}>{t('runbar.more_short')}</button>
+                {menu && (
+                  <div className="scope-menu" role="menu" data-testid="scope-menu">
+                    <button type="button" role="menuitem" data-testid="scope-end" onClick={() => { setMenu(false); setAsking('end') }}>{t('runbar.end')}</button>
+                    <button type="button" role="menuitem" className="danger" data-testid="scope-abort" onClick={() => { setMenu(false); setAsking('abort') }}>{t('deepsky.abort')}</button>
+                  </div>
+                )}
+              </span>
+            )}
             <button type="button" disabled={dead} className="stop" aria-label={t('fleet.stop_motion_on', { name })} onClick={() => act('/mount/stop')}>{t('deepsky.stop_motion')}</button>
           </div>
         </>
