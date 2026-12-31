@@ -3,7 +3,9 @@
   "request": "DELETE /api/fleet/key",
   "route": "DELETE /api/fleet/key",
   "shape": {
-    "error": "string"
+    "error": "string",
+    "key": "string",
+    "params": {}
   },
-  "status": 404
+  "status": 400
 }

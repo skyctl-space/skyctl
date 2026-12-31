@@ -15,7 +15,7 @@ fn fleet_box(name: &str) -> T {
     let (h, _t) = crate::engine::spawn(storage.clone(), Default::default(), Default::default());
     storage.protect(&dir.join("state"));
     let acc = Access::new(&dir.join("state"), h.journal.clone());
-    let app = router(AppState { engine: h.clone(), storage, stretch: Default::default(), demand: Default::default(), opts: Options { fleet: true, ..Default::default() }, access: acc.clone() }, dir.clone());
+    let app = router(AppState { engine: h.clone(), storage, stretch: Default::default(), demand: Default::default(), opts: Default::default(), access: acc.clone() }, dir.clone());
     T { app, acc, h, dir }
 }
 
@@ -53,30 +53,26 @@ fn bearer(token: &str) -> String {
     format!("Bearer {token}")
 }
 
+/// No environment variable, no flag (ADR 0093, addendum of 2026-12-31): a box that was just made, with nothing set, has the fleet.
 #[tokio::test]
-async fn with_the_fleet_off_a_box_is_as_it_was() {
-    let t = boxed("fleet-off");
+async fn a_fresh_box_answers_the_fleet_routes_with_nothing_set() {
+    let t = boxed("fleet-fresh");
     let admin = t.set_password(PW).await;
-    // no preflight, no pairing from another page, even with a good code
-    assert_eq!(allowed(&preflight(&t, "/api/auth/pair", HOME).await), None);
-    let c = code(&t, &admin).await;
-    let r = t.send("POST", "/api/auth/pair", &[("origin", HOME)], Some(json!({ "code": c, "token": true }))).await;
-    assert_eq!((r.status, allowed(&r)), (StatusCode::FORBIDDEN, None), "{}", r.text);
-    // the routes are not there
     for (m, p) in [("GET", "/api/glance"), ("GET", "/api/fleet/peers"), ("GET", "/api/boxes/nearby")] {
-        assert_eq!(t.browser(&admin, m, p, None).await.status, StatusCode::NOT_FOUND, "{p}");
+        assert_eq!(t.browser(&admin, m, p, None).await.status, StatusCode::OK, "{p}");
     }
-    assert_eq!(t.browser(&admin, "POST", "/api/fleet/peers", Some(json!({ "origin": OTHER }))).await.status, StatusCode::NOT_FOUND);
-    // a list left in the file from a run with the fleet on is not used: no header names it
-    t.acc.store.set_fleet_peers(vec![skyctl_access::store::FleetPeer { origin: OTHER.to_string(), ..Default::default() }]).unwrap();
+    let r = t.browser(&admin, "POST", "/api/fleet/peers", Some(json!({ "origin": OTHER }))).await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.text);
     let page = t.browser(&admin, "GET", "/", None).await;
-    assert!(!page.headers["content-security-policy"].to_str().unwrap().contains("dome-nuc"));
-    // a key bound to an origin is not an allowed origin
-    let (key, _) = t.acc.store.create_token_for_origin("home", Some(30), Some(HOME), None, skyctl_access::unix_now()).unwrap();
-    let r = t.send("GET", "/api/status", &[("origin", HOME), ("authorization", &bearer(&key))], None).await;
-    assert_eq!(allowed(&r), None);
-    assert_eq!(allowed(&preflight(&t, "/api/status", HOME).await), None);
-    assert!(t.send("GET", "/api/status", &[("cookie", &admin), ("origin", ORIGIN)], None).await.json.get("fleet").is_none());
+    assert!(page.headers["content-security-policy"].to_str().unwrap().contains("dome-nuc"), "the policy names a peer for a signed-in caller");
+    // another box's page pairs with a code, and its key is bound to that page
+    let key = pair_from(&t, &admin, HOME).await;
+    assert_eq!(t.send("GET", "/api/glance", &[("origin", HOME), ("authorization", &bearer(&key))], None).await.status, StatusCode::OK);
+    assert_eq!(allowed(&preflight(&t, "/api/auth/pair", HOME).await), Some(HOME));
+    // and `/api/hello` and the status say so for older pages
+    let hello = t.send("GET", "/api/hello", &[], None).await.json;
+    assert_eq!(hello["fleet"], json!(true));
+    assert_eq!(t.send("GET", "/api/status", &[("cookie", &admin), ("origin", ORIGIN)], None).await.json["fleet"], json!(true));
 }
 
 #[tokio::test]
@@ -224,7 +220,7 @@ async fn the_glance_carries_nothing_private() {
     assert_eq!(r.json["state"], "idle");
 }
 
-/// The key of another box's page only watches (owner's decision 2026-12-23): whatever its role, with or without an Origin, and suspended with the fleet off.
+/// The key of another box's page only watches (owner's decision 2026-12-23): whatever its role, with or without an Origin.
 #[tokio::test]
 async fn a_fleet_key_only_watches() {
     let t = fleet_box("fleet-watch");
@@ -249,10 +245,6 @@ async fn a_fleet_key_only_watches() {
         assert!(r.status != StatusCode::FORBIDDEN && r.status != StatusCode::UNAUTHORIZED, "{p}: {} {}", r.status, r.text);
     }
     assert_eq!(allowed(&preflight_for(&t, "DELETE", "/api/fleet/key", HOME).await), Some(HOME));
-    // the same key on a box whose fleet was switched off again (the same access file)
-    t.acc.set_fleet(false);
-    assert_eq!(t.send("POST", "/api/mount/park", &[("authorization", &b)], Some(json!({}))).await.status, StatusCode::UNAUTHORIZED);
-    assert_eq!(allowed(&preflight_for(&t, "GET", "/api/glance", HOME).await), None);
 }
 
 /// What a key reaches is written in `api-routes.json`: a watch key is walked over every route the box has, and only the four of the owner's
@@ -328,10 +320,10 @@ fn a_fleet_key_in_use_lives_on_and_an_unused_one_ends() {
 }
 
 #[tokio::test]
-async fn hello_says_the_fleet_is_on_only_when_it_is() {
-    assert_eq!(fleet_box("fleet-hello").send("GET", "/api/hello", &[], None).await.json["fleet"], json!(true));
-    let off = boxed("fleet-hello-off").send("GET", "/api/hello", &[], None).await.json;
-    assert!(off.get("fleet").is_none() && off.get("scope").is_none(), "{off}");
+async fn hello_always_says_the_fleet_is_there() {
+    let hello = boxed("fleet-hello").send("GET", "/api/hello", &[], None).await.json;
+    assert_eq!(hello["fleet"], json!(true));
+    assert!(hello.get("scope").is_some(), "{hello}");
 }
 
 /// The home box remembers the boxes that were added (address, id, name), never a key, so that any browser can show them.
@@ -449,10 +441,6 @@ async fn manage_is_given_only_by_this_boxs_admin_and_only_to_a_page() {
     // the list names what each may do
     let list = t.browser(&admin, "GET", "/api/auth/tokens", None).await.json;
     assert!(list.as_array().unwrap().iter().any(|k| k["rights"] == json!("watch")), "{list}");
-    // with the fleet off there is no such code
-    let off = boxed("fleet-manage-off");
-    let admin = off.set_password(PW).await;
-    assert_eq!(page_code(&off, &admin, "manage").await.status, StatusCode::BAD_REQUEST);
 }
 
 #[tokio::test]
@@ -599,26 +587,6 @@ async fn a_manage_key_can_neither_set_nor_change_switching_the_box_off() {
     assert_eq!((r.status, off(&r.json)), (StatusCode::OK, json!(true)), "{}", r.text);
     let r = t.send("POST", "/api/plans", &auth, Some(json!({ "name": "Copy", "from_plan": id }))).await;
     assert_eq!(off(&r.json), json!(false), "{}", r.text);
-}
-
-#[tokio::test]
-async fn with_the_fleet_off_a_key_made_for_another_page_is_suspended() {
-    let t = fleet_box("fleet-suspend");
-    let admin = t.set_password(PW).await;
-    let manage = bearer(&manage_key(&t, &admin, HOME).await);
-    let watch = bearer(&pair_from(&t, &admin, OTHER).await);
-    // the same box, started again without SKYCTL_FLEET
-    t.acc.set_fleet(false);
-    for auth in [&manage, &watch] {
-        for (m, p) in [("GET", "/api/plans"), ("POST", "/api/run"), ("GET", "/snapshot.jpg"), ("POST", "/api/mount/stop"), ("GET", "/api/ws")] {
-            let r = t.send(m, p, &[("authorization", auth)], Some(json!({}))).await;
-            assert_eq!((r.status, r.json["key"].as_str()), (StatusCode::UNAUTHORIZED, Some("error.fleet.off")), "{m} {p}: {}", r.text);
-        }
-    }
-    // suspended, not revoked
-    t.acc.set_fleet(true);
-    let r = t.send("GET", "/api/plans", &[("authorization", &manage), ("origin", HOME)], None).await;
-    assert_eq!(r.status, StatusCode::OK, "{}", r.text);
 }
 
 #[tokio::test]

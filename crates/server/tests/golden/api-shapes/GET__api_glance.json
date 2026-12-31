@@ -3,7 +3,51 @@
   "request": "GET /api/glance",
   "route": "GET /api/glance",
   "shape": {
-    "error": "string"
+    "alerts": [],
+    "box_id": "string",
+    "drive": {
+      "available": "null",
+      "free": "null",
+      "total": "null"
+    },
+    "events": {
+      "epoch": "string",
+      "seq": "int"
+    },
+    "focal_mm": "null",
+    "guide": "null",
+    "heads": [
+      {
+        "camera": "string",
+        "capture": {
+          "done": "int",
+          "paused": "bool",
+          "state": "string",
+          "total": "null"
+        },
+        "filter": "string",
+        "id": "string",
+        "last_frame_unix": "int",
+        "role": "string",
+        "temperature_c": "float"
+      }
+    ],
+    "mount": "bool",
+    "name": "string",
+    "rig": {
+      "camera": "string",
+      "mount": "string",
+      "setup": "null"
+    },
+    "run": "null",
+    "scope": {
+      "id": "string",
+      "name": "string",
+      "role": "string"
+    },
+    "server_time_unix_ms": "int",
+    "state": "string",
+    "version": "string"
   },
-  "status": 404
+  "status": 200
 }

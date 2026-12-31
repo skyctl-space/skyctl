@@ -1,6 +1,6 @@
 # 0093. A fleet of independent boxes, seen from one page
 
-- Status: Accepted (behind `SKYCTL_FLEET=1`, off by default; two simulator servers only; not run with two real boxes, in Safari or over Tailscale)
+- Status: Accepted. Always available since 2026-12-31 and labelled **Beta** in the interface (the `SKYCTL_FLEET` flag is gone, see the addendum of 2026-12-31); two simulator servers only so far, being tried with two real computers; not run in Safari or over Tailscale
 - Date: 2026-12-23
 - Refines: [0064](0064-sessions-and-an-argon2id-password-replace-http-basic.md), [0065](0065-roles-come-from-the-route-tags-and-pairing-by-a-qr-code-or-a-6-digit-code.md) (pairing and tokens), [0070](0070-go-to-a-coordinate-the-server-is-the-authority.md) (the page's policy), [0057](0057-the-box-never-depends-on-a-connected-client.md)
 - Design: [deep-sky/multiscope](../project/deep-sky/multiscope/README.md)
@@ -14,7 +14,7 @@ now, to ship it after the first deep-sky release, and that typing the second box
 
 1. **The page aggregates, no box does.** The page is served by one box (the *home box*) and talks directly to each other box with a key for that
    box, kept in the browser. No box holds another's password or key, and none is a point of failure for the others.
-2. **The flag.** Without `SKYCTL_FLEET=1` the fleet routes answer 404, no header differs, no preflight is answered that was not before, and a key
+2. **The flag (removed 2026-12-31: see the last addendum).** Without `SKYCTL_FLEET=1` the fleet routes answer 404, no header differs, no preflight is answered that was not before, and a key
    bound to an origin gives its origin nothing.
 3. **Pairing.** `POST /api/auth/pair` answers the preflight of a page on another box, and on the right code gives a **token, never a cookie**,
    bound to that page's `Origin`. The origin is not written into any list: a live token made for it is what allows it, so revoking the token
@@ -116,7 +116,7 @@ A review on two simulator servers found that the route list held but that some c
 |---|---|---|
 | A bound key and *switch off at the end* | it cannot set or change `end.power_off` (create and import: off; save: the stored value), and a run that such a key started or resumed, or cut short with Skip or End, leaves the box on (journalled, also after a restart). A run the box's own page started and no other page touched is unchanged. The Start sheet says so | let a Manage key switch the box off, perhaps as a right of its own chosen with the code |
 | A narrow window on a managed box | it stays on that box and asks: stay, or show this box. The phone header names the box | a read-only glance, or going home with a notice |
-| `SKYCTL_FLEET` off | every bound key (watch and manage) is refused with 401, **suspended, not revoked**. This replaces decision 6's "also while the flag is off" | revoke them when a box starts with the flag off |
+| `SKYCTL_FLEET` off (removed 2026-12-31: there is no flag, see the last addendum) | every bound key (watch and manage) is refused with 401, **suspended, not revoked**. This replaces decision 6's "also while the flag is off" | revoke them when a box starts with the flag off |
 | What the status says to a key | no minutes to the meridian, no hour angle under any name, no flip countdown text, and the time zone as an offset only | round them (30 min, 5 degrees) instead of dropping them |
 | Abort from the other page | `POST /api/night/plan/stop` is added to Manage: the page's Abort button was refused, and it only stops | hide Abort on a managed page |
 
@@ -135,3 +135,24 @@ Plan: [fleet-plan-2026-12-31.md](../project/fleet-plan-2026-12-31.md). Not built
 * **A plan deleted with a Manage key** stays gone, as built.
 * **A custom object** added to another box's night is copied along: a new route with `"remote": "manage"` creates it on that box, its texts through `clean_text` like any import, then adds it to the plan. ([#1368](https://github.com/skyctl-space/skyctl/issues/1368))
 
+
+## Addendum (2026-12-31): no flag, labelled Beta
+
+**The owner's decision, in chat:** the fleet is no longer gated by `SKYCTL_FLEET`. It is always available and the interface calls it **Beta** ("works on the simulators, being tried on real computers"). He wants to try it with two real computers, a Raspberry Pi and an ASIAIR Plus CM4 running SkyCtl OS.
+
+**What was removed** (and nothing else):
+
+* the variable `SKYCTL_FLEET` and the code that read it (`fleet::flag`, `Options::fleet`), and the `Access` switch (`set_fleet`, `fleet()`): every place that asked "is the fleet on?" now takes the answer yes;
+* the 404 stand-in for the fleet routes (`FLEET_ROUTES`): `/api/fleet/peers`, `/api/fleet/key`, `/api/glance` and `/api/boxes/nearby` are real routes on every box;
+* the suspension of bound keys while the flag is off (decision 2 and the row of the 2026-12-24 addendum), with the answer `error.fleet.off` and its tests: a key bound to a page is judged by its rights only, as it was with the flag on. There is no state in which a key stays valid when it should not: expiry (30 days unused), revoking, a password change and a reset end a key as before;
+* `GET /api/hello` and `GET /api/status` say `fleet: true` always (older pages still read it; `hello` also always carries `scope`).
+
+**What did not change:** the origin rules for pairing (4), the code (5 minutes, burned after 5 wrong tries, rate limited), tokens and never cookies, the route allowlists per right (`watch`, `manage`), the policy that names each peer only for a signed-in caller, no site, serial or path in the answers to a bound key, the 30 days unused expiry, the power-off rules of Manage keys and the pairing needing a password on the box that is paired with. Each is covered by a test in `crates/server/src/fleet_tests.rs`, which now runs on a box with nothing set.
+
+**Threat model, replacing the row about the flag:**
+
+| Threat | What stands against it | What remains |
+|---|---|---|
+| Every box now has the fleet routes and answers a page of another box's preflight (no flag to leave off) | the rules above, unchanged; the preflight is answered only for a page that holds a live key of this box or that is asking to pair with a valid origin; a box with no password refuses to make a code; `GET /api/hello` shows the box id, name and role to anyone who can reach it (as it did with the flag on) | a box on the local network answers its name and scope to a stranger on that network; there is no longer a switch that makes a box silent: an owner who does not want it has no password-protected way to turn it off |
+
+**In the interface:** a **Beta** badge (the shared `Badge`) is on All scopes, the rig switcher, Add a scope (the button and its sheet), the phone's Scopes tab, the Settings fieldset that makes a code for another computer's page, and Settings > Wi-Fi's offer to join the other computer's hotspot. A glossary term explains it. A box with no other computer added looks as before, except for the switcher in the rig name, which is also the way to All scopes and Add a scope.

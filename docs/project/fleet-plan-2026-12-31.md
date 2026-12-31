@@ -95,7 +95,7 @@ One pull request per row, rows batched where they touch the same files (CI is co
 | Order | Pull request | Items | Size | Waits for |
 |---|---|---|---|---|
 | 0 | Fleet always on, labelled Beta (in progress, another pull request) | - | S | - |
-| 1 | The two-box test tonight; its debrief turns failures into issues | H1 to H6, F4 | - | row 0 deployed, or `SKYCTL_FLEET=1` |
+| 1 | The two-box test tonight; its debrief turns failures into issues | H1 to H6, F4 | - | row 0 deployed (no flag since 2026-12-31) |
 | 2 | Pictures from the right computer; the older-version card | F1, F2 | S | row 0 |
 | 3 | Manage writes rate limited per key | F3 | S | - |
 | 4 | All scopes and the switcher as drawn; solar or parked as a line | F5, F6, F7 | M | - |

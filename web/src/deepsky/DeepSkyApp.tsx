@@ -30,6 +30,7 @@ import { useWizardOpen } from '../setup/state'
 import { layerSettingKey } from '../sky/views'
 import { registerDeepSkyPanels } from './panels'
 import { registerFleet } from '../fleet/register'
+import { BetaBadge } from '../fleet/Beta'
 import { RigSwitcher } from '../fleet/Switcher'
 import { setScopeName } from '../fleet/scopeName'
 import { HOME_ONLY_PANELS, keyProblemText, managed, scopeHref, useKeyProblem } from '../fleet/managed'
@@ -148,6 +149,7 @@ export function DeepSkyApp() {
       themeLabel={theme === 'day' ? t('app.switch_to_the_night_theme') : theme === 'night' ? t('app.switch_to_the_red_theme') : t('app.switch_to_the_daylight_theme')}
       onTheme={() => setTheme(nextTheme(theme))}
       onSettings={(id) => (managed ? goTo('#/equipment') : openSettings(id))}
+      badges={fleet ? { scopes: <BetaBadge /> } : undefined}
       attention={status?.plan_run?.hfr_rise && !grewOf(status)?.silenced ? ['monitor'] : []}
       kit={<Kit ctx={ctx} panel={at.at === 'kit' ? at.panel : null} />}
       statusBar={managed ? <div className="sbar" role="status"><span className="sbar-btn"><span className="sbar-idle" data-testid="fleet-served">{keyWhy ?? t('fleet.served_by', { name: managed.name })}</span></span></div> : <StatusBar status={status} connected={connected} storage={storage?.current ?? null} saved={saved} onRecordTab={false} deepsky night={night}

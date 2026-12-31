@@ -193,7 +193,7 @@ export interface Status {
   calibration?: { lanes: LaneCalibration[] }
   /** The deep-sky preview screen is switched on for review (`SKYCTL_DEEPSKY=1`); absent otherwise. */
   deepsky?: boolean
-  /** the fleet is on (`SKYCTL_FLEET=1`, ADR 0093): several boxes on one page */
+  /** the fleet is there (always, ADR 0093; older boxes only with a flag): several boxes on one page */
   fleet?: boolean
   /** another box's page started or resumed the running night (ADR 0093, Manage) */
   remote_run?: { origin: string; action: 'start' | 'resume'; at_unix: number }

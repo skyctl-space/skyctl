@@ -5,5 +5,5 @@
   "shape": {
     "error": "string"
   },
-  "status": 404
+  "status": 400
 }
