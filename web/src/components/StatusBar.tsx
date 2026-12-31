@@ -36,7 +36,7 @@ const OK_SEEN_MS = 8000
  * moves the controls. Tap it to read all of them (it opens upwards over the page, it does not push anything). The worst message leads; each can be
  * dismissed, and stays dismissed until its condition ends or changes (see messages.ts).
  */
-export function StatusBar({ status, connected, storage, saved, onRecordTab, onAction, deepsky, night }: { status: Status | null; connected: boolean; storage: StorageInfo | null; saved: Saved | null; onRecordTab: boolean; onAction: (a: NonNullable<Message['action']>) => void; deepsky?: boolean; /** what the deep-sky bar says besides a message (deepsky/NightStatus.tsx) */ night?: { sentence: string | null; idle: ReactNode; end: ReactNode } }) {
+export function StatusBar({ status, connected, storage, saved, onRecordTab, coolerOnScreen = false, onAction, deepsky, night }: { status: Status | null; connected: boolean; storage: StorageInfo | null; saved: Saved | null; onRecordTab: boolean; /** the Cooler box is on screen (the camera tab, deep-sky Equipment): what it says is not said again here */ coolerOnScreen?: boolean; onAction: (a: NonNullable<Message['action']>) => void; deepsky?: boolean; /** what the deep-sky bar says besides a message (deepsky/NightStatus.tsx) */ night?: { sentence: string | null; idle: ReactNode; end: ReactNode } }) {
   const [open, setOpen] = useState(false)
   const upd = useUpdates(true)
   const ins = upd?.install
@@ -78,7 +78,7 @@ export function StatusBar({ status, connected, storage, saved, onRecordTab, onAc
     ...away,
     ...(uiError ? [{ key: 'ui', tone: 'bad' as const, text: uiError, at: fmtTime(new Date(uiErrorAt)), dismiss: clearUiError }] : []),
     ...notices.map((n) => ({ key: `n${n.id}`, tone: noticeTone(n.level), text: tr(n.key, n.params, n.text), at: serverTime(n.at.slice(0, 5)), dismiss: () => void ack(n.id) })),
-    ...messages.filter((m) => !dismissed(m) && (onRecordTab || !m.recordOnly)).map((m) => ({ key: m.id, tone: m.severity, text: m.text, detail: m.detail, action: m.action, dismiss: m.fixed ? null : () => dismissMsg(m) })),
+    ...messages.filter((m) => !dismissed(m) && (onRecordTab || !m.recordOnly) && !(coolerOnScreen && m.coolerBoxSays)).map((m) => ({ key: m.id, tone: m.severity, text: m.text, detail: m.detail, action: m.action, dismiss: m.fixed ? null : () => dismissMsg(m) })),
   ] as Entry[]).map((e) => {
     if (e.at) return e
     const at = seen.current.get(e.key) ?? fmtTime(new Date())

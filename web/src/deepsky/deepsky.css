@@ -241,6 +241,10 @@
 .lv-chips.lv-run { width: 100%; }
 .lv-top > .lv-mode { flex: 1 1 auto; }
 .lv-top > .lv-info { flex: 0 1 auto; }
+/* UI review F24: the two columns of chips wrap under each other when they do not fit, and a long reason wraps inside its chip, so nothing overlaps or is cut */
+.lv-top { flex-wrap: wrap; }
+.lv-top > .lv-mode { min-width: 0; max-width: 100%; }
+.lv-chip.hint-text { white-space: normal; border-radius: var(--radius-shell); }
 .lv-chip { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
 .lv-chip-target { border: 1px solid var(--accent); }
 .lv-flat { color: var(--muted); font-size: .92em; }

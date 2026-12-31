@@ -33,7 +33,7 @@ export function registerSolarSections(): void {
     render: (c) => <BoxPage c={c} />,
   })
   registerSection({
-    id: 'security', title: () => t('settings.security'), icon: 'lock', group: 'box', order: 20, scope: 'box',
+    id: 'security', title: () => t('settings.security'), icon: 'shield', group: 'box', order: 20, scope: 'box',
     // the gear's one dot (ADR 0056) is this section's: a box with no password needs attention, nothing else does
     summary: (c) => (c.status?.access?.mode === 'open' ? { text: t('access.summary_open'), tone: 'warn', tag: t('settings.tag_set_it') } : c.status?.access?.mode === 'password' ? { text: t('access.summary_password') } : { text: t('settings.security_summary') }),
     attention: (c) => c.status?.access?.mode === 'open' && c.status.access.reminder !== false,

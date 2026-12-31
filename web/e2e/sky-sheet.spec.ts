@@ -73,6 +73,9 @@ test.describe('Sky sheet', () => {
     await expect(page.getByTestId('sky-sheet')).toBeVisible()
     await page.keyboard.press('Escape')
     await expect(page.getByTestId('sky-sheet')).toHaveCount(0)
+    const utcH = (Date.now() % 86_400_000) / 3_600_000 // the Sun must be up for the launcher to be enabled
+    await page.request.put('/api/site', { data: { latitude: 20, longitude: (((11 - utcH) * 15 + 180) % 360 + 360) % 360 - 180 } })
+    await page.reload()
     await page.getByRole('tab', { name: /^Aim/ }).click()
     await page.getByTestId('goto-launch-btn').click()
     await page.getByTestId('goto-card').getByTestId('sky-entry').click()

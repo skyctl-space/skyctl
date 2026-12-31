@@ -44,7 +44,7 @@ function summary(c: Ctx): Summary {
 
 export function registerRemoteSection(): void {
   registerSection({
-    id: 'remote', title: () => t('remote.title'), icon: 'remote', group: 'box', order: 25, scope: 'box',
+    id: 'remote', title: () => t('remote.title'), icon: 'cloud', group: 'box', order: 25, scope: 'box',
     // absent, not greyed, on a server without the route (an older build): the section would only promise what the box cannot do
     when: () => (capable === 'yes' ? 'show' : 'hide'),
     summary,

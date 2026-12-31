@@ -34,6 +34,8 @@ export interface Message {
   action?: { label: string; go: MessageGo; path?: string }
   /** Good to know while planning a recording: shown only while the Record tab is open (but a dismissal is kept either way). */
   recordOnly?: boolean
+  /** said again by a box that is on screen (the Cooler box): the bar leaves it out while that box is shown (UI review F17) */
+  coolerBoxSays?: boolean
   /** Cannot be dismissed: it is true now and says why every value is old (the engine stalled). */
   fixed?: boolean
 }
@@ -164,7 +166,7 @@ export function messagesFor(status: Status | null, storage: StorageInfo | null, 
   const wu = cam?.cooler?.warmup
   if (wu) {
     const vals = { temp: cam?.cooler?.temp_c != null ? cam.cooler.temp_c.toFixed(1) : '?', power: cam?.cooler?.power_pct != null ? Math.round(cam.cooler.power_pct) : '?', minutes: Math.max(1, Math.round(wu.remaining_s / 60)) }
-    out.push({ id: 'cooler.warming', sig: wu.started_unix_ms.toString(), severity: 'info', fixed: true, text: tx(wu.then === 'shutdown' ? 'messages.cooler_warming_shutdown' : 'messages.cooler_warming', vals), detail: tx('messages.cooler_warming_detail', { place: placeName(status, 'cooler') }), action: { label: tx(isDeepSky(status) ? 'messages.open_equipment' : 'messages.cooler_warming_open'), go: 'camera' } })
+    out.push({ id: 'cooler.warming', coolerBoxSays: true, sig: wu.started_unix_ms.toString(), severity: 'info', fixed: true, text: tx(wu.then === 'shutdown' ? 'messages.cooler_warming_shutdown' : 'messages.cooler_warming', vals), detail: tx('messages.cooler_warming_detail', { place: placeName(status, 'cooler') }), action: { label: tx(isDeepSky(status) ? 'messages.open_equipment' : 'messages.cooler_warming_open'), go: 'camera' } })
   }
   const cold = status.camera_closed_cooler_on
   if (cold && !cam) out.push({ id: 'camera.disconnected_cooler_on', sig: String(cold.at_unix_ms), severity: 'warn', text: tx('messages.camera_disconnected_cooler_on', { temp: cold.temp_c != null ? cold.temp_c.toFixed(0) : '?' }), detail: tx('messages.camera_disconnected_cooler_on_detail', { place: placeName(status, 'cooler') }), action: { label: tx(isDeepSky(status) ? 'messages.open_equipment' : 'messages.cooler_warming_open'), go: 'camera' } })

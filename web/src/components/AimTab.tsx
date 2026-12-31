@@ -647,7 +647,8 @@ function GoToLauncher({ status, parked }: { status: Status; parked: boolean }) {
   const name = id === '' ? t('aimtab.a_planet') : id === 'sun' ? t('aimtab.the_sun') : t('aimtab.the_name', { name: body?.name ?? t('aimtab.moon') })
   const alt = id === 'sun' ? status.sky_sun?.altitude_deg : body?.altitude_deg
   const below = alt != null && alt < -1
-  // below the horizon only says so: the card lists the other bodies too (the Moon can be up when the Sun is not), and its own Go to button is the one that greys
+  // the Sun below the horizon greys the launch button, and the line under it is the reason (UI review F25; the server's refusal stays as the backstop). Another body below the horizon only says so: the card lists the other bodies too, and its own Go to button is the one that greys
+  const sunBelow = id === 'sun' && below
   const reason = parked ? t('aimtab.the_mount_is_parked') : !status.site ? t('aimtab.needs_your_site_above') : null
   const runName = g ? (g.target === 'sun' ? t('aimtab.the_sun') : bodies.find((b) => b.id === g.target)?.name ?? g.target) : ''
   const left = g?.distance_deg != null ? ` · ${g.distance_deg < 1 ? `${(g.distance_deg * 60).toFixed(1)}′` : `${g.distance_deg.toFixed(1)}°`} left` : ''
@@ -659,10 +660,10 @@ function GoToLauncher({ status, parked }: { status: Status; parked: boolean }) {
           <button type="button" className="danger" onClick={() => run(() => api('POST', '/mount/stop'))}>{t('aimtab.stop')}</button>
         </div>
       ) : (
-        <button type="button" className="wide primary" data-testid="goto-launch-btn" aria-expanded={open} disabled={!!reason} aria-describedby={reason ? 'why-goto-launch' : undefined} onClick={() => openCard('goto')}>{id === 'sun' ? t('aimtab.go_to_the_sun_2') : t('aimtab.go_to_name_2', { name })}</button>
+        <button type="button" className="wide primary" data-testid="goto-launch-btn" aria-expanded={open} disabled={!!reason || sunBelow} aria-describedby={reason ? 'why-goto-launch' : sunBelow ? 'why-goto-below-launch' : undefined} onClick={() => openCard('goto')}>{id === 'sun' ? t('aimtab.go_to_the_sun_2') : t('aimtab.go_to_name_2', { name })}</button>
       )}
       {!g && reason && <div className="gate-why hint-text" id="why-goto-launch" role="note">{reason}</div>}
-      {!g && !reason && alt != null && <div className="hint-text">{name[0].toUpperCase() + name.slice(1)} {below ? t('aimtab.is_below_the_horizon') : t('aimtab.is_alt_up', { alt: alt.toFixed(0) })}</div>}
+      {!g && !reason && alt != null && <div className={sunBelow ? 'gate-why hint-text' : 'hint-text'} id={sunBelow ? 'why-goto-below-launch' : undefined} role={sunBelow ? 'note' : undefined}>{name[0].toUpperCase() + name.slice(1)} {below ? t('aimtab.is_below_the_horizon') : t('aimtab.is_alt_up', { alt: alt.toFixed(0) })}</div>}
       <FrameReadout status={status} />
       <ErrorLine error={err} />
     </div>

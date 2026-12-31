@@ -147,7 +147,9 @@ export function ComputerPage({ c }: { c: Ctx }) {
         </Section>
       )}
       <Section title={t('computer.system')}>
-        <Row testid="cmp-skyctl" label={t('computer.skyctl')} value={c.status?.version ?? ''} />
+        <div className="cmp-row" data-testid="cmp-skyctl">
+          <button type="button" className="linklike" data-testid="cmp-skyctl-updates" onClick={() => c.openSettings('updates')}>{t('computer.skyctl_see_updates')}</button>
+        </div>
         {f.skyctl_os && <Row testid="cmp-skyctl-os" label={t('computer.skyctl_os')} value={f.skyctl_os} />}
         {f.nightbase && <Row testid="cmp-nightbase" label={t('computer.nightbase')} value={f.nightbase} />}
         {(f.debian || f.kernel) && <Row testid="cmp-os" label={t('computer.debian_kernel')} value={t('computer.debian_kernel_value', { debian: f.debian ?? '?', kernel: f.kernel ?? '?' })} />}

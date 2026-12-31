@@ -30,6 +30,12 @@ test.afterEach(async ({ page }) => { await stopCapture(page) })
 const openRow = (page: Page, title: string) => page.locator('.rec-row', { hasText: title }).click()
 const doneSheet = (page: Page) => page.getByRole('dialog').getByRole('button', { name: 'Done' }).click()
 
+/** A site where the Sun is high now, whatever the hour: Go to the Sun is greyed with the Sun below the horizon (UI review F25). */
+const noonSite = () => {
+  const utcH = (Date.now() % 86_400_000) / 3_600_000
+  return { latitude: 20, longitude: (((11 - utcH) * 15 + 180) % 360 + 360) % 360 - 180 }
+}
+
 test('every tab renders without horizontal overflow or console errors', async ({ page }) => {
   const errors: string[] = []
   page.on('pageerror', (e) => errors.push(e.message))
@@ -63,7 +69,7 @@ test('Go to Sun: needs a site, asks for confirmation, ends with solar tracking o
 })
 
 test('Go to the Moon and planets: one target selector, a greyed-out button below the horizon, tracking at the right rate', async ({ page }) => {
-  await put(page, '/site', { latitude: 40, longitude: -105 })
+  await put(page, '/site', noonSite())
   await page.goto('/')
   await page.getByRole('tab', { name: /^Aim/ }).click()
   await page.getByTestId('goto-launch-btn').click()
@@ -1279,7 +1285,7 @@ test.describe('use profiles: the words and the enabled tools follow what is imag
 
   test('the Go to target starts where the profile points, and the advice to switch profile follows only a choice', async ({ page }) => {
     try {
-      await put(page, '/site', { latitude: 29.5, longitude: -96 })
+      await put(page, '/site', noonSite())
       await page.goto('/')
       await page.getByRole('tab', { name: /^Aim/ }).click()
       await page.getByTestId('goto-launch-btn').click()
@@ -1308,7 +1314,7 @@ test.describe('use profiles: the words and the enabled tools follow what is imag
   })
 
   test('Go to the Moon offers the Moon profile, and never switches by itself', async ({ page }) => {
-    await put(page, '/site', { latitude: 29.5, longitude: -96 })
+    await put(page, '/site', noonSite())
     await page.goto('/')
     await page.getByRole('tab', { name: /^Aim/ }).click()
     await page.getByTestId('goto-launch-btn').click()
@@ -1374,7 +1380,7 @@ test.describe('use profiles, stage 2: the engine knows the target', () => {
   test.afterEach(async ({ page }) => { await setProfile(page, 'sun_ha') })
 
   test('the flip follows the target: the Sun profile keeps the Sun numbers, the Moon its own meridian and lunar rate', async ({ page }) => {
-    await put(page, '/site', { latitude: 29.5, longitude: -96 })
+    await put(page, '/site', noonSite())
     await expect.poll(async () => (await status(page)).flip_target?.id).toBe('sun')
     let s = await status(page)
     expect(Math.abs(s.flip_target.minutes_to_meridian - s.sky_sun.minutes_to_meridian)).toBeLessThan(0.5) // the Sun's own numbers (two reads a moment apart may straddle a tick)
@@ -1395,7 +1401,7 @@ test.describe('use profiles, stage 2: the engine knows the target', () => {
   })
 
   test('the Planet profile follows the planet last gone to; the words and the radius are the Moon\'s and the planet\'s own', async ({ page }) => {
-    await put(page, '/site', { latitude: 29.5, longitude: -96 })
+    await put(page, '/site', noonSite())
     await setProfile(page, 'planet')
     await expect.poll(async () => (await status(page)).sky_targets?.length).toBeGreaterThan(0)
     await page.goto('/')
