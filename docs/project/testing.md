@@ -139,7 +139,7 @@ Confirmed by reading the code or the CI history; not yet issues.
 
 ### What the new lanes found on their first local run (PR D)
 
-* **WebKit, the Sky sheet:** `sky-sheet.spec.ts` "the way in is a quiet row ..." fails on an iPhone 14 viewport in WebKit: the sheet's bottom edge is 620 px, the status bar's top 611.4 px (9 px of overlap); Chromium passes. It is not tagged `@webkit` until the sheet's height is fixed for Safari (a tracking issue is open); the other four tests tagged and the new socket test pass.
+* **WebKit, the Sky sheet:** `sky-sheet.spec.ts` "the way in is a quiet row ..." fails on an iPhone 14 viewport in WebKit: the sheet's bottom edge is 620 px, the status bar's top 611.4 px (9 px of overlap); Chromium passes. It is not tagged `@webkit` until the sheet's height is fixed for Safari (issue #1404); the other four tests tagged and the new socket test pass.
 * **WebKit, the status chip:** the "Online" chip of the page is not drawn while the connection is good (CSS), so a test looks at its class, not its visibility.
 
 ## Cost: where the time goes
