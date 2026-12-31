@@ -184,3 +184,16 @@ Issues [#1365](https://github.com/skyctl-space/skyctl/issues/1365) and [#1364](h
 | The new route is used to find which keys exist | the same 404 for an unknown, an ended and a malformed query; the answer is useless without the hash | the route is open to any page on the network, like `hello` |
 | The link to the other address points somewhere hostile | the address is the `Origin` the home computer saw from its own admin's page, checked as a computer's address, then checked again by the page | a computer's own address list is as trusted as its admin |
 
+## Addendum (2026-12-31, later): every write a Manage key makes is limited per key
+
+Issue [#1346](https://github.com/skyctl-space/skyctl/issues/1346). Only Start and Resume were limited (the addendum of 2026-12-24 said so). Now each key of another computer's page also has a **write allowance**: a burst of 10, refilled one a second (`REMOTE_WRITE_BURST`, `REMOTE_WRITE_PER_S`). It covers creating, saving, deleting and activating a plan, importing one, adding a target, a live edit and its undo, and keeping or putting back a frame. An eleventh write in a burst is refused with 429 `error.fleet.writes_too_fast`, which says in seconds when to try again (`Retry-After`, and `{seconds}` in the text) and is readable by the page. Every write that goes through is audited (`remote.write`) and journalled (`remote_write`) like a Start. Pause, Wait, Skip, End, Stop motion and Abort are **never** held back: stopping things must always work. The box's own page and every other caller are not limited by it. Which routes are limited and which are not (with why) is written down twice, in `limited_write` and `UNLIMITED_MANAGE`, and a test walks every Manage route, so a new write cannot be added without choosing. Nothing is widened.
+
+| Threat | What stands against it | What remains |
+|---|---|---|
+| A compromised home page fills the disk with plans or rewrites a running night in a loop | ten writes, then one a second per key; each audited and journalled; the key can be revoked | about 3,600 small plans an hour from one key until somebody revokes it; each plan is as big as the box already allows |
+
+
+
+## Addendum (2026-12-31, later): the nearby list without avahi's tools
+
+`GET /api/boxes/nearby` asks `avahi-browse` first. Where it is not installed (`avahi-utils` is only recommended) the server browses `_skyctl._tcp` itself (`crates/server/src/mdnsbrowse.rs`): one multicast DNS question from an ephemeral port, the answers read for 2.5 s, no group joined, nothing announced. It lists nothing on a tailnet (owner's decision). What it hears is somebody else's text and goes through the same path as the avahi output (`clean_text`, `peer_origin`, this computer's id left out, at most 32), and a packet is read with every length, compression jump and count bounded. One interface (the system's choice for multicast) is asked; a computer on another network of a multi-homed one is typed by address. The route's answer gains `source` (`avahi` or `mdns`). Tested against a responder on a local socket; not yet run on a real network.

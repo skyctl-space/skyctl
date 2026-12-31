@@ -6,10 +6,14 @@
 
 pub mod apparent;
 pub mod catalogue;
+pub mod coming;
 pub mod curve;
+pub mod darkness;
 pub mod events;
 pub mod framing;
 pub mod horizon;
+pub mod look;
+pub mod moonterm;
 pub mod mosaic;
 pub mod nutation;
 pub mod pack;

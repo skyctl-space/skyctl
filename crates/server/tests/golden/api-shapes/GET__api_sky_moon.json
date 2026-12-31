@@ -1,0 +1,33 @@
+{
+  "content_type": "application/json",
+  "request": "GET /api/sky/moon",
+  "route": "GET /api/sky/moon",
+  "shape": {
+    "colongitude_deg": "float",
+    "features": [
+      {
+        "best": "bool",
+        "diameter_km": "float",
+        "kind": "string",
+        "lat_deg": "float",
+        "lon_deg": "float",
+        "name": "string",
+        "past_line_deg": "float",
+        "rising": "bool",
+        "sun_alt_deg": "float"
+      }
+    ],
+    "moon": {
+      "illuminated": "float",
+      "phase": "string",
+      "waxing": "bool"
+    },
+    "source": "string",
+    "subearth_lon_deg": "float",
+    "subsolar_lon_deg": "float",
+    "t": "int",
+    "terminator": "string",
+    "window_deg": "float"
+  },
+  "status": 200
+}

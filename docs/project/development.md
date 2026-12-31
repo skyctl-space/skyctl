@@ -35,6 +35,8 @@ npm run build        # type-check + production build into web/dist
 
 ## Tests
 
+The map of every kind of test (what each protects, its size and time, where it runs, on which platforms, and the known gaps) is [Testing](testing.md).
+
 Pure logic is where the tests are: ZWO protocol (mock serial port), trackers (synthetic frames, including a partially visible disc),
 calibration and guiding (closed loop against a physical model), H-alpha-like disc detection, SER layout, the asynchronous frame writer (buffering, FAT32 rollover, PNG folders, write errors), storage selection, flat-exposure convergence, simulator behaviour.
 `scripts/smoke.sh` drives calibration, guiding, single/sequence/flats through the real HTTP API.
@@ -104,6 +106,8 @@ The owner's decisions of 2026-12-23 and 2026-12-30 (the second after measuring t
 **Browser areas of the fast gate.** Changes only under `web/src/deepsky` (and its specs): the deep-sky specs on the desktop. `web/src/sky` or its specs: the sky specs on the phone and the deep-sky specs. Anything shared (shell, drawing, components, styles, any Rust or script file, the deep-sky modules the solar screen imports, which `scripts/check-ci-areas.py` keeps current): all areas, that is the solar app on the phone (with its security, Wi-Fi and remote-access projects) in 3 jobs and deep sky on the desktop in 1. The other viewport is caught by the full suite. The jobs are few and long on purpose: each Playwright project shares one simulator server between its tests, so a shard runs its tests one at a time (`workers: 1`); more workers would need a server each.
 
 **The label `ci:full`** asks for the full suite, the eclipse simulations included, on a pull request; adding it starts a new run (and cancels the fast one). Other labels start a run whose jobs are all skipped and whose last job is called *Label ignored*, so it cannot stand in for *CI passed*. Add it only for real safety work (mount motion, the Sun guard, limits, stops, parking, power, recovery) or a change to the workflows and install tests, which the fast gate cannot run; see `AGENTS.md`. Agents batch small, low-risk fixes from one lane into one pull request.
+
+**The full suite on a branch, on demand.** Besides the label, any branch can run the full suite (the eclipse simulations included) by hand, for example at the end of a long day: `scripts/ci-full.sh [branch]` (default: the current branch; it pushes nothing, so push first) runs `gh workflow run ci.yml --ref <branch>` and prints the run's address; the same from the Actions tab (CI, *Run workflow*). It is the `workflow_dispatch` trigger of `ci.yml`; the scope job treats it like the nightly run. The run has its own concurrency group (it neither cancels nor is cancelled by a pull request's run, and two runs by hand both run). It is not a `push` run, so the release's wait for CI and `scripts/ci-tag-covered.py` (both look at `event=push` runs of main) never count it; a run by hand on main is therefore only a check, not a cover for a tag. It builds the packages as a push does (the vendor files are required, not optional as in a pull request).
 
 **Cancelling.** A newer push to a pull request cancels the run in progress. A run on main is never cancelled once it runs; a newer push only replaces the run still *waiting* behind it (those show as cancelled with no job started). A tag has its own run.
 

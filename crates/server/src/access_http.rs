@@ -210,6 +210,8 @@ pub struct Access {
     secure_host: std::sync::RwLock<Option<String>>,
     /// When each key of another box's page last started or resumed a night.
     starts: std::sync::Mutex<std::collections::HashMap<String, Instant>>,
+    /// The write allowance of each key of another box's page (a bucket: [`REMOTE_WRITE_BURST`], refilled one a second).
+    writes: std::sync::Mutex<std::collections::HashMap<String, (f64, Instant)>>,
     /// The last Start or Resume from another box's page (memory only: the journal and the audit log keep it).
     remote_run: std::sync::Mutex<Option<RemoteRun>>,
     basic_seen: Mutex<HashMap<String, (bool, Instant)>>,
@@ -269,6 +271,7 @@ impl Access {
             extra_hosts: std::env::var("SKYCTL_ALLOWED_HOSTS").unwrap_or_default().split(',').map(|h| h.trim().trim_end_matches('.').to_ascii_lowercase()).filter(|h| !h.is_empty()).collect(),
             secure_host: std::sync::RwLock::new(None),
             starts: Default::default(),
+            writes: Default::default(),
             remote_run: Default::default(),
             basic_seen: Mutex::new(HashMap::new()),
             env_password_set: AtomicBool::new(false),
@@ -471,6 +474,23 @@ impl Access {
         Ok(before)
     }
 
+    /// One write by a key of another box's page: a bucket of [`REMOTE_WRITE_BURST`] that fills one a second. `Err` says how long until the next.
+    pub(crate) fn take_write(&self, id: &str, now: Instant) -> Result<(), Duration> {
+        let mut g = self.writes.lock().unwrap_or_else(|p| p.into_inner());
+        let (have, at) = g.get(id).copied().unwrap_or((REMOTE_WRITE_BURST, now));
+        let have = (have + now.saturating_duration_since(at).as_secs_f64() * REMOTE_WRITE_PER_S).min(REMOTE_WRITE_BURST);
+        if have < 1.0 {
+            g.insert(id.to_string(), (have, now));
+            return Err(Duration::from_secs_f64((1.0 - have) / REMOTE_WRITE_PER_S));
+        }
+        // keys that ended are not kept: the table never holds more than the keys that wrote lately
+        if g.len() > 256 {
+            g.retain(|_, (n, t)| *n + now.saturating_duration_since(*t).as_secs_f64() * REMOTE_WRITE_PER_S < REMOTE_WRITE_BURST);
+        }
+        g.insert(id.to_string(), (have - 1.0, now));
+        Ok(())
+    }
+
     pub(crate) fn give_back_start_slot(&self, id: &str, before: Option<Instant>) {
         let mut g = self.starts.lock().unwrap_or_else(|p| p.into_inner());
         match before {
@@ -488,6 +508,13 @@ impl Access {
             let run_id = path.strip_prefix("/api/run/").and_then(|p| p.split_once('/')).map(|p| p.0.to_string());
             *self.remote_run.lock().unwrap_or_else(|p| p.into_inner()) = Some(RemoteRun { origin: origin.to_string(), action: act.as_str(), at_unix: skyctl_access::unix_now(), run_id });
         }
+    }
+
+    /// Writes down a plan or edit that another box's page made on this box: the audit log and the journal.
+    fn note_remote_write(&self, what: &str, origin: &str, who: &Principal, address: &str) {
+        let detail = json!({ "action": what, "origin": origin });
+        self.record("remote.write", who.actor().as_ref(), Some(address), detail.clone());
+        self.journal.append(json!({ "t": chrono::Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Millis, true), "event": "remote_write", "action": what, "origin": origin }));
     }
 
     /// `status.remote_run`: while the run that another box's page started (or resumed) goes on.
@@ -887,6 +914,38 @@ impl Access {
 /// The shortest time between two Starts or Resumes by one key of another box's page.
 pub const REMOTE_START_EVERY: Duration = Duration::from_secs(30);
 
+/// A key of another box's page may write (make, save or delete a plan, add a target, change or undo a live edit, keep a frame) in a burst of this
+/// many, then one a second: a page gone wrong or a hostile one cannot fill the disk with plans or rewrite a running night in a loop.
+pub const REMOTE_WRITE_BURST: f64 = 10.0;
+/// How fast the allowance fills again.
+pub const REMOTE_WRITE_PER_S: f64 = 1.0;
+
+/// The writes of a Manage key that are limited, by name: every route in `api-routes.json` with `"remote": "manage"` that is not a read must be here
+/// or in [`UNLIMITED_MANAGE`] (a test walks them), so a new write is a visible decision.
+pub fn limited_write(method: &str, path: &str) -> Option<&'static str> {
+    let rest = path.strip_prefix("/api/")?;
+    let parts: Vec<&str> = rest.split('/').collect();
+    Some(match (method, parts.as_slice()) {
+        ("POST", ["plans"]) => "plan_create",
+        ("POST", ["plans", "import"]) => "plan_import",
+        ("PUT", ["plans", "active"]) => "plan_active",
+        ("PUT", ["plans", _]) => "plan_save",
+        ("DELETE", ["plans", _]) => "plan_delete",
+        ("POST", ["plans", _, "targets"]) => "target_add",
+        ("POST", ["run", _, "edit"]) => "run_edit",
+        ("POST", ["run", _, "undo"]) => "run_undo",
+        ("POST", ["run", _, "frames", "keep"]) => "frame_keep",
+        _ => return None,
+    })
+}
+
+/// Manage routes that change something and are NOT limited here, and why: Start and Resume have their own one-in-30-s slot; Pause, Wait, Skip, End,
+/// Stop motion and Abort make things safe and are never held back; the socket ticket and the key's own end write nothing of the box's.
+pub const UNLIMITED_MANAGE: [&str; 9] = [
+    "POST /api/run", "POST /api/run/:id/resume", "POST /api/run/:id/pause", "POST /api/run/:id/wait", "POST /api/run/:id/skip", "POST /api/run/:id/end",
+    "POST /api/mount/stop", "POST /api/night/plan/stop", "POST /api/auth/ws-ticket",
+];
+
 /// What another box's page did to this box's night.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 enum Act {
@@ -1197,6 +1256,20 @@ pub async fn layer(State(acc): State<Arc<Access>>, mut req: Request, next: Next)
         _ => None,
     };
 
+    // and every write it makes is limited per key, audited and journalled (ADR 0093, addendum of 2026-12-31)
+    let write = binding.as_ref().and_then(|_| limited_write(method.as_str(), &path));
+    if let (Some(_), Some(id)) = (write, who.id.as_deref()) {
+        if let Err(wait) = acc.take_write(id, Instant::now()) {
+            let secs = wait.as_secs_f64().ceil().max(1.0) as u64;
+            let mut r = deny(StatusCode::TOO_MANY_REQUESTS, "error.fleet.writes_too_fast", &[("seconds", secs.to_string())]);
+            r.headers_mut().insert(header::RETRY_AFTER, HeaderValue::from(secs));
+            if let Some(o) = origin.as_deref() {
+                cors_headers(&mut r, o);
+            }
+            return r;
+        }
+    }
+
     req.extensions_mut().insert(who.clone());
     req.extensions_mut().insert(conn.clone());
     if pairing_call {
@@ -1209,6 +1282,11 @@ pub async fn layer(State(acc): State<Arc<Access>>, mut req: Request, next: Next)
         } else if let (Some(slot), Some(id)) = (slot, who.id.as_deref()) {
             // a refused Start (the box asks first, or cannot) does not use up the slot
             acc.give_back_start_slot(id, slot);
+        }
+    }
+    if let (Some(what), Some(bound)) = (write, bound) {
+        if res.status().is_success() {
+            acc.note_remote_write(what, bound, &who, &conn.address);
         }
     }
     // and whatever a bound key is answered, the site, the paths and the serial numbers are not in it

@@ -13,6 +13,8 @@ on:
     - cron: "17 3 * * *"
   # the merge queue tests each merge group with the full suite (docs/project/development.md, "CI tiers")
   merge_group:
+  # the full suite on any branch, on demand (the button "Run workflow", or scripts/ci-full.sh): the same as the label ci:full, the eclipse simulations included
+  workflow_dispatch:
 
 env:
   CARGO_TERM_COLOR: always
@@ -20,7 +22,7 @@ env:
 # a newer push to the same pull request replaces the run in progress. A run on main is never cancelled once it runs: a newer push only replaces the run
 # still waiting behind it, and checks its commits too.
 concurrency:
-  group: ci-${{ github.ref }}-${{ github.event_name }}${{ (github.event.action == 'labeled' && github.event.label.name != 'ci:full') && format('-label-{0}', github.run_id) || '' }}
+  group: ci-${{ github.ref }}-${{ github.event_name }}${{ (github.event.action == 'labeled' && github.event.label.name != 'ci:full') && format('-label-{0}', github.run_id) || '' }}${{ github.event_name == 'workflow_dispatch' && format('-{0}', github.run_id) || '' }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 # Two tiers (the owner's decisions of 2026-12-23 and 2026-12-30; the whole approach, the merge queue settings and the way back: docs/project/development.md,
@@ -31,9 +33,13 @@ concurrency:
 #     touches, on one viewport per app (the solar app on the phone, deep sky on the desktop), plus the spec files it changes. Two heavy jobs join it by path:
 #     the eclipse simulations (tracking, guiding, the simulators, the sun model) and the update helper against real apt (the helper, the update code, the
 #     packaging). No packages, install tests or licence check.
-#   FULL (a push to main, a merge group, the nightly run, and a pull request with the label `ci:full`): everything, all four browser shards with every project,
+#   FULL (a push to main, a merge group, the nightly run, a pull request with the label `ci:full`, and a run started by hand on any branch): everything, all four browser shards with every project,
 #     the slow tests, the licence check, both packages and the install tests (one job, three images). The eclipse simulations are in the nightly run, in a pull
 #     request that changes their paths, with `ci:full`, and on a tag; a push to main leaves them out.
+#   ON DEMAND: two ways to ask for the full suite, the eclipse simulations included: the label `ci:full` on a pull request, or a run by hand on any
+#     branch (`scripts/ci-full.sh [branch]`, or `gh workflow run ci.yml --ref <branch>`, or Actions > CI > Run workflow). A run by hand has its own
+#     concurrency group (never cancels or is cancelled by a pull request's run) and is not a `push` run, so neither the release tag check nor the
+#     "last green run of main" lookups count it.
 #   A RELEASE TAG (v*): looks for the newest green full run of main at or before it; when only the version and the notes (docs/, Markdown, version fields)
 #     changed since, it runs only the eclipse simulations, otherwise the complete suite (scripts/ci-tag-covered.py). release.yml publishes only after this run
 #     passes.
@@ -128,7 +134,7 @@ jobs:
               echo "A push to main runs every check but the eclipse simulations (the nightly run and the release tags run those)."
               full false; exit 0
             fi
-            echo "The nightly run (or a run by hand) runs every check, the eclipse simulations too."
+            echo "The nightly run or a run by hand (workflow_dispatch, on any branch) runs every check, the eclipse simulations too."
             full true; exit 0
           fi
           if [ "$EVENT" = pull_request ]; then
@@ -191,6 +197,10 @@ jobs:
           node web/scripts/check-html-sinks.mjs
           node web/scripts/check-time-format.mjs --self-test
           node web/scripts/check-time-format.mjs
+      - name: No font size under 12 px in a stylesheet (the interface sizes, docs/project/proposal-interface-size.md)
+        run: |
+          node web/scripts/check-font-floor.mjs --self-test
+          node web/scripts/check-font-floor.mjs
       - name: The red night-vision theme's palette (contrast ratios of the contract, green and blue at most 0.55 of red)
         run: node web/scripts/check-theme-contrast.mjs
       - name: The location hop page keeps nothing and only returns to private addresses (hostile URLs)
