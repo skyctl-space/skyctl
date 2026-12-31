@@ -1487,7 +1487,7 @@ mod tests {
         let d = std::env::temp_dir().join(format!("rf-internal-{}", std::process::id()));
         std::fs::create_dir_all(&d).unwrap();
         // a temp folder on a mounted volume (TMPDIR on an external drive) is a drive of its own, never the computer's own disk: nothing to check there
-        if containing_mount(&d, &read_mounts()).is_some() {
+        if cfg!(target_os = "macos") && containing_mount(&d, &read_mounts()).is_some() {
             eprintln!("skipped: {} is on a mounted volume, not on the computer's own disk", d.display());
             let _ = std::fs::remove_dir_all(&d);
             return;
