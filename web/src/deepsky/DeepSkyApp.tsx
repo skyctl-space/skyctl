@@ -39,6 +39,7 @@ import { DroppedNotice, NarrowChoice } from '../fleet/Narrow'
 import { OwnPage, ScopeMonitor } from '../fleet/ScopeMonitor'
 import { manageable } from '../fleet/nights'
 import { NightPair } from '../fleet/NightPair'
+import { ManagedBar } from '../fleet/ManagedBar'
 import { scopesOf, useFleet } from '../fleet/store'
 import { startPlans } from './plan/api'
 import { useSingleExposures } from './singleExposures'
@@ -156,7 +157,7 @@ export function DeepSkyApp() {
       badges={fleetShown ? { scopes: <BetaBadge /> } : undefined}
       attention={status?.plan_run?.hfr_rise && !grewOf(status)?.silenced ? ['monitor'] : []}
       kit={<Kit ctx={ctx} panel={at.at === 'kit' ? at.panel : null} />}
-      statusBar={managed ? <div className="sbar" role="status"><span className="sbar-btn"><span className="sbar-idle" data-testid="fleet-served">{keyWhy ?? t('fleet.served_by', { name: managed.name })}</span></span></div> : <StatusBar status={status} connected={connected} storage={storage?.current ?? null} saved={saved} onRecordTab={false} coolerOnScreen={at.at === 'workspace' && at.ws === 'equipment'} deepsky night={night}
+      statusBar={managed ? <ManagedBar why={keyWhy} /> : <StatusBar status={status} connected={connected} storage={storage?.current ?? null} saved={saved} onRecordTab={false} coolerOnScreen={at.at === 'workspace' && at.ws === 'equipment'} deepsky night={night}
         onAction={(a) => { if (a.go === 'files') openFiles(); else if (a.go === 'calibration') setCalOpen(true); else if (a.go === 'security' || a.go === 'storage') openSettings(a.go); else if (a.go === 'secure') openSettings('secure-address'); else if (a.go === 'monitor') goTo('#/monitor'); else if (a.go === 'camera') goTo('#/equipment'); else if (a.go === 'wifi' || a.go === 'computer') openSettings(a.go); else openSettings('box') }} />}
       overlays={<>
         {managed && screen.size === 'phone' && !stays && <NarrowChoice name={managed.name} onStay={() => setStays(true)} />}

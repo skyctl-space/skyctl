@@ -375,9 +375,29 @@ test('with Manage, the other box’s night is run from this page, and nothing el
     await page.waitForTimeout(1200)
     // nothing on these screens moves by hand or shows this box's own camera under the other box's name
     await expect(page.locator('[data-panel="ds.mount"], [data-panel="ds.live_view"], [data-panel="ds.last_solve"]')).toHaveCount(0)
+    // Targets of another computer say whose they are and whose site ranks them (issue 1350)
+    if (name === 'targets') {
+      await expect(page.getByText(/Tonight.*· for dome-nuc/).first()).toBeVisible()
+      await expect(page.getByTestId('targets-ranked-from')).toHaveText('ranked from dome-nuc\u2019s site and field'.replace('\u2019', "'"))
+    }
     await shot(page, `manage-${name}`)
     expect(errors, name).toEqual([])
   }
+
+  // the other computer's alerts are in the status bar, named, with the tone they have on its own page (issue 1353)
+  await expect(page.getByTestId('fleet-served')).toContainText('working on dome-nuc')
+  await page.route(`${B}/api/glance`, async (route) => {
+    const r = await route.fetch()
+    const g = (await r.json()) as { alerts: unknown[] }
+    await route.fulfill({ response: r, json: { ...g, alerts: [{ level: 'warning', text: 'Drive 92 % full', key: null, params: null }, { level: 'error', text: 'The cooler is not reaching its target', key: null, params: null }] } })
+  })
+  const bar = page.getByTestId('fleet-statusbar')
+  await expect(bar.getByTestId('fleet-alert-on')).toHaveText('on dome-nuc: The cooler is not reaching its target', { timeout: 20_000 })
+  await expect(bar).toHaveAttribute('data-tone', 'bad')
+  await expect(bar.getByTestId('fleet-alert-more')).toHaveText('and 1 more')
+  await shot(page, 'manage-statusbar-alert')
+  await page.unroute(`${B}/api/glance`)
+  await expect(page.getByTestId('fleet-served')).toBeVisible({ timeout: 20_000 })
   await expect(page.getByTestId('ds-nav-equipment')).toContainText('on dome-nuc')
   await page.getByTestId('ds-nav-equipment').click()
   await expect(page.getByTestId('own-page').getByRole('link', { name: 'Open dome-nuc' })).toHaveAttribute('href', `${B}/#/equipment&home=${encodeURIComponent(A)}`)
@@ -391,7 +411,7 @@ test('with Manage, the other box’s night is run from this page, and nothing el
   await expect(page.getByTestId('plan-start-box-named')).toContainText('dome-nuc')
   await shot(page, 'manage-start-ask')
   await page.getByTestId('plan-start-yes').click()
-  await expect.poll(async () => (await (await owner.get('/api/status')).json()).remote_run?.origin).toBe(A)
+  await expect.poll(async () => (await (await owner.get('/api/status')).json()).remote_run?.origin, { timeout: 20_000 }).toBe(A)
   const onDome = await page.context().newPage()
   expect((await onDome.request.post(`${B}/api/auth/login`, { headers: { origin: B }, data: { password: PW } })).ok()).toBeTruthy()
   await onDome.goto(`${B}/#/sequence`)
@@ -401,6 +421,19 @@ test('with Manage, the other box’s night is run from this page, and nothing el
   await page.getByTestId('ds-nav-monitor').click()
   await expect(page.getByTestId('scope-pane')).toContainText('Test Field', { timeout: 15_000 })
   await expect(page.getByTestId('scope-pane').getByRole('button', { name: 'Skip' })).toBeVisible()
+  // More holds End the night and Abort beside Pause, Skip and Stop motion; each asks, naming the computer (issue 1352)
+  const pane = page.getByTestId('scope-pane')
+  await pane.getByTestId('scope-more').click()
+  await expect(pane.getByTestId('scope-menu').getByRole('menuitem')).toHaveText(['End the night', 'Abort'])
+  await shot(page, 'manage-more')
+  await pane.getByTestId('scope-abort').click()
+  await expect(pane.getByRole('alertdialog')).toContainText('Abort on dome-nuc?')
+  await pane.getByRole('button', { name: 'Cancel' }).click()
+  await pane.getByTestId('scope-more').click()
+  await pane.getByTestId('scope-end').click()
+  await expect(pane.getByRole('alertdialog')).toContainText('End the night on dome-nuc?')
+  await pane.getByRole('button', { name: 'Cancel' }).click()
+  await expect(pane.getByRole('button', { name: 'Skip' })).toBeVisible()
   await shot(page, 'manage-running')
 
   // Stop motion names nothing to confirm, and goes to B
@@ -445,12 +478,14 @@ test('both nights on one axis, side by side, every scope under Monitor, and a ta
   const utcHours = (Date.now() / 3_600_000) % 24
   const longitude = ((((-utcHours * 15 + 180) % 360) + 360) % 360) - 180
   await dome.post('/api/run/active/end', { data: { confirm: true } })
+  // the two computers are 45 degrees of longitude apart (three hours): each night is counted over its own dark hours
+  const apart = ((longitude + 45 + 180) % 360) - 180
   for (const [api, name, ra] of [[home, 'Garden field', 40], [dome, 'Dome field', 70]] as const) {
-    expect((await api.put('/api/site', { data: { latitude: 45, longitude } })).ok()).toBeTruthy()
+    expect((await api.put('/api/site', { data: { latitude: 45, longitude: api === dome ? apart : longitude } })).ok()).toBeTruthy()
     const rev = (await (await api.get('/api/sky/user-objects')).json()).rev
     const made = await api.post('/api/sky/user-objects', { data: { name, ra_deg: ra, dec_deg: 80, epoch: 'j2000', kind: 'galaxy' }, headers: { 'If-Match': `"${rev}"` } })
     const object = (await made.json()).object.id as string
-    const plan = await api.post('/api/plans', { data: { name: `${name} plan`, form: { targets: [{ object: { id: object }, blocks: [{ enabled: true, filter: null, exposure_s: 60, count: 30, gain: null }] }] } } })
+    const plan = await api.post('/api/plans', { data: { name: `${name} plan`, form: { targets: [{ object: { id: object }, blocks: name === 'Dome field' ? [{ enabled: true, filter: 'L', exposure_s: 60, count: 20, gain: null }, { enabled: true, filter: 'R', exposure_s: 60, count: 10, gain: null }] : [{ enabled: true, filter: null, exposure_s: 60, count: 30, gain: null }] }] } } })
     expect(plan.status()).toBe(201)
     expect((await api.put('/api/plans/active', { data: { id: (await plan.json()).id } })).ok()).toBeTruthy()
   }
@@ -510,6 +545,9 @@ test('both nights on one axis, side by side, every scope under Monitor, and a ta
   await expect(page.getByTestId('every-scope')).toContainText('Garden field', { timeout: 20_000 })
   await expect(page.getByTestId('every-scope')).toContainText('Dome field', { timeout: 20_000 })
   await expect(lanes.filter({ hasText: 'attic-pi' })).toContainText('nothing tonight')
+  // the bars carry marks (a change of filter inside Dome field's target) and a key says what they are (issue 1352)
+  await expect(lanes.filter({ hasText: 'dome-nuc' }).getByTestId('every-scope-filt').first()).toBeAttached({ timeout: 20_000 })
+  await expect(page.getByTestId('every-scope-key')).toContainText('change of filter')
   expect((await overflowing(page)).filter((o) => !o.clippedBy)).toEqual([])
   await shot(page, 'views-monitor')
 
@@ -520,11 +558,17 @@ test('both nights on one axis, side by side, every scope under Monitor, and a ta
   await expect(other).toContainText('dome-nuc')
   await expect(other).toContainText('Dome field', { timeout: 20_000 })
   await expect(page.getByTestId('targets-your-night')).toContainText('garden-pi')
+  // the other lane's night is drawn and counted over ITS dark hours: three hours of longitude away, so its dark does not start where this one's does
+  const darkLeft = (row: ReturnType<Page['getByTestId']>) => row.locator('.tl-dark').first().evaluate((el) => (el as HTMLElement).style.left)
+  expect(await darkLeft(other)).not.toBe(await darkLeft(page.getByTestId('targets-your-night')))
 
   // a candidate goes to the other scope's night, and comes off again
   const row = page.getByTestId('targets-row').first()
   await row.click()
   await expect(page.getByTestId('plan-add-to-plan')).toContainText('garden-pi')
+  // Add, Frame it and the menu are one row, also in an iPad's column (issue 1350)
+  const tops = await Promise.all(['plan-add-to-plan', 'ds-to-frame', 'fleet-add-to'].map(async (id) => Math.round((await page.getByTestId(id).boundingBox())!.y)))
+  expect(Math.max(...tops) - Math.min(...tops)).toBeLessThanOrEqual(2)
   await page.getByTestId('fleet-add-to').click()
   await expect(page.getByTestId('fleet-add-to-scope')).toHaveCount(1)
   await shot(page, 'views-add-menu')
@@ -543,6 +587,12 @@ test('both nights on one axis, side by side, every scope under Monitor, and a ta
   await page.getByTestId('fleet-side-nights').click()
   await expect(page.getByTestId('scope-night-here')).toContainText('Garden field')
   await expect(page.getByTestId('scope-night')).toContainText('Dome field', { timeout: 20_000 })
+  // the other pane has hour labels, a progress bar for each target and the saved revision, as this one's pane has (issue 1351)
+  const theirs = page.getByTestId('scope-night')
+  await expect(theirs.getByTestId('scope-ticks').locator('i').first()).toBeVisible()
+  await expect(theirs.getByTestId('scope-progress').first()).toContainText('kept of 30 min')
+  await expect(theirs).toContainText('Saved on the computer, revision')
+  await expect(page.getByTestId('scope-night-here')).toContainText('Saved on the computer, revision')
   await expect(page.getByTestId('scope-night-change')).toHaveAttribute('href', /\?scope=.+#\/sequence$/)
   expect((await overflowing(page)).filter((o) => !o.clippedBy)).toEqual([])
   await wideShot(page, 'views-nights')

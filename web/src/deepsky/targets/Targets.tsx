@@ -28,6 +28,7 @@ import { ObjectBody } from './ObjectPane'
 import { freeOf, longest, overlap, spansAbove, useCards, useRanked } from './data'
 import { idOf, useNights, useOtherScopes } from '../../fleet/nights'
 import { scopeName } from '../../fleet/scopeName'
+import { managed } from '../../fleet/managed'
 import '../target.css'
 import './targets.css'
 
@@ -47,6 +48,12 @@ function Switch({ view, onView }: { view: View; onView: (v: View) => void }) {
       {(['list', 'sky'] as View[]).map((v) => <button key={v} type="button" aria-pressed={view === v} data-testid={`targets-view-${v}`} onClick={() => onView(v)}>{t(`targets.view_${v}`)}</button>)}
     </div>
   )
+}
+
+/** On a managed computer the ranking is that computer's: its site, its field, its Moon (the server there answers the sky routes). */
+function rankedFrom(): string {
+  const scope = scopeName()
+  return scope && scope !== managed!.name ? t('fleet.ranked_from', { box: managed!.name, scope }) : t('fleet.ranked_from_box', { box: managed!.name })
 }
 
 function Deleted() {
@@ -112,7 +119,7 @@ function List({ c, view, onView }: { c: PanelCtx; view: View; onView: (v: View) 
   return (
     <div className="tg-list" data-testid="targets-list">
       <div className="tg-head">
-        <span className="tg-ranking" data-testid="targets-ranking">{ranking}</span>
+        <span className="tg-ranking" data-testid="targets-ranking">{ranking}{managed && <small className="tg-from" data-testid="targets-ranked-from">{rankedFrom()}</small>}</span>
         <Switch view={view} onView={onView} />
       </div>
       <div className="tg-bar">
@@ -189,8 +196,11 @@ function TargetsBody({ c }: { c: PanelCtx }) {
 function Heading() {
   const p = usePlans()
   const [night] = useNight(p.doc?.night ?? null, false)
-  if (night.kind !== 'night') return <>{t('targets.tonight')}</>
-  return <>{t(p.doc?.night ? 'targets.night_of' : 'targets.tonight_of', { date: formatTime(new Date(`${night.night.date}T12:00:00Z`), { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' }) })}</>
+  // on a managed computer the card says whose night is listed (mockup 12: "Tonight · for C11")
+  const who = managed ? (scopeName() ?? managed.name) : null
+  if (night.kind !== 'night') return <>{who ? t('fleet.tonight_for', { name: who }) : t('targets.tonight')}</>
+  const date = formatTime(new Date(`${night.night.date}T12:00:00Z`), { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' })
+  return <>{who ? t(p.doc?.night ? 'fleet.night_of_for' : 'fleet.tonight_of_for', { date, name: who }) : t(p.doc?.night ? 'targets.night_of' : 'targets.tonight_of', { date })}</>
 }
 
 export const targets: Partial<PanelSpec> = {

@@ -106,6 +106,9 @@ button.tb-chip[aria-pressed='true'] { border-color: var(--accent); background: v
 .every-scope h3 { margin: 0; font-size: 15px; }
 .every-scope .fleet-lane small { font-size: 12px; color: var(--muted); }
 .scope-bar { position: absolute; top: 0; bottom: 0; background: var(--tc); color: #0e0c0b; border-radius: 3px; padding-left: 4px; font-size: 12px; line-height: 15px; white-space: nowrap; overflow: hidden; }
+.scope-gap { position: absolute; top: 0; bottom: 0; border: 1px dashed var(--control-line); border-radius: 3px; font-style: normal; font-size: 12px; line-height: 14px; color: var(--muted); padding-left: 3px; white-space: nowrap; overflow: hidden; }
+.scope-progress { display: flex; align-items: center; gap: var(--gap-ctl); padding: 0 2rem; color: var(--muted); font-size: 12px; }
+.scope-progress progress { flex: 1; height: 6px; accent-color: var(--accent); }
 .scope-none { position: relative; z-index: 1; margin-left: 6px; background: var(--surface); font-style: normal; font-size: 12px; color: var(--faint); line-height: 15px; }
 .scope-ticks { position: relative; height: 14px; }
 .scope-ticks i { position: absolute; transform: translateX(-50%); font-style: normal; font-size: 12px; color: var(--faint); white-space: nowrap; }
@@ -150,3 +153,11 @@ button.tb-chip[aria-pressed='true'] { border-color: var(--accent); background: v
 .fleet-lines { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 4px; }
 .fleet-axis.line { border-style: dashed; }
 .fleet-switch .tb-sheet button.fleet-switch-add { border-style: dashed; }
+
+.scope-more { position: relative; display: inline-block; }
+.scope-menu { position: absolute; z-index: var(--z-popover); left: 0; top: 100%; margin-top: 4px; min-width: 9rem; display: flex; flex-direction: column; gap: 4px; padding: 6px; background: var(--surface); border: 1.5px solid var(--control-line); border-radius: var(--radius); }
+.fleet-axis .flip, .fleet-axis .af, .fleet-axis .warn, .fleet-axis .filt { width: 0; z-index: 1; }
+.fleet-axis .flip { border-left: 2px dotted var(--warn); }
+.fleet-axis .af { border-left: 1px solid var(--muted); }
+.fleet-axis .warn { border-left: 2px solid var(--warn); }
+.fleet-axis .filt { border-left: 1px dashed var(--fg); opacity: .6; }

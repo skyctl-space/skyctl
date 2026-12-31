@@ -8,6 +8,7 @@
 .tg-under { flex: 1 1 45%; min-height: 0; overflow: auto; border-top: 1px solid var(--line); padding-top: 8px; }
 .tg-head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 .tg-ranking { margin-left: auto; color: var(--faint); font-size: 12px; }
+.tg-from { display: block; text-align: right; font-size: 11px; }
 .tg-switch { display: inline-flex; border: 1px solid var(--line); border-radius: 9px; overflow: hidden; flex: none; }
 .ds .tg-switch button { border: 0; border-radius: 0; min-height: var(--ctl, 36px); padding: 0 14px; background: transparent; }
 .ds .tg-switch button[aria-pressed='true'] { background: var(--raised); box-shadow: inset 0 0 0 2px var(--accent); }
@@ -54,4 +55,9 @@
 .ob-facts dd { margin: 0; }
 .ob-in { display: flex; gap: 8px; align-items: center; margin: 0; font-size: 13px; }
 .ob-actions { flex-wrap: wrap; align-items: flex-start; }
+/* with other scopes the row holds Add to <scope>'s night, Frame it and the menu: one row on an iPad's column (the name is shortened, never wrapped); an acknowledgement takes a line of its own */
+.ob-multi > .plan-actions { flex: 1 1 0; min-width: 0; }
+.ob-multi > .plan-actions > .btnrow { margin-top: 0; }
+.ob-multi > .plan-actions button { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ob-multi > .hint-text, .ob-multi > .fleet-line { flex: 1 1 100%; }
 .ob-more summary { cursor: pointer; min-height: var(--ctl, 36px); display: flex; align-items: center; color: var(--muted); }

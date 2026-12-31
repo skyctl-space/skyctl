@@ -7,7 +7,7 @@ import { targetColour } from '../deepsky/TargetDisc'
 import '../deepsky/target.css'
 import { scopesOf, useFleet } from './store'
 import { lineOf, scopeOf, stateWord } from './Card'
-import { barsOf, darkOf, idOf, manageable, useNights } from './nights'
+import { barsOf, darkOf, idOf, manageable, marksOf, useNights } from './nights'
 import './fleet.css'
 
 /** Only nights near now share the axis: a plan made for another date is not tonight's. */
@@ -27,7 +27,7 @@ export function EveryScope({ tz }: { tz?: string }) {
     const run = b.glance?.run && (b.glance.run.ended_unix ?? now) > now - NEAR_S ? b.glance.run : null
     // a solar, parked or idle computer has no night to draw: one line (mockup 14)
     const line = lineOf(b, night, now)
-    return { b, night, dark: near && !line ? dark : null, bars: near && !line ? barsOf(night) : [], run: line ? null : run, line }
+    return { b, night, marks: near && !line ? marksOf(night) : [], dark: near && !line ? dark : null, bars: near && !line ? barsOf(night) : [], run: line ? null : run, line }
   })
   const starts = rows.flatMap((r) => [r.dark?.a, r.run?.started_unix, ...r.bars.map((x) => x.a)]).filter((x): x is number => !!x)
   const ends = rows.flatMap((r) => [r.dark?.b, r.run?.waiting_until_unix, ...r.bars.map((x) => x.b)]).filter((x): x is number => !!x)
@@ -41,7 +41,7 @@ export function EveryScope({ tz }: { tz?: string }) {
   return (
     <section className="every-scope" data-testid="every-scope" aria-label={t('fleet.lanes')}>
       <h3>{t('fleet.lanes')}</h3>
-      {rows.map(({ b, bars, run, line }) => {
+      {rows.map(({ b, bars, marks, run, line }) => {
         const silent = !!b.problem && b.problem !== 'unpaired'
         const heard = b.seen ? b.seen / 1000 : now
         return (
@@ -51,6 +51,7 @@ export function EveryScope({ tz }: { tz?: string }) {
               {bars.map((x) => <b key={`${x.n}-${x.a}`} className="scope-bar" data-colour={targetColour(x.n)} style={span(x.a, x.b)} title={x.name}>{`${x.n} ${x.name}`}</b>)}
               {!bars.length && run && <i className="ran" style={span(run.started_unix, run.ended_unix ?? (silent ? heard : now))} title={run.target ?? run.plan} />}
               {!bars.length && run?.waiting_until_unix ? <i className="hatched" style={span(now, run.waiting_until_unix)} /> : null}
+              {marks.map((m, i) => <i key={`${m.kind}${i}`} className={m.kind} data-testid={`every-scope-${m.kind}`} title={m.text} style={{ left: `${pct(m.t)}%` }} />)}
               {silent && <i className="hatched" style={span(heard, Math.max(now, ...bars.map((x) => x.b)))} />}
               {!bars.length && !run && !silent && <em className="scope-none">{t('fleet.lane_nothing')}</em>}
               <i className="now" style={{ left: `${pct(now)}%` }} />
@@ -59,6 +60,7 @@ export function EveryScope({ tz }: { tz?: string }) {
           </div>
         )
       })}
+      {rows.some((r) => r.marks.length) && <p className="hint-text fleet-key" data-testid="every-scope-key">{t('fleet.key_marks')}</p>}
       <div className="fleet-lane" aria-hidden="true"><span /><div className="scope-ticks">{ticks.map((x) => <i key={x} style={{ left: `${pct(x)}%` }}>{clock(x, tz)}</i>)}</div><small /></div>
     </section>
   )
