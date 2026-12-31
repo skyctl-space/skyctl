@@ -465,6 +465,13 @@ jobs:
       - name: Browser tests that needed a retry
         if: always()
         run: cd web && node scripts/flaky-summary.mjs test-results/report.json "${{ matrix.shard.name }}"
+      # the report keeps every test's duration: node web/scripts/shard-plan.mjs reads these to balance the shards (docs/project/testing.md)
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: playwright-report-${{ matrix.shard.id }}
+          path: web/test-results/report.json
+          retention-days: 14
       - uses: actions/upload-artifact@v4
         if: failure()
         with:
