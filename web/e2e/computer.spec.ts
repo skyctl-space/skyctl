@@ -32,7 +32,7 @@ test('on an ASIAIR the list has Power and Computer, and Computer says what the b
   await expect(list.getByTestId('settings-row-computer')).toBeVisible()
   await expect(list.getByTestId('settings-row-power-outputs')).toHaveCount(0)
   // the row says a state, not a fixed list (UI review F21)
-  await expect(list.getByTestId('settings-sum-computer')).toContainText(/ASIAIR Plus · \d+ °C/)
+  await expect(list.getByTestId('settings-sum-computer')).toContainText(/ASIAIR Plus.* · \d+ °C$/)
   const pg = await openSettings(page, 'computer')
   // the SkyCtl version lives in Updates; Computer links to it (F20)
   await expect(pg.getByTestId('cmp-skyctl-updates')).toHaveText('SkyCtl: see Updates')
