@@ -538,9 +538,10 @@
  {
   "method": "GET",
   "path": "/api/horizon",
+  "remote": "manage",
   "tag": "read",
   "summary": "The computer's custom horizon (lowest altitude per azimuth).",
-  "description": "`{points: [{az_deg, alt_deg, name?}], max_points}`; an empty list when none is set. Used by planning, the sky's visibility, a plan's check and a plan run."
+  "description": "`{points: [{az_deg, alt_deg, name?}], max_points}`; an empty list when none is set. Used by planning, the sky's visibility, a plan's check and a plan run. A Manage key of another computer's page reads it too (ADR 0093): altitudes by azimuth say whether a target clears the trees; they carry no latitude or longitude."
  },
  {
   "method": "PUT",
@@ -1510,6 +1511,14 @@
   "tag": "settings",
   "summary": "Add an object of your own (a name and a J2000 position).",
   "description": "Body `{name, ra_deg (0 to <360), dec_deg (-90 to 90), epoch?: \"j2000\", kind?, size_arcmin?, mag?, note?, origin?, id?: \"user:<uuid>\"}` (an `id` that is free is kept: the page's Undo posts a deleted object back). `201` `{object, rev, dropped}` and the new `ETag`. 400 with a key for a name that is empty after cleaning, a position out of range or not finite, an unknown kind. 409 `error.sky.exists` for a taken id. Held in the computer's memory and saved in its state folder (`sky/`), never on the capture drive; it never touches the engine or the mount. Text is cleaned (`clean_text`) before it is stored; an override field (`allow_near_sun`, `allow_below_horizon`, `near_sun_ticket`) is dropped and counted in `dropped` (R3). A body is JSON, 1 MiB at most. Every change needs `If-Match` with the revision read: `428` without, `409` with the current document when stale; `429` with `Retry-After` over 10 writes a second; `413` over a cap; `409` `error.sky.read_only` for a file of a newer version. No route here moves the mount (R5)."
+ },
+ {
+  "method": "POST",
+  "path": "/api/sky/user-objects/copy",
+  "remote": "manage",
+  "tag": "settings",
+  "summary": "Bring an object of your own from another computer (a Manage key): made if it is not there, the same one if it is.",
+  "description": "For another computer's page that adds a custom object of its person to this computer's night (ADR 0093, issue 1368). Body as for `POST /api/sky/user-objects` (`{name, ra_deg, dec_deg, epoch?, kind?, size_arcmin?, mag?, note?, id?}`), with no `If-Match`: the name and note are cleaned (`clean_text`) as for an import and the limits are the same as for an object made here (names, coordinates, kinds, the count). The `id` is kept when this computer has no object with it; when it has one at the same place (a copy made before) that object is answered and nothing is written (`200`, `created: false`); at another place a new id is made. `201` `{object, rev, created: true, dropped}`. An override field is dropped and counted in `dropped`. A Manage key writes in a burst of 10, then one a second, and every copy is written down in this computer's journal (`remote_write`, `object_copy`). Moves nothing."
  },
  {
   "method": "PUT",

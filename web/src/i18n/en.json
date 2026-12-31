@@ -2839,7 +2839,6 @@
   "fleet.add_elsewhere": "Add to another scope's night",
   "fleet.add_named_night": "Add to {name}'s night",
   "fleet.add_note": "Added to that computer's active plan. Nothing moves.",
-  "fleet.add_why_custom": "A custom object is kept on this computer only.",
   "fleet.added": "{name} is added.",
   "fleet.added_to": "{object} added to {plan} on {name}.",
   "fleet.address": "Address",

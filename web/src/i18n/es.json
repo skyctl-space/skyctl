@@ -7942,7 +7942,6 @@
   "fleet.add_named_night": "Añadir a la noche de {name}",
   "fleet.add_elsewhere": "Añadir a la noche de otro telescopio",
   "fleet.add_note": "Se añade al plan activo de ese equipo. Nada se mueve.",
-  "fleet.add_why_custom": "Un objeto propio se guarda solo en este equipo.",
   "fleet.added_to": "{object} se añadió a {plan} en {name}.",
   "fleet.change_night": "Cambiar la noche de {name}",
   "fleet.lane_nothing": "nada esta noche",

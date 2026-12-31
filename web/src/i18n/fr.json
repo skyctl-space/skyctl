@@ -7942,7 +7942,6 @@
   "fleet.add_named_night": "Ajouter à la nuit de {name}",
   "fleet.add_elsewhere": "Ajouter à la nuit d'un autre télescope",
   "fleet.add_note": "Ajouté au plan actif de cet ordinateur. Rien ne bouge.",
-  "fleet.add_why_custom": "Un objet personnel n'est conservé que sur cet ordinateur.",
   "fleet.added_to": "{object} ajouté à {plan} sur {name}.",
   "fleet.change_night": "Modifier la nuit de {name}",
   "fleet.lane_nothing": "rien cette nuit",

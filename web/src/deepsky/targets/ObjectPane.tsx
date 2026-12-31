@@ -76,11 +76,13 @@ export function ObjectBody({ c }: { c: PanelCtx }) {
   const nowS = c.status?.server_time_unix_ms ? c.status.server_time_unix_ms / 1000 : null
   // the first stretch of tonight's dark the ground takes, of the hours above the lowest altitude
   const horizonFact = (() => {
-    if (!horizon.length || !v || o.ra_hours == null || o.dec_deg == null || !c.status?.site) return null
+    if (!horizon.length || !v || o.ra_hours == null || o.dec_deg == null) return null
     const bare = longest(spansAbove(v.curve?.map(([at, alt]) => [at, alt] as [number, number]), limit).flatMap((s) => overlap([s], dark)))
     const seen = longest(overlap(above, dark))
     if (!bare) return null
-    const stretch = (at: number) => stretchName(horizon, altAz(o.ra_hours!, o.dec_deg!, c.status!.site!.latitude, c.status!.site!.longitude, at).az) ?? t('limits.horizon_word')
+    // a computer you manage does not tell its place to this page, so there the stretch is only called the horizon
+    const site = c.status?.site
+    const stretch = (at: number) => (site ? stretchName(horizon, altAz(o.ra_hours!, o.dec_deg!, site.latitude, site.longitude, at).az) : null) ?? t('limits.horizon_word')
     if (!seen) return t('limits.fact_all', { stretch: stretch((bare.a + bare.b) / 2) })
     if (seen.a - bare.a >= 600) return t('limits.fact_until', { stretch: stretch(bare.a), time: clock(seen.a, tz) })
     if (bare.b - seen.b >= 600) return t('limits.fact_from', { stretch: stretch(seen.b + 60), time: clock(seen.b, tz) })
