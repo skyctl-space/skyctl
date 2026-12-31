@@ -203,6 +203,8 @@ pub(super) struct PowerUnit {
     pub(super) off: Option<PowerOff>,
     /// Switching the cooler off when a recording finishes by itself is armed (since when), and its notice is due when the cooler is off.
     pub(super) cooler_off_armed: Option<Instant>,
+    /// A camera drop ended the run and the sequence waits to start again by itself: the arms were kept for it (`step_power_off_drop_watch`).
+    pub(super) waiting_drop_resume: bool,
     /// Power: the sampler's snapshot, the settings, the awake lock and the state of the rules that read the battery and the supply (power.rs).
     pub(super) src: Arc<Mutex<crate::power::Snapshot>>,
     /// The clock's answer from the sampler's thread (`power::NtpPoll`).

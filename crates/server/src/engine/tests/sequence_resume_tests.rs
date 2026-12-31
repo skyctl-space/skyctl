@@ -586,3 +586,98 @@ async fn a_restart_in_a_plain_single_take_still_takes_it_again() {
     until(&h, 20.0, "stopped", |s| s.capture.state == "idle").await;
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+// ---- "power off when done" across a camera drop that the sequence goes on from by itself: judged by how the run ends (ADR 0034, addendum of 2026-12-31)
+
+fn powered_off(dir: &std::path::Path) -> bool { POWER_OFF_FROM.lock().unwrap_or_else(|e| e.into_inner()).iter().any(|p| p.starts_with(dir)) }
+fn armed(h: &Handle) -> bool { h.status.borrow().power_off.as_ref().is_some_and(|p| p.phase == "armed") }
+fn disarm_notice(h: &Handle) -> bool { h.status.borrow().notices.iter().any(|n| n.text.contains("will not be powered off")) }
+
+/// Two bursts of 1 s every 3 s.
+fn two_bursts(name: &str) -> Command {
+    Command::CaptureBursts { name: Some(name.into()), frames: None, seconds: Some(1.0), interval_s: Some(3.0), bursts: Some(3), format: Some("ser".into()), on_full: Some("drop".into()), home_when_done: false, until_stopped: false, filter: None }
+}
+
+#[tokio::test]
+async fn an_armed_sequence_that_loses_the_camera_resumes_and_finishes_powers_the_box_off() {
+    let _turn = crate::engine::real_time_turn().await;
+    let (h, dir) = engine_in("pwr-drop-finish", |_| {});
+    open(&h).await;
+    h.call(Command::SetPowerOff { enabled: true }).await.unwrap();
+    start(&h, || two_bursts("armeddrop")).await;
+    until(&h, 30.0, "burst 1", |s| s.capture.burst.unwrap_or(0) >= 1).await;
+    h.call(Command::SimCameraDrop).await.unwrap();
+    assert!(h.status.borrow().capture.resume_pending.is_some());
+    assert!(armed(&h) && !disarm_notice(&h), "the drop that the sequence goes on from keeps the arm");
+    open(&h).await;
+    until(&h, 30.0, "the sequence carries on", |s| s.capture.last_resume.is_some() && s.capture.state != "idle").await;
+    assert!(armed(&h), "still armed while the resumed run goes");
+    let t0 = Instant::now();
+    while !powered_off(&dir) {
+        assert!(t0.elapsed().as_secs_f64() < 90.0 * test_slack(), "the box never powered off after the resumed run finished");
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
+    assert!(!disarm_notice(&h));
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[tokio::test]
+async fn an_armed_sequence_whose_camera_never_comes_back_leaves_the_box_on_and_says_so() {
+    let _turn = crate::engine::real_time_turn().await;
+    let (h, dir) = engine_remembering_camera("pwr-drop-never");
+    open(&h).await;
+    h.call(Command::SetPowerOff { enabled: true }).await.unwrap();
+    start(&h, || bursts("armednever")).await;
+    until(&h, 30.0, "a burst", |s| s.capture.burst.unwrap_or(0) >= 1).await;
+    h.call(Command::SimCameraSilent { on: true }).await.unwrap();
+    h.call(Command::SimCameraDrop).await.unwrap();
+    assert!(h.status.borrow().capture.resume_pending.is_some() && armed(&h), "kept while the sequence waits for the camera");
+    for _ in 0..2 {
+        until(&h, 20.0, "reconnected", |s| s.camera.is_some()).await;
+        h.call(Command::SimCameraDrop).await.unwrap();
+    }
+    until(&h, 20.0, "reconnected", |s| s.camera.is_some()).await;
+    h.call(Command::SimCameraDrop).await.unwrap();
+    until(&h, 20.0, "the camera is given up", |s| s.camera_gave_up.is_some()).await;
+    until(&h, 10.0, "the arm is dropped", |s| s.power_off.is_none()).await;
+    assert!(disarm_notice(&h), "the notice says why");
+    tokio::time::sleep(Duration::from_secs(3)).await;
+    assert!(!powered_off(&dir));
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[tokio::test]
+async fn an_armed_sequence_that_resumes_after_a_drop_and_is_then_stopped_leaves_the_box_on() {
+    let _turn = crate::engine::real_time_turn().await;
+    let (h, dir) = engine_in("pwr-drop-stop", |_| {});
+    open(&h).await;
+    h.call(Command::SetPowerOff { enabled: true }).await.unwrap();
+    start(&h, || bursts("armedstop")).await;
+    until(&h, 30.0, "burst 1", |s| s.capture.burst.unwrap_or(0) >= 1).await;
+    h.call(Command::SimCameraDrop).await.unwrap();
+    assert!(armed(&h));
+    open(&h).await;
+    until(&h, 30.0, "the sequence carries on", |s| s.capture.last_resume.is_some() && s.capture.state != "idle").await;
+    assert!(armed(&h));
+    h.call(Command::CaptureStop).await.unwrap();
+    until(&h, 20.0, "stopped", |s| s.capture.state == "idle").await;
+    assert!(h.status.borrow().power_off.is_none() && disarm_notice(&h));
+    tokio::time::sleep(Duration::from_secs(4)).await;
+    assert!(!powered_off(&dir));
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[tokio::test]
+async fn a_single_recording_that_a_camera_drop_ends_without_a_resume_still_disarms() {
+    let _turn = crate::engine::real_time_turn().await;
+    let (h, dir) = engine_in("pwr-drop-off", |_| {});
+    h.call(Command::SetSequenceResume { enabled: Some(false), window_min: None }).await.unwrap();
+    open(&h).await;
+    h.call(Command::SetPowerOff { enabled: true }).await.unwrap();
+    start(&h, || bursts("armedoff")).await;
+    until(&h, 30.0, "burst 1", |s| s.capture.burst.unwrap_or(0) >= 1).await;
+    h.call(Command::SimCameraDrop).await.unwrap();
+    until(&h, 10.0, "the arm is dropped", |s| s.power_off.is_none()).await;
+    assert!(disarm_notice(&h) && !powered_off(&dir));
+    let _ = std::fs::remove_dir_all(&dir);
+}

@@ -191,7 +191,7 @@ pub(super) const QUIET: &[&str] = &[
     // a device that came back, found again or reached by the hot-plug: the notice says it, the event carries the detail
     "qhy_firmware_uploaded",
     // what a restart did not put back (#771): the notice says it, the event carries the detail
-    "power_off_not_kept", "power_off_kept_for_resumed_run", "restart_not_restored", "tracking_not_resumed",
+    "power_off_not_kept", "power_off_kept_for_resumed_run", "power_off_kept_for_resume", "restart_not_restored", "tracking_not_resumed",
     "flat_follows_filter", "flat_stopped_for_filter",
     "serial_adapters_share_a_name", "focuser_found_on_another_port", "flat_cover_found_on_another_port",
     "device_back",

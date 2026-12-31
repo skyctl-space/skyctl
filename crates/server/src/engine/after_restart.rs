@@ -41,7 +41,7 @@ pub(super) struct Pending {
     power_record: Option<(u64, bool)>,
     /// "Power off when done" was kept across a recording that was running: it waits for that recording to be started again by itself (the sequence
     /// resume, `plan.rs`). It is dropped, with a notice, if that does not happen.
-    power_waiting_resume: bool,
+    pub(super) power_waiting_resume: bool,
 }
 
 pub(super) fn load(file: &std::path::Path, boot: &str, now: Instant) -> Pending {
@@ -83,7 +83,7 @@ impl Engine {
     /// counting down, or waiting for the mount or the stacking, is not carried over a restart), with whether a recording is running (a restart then stops it).
     pub(super) fn sync_power_off_record(&mut self) {
         if self.hk.after_restart.power_off.is_some() { return; } // the record of the run before is still to be read
-        let want = self.power.off.as_ref().filter(|p| p.phase == PowerOffPhase::Armed).map(|p| (p.armed_unix, !matches!(self.capture.job, Job::Idle) || self.flip.resume_after_flip.is_some() || self.hk.after_restart.power_waiting_resume));
+        let want = self.power.off.as_ref().filter(|p| p.phase == PowerOffPhase::Armed).map(|p| (p.armed_unix, !matches!(self.capture.job, Job::Idle) || self.flip.resume_after_flip.is_some() || self.hk.after_restart.power_waiting_resume || self.power.waiting_drop_resume));
         if want == self.hk.after_restart.power_record { return; }
         self.hk.after_restart.power_record = want;
         let _ = crate::config::update(self.storage.config_file(), |m| match want {
@@ -155,6 +155,25 @@ impl Engine {
         self.publish();
     }
 
+    /// While the arms kept across a camera drop wait for the sequence to start again by itself: once it runs, they are an ordinary arm (a stop or a
+    /// failure disarms, a normal finish switches off, the 24 hours count from the first arm). When it is not going to start (the camera did not come
+    /// back within the window, the person cancelled or stopped, the plan was refused or gave up) they are dropped, by the usual path and notice.
+    fn step_power_off_drop_watch(&mut self) {
+        if !self.power.waiting_drop_resume { return; }
+        if self.power.off.is_none() && self.power.cooler_off_armed.is_none() { self.power.waiting_drop_resume = false; return; } // the person switched them off
+        if !matches!(self.capture.job, Job::Idle) {
+            self.power.waiting_drop_resume = false;
+            self.sync_power_off_record();
+            self.event("power_off_kept_for_resumed_run", json!({ "after": "camera_drop" }));
+            return;
+        }
+        if self.plan.seq_pending.is_some() { return; }
+        self.power.waiting_drop_resume = false;
+        self.run_ended_unfinished(false);
+        self.event("power_off_not_kept", json!({ "why": "the recording was not started again after the camera dropped" }));
+        self.publish();
+    }
+
     /// What a camera keeps for a restart, from what it is now: the binning when it is not 1, the region when it is not the whole sensor, and Still mode.
     pub(super) fn remember_camera_state(&mut self) {
         let Some(cs) = self.out.status.camera.as_ref() else { return };
@@ -198,6 +217,7 @@ impl Engine {
     pub(super) fn step_after_restart(&mut self) {
         self.step_power_off_restore();
         self.step_power_off_resume_watch();
+        self.step_power_off_drop_watch();
         self.sync_power_off_record();
         self.step_session_log_restore();
         self.step_cooler_notice();
