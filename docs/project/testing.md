@@ -138,9 +138,25 @@ Confirmed by reading the code or the CI history; not yet issues.
 * **The stacker's tests run unoptimised.** `crates/stack/tests/live.rs` takes 146 s in the debug profile; `skyctl-tracking` and `argon2` already have `opt-level = 3` in `[profile.dev.package.*]` for this reason.
 * **Pure logic in the browser.** `calquality-unit`, `i18n-unit` and `sky-map-logic` need no page but run under Playwright on two projects, behind a built server.
 
-## Recommendations (proposed, not decided)
+## Decided 2026-12-31 (owner)
 
-Ranked by value for effort. None is done; each needs the owner's decision.
+The owner accepted every recommendation of the review. Each item says where it stands; this list is kept current as the pull requests land (A: bugs found, B: fast-gate holes, C: speed, D: nightly coverage).
+
+| # | State |
+|---|---|
+| 1 | done (#1385, `workflow_dispatch`) |
+| 2 | in progress (PR B) |
+| 3 | in progress (PR B) |
+| 4 | in progress (PR C) |
+| 5 | in progress (PR C) |
+| 6 | in progress (PR D) |
+| 7 | in progress (PR D) |
+| 8 | in progress (PR A) |
+| 9 | in progress (PR C) |
+| 10 | in progress (PR D) |
+| 11 | in progress (PR A: the power-cut script; PR D: nightly) |
+
+Ranked by value for effort.
 
 1. **Add `workflow_dispatch` to `ci.yml`** that runs the full suite (eclipse simulations too) on any branch: the "full CI on demand" after a long day, without a pull request or a label. A few lines; the `full true` path exists.
 2. **Close the fast gate's two holes that keep turning main red:** add `computer-phone` to the solar shards, and run the spec files that the change's components touch on the desktop viewport too (or a small desktop set: `notice-tone`, `theme-red`, `flip-timeline`, `fixed-view`). About 1 to 3 runner-minutes a pull request.
