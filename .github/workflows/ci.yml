@@ -191,6 +191,10 @@ jobs:
           node web/scripts/check-html-sinks.mjs
           node web/scripts/check-time-format.mjs --self-test
           node web/scripts/check-time-format.mjs
+      - name: No font size under 12 px in a stylesheet (the interface sizes, docs/project/proposal-interface-size.md)
+        run: |
+          node web/scripts/check-font-floor.mjs --self-test
+          node web/scripts/check-font-floor.mjs
       - name: The red night-vision theme's palette (contrast ratios of the contract, green and blue at most 0.55 of red)
         run: node web/scripts/check-theme-contrast.mjs
       - name: The location hop page keeps nothing and only returns to private addresses (hostile URLs)

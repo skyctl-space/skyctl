@@ -35,7 +35,7 @@
 .ga-plot.tall { height: 170px; }
 .ga-plot svg, .ga-mini svg { width: 100%; height: 100%; display: block; }
 .ga-mini { width: 100%; height: 74px; }
-.ga-range { position: absolute; top: 2px; left: 6px; color: var(--faint); font-size: 10px; }
+.ga-range { position: absolute; top: 2px; left: 6px; color: var(--faint); font-size: 12px; }
 .ga-plot polyline, .ga-mini polyline { fill: none; stroke-width: 1.5; vector-effect: non-scaling-stroke; }
 .ga-ra { stroke: var(--info); }
 .ga-dec { stroke: var(--warn); stroke-dasharray: 4 2; }
@@ -44,8 +44,8 @@
 .ga-zero { stroke: var(--line-soft); }
 .ga-trend { stroke: var(--warn); stroke-dasharray: 2 4; vector-effect: non-scaling-stroke; }
 .ga-now { stroke: var(--fg); stroke-width: 1.5; vector-effect: non-scaling-stroke; }
-.ga-leg { fill: var(--faint); font-size: 10px; }
-.ga-lost { fill: var(--accent); font-size: 11px; font-weight: 700; }
+.ga-leg { fill: var(--faint); font-size: 12px; }
+.ga-lost { fill: var(--accent); font-size: 12px; font-weight: 700; }
 .ga-legend { display: flex; gap: var(--pad); color: var(--muted); font-size: var(--font-small); }
 .ga-legend .k-ra::before, .ga-legend .k-dec::before { content: ''; display: inline-block; width: 14px; margin-right: 6px; vertical-align: middle; border-top: 2px solid var(--info); }
 .ga-legend .k-dec::before { border-top: 2px dashed var(--warn); }
