@@ -11,6 +11,8 @@ export interface Box {
   problem: Problem | null
   /** when the last answer came, this browser's clock (ms) */
   seen: number | null
+  /** how long the last glance took to come back (ms): the link, as this page sees it */
+  rtt: number | null
   rms: number[]
   picture: string | null
   /** when the next try is (this browser's clock, ms); null when the box answers or nothing more is tried */
@@ -39,7 +41,7 @@ let pictures = 0
 let timer: number | undefined
 
 const idOf = (p: Peer | null) => p?.box_id ?? ''
-const blank = (peer: Peer | null): Box => ({ peer, glance: null, problem: null, seen: null, rms: [], picture: null, retryAt: null, stopped: false })
+const blank = (peer: Peer | null): Box => ({ peer, glance: null, problem: null, seen: null, rtt: null, rms: [], picture: null, retryAt: null, stopped: false })
 function rebuild() {
   const by = new Map(boxes.map((b) => [idOf(b.peer), b]))
   const unpaired: Peer[] = remembered.filter((r) => r.box_id && !peers.some((p) => p.box_id === r.box_id)).map((r) => ({ box_id: r.box_id, name: r.name, origin: r.origin, token: '', rights: 'watch', scope_id: r.scope_id }))
@@ -66,7 +68,9 @@ async function ask(b: Box) {
   if (p.busy || p.stopped || now < p.next || (b.peer && !b.peer.token)) return
   p.busy = true
   try {
+    const asked = performance.now()
     const glance = await glanceOf(b.peer)
+    const rtt = Math.max(1, Math.round(performance.now() - asked))
     // a box that joined another scope since it was paired says so here
     if (b.peer && glance.scope && b.peer.scope_id !== glance.scope.id) {
       peers = peers.map((q) => (q.box_id === b.peer?.box_id ? { ...q, scope_id: glance.scope.id } : q))
@@ -76,7 +80,7 @@ async function ask(b: Box) {
     p.next = now + EVERY_MS - 500
     const rms = glance.guide?.rms_arcsec ?? null
     // a drive snapshot that timed out under load is not "no drive": the last number stays
-    put(id, (x) => ({ glance: glance.drive?.free == null && x.glance?.drive?.free != null ? { ...glance, drive: x.glance.drive } : glance, problem: null, retryAt: null, stopped: false, seen: Date.now(), rms: rms == null ? x.rms : [...x.rms, rms].slice(-40) }))
+    put(id, (x) => ({ glance: glance.drive?.free == null && x.glance?.drive?.free != null ? { ...glance, drive: x.glance.drive } : glance, problem: null, retryAt: null, stopped: false, seen: Date.now(), rtt, rms: rms == null ? x.rms : [...x.rms, rms].slice(-40) }))
     if (pictures > 0 && now - p.pictureAt >= PICTURE_EVERY_MS && glance.heads[0]?.camera) {
       p.pictureAt = now
       const blob = await boxClient(b.peer).picture().catch(() => null)

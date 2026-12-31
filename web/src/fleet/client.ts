@@ -21,7 +21,11 @@ export interface Glance {
   heads: Head[]
   events: { epoch: string; seq: number }
   state: 'need' | 'running' | 'waiting' | 'paused' | 'recording' | 'idle'
-  alerts: { level: string; text: string; key?: string | null; params?: Record<string, string> | null }[]
+  /** `at_unix`: when the computer raised it */
+  alerts: { level: string; text: string; key?: string | null; params?: Record<string, string> | null; at_unix?: number }[]
+  /** what the computer is for: a solar one has no night to draw */
+  mode?: string
+  parked?: boolean
   run: { plan: string; state: string; target: string | null; target_index: number; targets_total: number; waiting_for: string | null; waiting_until_unix: number | null; started_unix: number; ended_unix: number | null } | null
   guide: { state: string; rms_arcsec: number | null; rms_px: number | null } | null
   mount: boolean
@@ -97,7 +101,13 @@ async function keyed(peer: Peer, path: string, method = 'GET', body?: unknown, i
     checked.set(peer.origin, peer.box_id)
   }
   // the computer proves it holds this key before the key is sent (ADR 0093, addendum of 2026-12-31); nothing is sent to one that does not
-  const proof = await proveBox(peer, (p) => call(peer.origin, p))
+  // (an older computer answers `hello` but not this route in a way the browser may read: that is "older", not "does not answer")
+  const proof = await proveBox(peer, (p) => call(peer.origin, p)).catch(async (e) => {
+    if ((e as FleetError).problem !== 'offline') throw e
+    const h = await hello(peer.origin).catch(() => null)
+    if (h && h.box_id === peer.box_id && !h.fleet) return 'older' as const
+    throw e
+  })
   if (proof !== 'ok') {
     checked.delete(peer.origin)
     throw new FleetError(proof === 'wrong' ? 'wrong_box' : proof === 'no_key' ? 'key' : 'fleet_off')

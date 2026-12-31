@@ -35,6 +35,8 @@ npm run build        # type-check + production build into web/dist
 
 ## Tests
 
+The map of every kind of test (what each protects, its size and time, where it runs, on which platforms, and the known gaps) is [Testing](testing.md).
+
 Pure logic is where the tests are: ZWO protocol (mock serial port), trackers (synthetic frames, including a partially visible disc),
 calibration and guiding (closed loop against a physical model), H-alpha-like disc detection, SER layout, the asynchronous frame writer (buffering, FAT32 rollover, PNG folders, write errors), storage selection, flat-exposure convergence, simulator behaviour.
 `scripts/smoke.sh` drives calibration, guiding, single/sequence/flats through the real HTTP API.

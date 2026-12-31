@@ -230,12 +230,12 @@ There is no variable: these routes are on every computer (ADR 0093, addendum of 
 
 | Method | Path | Tag | Who | Body and answer |
 |---|---|---|---|---|
-| GET | `/api/glance` | `read` | any signed-in caller | `{box_id, name, version, scope: {id, name, role}, heads: [{id, role, camera, filter, temperature_c, capture: {state, done, total, paused}, last_frame_unix}], events: {epoch, seq}, state, alerts, run, guide, mount, rig, focal_mm, drive, server_time_unix_ms}`; `state`: `need`, `running`, `waiting`, `paused`, `recording`, `idle`. No site, serial number, path or address |
+| GET | `/api/glance` | `read` | any signed-in caller | `{box_id, name, version, scope: {id, name, role}, heads: [{id, role, camera, filter, temperature_c, capture: {state, done, total, paused}, last_frame_unix}], events: {epoch, seq}, mode, state, alerts: [{level, text, key?, params?, at_unix}], run, guide, mount, parked, rig, focal_mm, drive, server_time_unix_ms}`; `state`: `need`, `running`, `waiting`, `paused`, `recording`, `idle`. No site, serial number, path or address |
 | GET | `/api/fleet/proof` | `read` | open (CORS `*`, no key) | `?kid=<16 hex>&n=<16 to 64 of A-Za-z0-9-_>` → `{proof}`: HMAC-SHA-256 (hex) of `skyctl-fleet-proof-v1\n<box_id>\n<origin of the key's page>\n<n>` keyed with the stored hash of a key made for a page; 404 for any key it does not hold. The page checks it before it sends the key (ADR 0093, addendum of 2026-12-31) |
 | GET | `/api/fleet/peers` | `read` | any signed-in caller | `{peers: [{origin, box_id, name, scope_id, added_from?}]}`, the other computers that were added (`added_from`: the address of the page of this computer that added or paired it last); all but `origin` are empty until a page paired. Never a key |
 | POST / DELETE | `/api/fleet/peers` | `security` | admin | `{origin, box_id?, name?, scope_id?}` → `{peers}`. A computer on the local network or tailnet, at most 8, never a wildcard or a public address. Named in the page's `connect-src` from the next load |
 | DELETE | `/api/fleet/key` | `session` | a fleet key | the key ends itself (204) |
-| GET | `/api/boxes/nearby` | `read` | any signed-in caller | `{available, boxes: [{box_id, name, version, mode, origin}]}` (needs `avahi-browse`, package `avahi-utils`; `available: false` without it; one browse at a time, kept 10 s) |
+| GET | `/api/boxes/nearby` | `read` | any signed-in caller | `{available, source, boxes: [{box_id, name, version, mode, origin}]}` (asks `avahi-browse` first, `source: avahi`; without it the server's own mDNS listener browses, `source: mdns`, no tailnet listing; `available: false` only when neither could; one browse at a time, kept 10 s) |
 
 **Pairing from another computer's page.** With the fleet on, `POST /api/auth/pair` answers the preflight of a page at a local-network origin. With the right code and `token: true` it gives a token bound to that `Origin` (never a cookie).
 
@@ -247,7 +247,7 @@ What such a key is shown: no site (no latitude, longitude or sidereal time), no 
 
 **Power off.** Such a key cannot set or change a plan's `end.power_off` (a new or imported plan has it off, a save keeps the stored value), and a run it started or resumed, or cut short with `skip` or `end`, does not switch the computer off (journal `power_off_skipped {why: "remote_page"}`), also after a restart.
 
-One key starts or resumes a night at most once in 30 s (429 `error.fleet.start_too_soon`; a refused Start does not count). What it did is in the audit log (`remote.run`) and the journal (`remote_run`, with the page's address), and while a run that it started or resumed goes on this computer's status has `remote_run: {origin, action, at_unix}`.
+One key starts or resumes a night at most once in 30 s (429 `error.fleet.start_too_soon`; a refused Start does not count). Its other writes (plan create, save, delete, set active, import, add a target, live edit and undo, keep a frame) come in a burst of 10, then one a second (429 `error.fleet.writes_too_fast` with `Retry-After`; each is audited as `remote.write` and journalled as `remote_write`); Pause, Wait, Skip, End, Stop motion and Abort are never held back. What it did is in the audit log (`remote.run`) and the journal (`remote_run`, with the page's address), and while a run that it started or resumed goes on this computer's status has `remote_run: {origin, action, at_unix}`.
 
 ## Remote access: Tailscale ([ADR 0069](../adr/0069-remote-access-is-tailscale-only-through-a-loopback-listener-that-always-authenticates.md))
 

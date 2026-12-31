@@ -71,6 +71,8 @@ test('a second box is added with its code, watched, and a revoked key is said', 
   const card = page.getByTestId('fleet-card').filter({ hasText: 'dome-nuc' })
   await expect(card).toContainText('Idle')
   await expect(card.getByRole('img', { name: /Last picture/ })).toHaveAttribute('src', /^blob:/)
+  // the round trip of the last glance, and how it was reached
+  await expect(card.getByTestId('fleet-link')).toHaveText(/^LAN \d+ ms$/)
   await expect(card.getByRole('link', { name: /Open/ })).toHaveAttribute('href', `${B}/#/monitor&home=${encodeURIComponent(A)}`)
   // no control of the mount on a card
   await expect(page.getByTestId('fleet-screen').getByRole('button', { name: /Park|Pause|Stop|Abort/ })).toHaveCount(0)
@@ -186,6 +188,58 @@ test('a page at another address of the home computer says where the scopes are, 
   await expect(page.getByTestId('fleet-elsewhere')).toHaveCount(0)
 })
 
+/** A key for box B made for this page (box A's), as this browser would hold it. */
+async function peerOfB(page: Page) {
+  const owner = await ownerOfB()
+  const code = (await (await owner.post('/api/auth/pairing', { data: { label: 'all scopes' } })).json()).code as string
+  const hello = await (await page.request.get(`${B}/api/hello`)).json()
+  const paired = await page.request.post(`${B}/api/auth/pair`, { headers: { origin: A }, data: { code, label: 'All scopes: garden-pi', token: true } })
+  expect(paired.ok()).toBeTruthy()
+  const token = (await paired.json()).token as string
+  await page.request.post(`${A}/api/fleet/peers`, { headers: { origin: A }, data: { origin: B, box_id: hello.box_id, name: 'dome-nuc', scope_id: hello.scope.id } })
+  await owner.dispose()
+  return { box_id: hello.box_id as string, name: 'dome-nuc', origin: B, token, rights: 'watch', scope_id: hello.scope.id as string }
+}
+
+// A computer's glance, as the page sees it, changed by the test (the computer itself is real): what it is for, parked, an alert with its time.
+async function glanceOf(page: Page, change: (g: Record<string, unknown>) => void) {
+  await page.route(`${B}/api/glance`, async (route) => {
+    const r = await route.fetch()
+    const g = (await r.json()) as Record<string, unknown>
+    change(g)
+    await route.fulfill({ response: r, json: g })
+  })
+}
+
+test.describe('a computer with no night is one line, and a card says when and how far', () => {
+  test('a solar computer is one line under Other scopes, with Open', async ({ page }) => {
+    await glanceOf(page, (g) => { g.mode = 'solar' })
+    await page.addInitScript(([origin, p]) => { if (location.origin === origin) localStorage.setItem('skyctl.fleet', JSON.stringify([p])) }, [A, await peerOfB(page)] as const)
+    await page.goto(`${A}/#fleet`)
+    const line = page.getByTestId('fleet-line').filter({ hasText: 'dome-nuc' })
+    await expect(line).toContainText('Solar')
+    await expect(page.getByTestId('fleet-others')).toContainText('Other scopes')
+    await expect(line.getByRole('link', { name: /Open/ })).toHaveAttribute('href', `${B}/#/monitor&home=${encodeURIComponent(A)}`)
+    await expect(page.getByTestId('fleet-card').filter({ hasText: 'dome-nuc' })).toHaveCount(0)
+  })
+
+  test('a parked mount is a line too, and an alert has its time and a way to the journal', async ({ page }) => {
+    const at = Math.floor(Date.now() / 1000) - 600
+    await glanceOf(page, (g) => { g.parked = true; g.alerts = [{ level: 'warning', text: 'Guiding lost: no guide star', key: null, params: null, at_unix: at }] })
+    await page.addInitScript(([origin, p]) => { if (location.origin === origin) localStorage.setItem('skyctl.fleet', JSON.stringify([p])) }, [A, await peerOfB(page)] as const)
+    await page.goto(`${A}/#fleet`)
+    await expect(page.getByTestId('fleet-line').filter({ hasText: 'dome-nuc' })).toContainText('Parked')
+    // an alert makes it a card again, which says when it was raised and links to that computer's journal
+    await glanceOf(page, (g) => { g.state = 'need'; g.alerts = [{ level: 'error', text: 'Guiding lost: no guide star', key: null, params: null, at_unix: at }] })
+    await page.reload()
+    const card = page.getByTestId('fleet-card').filter({ hasText: 'dome-nuc' })
+    const alert = card.getByTestId('fleet-alerts-card').locator('li').first()
+    await expect(alert).toContainText('Guiding lost: no guide star')
+    await expect(alert.locator('time')).toHaveAttribute('datetime', new Date(at * 1000).toISOString())
+    await expect(alert.getByTestId('fleet-journal')).toHaveAttribute('href', `${B}/#/logs&home=${encodeURIComponent(A)}`)
+  })
+})
+
 test('a phone has a Scopes tab, by need', async ({ browser }) => {
   const context = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, locale: 'en-US' })
   const page = await context.newPage()
@@ -205,8 +259,13 @@ test('the fleet is labelled Beta where it is offered', async ({ page, browser })
   await expect(page.getByTestId('fleet-switcher').getByTestId('beta-badge')).toHaveText('Beta')
   await expect(page.getByTestId('fleet-add-open').getByTestId('beta-badge')).toBeVisible()
   await page.getByTestId('fleet-switcher').click()
-  await expect(page.locator('.fleet-switch .tb-sheet').getByTestId('beta-badge')).toHaveCount(1)
+  await expect(page.locator('.fleet-switch .tb-sheet').getByTestId('beta-badge')).toHaveCount(2)
+  // each scope's small rig drawing is in its row, and Add a scope is at the foot (mockup 04)
+  await expect(page.locator('.fleet-switch .tb-sheet a').first().getByRole('img', { name: /Drawing of/ })).toBeVisible()
+  await page.getByTestId('fleet-switch-add').click()
+  await expect(page.getByTestId('fleet-add')).toBeVisible()
   await page.keyboard.press('Escape')
+  await expect(page.getByTestId('fleet-add')).toHaveCount(0)
   await page.getByTestId('fleet-add-open').click()
   await expect(page.getByTestId('fleet-add').getByTestId('beta-badge')).toBeVisible()
   await page.keyboard.press('Escape')
@@ -493,6 +552,14 @@ test('both nights on one axis, side by side, every scope under Monitor, and a ta
 
   expect(errors).toEqual([])
   expect(violations).toEqual([])
+  // All scopes draws tonight on a time axis for a computer this page runs (mockups 02 and 03): the dark hours, its targets and now
+  await page.goto(`${A}/#fleet`)
+  const night = page.getByTestId('fleet-card').filter({ hasText: 'dome-nuc' }).getByTestId('fleet-night')
+  await expect(night).toBeVisible({ timeout: 30_000 })
+  await expect(night.locator('.scope-bar')).toContainText('Dome field')
+  await expect(night.getByTestId('fleet-night-now')).toBeVisible()
+  await expect(page.getByTestId('fleet-card').filter({ hasText: 'garden-pi' }).getByTestId('fleet-night')).toBeVisible()
+  await shot(page, 'all-scopes-nights')
   // the watched box was only watched; the managed one was asked for nothing outside Manage
   expect(toC.filter((r) => !/^(GET \/(api\/(hello|glance|fleet\/proof)|snapshot\.jpg)|POST \/api\/auth\/pair)$/.test(r))).toEqual([])
   expect(toB.filter((r) => !/^(GET \/(api\/(hello|glance|fleet\/proof|plans)|snapshot\.jpg)|POST \/api\/(auth\/pair|plans)|PUT \/api\/plans)/.test(r))).toEqual([])

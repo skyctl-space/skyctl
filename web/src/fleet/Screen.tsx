@@ -5,7 +5,8 @@ import { t, tr } from '../i18n'
 import { AddScope, pendingAdd } from './AddScope'
 import { Box, byNeed, scopesElsewhere, scopesOf, useFleet } from './store'
 import { BetaBadge } from './Beta'
-import { Card, problemText, scopeOf, stateTone, stateWord } from './Card'
+import { Card, Line, lineOf, problemText, scopeOf, stateTone, stateWord } from './Card'
+import { idOf, manageable, useNights } from './nights'
 import './fleet.css'
 
 /** Tonight, every scope: the run of each box on one time axis; what is waited for is hatched, a silent box is hatched from when it was last heard. */
@@ -50,7 +51,13 @@ export function FleetScreen() {
   const all = byNeed(scopesOf(boxes))
   // the same computer at another address has the keys, not this page (they belong to one page address): say where, with a link
   const elsewhere = scopesElsewhere(all)
-  const list = elsewhere ? all.filter((b) => !(b.peer && elsewhere.ids.has(b.peer.box_id))) : all
+  const shown = elsewhere ? all.filter((b) => !(b.peer && elsewhere.ids.has(b.peer.box_id))) : all
+  // a computer with no night to draw is one line, below the cards (mockup 02's "Other scopes")
+  const nights = useNights(manageable(shown).filter((b) => !!b.glance))
+  const now = Date.now() / 1000
+  const kinds = new Map(shown.map((b) => [idOf(b), lineOf(b, nights.get(idOf(b)), now)] as const))
+  const list = shown.filter((b) => !kinds.get(idOf(b)))
+  const lines = shown.filter((b) => kinds.get(idOf(b)))
   return (
     <div className="fleet-screen" data-testid="fleet-screen" data-scrolls="">
       {elsewhere && (
@@ -62,6 +69,12 @@ export function FleetScreen() {
         {list.map((b) => <Card key={b.peer?.box_id ?? 'home'} box={b} onPair={(at) => setAdding({ at })} />)}
         <button type="button" className="fleet-add" data-testid="fleet-add-open" onClick={() => setAdding({})}>{t('fleet.add')} <BetaBadge /></button>
       </div>
+      {lines.length > 0 && (
+        <section className="fleet-others" data-testid="fleet-others" aria-label={t('fleet.others')}>
+          <h3>{t('fleet.others')}</h3>
+          <ul className="fleet-lines">{lines.map((b) => <Line key={idOf(b)} box={b} kind={kinds.get(idOf(b))!} />)}</ul>
+        </section>
+      )}
       <Lanes boxes={list} />
       {adding && <AddScope at={adding.at} onClose={() => setAdding(null)} />}
     </div>

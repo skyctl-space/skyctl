@@ -246,6 +246,8 @@ fn alert(level: &str, key: &str, params: &[(&str, String)]) -> Value {
     let mut v = error_body(&text);
     v["text"] = v.as_object_mut().and_then(|o| o.remove("error")).unwrap_or(Value::Null);
     v["level"] = json!(level);
+    // the alerts the box makes from its state are as of now
+    v["at_unix"] = json!(chrono::Utc::now().timestamp());
     v
 }
 
@@ -268,7 +270,8 @@ pub fn glance(s: &crate::status::Status) -> Value {
         alerts.push(alert("error", "fleet.alert.run", &[]));
     }
     for n in s.notices.iter().rev().filter(|n| n.level != "info").take(3) {
-        alerts.push(json!({ "level": n.level, "text": n.text, "key": n.key, "params": n.params }));
+        let at = chrono::DateTime::parse_from_rfc3339(&n.at).map_or_else(|_| chrono::Utc::now().timestamp(), |d| d.timestamp());
+        alerts.push(json!({ "level": n.level, "text": n.text, "key": n.key, "params": n.params, "at_unix": at }));
     }
     let need = alerts.iter().any(|a| a["level"] == "error");
     let run = s.plan_run.as_ref().filter(|r| !OVER.contains(&r.state));
@@ -294,6 +297,8 @@ pub fn glance(s: &crate::status::Status) -> Value {
         })),
         "guide": s.guide.as_ref().map(|g| json!({ "state": g.state, "rms_arcsec": g.rms_arcsec, "rms_px": g.rms_px })),
         "mount": s.mount.is_some(),
+        // a mount that is parked (not unparked, not on the way): a solar computer left parked is one line on All scopes
+        "parked": s.mount.as_ref().is_some_and(|m| m.park == Some(skyctl_core::ParkState::Parked)),
         "rig": s.rig.as_ref().map(|r| json!({ "setup": r.setup, "camera": r.camera, "mount": r.mount })),
         "focal_mm": s.optics.effective_focal_mm,
     })
@@ -358,6 +363,8 @@ pub async fn glance_get(State(st): State<AppState>, Extension(last): Extension<L
     body["box_id"] = json!(id);
     body["name"] = json!(crate::boxinfo::effective_name(&b, id));
     body["version"] = json!(crate::status::build_version());
+    // what the computer is for (the same word `hello` says): a solar computer has no night to draw
+    body["mode"] = json!(crate::boxinfo::effective_mode(&b.mode, crate::boxinfo::deepsky_offered()).0);
     body["scope"] = crate::boxinfo::scope(st.storage.config_file(), id);
     body["events"] = json!({ "epoch": st.engine.journal.epoch(), "seq": st.engine.journal.head() });
     body["server_time_unix_ms"] = json!(chrono::Utc::now().timestamp_millis());
@@ -387,8 +394,6 @@ fn txt_value<'a>(txt: &'a str, key: &str) -> Option<&'a str> {
 /// The resolved lines of `avahi-browse -rtpk _skyctl._tcp`: `=;iface;proto;name;type;domain;host;address;port;txt`. What a neighbour announces is
 /// somebody else's text: it is cleaned, its host must pass [`peer_origin`], and `own_id` (this box) is left out.
 pub fn parse_nearby(out: &str, own_id: &str) -> Vec<Nearby> {
-    use skyctl_core::{clean_text, TextLimit};
-    let limit = TextLimit { chars: 40, bytes: 160 };
     let mut found: Vec<Nearby> = Vec::new();
     for line in out.lines() {
         let f: Vec<&str> = line.splitn(10, ';').collect();
@@ -396,13 +401,35 @@ pub fn parse_nearby(out: &str, own_id: &str) -> Vec<Nearby> {
             continue;
         }
         let (host, port, txt) = (f[6], f[8], f[9]);
-        let Some(origin) = peer_origin(&format!("http://{host}:{port}")) else { continue };
-        let Some(id) = txt_value(txt, "id").filter(|i| i.len() <= 64 && i.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_')) else { continue };
-        if id == own_id || found.iter().any(|n| n.box_id == id) || found.len() >= 32 {
-            continue;
-        }
-        let get = |k| clean_text(txt_value(txt, k).unwrap_or(""), limit);
-        found.push(Nearby { box_id: id.to_string(), name: get("name"), version: get("ver"), mode: get("mode"), origin });
+        push_nearby(&mut found, own_id, host, port, |k| txt_value(txt, k).map(str::to_string));
+    }
+    found
+}
+
+/// One announced computer, from what it said of itself (`get` reads its TXT record): somebody else's text, so it is cleaned, its host must pass
+/// [`peer_origin`], `own_id` is left out, a box heard twice is kept once, and the list stops at 32. Shared by the `avahi-browse` path and the
+/// built-in listener ([`crate::mdnsbrowse`]).
+pub fn push_nearby(found: &mut Vec<Nearby>, own_id: &str, host: &str, port: &str, get: impl Fn(&str) -> Option<String>) {
+    use skyctl_core::{clean_text, TextLimit};
+    let limit = TextLimit { chars: 40, bytes: 160 };
+    let Some(origin) = peer_origin(&format!("http://{host}:{port}")) else { return };
+    let Some(id) = get("id").filter(|i| i.len() <= 64 && i.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_')) else { return };
+    if id == own_id || found.iter().any(|n| n.box_id == id) || found.len() >= 32 {
+        return;
+    }
+    let text = |k: &str| clean_text(&get(k).unwrap_or_default(), limit);
+    found.push(Nearby { box_id: id, name: text("name"), version: text("ver"), mode: text("mode"), origin });
+}
+
+/// The computers the built-in listener heard (`avahi-browse` is not there).
+pub fn nearby_from_mdns(heard: &std::collections::HashMap<String, crate::mdnsbrowse::Heard>, own_id: &str) -> Vec<Nearby> {
+    let mut found: Vec<Nearby> = Vec::new();
+    let mut names: Vec<&String> = heard.keys().collect();
+    names.sort();
+    for inst in names {
+        let h = &heard[inst];
+        let (Some(host), Some(port)) = (h.host.as_deref(), h.port) else { continue };
+        push_nearby(&mut found, own_id, host.trim_end_matches('.'), &port.to_string(), |k| h.txt.iter().find_map(|e| e.strip_prefix(k).and_then(|r| r.strip_prefix('=')).map(str::to_string)));
     }
     found
 }
@@ -410,7 +437,7 @@ pub fn parse_nearby(out: &str, own_id: &str) -> Vec<Nearby> {
 /// How long one browse is answered again: each browse is a process of up to 8 s.
 const NEARBY_FOR: Duration = Duration::from_secs(10);
 
-/// `GET /api/boxes/nearby`: `{available, boxes}`. `available` is false where `avahi-browse` (package `avahi-utils`) or avahi is not there.
+/// `GET /api/boxes/nearby`: `{available, source, boxes}`. `avahi-browse` is asked first; where it is not there the server's own listener browses (`source` is `avahi` or `mdns`). `available` is false only when neither could.
 pub async fn nearby_get(State(st): State<AppState>) -> Response {
     static LAST: tokio::sync::Mutex<Option<(std::time::Instant, Value)>> = tokio::sync::Mutex::const_new(None);
     // held over the browse: whoever asks meanwhile waits for this one's answer
@@ -421,9 +448,14 @@ pub async fn nearby_get(State(st): State<AppState>) -> Response {
     let mut cmd = tokio::process::Command::new("avahi-browse");
     cmd.args(["--resolve", "--terminate", "--parsable", "--no-db-lookup", "_skyctl._tcp"]).kill_on_drop(true).stdin(std::process::Stdio::null());
     let out = tokio::time::timeout(Duration::from_secs(8), cmd.output()).await.ok().and_then(Result::ok).filter(|o| o.status.success());
+    let own = st.engine.journal.box_id().to_string();
     let body = match out {
-        Some(o) => json!({ "available": true, "boxes": parse_nearby(&String::from_utf8_lossy(&o.stdout), st.engine.journal.box_id()) }),
-        None => json!({ "available": false, "boxes": [] }),
+        Some(o) => json!({ "available": true, "source": "avahi", "boxes": parse_nearby(&String::from_utf8_lossy(&o.stdout), &own) }),
+        // no avahi-browse (the package `avahi-utils` is only recommended): the server listens itself, no tailnet listing (ADR 0093, 2026-12-31)
+        None => match tokio::task::spawn_blocking(|| crate::mdnsbrowse::browse(crate::mdnsbrowse::GROUP, crate::mdnsbrowse::LISTEN_FOR)).await {
+            Ok(Ok(heard)) => json!({ "available": true, "source": "mdns", "boxes": nearby_from_mdns(&heard, &own) }),
+            _ => json!({ "available": false, "source": "none", "boxes": [] }),
+        },
     };
     *last = Some((std::time::Instant::now(), body.clone()));
     no_store(Json(body).into_response())
