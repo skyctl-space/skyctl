@@ -32,6 +32,8 @@ Nothing of the fleet has run on two real computers, in Safari (iPhone or iPad), 
 
 ## 3. Open items
 
+Issues: F1 [#1344](https://github.com/skyctl-space/skyctl/issues/1344), F2 [#1345](https://github.com/skyctl-space/skyctl/issues/1345), F3 [#1346](https://github.com/skyctl-space/skyctl/issues/1346), F4 [#1355](https://github.com/skyctl-space/skyctl/issues/1355), F5 [#1347](https://github.com/skyctl-space/skyctl/issues/1347), F6 [#1348](https://github.com/skyctl-space/skyctl/issues/1348), F7 [#1349](https://github.com/skyctl-space/skyctl/issues/1349), F8 [#1350](https://github.com/skyctl-space/skyctl/issues/1350), F9 [#1351](https://github.com/skyctl-space/skyctl/issues/1351), F10 [#1352](https://github.com/skyctl-space/skyctl/issues/1352), F11 [#1353](https://github.com/skyctl-space/skyctl/issues/1353), F12 [#1354](https://github.com/skyctl-space/skyctl/issues/1354); H1 to H6 [#1356](https://github.com/skyctl-space/skyctl/issues/1356) to [#1361](https://github.com/skyctl-space/skyctl/issues/1361). The questions have no issue until they are answered.
+
 ### 3.1 Found in the code
 
 | # | What the software will do | Why | Mark |
