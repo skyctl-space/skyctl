@@ -1,0 +1,23 @@
+{
+  "content_type": "application/json",
+  "request": "GET /api/sky/darkness",
+  "route": "GET /api/sky/darkness",
+  "shape": {
+    "level": "string",
+    "levels": [
+      {
+        "bortle": "null|string",
+        "id": "string",
+        "naked_eye_limit_mag": "float|null",
+        "sky_mag_arcsec2": "float|null"
+      }
+    ],
+    "set": "bool",
+    "sky_mag_arcsec2": "null",
+    "sqm": "null",
+    "sqm_range": [
+      "float"
+    ]
+  },
+  "status": 200
+}
