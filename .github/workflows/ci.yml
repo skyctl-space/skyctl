@@ -30,7 +30,8 @@ concurrency:
 #
 #   FAST GATE (a pull request, whatever files it changes): the docs checks (and, for a change to the workflows or the scope script, that the workflows parse),
 #     all unit tests (the server's in four parts, the other crates in one job), the app build, the smoke test and the browser tests of the areas the change
-#     touches, on one viewport per app (the solar app on the phone, deep sky on the desktop), plus the spec files it changes. Two heavy jobs join it by path:
+#     touches, on one viewport per app (the solar app on the phone, with the computer page; deep sky on the desktop), a small desktop set of the solar
+#     app (the specs that failed on main after green pull requests, theme-red, flip-timeline, notice-tone, and fixed-view), plus the spec files it changes. Two heavy jobs join it by path:
 #     the eclipse simulations (tracking, guiding, the simulators, the sun model) and the update helper against real apt (the helper, the update code, the
 #     packaging). No packages, install tests or licence check.
 #   FULL (a push to main, a merge group, the nightly run, a pull request with the label `ci:full`, and a run started by hand on any branch): everything, all four browser shards with every project,
@@ -159,8 +160,11 @@ jobs:
           list=""
           if [ "$areas" = all ]; then
             for k in 1 2 3; do
-              list="$list,$(shard solar-$k "solar app, phone, $k of 3" "--project=phone --project=secured-phone --project=wifi-phone --project=outputs-phone --project=remote-phone --shard=$k/3")"
+              list="$list,$(shard solar-$k "solar app, phone, $k of 3" "--project=phone --project=secured-phone --project=wifi-phone --project=outputs-phone --project=remote-phone --project=computer-phone --shard=$k/3")"
             done
+            # the desktop viewport is run in the full suite only, except for the specs that failed on main after green pull requests (theme-red, flip-timeline,
+            # notice-tone) and the fixed-screen check: a small set, about two minutes (docs/project/testing.md)
+            list="$list,$(shard solar-desktop "solar app, desktop set" "--project=desktop e2e/theme-red e2e/flip-timeline e2e/notice-tone e2e/fixed-view")"
           fi
           case " $areas " in *" sky "*) list="$list,$(shard sky "sky sheet, phone" "--project=phone e2e/sky")";; esac
           case " $areas " in *" all "*|*" deepsky "*)
@@ -319,6 +323,14 @@ jobs:
         run: |
           cargo test -p skyctl-camera --features svbony
           cargo test -p skyctl-server --features svbony sdkcheck
+      - name: The other drivers behind features (ZWO cameras, ToupTek, EAF, EFW, Player One wheel, CAA), against their fake libraries
+        if: matrix.part == 0
+        run: |
+          cargo test -p skyctl-camera --features asi,toupcam
+          cargo test -p skyctl-focuser --features eaf
+          cargo test -p skyctl-filterwheel --features efw,playerone-wheel,toupcam
+          cargo test -p skyctl-rotator --features caa
+          cargo test -p skyctl-server --features asi,toupcam,eaf,efw,playerone-wheel,caa sdkcheck
 
   build:
     name: Build the app (server, stacker and web UI)
