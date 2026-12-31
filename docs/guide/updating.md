@@ -77,16 +77,19 @@ If the service restarts while a real camera is tracking (an update, a crash, a r
 
 A restart of the service (an update, `systemctl restart`, a crash, a reboot) keeps what is in the settings file and the drive, and forgets what only lived in the running program.
 
-**Kept:** the site, the optical setups and the current optics (focal length, multiplier, pixel size, the binning typed in the setup), the profile, the camera's controls (gain and the others, as of their last change), the guiding calibration (for its pier side), the mount's park and pointing offsets, the session log when it was on, the cooler's target (comes back by itself for 15 minutes, see [Camera](camera.md)), the tracking mode and guiding (come back by themselves for 15 minutes when the camera and the mount are back), a recording sequence that was running, the calibration masters, the preview's **auto-stretch** switch and the power settings.
+**Kept:** the site, the optical setups and the current optics (focal length, multiplier, pixel size, the binning typed in the setup), the profile, the camera's controls (gain and the others, as of their last change), the guiding calibration (for its pier side), the mount's park and pointing offsets, the session log when it was on, the cooler's target (comes back by itself for 15 minutes, see [Camera](camera.md)), the tracking mode and guiding (come back by themselves for 15 minutes when the camera and the mount are back), a recording sequence that was running, the calibration masters, the preview's **auto-stretch** switch and the power settings. Also kept and put back (since 2026-12-31):
+
+| What | After a restart |
+| --- | --- |
+| Tracking on an **anchor** (a place you held, not a Sun or Moon disc or a planet) | put back like the other tracking modes, within 15 minutes, at the place it held at the last save (at most 20 seconds before the restart; the anchor follows its patch of the picture, so this is where that patch was). If the frame is not the one it was held in any more (another binning or region), the place is outside the picture and nothing is put back: a notice says so, hold it again. Stopping the tracking yourself means nothing is put back |
+| The camera's **binning and region (ROI)** | put back when the same camera opens first after the start, by the same steps as pressing them (the camera idle). Only that camera's own: another camera starts unbinned, full frame |
+| **Still (long exposure) mode** | put back with the camera, as above; the page still sends its own mode when it loads, and the computer then takes that mode |
+| **Power off when done** (armed, waiting for a recording to finish by itself) | stays armed, with a notice saying so, and its 24 hours do not start over. It is not kept when a recording was running at the restart (the restart stopped that recording, and a stopped or failed recording never switches the computer off), when the computer may not switch itself off any more, or when it was armed more than a day ago. Once the recording has finished and the countdown is on, a restart ends it |
 
 **Forgotten, set it again after a restart:**
 
 | What | After a restart |
 | --- | --- |
-| Tracking on an **anchor** (a place you held, not a Sun or Moon disc or a planet) | not resumed: it needs a place; hold it again |
-| The camera's **binning and region (ROI)** | back to the full frame, unbinned (the binning typed into the optical setup is kept) |
-| **Still (long exposure) mode** | back to Video; the page sends its own mode again when it loads, and the computer then takes that mode (the exposure it reports is never overwritten by a page that loads) |
-| **Power off when done** (armed for one recording) | disarmed |
 | The faint-object stretch | off |
 
 **The session log and the cooler.** A session log you had on stays on: SkyCtl starts a new log file after the restart or the reboot (when the capture drive is not there yet, as soon as it is). Ejecting the drive, a failed write and the log's size limit switch it off, and then it stays off. When a camera's cooler was on before a restart of the service and is not on now, the status bar says so once. SkyCtl switches no cooler on because of that message and sends it nothing: switch it on again if you want it. A cooler that came back by itself (see [Camera](camera.md#cooler-cooled-cameras)) is not mentioned. The message waits up to two minutes for the camera to open. After a reboot or a power cycle there is no such message.

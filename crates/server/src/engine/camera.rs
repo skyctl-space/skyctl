@@ -178,7 +178,7 @@ impl Engine {
         let reconnect = self.cam.startup.enabled && self.cam.startup.camera.is_some() && !give_up;
         // tracking (not an anchor, which needs a place) and guiding come back by themselves once the picture is back and the target is found
         let resume = self.out.status.tracking.as_ref().filter(|t| t.mode != "anchor").map(|t| {
-            ResumeAfterDrop { since: self.now(), mode: t.mode, radius: t.radius, guide: self.guide_was_centred(), last_try: self.now() }
+            ResumeAfterDrop { since: self.now(), mode: t.mode, radius: t.radius, guide: self.guide_was_centred(), anchor: None, last_try: self.now() }
         });
         // a schedule of bursts goes on with the next burst; a single take (one burst, no interval) has no next one and is recorded again whole, as a new file
         let single = matches!(self.plan.last_capture, Some(ResumeSpec::Bursts { interval_s: None, .. }));

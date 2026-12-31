@@ -190,6 +190,8 @@ pub(super) const QUIET: &[&str] = &[
     "autofocus_baseline", "refocus_start", "refocus_end", "refocus_held", "refocus_skipped", "refocus_settings", "autofocus_exposure", "autofocus_found", "autofocus_pass", "autofocus_undo", "focus_ranges", "autofocus_verify", "flip_autofocus_end", "flip_autofocus_settings", "flip_autofocus_skipped", "flip_autofocus_start",
     // a device that came back, found again or reached by the hot-plug: the notice says it, the event carries the detail
     "qhy_firmware_uploaded",
+    // what a restart did not put back (#771): the notice says it, the event carries the detail
+    "power_off_not_kept", "restart_not_restored", "tracking_not_resumed",
     "flat_follows_filter", "flat_stopped_for_filter",
     "serial_adapters_share_a_name", "focuser_found_on_another_port", "flat_cover_found_on_another_port",
     "device_back",
