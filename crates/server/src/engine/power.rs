@@ -40,6 +40,10 @@ pub(super) fn power_off_dry_run() -> bool { std::env::var_os("SKYCTL_POWER_OFF_D
 #[cfg(test)]
 pub(crate) static POWER_OFF_CALLS: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
 
+/// The settings file of each engine that powered off in a test, so that a test can ask about its own box and not about the whole process.
+#[cfg(test)]
+pub(crate) static POWER_OFF_FROM: std::sync::Mutex<Vec<std::path::PathBuf>> = std::sync::Mutex::new(Vec::new());
+
 /// The permission to power the Pi off is there: the polkit rule the package installs.
 pub(super) fn power_off_available() -> bool {
     if cfg!(test) || power_off_dry_run() {
@@ -204,7 +208,10 @@ impl Engine {
         self.out.status.power_off = None;
         self.sync_power_off_record();
         #[cfg(test)]
-        { POWER_OFF_CALLS.fetch_add(1, std::sync::atomic::Ordering::SeqCst); }
+        {
+            POWER_OFF_CALLS.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+            POWER_OFF_FROM.lock().unwrap_or_else(|e| e.into_inner()).push(self.storage.config_file().to_path_buf());
+        }
         #[cfg(not(test))]
         if power_off_dry_run() {
             self.notice_key("warning", "notice.dry_run_the_pi_would_be", &[]);

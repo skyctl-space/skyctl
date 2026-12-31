@@ -366,7 +366,8 @@ impl Engine {
         if matches!(self.capture.job, Job::Capture(_)) {
             let cooler = self.power.cooler_off_armed.take().is_some();
             if self.power.off.is_some() {
-                self.power_off_disarm(Some(if cooler { "The recording was stopped or failed before it finished by itself: the Pi will not be powered off, and the cooler is left as it is." } else { "The recording was stopped or failed before it finished by itself: the Pi will not be powered off." }));
+                // a restart ends the run too, and keeps the arm for the run that starts again by itself (`after_restart.rs`): its record stays on file
+                if why != "shutting down" { self.power_off_disarm(Some(if cooler { "The recording was stopped or failed before it finished by itself: the Pi will not be powered off, and the cooler is left as it is." } else { "The recording was stopped or failed before it finished by itself: the Pi will not be powered off." })); }
             } else if cooler {
                 self.notice_key("warning", "notice.the_recording_was_stopped_or_failed", &[]);
                 self.event("cooler_off_cancelled", json!({ "why": "the recording did not finish by itself" }));

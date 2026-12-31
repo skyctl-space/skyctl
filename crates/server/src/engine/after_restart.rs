@@ -39,6 +39,9 @@ pub(super) struct Pending {
     power_off: Option<(u64, bool)>,
     /// What `power_off_armed` holds now, so that it is written when it changes and not every turn.
     power_record: Option<(u64, bool)>,
+    /// "Power off when done" was kept across a recording that was running: it waits for that recording to be started again by itself (the sequence
+    /// resume, `plan.rs`). It is dropped, with a notice, if that does not happen.
+    power_waiting_resume: bool,
 }
 
 pub(super) fn load(file: &std::path::Path, boot: &str, now: Instant) -> Pending {
@@ -52,7 +55,7 @@ pub(super) fn load(file: &std::path::Path, boot: &str, now: Instant) -> Pending 
     let panicked = cfg.get(super::panic_guard::KEY).map(|v| (v.get("at_unix").and_then(|a| a.as_i64()).unwrap_or(0), v.get("message").and_then(|m| m.as_str()).unwrap_or("").to_string()));
     if panicked.is_some() { let _ = crate::config::update(file, |m| { m.remove(super::panic_guard::KEY); }); }
     let power_off = cfg.get(POWER_OFF).and_then(|v| Some((v.get("armed_unix")?.as_u64()?, v.get("recording").and_then(|r| r.as_bool()).unwrap_or(false))));
-    Pending { cooler, log, panicked, camera: true, power_off, power_record: power_off }
+    Pending { cooler, log, panicked, camera: true, power_off, power_record: power_off, power_waiting_resume: false }
 }
 
 /// How long "power off when done" stays armed (`POWER_OFF_ARMED_FOR`), in seconds, for a record that is read back.
@@ -80,7 +83,7 @@ impl Engine {
     /// counting down, or waiting for the mount or the stacking, is not carried over a restart), with whether a recording is running (a restart then stops it).
     pub(super) fn sync_power_off_record(&mut self) {
         if self.hk.after_restart.power_off.is_some() { return; } // the record of the run before is still to be read
-        let want = self.power.off.as_ref().filter(|p| p.phase == PowerOffPhase::Armed).map(|p| (p.armed_unix, !matches!(self.capture.job, Job::Idle)));
+        let want = self.power.off.as_ref().filter(|p| p.phase == PowerOffPhase::Armed).map(|p| (p.armed_unix, !matches!(self.capture.job, Job::Idle) || self.hk.after_restart.power_waiting_resume));
         if want == self.hk.after_restart.power_record { return; }
         self.hk.after_restart.power_record = want;
         let _ = crate::config::update(self.storage.config_file(), |m| match want {
@@ -90,18 +93,27 @@ impl Engine {
     }
 
     /// Arms "power off when done" again after a restart, when it was armed and is still wanted; says so (a computer that switches itself off must not be a
-    /// surprise). A recording that was running at the restart was stopped by it, so nothing is armed then, and the notice says that instead.
+    /// surprise). **A recording or sequence that was running** keeps it armed only when it is really started again by itself (auto-resume on, a plan
+    /// that passed its checks, the computer still able to power off): the arm then waits for that run (`step_power_off_resume_watch`) and the computer
+    /// powers off only if the RESUMED run finishes normally (a stop or a failure disarms it, as always). Its 24 hours count from the first arm.
     fn step_power_off_restore(&mut self) {
         let Some((armed_unix, recording)) = self.hk.after_restart.power_off.take() else { return };
         let age = unix_now().saturating_sub(armed_unix);
         let drop_it = |e: &mut Self| { e.hk.after_restart.power_record = None; let _ = crate::config::update(e.storage.config_file(), |m| { m.remove(POWER_OFF); }); };
         if age > armed_for_s() { drop_it(self); return; }
         if recording {
-            drop_it(self);
-            self.event("power_off_not_kept", json!({ "why": "a recording was running" }));
-            self.notice_key("warning", "notice.restart_power_off_not_kept", &[]);
-            self.publish();
-            return;
+            // the plan is read now (the resume path reads it on its first turn and finds it done), to know whether anything will start again
+            if !self.plan.checked {
+                self.plan.checked = true;
+                self.load_plan_at_start();
+            }
+            if self.plan.seq_pending.is_none() {
+                drop_it(self);
+                self.event("power_off_not_kept", json!({ "why": "the recording is not started again by itself" }));
+                self.notice_key("warning", "notice.restart_power_off_not_kept", &[]);
+                self.publish();
+                return;
+            }
         }
         if !power_off_available() {
             drop_it(self);
@@ -113,9 +125,33 @@ impl Engine {
         let now = self.now();
         let armed_at = now.checked_sub(Duration::from_secs(age)).unwrap_or(now);
         self.power.off = Some(PowerOff { armed_at, armed_unix, phase: PowerOffPhase::Armed, since: now, countdown_until: None });
-        self.event("power_off_armed", json!({ "by": "restart" }));
-        self.notice_key("warning", "notice.restart_power_off_still_armed", &[]);
+        self.hk.after_restart.power_waiting_resume = recording;
+        self.event("power_off_armed", json!({ "by": "restart", "waiting_for_resume": recording }));
+        self.notice_key("warning", if recording { "notice.restart_power_off_armed_for_resume" } else { "notice.restart_power_off_still_armed" }, &[]);
         self.step_power_off();
+        self.publish();
+    }
+
+    /// While the kept "power off when done" waits for the run to start again: the arm is dropped, with a notice that says why, when the run is not going
+    /// to start (the person cancelled it, auto-resume went off, the plan was refused or gave up) or the computer can no longer power itself off. Once a
+    /// run is going, the arm is an ordinary one: stopped or failed disarms it, and only a normal finish switches the computer off.
+    fn step_power_off_resume_watch(&mut self) {
+        if !self.hk.after_restart.power_waiting_resume { return; }
+        if self.power.off.is_none() { self.hk.after_restart.power_waiting_resume = false; return; } // the person switched it off
+        if !matches!(self.capture.job, Job::Idle) {
+            self.hk.after_restart.power_waiting_resume = false; // the resumed run is going: the usual rules from here
+            self.sync_power_off_record();
+            self.event("power_off_kept_for_resumed_run", json!({}));
+            return;
+        }
+        let why = if self.plan.seq_pending.is_none() { Some(("notice.restart_power_off_not_kept", "the recording was not started again")) }
+            else if !power_off_available() { Some(("notice.restart_power_off_unavailable", "not allowed to power off")) }
+            else { None };
+        let Some((key, why)) = why else { return };
+        self.hk.after_restart.power_waiting_resume = false;
+        self.power_off_disarm(None);
+        self.event("power_off_not_kept", json!({ "why": why }));
+        self.notice_key("warning", key, &[]);
         self.publish();
     }
 
@@ -161,6 +197,7 @@ impl Engine {
 
     pub(super) fn step_after_restart(&mut self) {
         self.step_power_off_restore();
+        self.step_power_off_resume_watch();
         self.sync_power_off_record();
         self.step_session_log_restore();
         self.step_cooler_notice();
