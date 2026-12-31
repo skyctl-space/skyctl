@@ -9224,5 +9224,7 @@
   "fleet.beta": "Beta",
   "fleet.beta_meaning": "Beta: works on the simulators, being tried on real computers.",
   "glossary.beta.term": "Beta",
-  "glossary.beta.short": "Works on the simulators, being tried on real computers. Several telescopes on one page is Beta: use it, and tell us what you find."
+  "glossary.beta.short": "Works on the simulators, being tried on real computers. Several telescopes on one page is Beta: use it, and tell us what you find.",
+  "fleet.settings_title": "Several telescopes",
+  "fleet.settings_hint": "See other SkyCtl computers from this page, and run their nights. You need a code made on the other computer (Settings, Security)."
 }

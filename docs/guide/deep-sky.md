@@ -196,7 +196,7 @@ A phone shows **status, the rescue set and the logs**, nothing that edits the pl
 
 ## Several telescopes
 
-**Beta:** it works on the simulators and is being tried on real computers. There is nothing to switch on: every computer has it, and the interface marks it **Beta** (All scopes, Add a scope, the name of the rig, the phone's Scopes tab, and the Settings that make a code for another computer's page or join its hotspot).
+**Beta:** it works on the simulators and is being tried on real computers. There is nothing to switch on: every computer has it, and the interface marks it **Beta** (All scopes, Add a scope, the name of the rig, the phone's Scopes tab, and the Settings that make a code for another computer's page or join its hotspot). A computer with no other one added looks as before; to add the first, open Settings, **Box**, **Several telescopes**, **Add a scope**.
 
 Each telescope keeps its own computer. One of them serves the page you use, and **All scopes** (in the name of the rig, top left; on a phone the **Scopes** tab) shows every computer you added: what needs you first, its picture, guiding, sensor, drive and tonight's targets. Nothing can be moved from that screen: **Open** goes to the computer's own page, and **Back to All scopes** there brings you back.
 

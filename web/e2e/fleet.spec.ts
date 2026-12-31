@@ -154,9 +154,29 @@ test('the fleet is labelled Beta where it is offered', async ({ page, browser })
   const context = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, locale: 'en-US' })
   const phone = await context.newPage()
   await phone.goto(A)
-  await expect(phone.getByTestId('ds-nav-scopes').getByTestId('beta-badge')).toBeVisible()
+  await expect(phone.getByTestId('ds-nav-scopes').getByTestId('beta-badge')).toBeVisible()  // box A has another computer added by now
   expect((await overflowing(phone)).filter((o) => !o.clippedBy)).toEqual([])
   await context.close()
+})
+
+// A box with no other computer added looks as it always did (owner's decision of 2026-12-31): no switcher, no Scopes tab. The way in is Settings, Box.
+test('a box with no other computer shows no fleet in its screens, and Settings, Box is the way in', async ({ page, browser }) => {
+  await page.goto(`${C}/#/monitor`)
+  await expect(page.getByTestId('rig')).toBeVisible()
+  await expect(page.getByTestId('fleet-switcher')).toHaveCount(0)
+  await expect(page.getByTestId('beta-badge')).toHaveCount(0)
+  const context = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, locale: 'en-US' })
+  const phone = await context.newPage()
+  await phone.goto(C)
+  await expect(phone.getByTestId('ds-nav-live')).toBeVisible()
+  await expect(phone.getByTestId('ds-nav-scopes')).toHaveCount(0)
+  await context.close()
+  await page.goto(`${C}/#settings/box`)
+  await expect(page.getByTestId('box-add-scope')).toBeVisible()
+  await expect(page.getByTestId('box-page').getByTestId('beta-badge')).toBeVisible()
+  await page.getByTestId('box-add-scope').click()
+  await expect(page.getByTestId('fleet-screen')).toBeVisible()
+  await expect(page.getByTestId('fleet-switcher')).toBeVisible()
 })
 
 test('the second box offers to join the other box’s hotspot, through the ordinary change with Keep', async ({ page }) => {

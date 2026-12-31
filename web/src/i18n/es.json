@@ -9059,5 +9059,7 @@
   "fleet.beta": "Beta",
   "fleet.beta_meaning": "Beta: funciona en los simuladores y se está probando en equipos reales.",
   "glossary.beta.term": "Beta",
-  "glossary.beta.short": "Funciona en los simuladores y se está probando en equipos reales. Varios telescopios en una página es Beta: úselo y cuéntenos lo que encuentre."
+  "glossary.beta.short": "Funciona en los simuladores y se está probando en equipos reales. Varios telescopios en una página es Beta: úselo y cuéntenos lo que encuentre.",
+  "fleet.settings_title": "Varios telescopios",
+  "fleet.settings_hint": "Vea otros equipos SkyCtl desde esta página y ejecute sus noches. Necesita un código hecho en el otro equipo (Ajustes, Seguridad)."
 }

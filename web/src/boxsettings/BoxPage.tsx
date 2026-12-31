@@ -8,6 +8,8 @@ import { clockDriftS, phoneZone } from '../setup/steps/Place'
 import { openWizard } from '../setup/state'
 import type { BoxInfo } from '../setup/types'
 import { closeSettings } from './route'
+import { BetaBadge } from '../fleet/Beta'
+import { goTo } from '../shell/route'
 import type { Ctx } from './registry'
 import { onDesktop, onMac } from '../platform'
 
@@ -159,6 +161,13 @@ export function BoxPage({ c }: { c: Ctx }) {
 
       <h2 className="subhead">{t('settings.box_setup')}</h2>
       <p className="hint-text">{step && step !== 'done' ? t('settings.box_setup_unfinished') : t('settings.box_setup_done')}</p>
+      {status?.fleet && status.box?.mode === 'deepsky' && (
+        <>
+          <h2 className="subhead">{t('fleet.settings_title')} <BetaBadge /></h2>
+          <p className="hint-text">{t('fleet.settings_hint')}</p>
+          <button type="button" data-testid="box-add-scope" onClick={() => { closeSettings(); goTo('#fleet') }}>{t('fleet.add')}</button>
+        </>
+      )}
       <button type="button" data-testid="box-setup" onClick={() => { closeSettings(); window.setTimeout(openWizard, 200) }}>{step && step !== 'done' ? t('settings.box_finish_setup') : t('settings.box_run_setup')}</button>
     </div>
   )
