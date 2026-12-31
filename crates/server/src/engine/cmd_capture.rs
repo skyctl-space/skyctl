@@ -403,6 +403,8 @@ impl Engine {
         }
     }
     pub(super) fn cmd_capture_stop(&mut self) -> Reply {
+        // a run paused for the automatic flip has no job to abort: its arms are dropped here
+        if self.flip.resume_after_flip.is_some() { self.flip_pause_given_up(); }
         self.plan.paused = None;
         self.plan.paused_start = None;
         self.flip.paused_for_flip = false;

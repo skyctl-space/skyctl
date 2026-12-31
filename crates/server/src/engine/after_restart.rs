@@ -83,7 +83,7 @@ impl Engine {
     /// counting down, or waiting for the mount or the stacking, is not carried over a restart), with whether a recording is running (a restart then stops it).
     pub(super) fn sync_power_off_record(&mut self) {
         if self.hk.after_restart.power_off.is_some() { return; } // the record of the run before is still to be read
-        let want = self.power.off.as_ref().filter(|p| p.phase == PowerOffPhase::Armed).map(|p| (p.armed_unix, !matches!(self.capture.job, Job::Idle) || self.hk.after_restart.power_waiting_resume));
+        let want = self.power.off.as_ref().filter(|p| p.phase == PowerOffPhase::Armed).map(|p| (p.armed_unix, !matches!(self.capture.job, Job::Idle) || self.flip.resume_after_flip.is_some() || self.hk.after_restart.power_waiting_resume));
         if want == self.hk.after_restart.power_record { return; }
         self.hk.after_restart.power_record = want;
         let _ = crate::config::update(self.storage.config_file(), |m| match want {

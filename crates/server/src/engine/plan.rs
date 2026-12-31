@@ -367,6 +367,7 @@ impl Engine {
             Ok(_) => self.event("capture_resumed", json!({ "after": "meridian flip" })),
             Err(e) => {
                 self.plan.resume_start = None;
+                self.flip_pause_given_up(); // not resumed: not a run that finishes by itself
                 self.out.status.error = Some(crate::msg::keyed("error.could_not_resume_the_recording_after", &[("e", e.to_string())]));
             }
         }

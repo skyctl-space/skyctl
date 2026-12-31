@@ -362,16 +362,29 @@ impl Engine {
         }
     }
 
+    /// A run that ends before it finished by itself: "power off when done" and "cooler off when done" are dropped, with their notices (the existing
+    /// path). `keep_power_arm`: a restart ends the run too and keeps the arm for the run that starts again by itself (`after_restart.rs`): its record stays on file.
+    pub(super) fn run_ended_unfinished(&mut self, keep_power_arm: bool) {
+        let cooler = self.power.cooler_off_armed.take().is_some();
+        if self.power.off.is_some() {
+            if !keep_power_arm { self.power_off_disarm(Some(if cooler { "The recording was stopped or failed before it finished by itself: the Pi will not be powered off, and the cooler is left as it is." } else { "The recording was stopped or failed before it finished by itself: the Pi will not be powered off." })); }
+        } else if cooler {
+            self.notice_key("warning", "notice.the_recording_was_stopped_or_failed", &[]);
+            self.event("cooler_off_cancelled", json!({ "why": "the recording did not finish by itself" }));
+        }
+    }
+
+    /// The paused recording of an automatic flip is given up (the flip did not finish, was aborted or the person stopped): the arms it kept are dropped.
+    pub(super) fn flip_pause_given_up(&mut self) {
+        self.run_ended_unfinished(false);
+    }
+
     pub(super) fn abort_job(&mut self, why: &str) {
-        if matches!(self.capture.job, Job::Capture(_)) {
-            let cooler = self.power.cooler_off_armed.take().is_some();
-            if self.power.off.is_some() {
-                // a restart ends the run too, and keeps the arm for the run that starts again by itself (`after_restart.rs`): its record stays on file
-                if why != "shutting down" { self.power_off_disarm(Some(if cooler { "The recording was stopped or failed before it finished by itself: the Pi will not be powered off, and the cooler is left as it is." } else { "The recording was stopped or failed before it finished by itself: the Pi will not be powered off." })); }
-            } else if cooler {
-                self.notice_key("warning", "notice.the_recording_was_stopped_or_failed", &[]);
-                self.event("cooler_off_cancelled", json!({ "why": "the recording did not finish by itself" }));
-            }
+        // the automatic flip's pause is not a stop and not a failure: the run starts again after the flip, so it keeps its arms; they are dropped
+        // where the run is given up (`flip_pause_given_up`). Only when the flip really holds a run to resume.
+        let flip_pause = why == "paused for the automatic meridian flip" && self.flip.resume_after_flip.is_some();
+        if matches!(self.capture.job, Job::Capture(_)) && !flip_pause {
+            self.run_ended_unfinished(why == "shutting down");
         }
         if !matches!(why, "camera error" | "shutting down" | "paused for the automatic meridian flip") {
             self.clear_plan(); // stopped by the user or for the supply: the plan does not outlive it

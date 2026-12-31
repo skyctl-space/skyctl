@@ -297,7 +297,7 @@ impl Engine {
     }
 
     pub(super) fn cancel_flip(&mut self, why: &str) {
-        self.flip.resume_after_flip = None;
+        if self.flip.resume_after_flip.take().is_some() { self.flip_pause_given_up(); }
         self.plan.resume_at = None;
         if self.flip.state.take().is_some() {
             self.out.status.flip = None;
@@ -462,6 +462,7 @@ impl Engine {
                 self.plan.paused = Some(spec);
                 self.plan.paused_start = Some(start);
                 self.flip.paused_for_flip = true;
+                self.flip_pause_given_up(); // the run waits for the person now, it does not start again by itself: "power off when done" is dropped
                 self.out.status.error = Some(crate::msg::keyed("error.the_meridian_flip_did_not_finish", &[("noun", self.noun_term())]));
             }
         }
@@ -1137,6 +1138,7 @@ impl Engine {
                     self.plan.paused = Some(spec);
                     self.plan.paused_start = Some(start);
                     self.flip.paused_for_flip = true;
+                    self.flip_pause_given_up();
                 }
                 self.out.status.error = Some(crate::msg::keyed("error.the_meridian_flip_did_not_finish", &[("noun", self.noun_term())]));
             }
@@ -1196,7 +1198,7 @@ impl Engine {
 
     /// Puts the recording back in its pause when an answer could not go on.
     fn repause(&mut self) {
-        if let Some((spec, start)) = self.flip.resume_after_flip.take() { self.plan.paused = Some(spec); self.plan.paused_start = Some(start); self.flip.paused_for_flip = true; }
+        if let Some((spec, start)) = self.flip.resume_after_flip.take() { self.plan.paused = Some(spec); self.plan.paused_start = Some(start); self.flip.paused_for_flip = true; self.flip_pause_given_up(); }
     }
 
     /// Abort the flip (ADR 0079): before it (the armed automatic flip is skipped for this crossing), during it (every move stops) or after it stopped
