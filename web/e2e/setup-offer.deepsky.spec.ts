@@ -29,6 +29,10 @@ test('the solar screen offers the deep-sky screen when the profile is Deep sky, 
   await expect(offer).toBeVisible()
   expect((await status(page)).box.mode).toBe('solar')
   await offer.getByRole('button', { name: 'Switch to the deep-sky screen' }).click()
+  // Deep sky is Beta: the first switch of a computer is asked once
+  await expect(offer.getByTestId('deepsky-beta-ask')).toBeVisible()
+  expect((await status(page)).box.mode).toBe('solar')
+  await offer.getByTestId('deepsky-beta-ok').click()
   await expect(page.getByTestId('deepsky')).toBeVisible()
 })
 
