@@ -8189,6 +8189,8 @@
   "fleet.narrow_home": "Afficher {home}",
   "fleet.this_box_here": "cet ordinateur",
   "fleet.dropped": "Ce navigateur n’a pas de clé de gestion pour l’ordinateur que cette adresse nommait. Cette page est maintenant celle de {home}.",
+  "fleet.elsewhere": "Vos télescopes sont à l’adresse {address}.",
+  "fleet.elsewhere_go": "Y aller",
   "fleet.key_ended": "{name} n’accepte plus la clé de cette page. Rien envoyé d’ici ne lui parvient : associez à nouveau, ou utilisez sa propre page.",
   "fleet.key_off": "{name} utilise une version de SkyCtl sans plusieurs télescopes. Rien envoyé d’ici ne lui parvient : utilisez sa propre page.",
   "fleet.why_no_camera": "Pas de caméra sur {name}. Connectez-la sur la page de {name}.",

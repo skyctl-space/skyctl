@@ -120,13 +120,15 @@ pub async fn peers_get(State(st): State<AppState>) -> Response {
 }
 
 /// `POST /api/fleet/peers {origin, box_id?, name?, scope_id?}`: an admin names another box. The page's policy names it from the next load.
-pub async fn peers_post(State(st): State<AppState>, Extension(conn): Extension<Conn>, Extension(who): Extension<Principal>, body: Result<Json<PeerBody>, JsonRejection>) -> Response {
-    change_peers(st, conn, who, body, true)
+pub async fn peers_post(State(st): State<AppState>, headers: axum::http::HeaderMap, Extension(conn): Extension<Conn>, Extension(who): Extension<Principal>, body: Result<Json<PeerBody>, JsonRejection>) -> Response {
+    // the page that asks is of this box (an admin's request); the address it says it has is where its keys are kept
+    let page = headers.get(axum::http::header::ORIGIN).and_then(|v| v.to_str().ok()).and_then(|o| peer_origin(o).filter(|p| p.eq_ignore_ascii_case(o.trim().trim_end_matches('/'))));
+    change_peers(st, conn, who, body, true, page)
 }
 
 /// `DELETE /api/fleet/peers {origin}`.
 pub async fn peers_delete(State(st): State<AppState>, Extension(conn): Extension<Conn>, Extension(who): Extension<Principal>, body: Result<Json<PeerBody>, JsonRejection>) -> Response {
-    change_peers(st, conn, who, body, false)
+    change_peers(st, conn, who, body, false, None)
 }
 
 /// One change at a time, so two requests cannot lose each other's entry.
@@ -137,7 +139,7 @@ fn id_ok(id: &str) -> bool {
     !id.is_empty() && id.len() <= 64 && id.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_')
 }
 
-fn change_peers(st: AppState, conn: Conn, who: Principal, body: Result<Json<PeerBody>, JsonRejection>, add: bool) -> Response {
+fn change_peers(st: AppState, conn: Conn, who: Principal, body: Result<Json<PeerBody>, JsonRejection>, add: bool, page: Option<String>) -> Response {
     let Json(b) = match body {
         Ok(j) => j,
         Err(e) => return crate::access_http::bad_body(e),
@@ -163,6 +165,9 @@ fn change_peers(st: AppState, conn: Conn, who: Principal, body: Result<Json<Peer
         }
         if let Some(n) = b.name {
             entry.name = skyctl_core::clean_text(&n, skyctl_core::TextLimit { chars: 40, bytes: 160 });
+        }
+        if let Some(from) = page {
+            entry.added_from = from;
         }
         match list.iter().position(|p| p.origin == origin) {
             Some(i) => list[i] = entry,
@@ -305,6 +310,39 @@ pub fn heads(s: &crate::status::Status, box_id: &str, last_frame_unix: Option<i6
         "capture": { "state": s.capture.state, "done": s.capture.done, "total": s.capture.total, "paused": s.capture.paused },
         "last_frame_unix": last_frame_unix,
     }])
+}
+
+#[derive(Deserialize)]
+pub struct ProofQuery {
+    /// Names the key without giving it away ([`skyctl_access::fleet_kid`]).
+    kid: String,
+    /// The page's fresh random challenge.
+    n: String,
+}
+
+/// `GET /api/fleet/proof?kid=&n=` (ADR 0093, addendum of 2026-12-31): the box proves it holds a page's key before the page sends it. Answers
+/// `{proof}`, the HMAC-SHA-256 of the challenge keyed with the key's stored hash (the page has the key, so it knows the hash). The box keeps no
+/// state: a replayed answer proves nothing about a challenge the page has not sent. Open to any page like `hello`; an unknown key, a bad shape
+/// and a key that ended are all the same 404, so the route is not an oracle for which keys exist.
+pub async fn proof_get(State(st): State<AppState>, query: Result<axum::extract::Query<ProofQuery>, axum::extract::rejection::QueryRejection>) -> Response {
+    use axum::http::{header, HeaderValue};
+    let found = query.ok().and_then(|q| {
+        let q = q.0;
+        let hex = q.kid.len() == 16 && q.kid.bytes().all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b));
+        let challenge = (16..=64).contains(&q.n.len()) && q.n.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_');
+        if !hex || !challenge {
+            return None;
+        }
+        let (hash, origin) = st.access.store.fleet_proof_key(&q.kid, skyctl_access::unix_now())?;
+        Some(skyctl_access::fleet_proof(&hash, st.engine.journal.box_id(), &origin, &q.n))
+    });
+    let mut r = match found {
+        Some(proof) => no_store(Json(json!({ "proof": proof })).into_response()),
+        None => no_store(deny(StatusCode::NOT_FOUND, "error.fleet.no_proof", &[])),
+    };
+    // like `hello`, so that any page may ask; the answer proves nothing to a page that has no key
+    r.headers_mut().insert(header::ACCESS_CONTROL_ALLOW_ORIGIN, HeaderValue::from_static("*"));
+    r
 }
 
 /// `GET /api/glance`.

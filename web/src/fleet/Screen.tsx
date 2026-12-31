@@ -3,7 +3,7 @@
 import { useState } from 'react'
 import { t, tr } from '../i18n'
 import { AddScope, pendingAdd } from './AddScope'
-import { Box, byNeed, scopesOf, useFleet } from './store'
+import { Box, byNeed, scopesElsewhere, scopesOf, useFleet } from './store'
 import { BetaBadge } from './Beta'
 import { Card, problemText, scopeOf, stateTone, stateWord } from './Card'
 import './fleet.css'
@@ -47,9 +47,17 @@ export function FleetScreen() {
   const boxes = useFleet(true, true)
   // `at`: a box that is already in the list, for which this browser only needs a key
   const [adding, setAdding] = useState<{ at?: string } | null>(() => (pendingAdd() ? {} : null))
-  const list = byNeed(scopesOf(boxes))
+  const all = byNeed(scopesOf(boxes))
+  // the same computer at another address has the keys, not this page (they belong to one page address): say where, with a link
+  const elsewhere = scopesElsewhere(all)
+  const list = elsewhere ? all.filter((b) => !(b.peer && elsewhere.ids.has(b.peer.box_id))) : all
   return (
     <div className="fleet-screen" data-testid="fleet-screen" data-scrolls="">
+      {elsewhere && (
+        <p className="fleet-elsewhere" data-testid="fleet-elsewhere" role="note">
+          {t('fleet.elsewhere', { address: elsewhere.address.replace(/^https?:\/\//, '') })} <a href={`${elsewhere.address}/#fleet`} data-testid="fleet-elsewhere-link">{t('fleet.elsewhere_go')}</a>
+        </p>
+      )}
       <div className="fleet-cards">
         {list.map((b) => <Card key={b.peer?.box_id ?? 'home'} box={b} onPair={(at) => setAdding({ at })} />)}
         <button type="button" className="fleet-add" data-testid="fleet-add-open" onClick={() => setAdding({})}>{t('fleet.add')} <BetaBadge /></button>

@@ -197,7 +197,7 @@ async fn the_policy_names_each_peer_for_a_signed_in_page_and_nobody_else() {
     assert_eq!(t.browser(&device, "POST", "/api/fleet/peers", Some(json!({ "origin": OTHER }))).await.status, StatusCode::FORBIDDEN);
     assert_eq!(t.send("POST", "/api/fleet/peers", &[("origin", OTHER), ("cookie", &admin)], Some(json!({ "origin": OTHER }))).await.status, StatusCode::FORBIDDEN);
     let r = t.browser(&admin, "POST", "/api/fleet/peers", Some(json!({ "origin": "HTTP://Dome-NUC.local:8080/" }))).await;
-    assert_eq!(r.json["peers"], json!([{ "origin": OTHER, "box_id": "", "name": "", "scope_id": "" }]), "{}", r.text);
+    assert_eq!(r.json["peers"], json!([{ "origin": OTHER, "box_id": "", "name": "", "scope_id": "", "added_from": super::ORIGIN }]), "{}", r.text);
     let page = t.browser(&admin, "GET", "/", None).await;
     assert!(csp(&page).contains(&format!("connect-src 'self' {OTHER} ws://dome-nuc.local:8080;")), "{}", csp(&page));
     assert!(!csp(&page).contains('*'));
@@ -326,6 +326,52 @@ async fn hello_always_says_the_fleet_is_there() {
     assert!(hello.get("scope").is_some(), "{hello}");
 }
 
+/// The box proves it holds a key before the page sends it (ADR 0093, addendum of 2026-12-31).
+#[tokio::test]
+async fn the_box_proves_it_holds_a_key_without_being_given_it() {
+    use skyctl_access::{fleet_kid, fleet_proof, sha_hex};
+    let t = fleet_box("fleet-proof");
+    let admin = t.set_password(PW).await;
+    let key = pair_from(&t, &admin, HOME).await;
+    let hello = t.send("GET", "/api/hello", &[], None).await.json;
+    let id = hello["box_id"].as_str().unwrap().to_string();
+    let (hash, nonce) = (sha_hex(&key), "AbCdEfGh01234567-_");
+    let ask = |kid: String, n: String| {
+        let t = &t;
+        async move { t.send("GET", &format!("/api/fleet/proof?kid={kid}&n={n}"), &[("origin", HOME)], None).await }
+    };
+    // what the page computes from its key equals what the box answers, and the answer carries no key
+    let r = ask(fleet_kid(&hash), nonce.into()).await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.text);
+    assert_eq!(r.json["proof"], json!(fleet_proof(&hash, &id, HOME, nonce)));
+    assert_eq!(allowed(&r), Some("*"), "any page may ask, like hello");
+    assert!(!r.text.contains(&key) && !r.text.contains(&hash), "{}", r.text);
+    // a fresh challenge gives another answer: a recorded one proves nothing about the next
+    let other = ask(fleet_kid(&hash), "ZyXwVu98765432109876".into()).await;
+    assert_ne!(other.json["proof"], r.json["proof"]);
+    // a proof made for another box id or another page does not match
+    assert_ne!(r.json["proof"], json!(fleet_proof(&hash, "another-box", HOME, nonce)));
+    assert_ne!(r.json["proof"], json!(fleet_proof(&hash, &id, OTHER, nonce)));
+    // an unknown key, a wrong shape and a stranger's guess are the same 404, whoever asks
+    for (kid, n) in [("0000000000000000".to_string(), nonce.to_string()), (fleet_kid(&hash), "short".to_string()), (fleet_kid(&hash), "has space in it not ok".to_string()), ("zz".to_string(), nonce.to_string()), (fleet_kid(&hash).to_uppercase(), nonce.to_string())] {
+        let r = ask(kid, n.replace(' ', "%20")).await;
+        assert_eq!(r.status, StatusCode::NOT_FOUND, "{}", r.text);
+        assert!(r.json.get("proof").is_none());
+    }
+    assert_eq!(t.send("GET", "/api/fleet/proof", &[], None).await.status, StatusCode::NOT_FOUND);
+    // the key itself does not open this route: a bound key reaches only what it is marked for
+    let with_key = t.send("GET", &format!("/api/fleet/proof?kid={}&n={nonce}", fleet_kid(&hash)), &[("authorization", &bearer(&key)), ("origin", HOME)], None).await;
+    assert_eq!(with_key.status, StatusCode::FORBIDDEN);
+    // a key that ended is not proved
+    let tokens = t.browser(&admin, "GET", "/api/auth/tokens", None).await.json;
+    let tid = tokens[0]["id"].as_str().unwrap().to_string();
+    assert_eq!(t.browser(&admin, "DELETE", &format!("/api/auth/tokens/{tid}"), None).await.status, StatusCode::NO_CONTENT);
+    assert_eq!(ask(fleet_kid(&hash), nonce.into()).await.status, StatusCode::NOT_FOUND);
+    // and a script's token (not made for a page) has no proof either
+    let (script, _) = t.acc.store.create_token("script", Some(30), skyctl_access::unix_now()).unwrap();
+    assert_eq!(ask(fleet_kid(&sha_hex(&script)), nonce.into()).await.status, StatusCode::NOT_FOUND);
+}
+
 /// The home box remembers the boxes that were added (address, id, name), never a key, so that any browser can show them.
 #[tokio::test]
 async fn the_home_box_remembers_which_boxes_were_added() {
@@ -333,7 +379,8 @@ async fn the_home_box_remembers_which_boxes_were_added() {
     let admin = t.set_password(PW).await;
     t.browser(&admin, "POST", "/api/fleet/peers", Some(json!({ "origin": OTHER }))).await;
     let r = t.browser(&admin, "POST", "/api/fleet/peers", Some(json!({ "origin": OTHER, "box_id": "b_abc", "name": "dome\u{202e} nuc", "scope_id": "s_one" }))).await;
-    assert_eq!(r.json["peers"], json!([{ "origin": OTHER, "box_id": "b_abc", "name": "dome nuc", "scope_id": "s_one" }]), "{}", r.text);
+    assert_eq!(r.json["peers"], json!([{ "origin": OTHER, "box_id": "b_abc", "name": "dome nuc", "scope_id": "s_one", "added_from": super::ORIGIN }]), "{}", r.text);
+    // the address of the page that added it is kept beside it: where this browser's keys are (a request of another origin is refused before this)
     // the same box at a new address replaces the old entry, and a bad id is not kept
     let r = t.browser(&admin, "POST", "/api/fleet/peers", Some(json!({ "origin": "http://192.168.1.9:8080", "box_id": "b_abc", "name": "dome-nuc" }))).await;
     assert_eq!(r.json["peers"].as_array().unwrap().len(), 1, "{}", r.text);

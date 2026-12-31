@@ -159,6 +159,7 @@ fn fleet_routes(engine: &Handle) -> Router<AppState> {
     Router::new()
         .route("/api/fleet/peers", get(crate::fleet::peers_get).post(crate::fleet::peers_post).delete(crate::fleet::peers_delete))
         .route("/api/fleet/key", axum::routing::delete(crate::fleet::key_delete))
+        .route("/api/fleet/proof", get(crate::fleet::proof_get))
         .route("/api/glance", get(crate::fleet::glance_get).layer(axum::Extension(crate::fleet::LastFrame::follow(engine))))
         .route("/api/boxes/nearby", get(crate::fleet::nearby_get))
 }

@@ -1,5 +1,7 @@
 /* The fleet screens (ADR 0093). Only the palette's names: the day and red themes follow. State is a word first, colour second. */
 .fleet-screen { display: flex; flex-direction: column; gap: 12px; min-height: 0; overflow-y: auto; padding: var(--pad); height: 100%; }
+.fleet-elsewhere { margin: 0; padding: 10px 12px; border: 1px solid var(--line-soft); border-radius: var(--radius); background: var(--surface); }
+.fleet-elsewhere a { margin-left: 8px; }
 .fleet-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 12px; align-content: start; }
 .fleet-card { display: flex; flex-direction: column; gap: 8px; padding: 10px; background: var(--surface); border: 1px solid var(--line-soft); border-radius: var(--radius); min-width: 0; }
 .fleet-card.need { border-color: var(--bad); border-width: 2px; }

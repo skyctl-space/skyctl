@@ -8189,6 +8189,8 @@
   "fleet.narrow_home": "Mostrar {home}",
   "fleet.this_box_here": "este equipo",
   "fleet.dropped": "Este navegador no tiene clave de gestión para el equipo que nombraba esa dirección. Esta página es ahora la de {home}.",
+  "fleet.elsewhere": "Sus telescopios están en {address}.",
+  "fleet.elsewhere_go": "Ir allí",
   "fleet.key_ended": "{name} ya no acepta la clave de esta página. Nada enviado desde aquí le llega: vuelva a emparejar o use su propia página.",
   "fleet.key_off": "{name} usa una versión de SkyCtl sin varios telescopios. Nada enviado desde aquí le llega: use su propia página.",
   "fleet.why_no_camera": "No hay cámara en {name}. Conéctela en la página de {name}.",

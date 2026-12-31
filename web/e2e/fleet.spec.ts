@@ -84,6 +84,9 @@ test('a second box is added with its code, watched, and a revoked key is said', 
   // the key is kept in the page and never in an address
   const key = await page.evaluate(() => (JSON.parse(localStorage.getItem('skyctl.fleet')!) as { token: string }[])[0].token)
   expect(toB.join('\n')).not.toContain(key)
+  // the computer proved it holds the key (a challenge answered by an HMAC) before the key was first sent to it, and the proof carries no key
+  expect(toB.some((r) => /^GET \/api\/fleet\/proof\?kid=[0-9a-f]{16}&n=[0-9a-f]{32}$/.test(r))).toBeTruthy()
+  expect(toB.findIndex((r) => r.startsWith('GET /api/fleet/proof'))).toBeLessThan(toB.findIndex((r) => r === 'GET /api/glance'))
   expect(violations).toEqual([])
 
   // the key only watches: with it in hand, nothing moves on box B and its status is not read
@@ -118,8 +121,69 @@ test('a second box is added with its code, watched, and a revoked key is said', 
   await expect(page.getByTestId('fleet-card').filter({ hasText: 'dome-nuc' })).toContainText('The key for this computer has ended')
 
   // everything sent to B was a read or the pairing
-  expect(toB.filter((r) => !/^(GET \/(api\/hello|api\/glance|snapshot\.jpg)|POST \/api\/auth\/pair$|DELETE \/api\/fleet\/key$)/.test(r))).toEqual([])
+  expect(toB.filter((r) => !/^(GET \/(api\/hello|api\/glance|api\/fleet\/proof|snapshot\.jpg)|POST \/api\/auth\/pair$|DELETE \/api\/fleet\/key$)/.test(r))).toEqual([])
   await owner.dispose()
+})
+
+// Before the page sends a key, the computer proves it holds it (issue 1365, ADR 0093 addendum of 2026-12-31).
+test.describe('the proof before a key is sent', () => {
+  // a computer that was paired by a page of this browser: the key is made up here, so that the computer's answer is the test's
+  const pretend = async (page: Page, answer: (url: URL) => { status: number; body: unknown }) => {
+    const sent: string[] = []
+    page.on('request', (r) => { if (r.url().startsWith(C) && r.headers()['authorization']) sent.push(`${r.method()} ${new URL(r.url()).pathname}`) })
+    await page.route(`${C}/**`, (route) => {
+      const url = new URL(route.request().url())
+      if (url.pathname === '/api/hello') return void route.fulfill({ json: { box_id: 'pinned-box', name: 'pinned-pi', version: '1.0.0', auth: 'password', fleet: true }, headers: { 'access-control-allow-origin': '*' } })
+      if (url.pathname === '/api/fleet/proof') {
+        const a = answer(url)
+        return void route.fulfill({ status: a.status, json: a.body, headers: { 'access-control-allow-origin': '*' } })
+      }
+      return void route.abort()
+    })
+    await page.request.post(`${A}/api/fleet/peers`, { headers: { origin: A }, data: { origin: C, box_id: 'pinned-box', name: 'pinned-pi', scope_id: '' } })
+    const peer = { box_id: 'pinned-box', name: 'pinned-pi', origin: C, token: 'sk_t_not-the-real-key', rights: 'watch', scope_id: '' }
+    await page.addInitScript(([origin, p]) => { if (location.origin === origin) localStorage.setItem('skyctl.fleet', JSON.stringify([p])) }, [A, peer] as const)
+    await page.goto(`${A}/#fleet`)
+    return { card: page.locator('[data-testid="fleet-card"][data-box="pinned-box"]'), sent }
+  }
+  test.afterEach(async ({ page }) => { await page.request.delete(`${A}/api/fleet/peers`, { headers: { origin: A }, data: { origin: C } }).catch(() => undefined) })
+
+  test('a computer that claims the id but cannot answer the challenge is sent nothing', async ({ page }) => {
+    const asked: string[] = []
+    const { card, sent } = await pretend(page, (url) => { asked.push(url.search); return { status: 200, body: { proof: '0'.repeat(64) } } })
+    await expect(card).toContainText('Another computer answers at this address. Nothing was sent to it.', { timeout: 15_000 })
+    expect(asked.length).toBeGreaterThan(0)
+    expect(sent).toEqual([])
+  })
+
+  test('a computer from before the proof is said to be older, and is sent nothing', async ({ page }) => {
+    const { card, sent } = await pretend(page, () => ({ status: 404, body: { error: 'not found' } }))
+    await expect(card).toContainText('Older version', { timeout: 15_000 })
+    expect(sent).toEqual([])
+  })
+
+  test('a computer that does not hold the key any more is the key that has ended', async ({ page }) => {
+    const { card, sent } = await pretend(page, () => ({ status: 404, body: { error: 'x', key: 'error.fleet.no_proof' } }))
+    await expect(card).toContainText('The key for this computer has ended', { timeout: 15_000 })
+    expect(sent).toEqual([])
+  })
+})
+
+// The same computer at another address has no keys of this browser: it says where the scopes are (issue 1364).
+test('a page at another address of the home computer says where the scopes are, with a link', async ({ page }) => {
+  const other = `http://localhost:${port + 8}`
+  await page.goto(`${other}/#fleet`)
+  await expect(page.getByTestId('fleet-card').filter({ hasText: 'garden-pi' })).toBeVisible()
+  const note = page.getByTestId('fleet-elsewhere')
+  await expect(note).toContainText(`Your scopes are at 127.0.0.1:${port + 8}`)
+  await expect(page.getByTestId('fleet-elsewhere-link')).toHaveAttribute('href', `${A}/#fleet`)
+  // no card asks this page to pair what the other address has
+  await expect(page.getByTestId('fleet-card').filter({ hasText: 'dome-nuc' })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'Pair this browser' })).toHaveCount(0)
+  // and the page at the address that holds the keys says nothing of it
+  await page.goto(`${A}/#fleet`)
+  await expect(page.getByTestId('fleet-card').filter({ hasText: 'dome-nuc' })).toBeVisible()
+  await expect(page.getByTestId('fleet-elsewhere')).toHaveCount(0)
 })
 
 test('a phone has a Scopes tab, by need', async ({ browser }) => {
@@ -297,7 +361,7 @@ test('with Manage, the other box’s night is run from this page, and nothing el
   expect(violations).toEqual([])
 
   // nothing this page sent B is outside what Manage reaches, and no move by hand
-  const allowed = /^(GET \/(api\/(hello|glance|plans|sky|run|ws)|snapshot\.jpg)|POST \/api\/(auth\/(pair|ws-ticket)|plans|run|mount\/stop)|(PUT|DELETE) \/api\/plans)/
+  const allowed = /^(GET \/(api\/(hello|glance|fleet\/proof|plans|sky|run|ws)|snapshot\.jpg)|POST \/api\/(auth\/(pair|ws-ticket)|plans|run|mount\/stop)|(PUT|DELETE) \/api\/plans)/
   expect(toB.filter((r) => !allowed.test(r))).toEqual([])
 
   // the key, in hand: it moves nothing by hand and reads nothing private
@@ -430,8 +494,8 @@ test('both nights on one axis, side by side, every scope under Monitor, and a ta
   expect(errors).toEqual([])
   expect(violations).toEqual([])
   // the watched box was only watched; the managed one was asked for nothing outside Manage
-  expect(toC.filter((r) => !/^(GET \/(api\/(hello|glance)|snapshot\.jpg)|POST \/api\/auth\/pair)$/.test(r))).toEqual([])
-  expect(toB.filter((r) => !/^(GET \/(api\/(hello|glance|plans)|snapshot\.jpg)|POST \/api\/(auth\/pair|plans)|PUT \/api\/plans)/.test(r))).toEqual([])
+  expect(toC.filter((r) => !/^(GET \/(api\/(hello|glance|fleet\/proof)|snapshot\.jpg)|POST \/api\/auth\/pair)$/.test(r))).toEqual([])
+  expect(toB.filter((r) => !/^(GET \/(api\/(hello|glance|fleet\/proof|plans)|snapshot\.jpg)|POST \/api\/(auth\/pair|plans)|PUT \/api\/plans)/.test(r))).toEqual([])
   for (const api of [dome, attic]) for (const tk of (await (await api.get('/api/auth/tokens')).json()) as { id: string }[]) await api.delete(`/api/auth/tokens/${tk.id}`)
   await home.dispose(); await dome.dispose(); await attic.dispose()
 })

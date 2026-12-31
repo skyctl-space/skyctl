@@ -2584,14 +2584,14 @@
   "path": "/api/fleet/peers",
   "tag": "read",
   "summary": "The other computers this computer's page may connect to (the fleet).",
-  "description": "`{peers: [{origin, box_id, name, scope_id}]}`: the computers that were added, never a key. Always there, labelled Beta (ADR 0093, addendum of 2026-12-31)."
+  "description": "`{peers: [{origin, box_id, name, scope_id, added_from?}]}`: the computers that were added, never a key. `added_from` is the address of the page of this computer that added or paired it last (where that browser keeps its key), so that a page at another address can say where the scopes are. Always there, labelled Beta (ADR 0093, addendum of 2026-12-31)."
  },
  {
   "method": "POST",
   "path": "/api/fleet/peers",
   "tag": "security",
   "summary": "Name another computer: its origin is added to this page's Content-Security-Policy.",
-  "description": "Body `{origin, box_id?, name?, scope_id?}`: `http://name.local:port` or `https://...` of a computer on the local network or tailnet (never a public address, never a wildcard, at most 8). The page sees it after a reload. Always there, labelled Beta (ADR 0093, addendum of 2026-12-31)."
+  "description": "Body `{origin, box_id?, name?, scope_id?}`; the page's own `Origin` is kept as `added_from` when it is the address of a computer: `http://name.local:port` or `https://...` of a computer on the local network or tailnet (never a public address, never a wildcard, at most 8). The page sees it after a reload. Always there, labelled Beta (ADR 0093, addendum of 2026-12-31)."
  },
  {
   "method": "DELETE",
@@ -2607,6 +2607,14 @@
   "tag": "session",
   "summary": "A fleet key ends itself.",
   "description": "Revokes the calling token, only if it was made for another computer's page. Such a token has the right `watch` and may call only `GET /api/hello`, `GET /api/glance`, `GET /snapshot.jpg` and this route (403 `error.fleet.watch_only` for anything else). Always there, labelled Beta (ADR 0093, addendum of 2026-12-31)."
+ },
+ {
+  "method": "GET",
+  "path": "/api/fleet/proof",
+  "tag": "read",
+  "summary": "The computer proves it holds a page's key, before the page sends the key.",
+  "description": "Query `kid` (16 hex digits naming the key without giving it away: the first 16 of SHA-256 of `<stored hash>|kid`) and `n` (the page's fresh random challenge, 16 to 64 characters of `A-Za-z0-9-_`). Answers `{proof}`: the HMAC-SHA-256, as lower-case hex, keyed with the key's stored hash (hex text) over `skyctl-fleet-proof-v1\\n<box_id>\\n<origin the key was made for>\\n<n>`. The page, which has the key, computes the same and sends the key only when they match. The computer keeps no state. 404 for a key it does not hold, for one that ended and for a malformed query alike. Open to any page (CORS `*`) and with no key; a key bound to a page is not accepted here. ADR 0093, addendum of 2026-12-31.",
+  "public": true
  },
  {
   "method": "GET",

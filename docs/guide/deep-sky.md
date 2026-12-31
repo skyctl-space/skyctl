@@ -213,10 +213,12 @@ What your page may do on another computer is decided **on that computer**, when 
 
 Then, on your page, **Run _name_ from here** on its card (or choose it in the name of the rig) loads the page again for that computer: **Targets**, **Frame**, **Night**, **Monitor** and **Review** are now that computer's, a chip at the top says **on _name_ · Manage** (tap it to come back), and **Equipment** and **Logs** are greyed with a button that opens its own page. **Start** names whose night it is and asks first. On the other computer the run bar says from which page the night was started, and the journal keeps every Start, Pause, Skip, End, Abort and Stop motion that came from there. One page can start or resume a night there once in 30 seconds. **Monitor** has **Side by side**: a picture and a run line for every telescope you can run, each button acting on its own computer. Under them, **Tonight, every scope** draws a lane for each telescope on one time axis: the targets of those you can run, the run of one you only watch, and hatching from when a silent computer was last heard.
 
-Three things a page of another telescope cannot do, so that nothing happens that nobody at that computer asked for:
+What keeps this safe, so that nothing happens that nobody at that computer asked for:
 
 * **It never switches that computer off.** A plan's *switch off at the end* is only set on the computer's own page; a night that another page started or resumed, or cut short with **Skip** or **End**, leaves the computer on. The Start sheet says so.
 * **A narrow window does not change telescopes by itself.** It asks: stay on that telescope (its Stop, Stop motion, Pause and Abort act on it) or show this one. The header names the computer.
+* **A computer proves it holds the key before the page sends it.** The page asks a fresh question and sends the key only when the answer is right. A computer that cannot answer (another computer at that address, or one that runs an older SkyCtl) is sent nothing; its card says so.
+* **The keys belong to one page address.** The same computer opened at another address (`:8080` or not, its IP, its hotspot's `10.42.0.1`) has none of them: it says **Your scopes are at _address_** with a link, instead of asking you to pair again.
 * **When that computer no longer takes the page's key** (ended there, or the computer runs an older SkyCtl without it), the page says so and **Start** and **Stop motion** are greyed: pair again, or use the computer's own page.
 
 With another telescope you can run, the screens also show the nights together:
