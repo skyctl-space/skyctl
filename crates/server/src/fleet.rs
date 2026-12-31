@@ -1,5 +1,5 @@
-//! Several independent boxes seen from one page (ADR 0093). Everything here exists only with `SKYCTL_FLEET=1` ([`crate::api::Options::fleet`]):
-//! without it the routes answer 404, no header changes and no page of another box is let in.
+//! Several independent boxes seen from one page (ADR 0093). It is always there (no flag, ADR 0093 addendum of 2026-12-31); the
+//! interface labels it Beta.
 //!
 //! The page is served by one box (the home box) and talks directly to the others with a key per box that stays on the device. No box aggregates,
 //! none holds another's password. So a box has two parts to play, and both are here:
@@ -24,11 +24,6 @@ use std::time::Duration;
 
 /// How many other boxes one home box may list.
 pub const MAX_PEERS: usize = 8;
-
-/// `SKYCTL_FLEET=1` (nothing else) switches the fleet on.
-pub fn flag(value: Option<&str>) -> bool {
-    value == Some("1")
-}
 
 // ------------------------------------------------------------------ origins
 
@@ -399,14 +394,6 @@ pub async fn nearby_get(State(st): State<AppState>) -> Response {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn the_flag_is_on_only_for_1() {
-        for v in [None, Some(""), Some("0"), Some("true"), Some("yes")] {
-            assert!(!flag(v), "{v:?}");
-        }
-        assert!(flag(Some("1")));
-    }
 
     #[test]
     fn a_box_on_the_local_network_is_a_peer_and_nothing_else_is() {

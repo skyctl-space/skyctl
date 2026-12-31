@@ -1368,7 +1368,6 @@
   "plan.check.short_window.moon_up": "{target} gets {minutes} minutes before the Moon rises: {frames} of {total} frames.",
   "plan.check.short_window.high": "{target} gets {minutes} minutes before it is too high: {frames} of {total} frames.",
   "plan.check.short_window.horizon": "{target} gets {minutes} minutes before it goes behind the horizon: {frames} of {total} frames.",
-  "error.fleet.off": "the several-telescopes switch of this computer is off (SKYCTL_FLEET): the keys of other computers' pages do not work until it is on again",
   "error.fleet.not_a_fleet_key": "this key was not made for another computer's page",
   "error.fleet.origin_invalid": "{origin} is not the address of a computer on your network: write it as http://name.local:port",
   "error.fleet.too_many": "at most {max} other computers",

@@ -1618,7 +1618,7 @@ pub struct Status {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[schemars(skip)]
     pub deepsky: Option<bool>,
-    /// `true` while the fleet is on (`SKYCTL_FLEET=1`, ADR 0093); absent otherwise.
+    /// Always `true` (ADR 0093, addendum of 2026-12-31): older pages read it.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub fleet: Option<bool>,
 }

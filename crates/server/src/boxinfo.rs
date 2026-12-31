@@ -489,11 +489,9 @@ pub async fn hello(State(st): State<AppState>) -> Response {
     if let Some(system) = st.opts.desktop() {
         body["platform"] = json!(system);
     }
-    // only with the fleet on (ADR 0093): another box's page tells "switched off" from "the key is gone" by it
-    if st.access.fleet() {
-        body["fleet"] = json!(true);
-        body["scope"] = scope(st.storage.config_file(), id);
-    }
+    // ADR 0093 and its addendum of 2026-12-31: always there (older pages read `fleet: true`)
+    body["fleet"] = json!(true);
+    body["scope"] = scope(st.storage.config_file(), id);
     let mut r = Json(body).into_response();
     r.headers_mut().insert(header::ACCESS_CONTROL_ALLOW_ORIGIN, HeaderValue::from_static("*"));
     r
@@ -851,7 +849,12 @@ mod route_tests {
         assert!(!v["name"].as_str().unwrap().is_empty() && v["version"].is_string());
         // nothing private: exactly these keys
         let keys: Vec<&String> = v.as_object().unwrap().keys().collect();
-        assert_eq!(keys.len(), 8, "{keys:?}");
+        assert_eq!(keys.len(), 10, "{keys:?}");
+        // the fleet is always there (ADR 0093, addendum of 2026-12-31): `fleet` and the scope's id, name and role, nothing else
+        assert_eq!(v["fleet"], serde_json::json!(true));
+        let mut scope: Vec<&String> = v["scope"].as_object().unwrap().keys().collect();
+        scope.sort();
+        assert_eq!(scope, ["id", "name", "role"]);
         let _ = std::fs::remove_dir_all(&dir);
     }
 

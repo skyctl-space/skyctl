@@ -2,7 +2,7 @@
 
 **Decisions of the owner, 2026-12-23:**
 
-- **The fleet** (several independent telescopes, pages `02` to `05` and the fleet frames of `09`): build now, **ship after the first deep-sky release**, behind its own flag `SKYCTL_FLEET=1`, off by default, with no change for a single box when off.
+- **The fleet** (several independent telescopes, pages `02` to `05` and the fleet frames of `09`): build now, **ship after the first deep-sky release**, first behind its own flag (removed 2026-12-31: always there, labelled Beta), with no change for a single box when off.
 - **Trust between boxes:** typing the second box's 6-digit code on the first box's page allows that page's origin on the second box, tied to the key and removed when the key is revoked.
 - **Watch only** stays greyed (later).
 - **The joined scope** (pages `06` to `08`): the setup to build first is **two boxes, one per telescope**; its screens are not built by the fleet work.

@@ -2,7 +2,7 @@ import { expect, Page, request, test } from '@playwright/test'
 import { overflowing } from './overflow'
 import { skipOnDesktopApp } from './reset'
 
-// The fleet (ADR 0093): three servers, all started with SKYCTL_FLEET=1 (the third is only watched, in the last test). The page is served by box A (no password); box B has a password and is
+// The fleet (ADR 0093): three servers, started with no flag (the fleet is always there, Beta; the third is only watched, in the last test). The page is served by box A (no password); box B has a password and is
 // added with its 6-digit code. Only two fresh servers can run this: B keeps its password.
 const port = Number(process.env.E2E_PORT ?? '18101')
 const A = `http://127.0.0.1:${port + 8}`
@@ -132,6 +132,52 @@ test('a phone has a Scopes tab, by need', async ({ browser }) => {
   await expect(page.getByTestId('fleet-card').filter({ hasText: 'dome-nuc' })).toContainText('Not paired')
   expect((await overflowing(page)).filter((o) => !o.clippedBy)).toEqual([])
   await context.close()
+})
+
+// The owner's decision of 2026-12-31: no flag, and the word Beta wherever the fleet is offered.
+test('the fleet is labelled Beta where it is offered', async ({ page, browser }) => {
+  await page.goto(`${A}/#fleet`)
+  // the switcher (the name of the screen and the sheet), the Add a scope button and its sheet
+  await expect(page.getByTestId('fleet-switcher').getByTestId('beta-badge')).toHaveText('Beta')
+  await expect(page.getByTestId('fleet-add-open').getByTestId('beta-badge')).toBeVisible()
+  await page.getByTestId('fleet-switcher').click()
+  await expect(page.locator('.fleet-switch .tb-sheet').getByTestId('beta-badge')).toHaveCount(1)
+  await page.keyboard.press('Escape')
+  await page.getByTestId('fleet-add-open').click()
+  await expect(page.getByTestId('fleet-add').getByTestId('beta-badge')).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(page.getByTestId('fleet-add')).toHaveCount(0)
+  await expect(page.getByTestId('beta-badge').first()).toHaveAttribute('title', /works on the simulators/i)
+  // Settings: the hotspot of another computer
+  await page.goto(`${A}/#settings/wifi`)
+  await expect(page.getByTestId('wifi-join-box').getByTestId('beta-badge')).toBeVisible()
+  // the phone's Scopes tab
+  const context = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, locale: 'en-US' })
+  const phone = await context.newPage()
+  await phone.goto(A)
+  await expect(phone.getByTestId('ds-nav-scopes').getByTestId('beta-badge')).toBeVisible()  // box A has another computer added by now
+  expect((await overflowing(phone)).filter((o) => !o.clippedBy)).toEqual([])
+  await context.close()
+})
+
+// A box with no other computer added looks as it always did (owner's decision of 2026-12-31): no switcher, no Scopes tab. The way in is Settings, Box.
+test('a box with no other computer shows no fleet in its screens, and Settings, Box is the way in', async ({ page, browser }) => {
+  await page.goto(`${C}/#/monitor`)
+  await expect(page.getByTestId('rig')).toBeVisible()
+  await expect(page.getByTestId('fleet-switcher')).toHaveCount(0)
+  await expect(page.getByTestId('beta-badge')).toHaveCount(0)
+  const context = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, locale: 'en-US' })
+  const phone = await context.newPage()
+  await phone.goto(C)
+  await expect(phone.getByTestId('ds-nav-live')).toBeVisible()
+  await expect(phone.getByTestId('ds-nav-scopes')).toHaveCount(0)
+  await context.close()
+  await page.goto(`${C}/#settings/box`)
+  await expect(page.getByTestId('box-add-scope')).toBeVisible()
+  await expect(page.getByTestId('box-page').getByTestId('beta-badge')).toBeVisible()
+  await page.getByTestId('box-add-scope').click()
+  await expect(page.getByTestId('fleet-screen')).toBeVisible()
+  await expect(page.getByTestId('fleet-switcher')).toBeVisible()
 })
 
 test('the second box offers to join the other box’s hotspot, through the ordinary change with Keep', async ({ page }) => {

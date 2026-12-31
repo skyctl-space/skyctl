@@ -3,7 +3,7 @@
   "request": "GET /api/fleet/peers",
   "route": "GET /api/fleet/peers",
   "shape": {
-    "error": "string"
+    "peers": []
   },
-  "status": 404
+  "status": 200
 }

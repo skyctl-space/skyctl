@@ -20,7 +20,7 @@ No calendar estimates: none has been measured. Panel status lives in [panels.md]
 
 The open items carry the label [`deep-sky-release-1`](https://github.com/skyctl-space/skyctl/labels/deep-sky-release-1).
 
-**Not in it, for later:** the panels designed but not built (Meridian flip card, Safety and weather, Target planner, Ready, Topology and sync group, Guide log, Roof or dome, Switches and power box, Connect equipment, Uploads, Saved targets and import, Decision log; the flip itself is in the run); step timeouts; darks at the end of the night; more FITS cards; a rotator cable guard; refusing an AM5 in alt-az mode; a read-only SMB share of the capture drive (off by default); the rebuilt task sheets (after 0.32.0). Managing several telescopes ([multiscope](multiscope/README.md)) is being built now behind `SKYCTL_FLEET` and ships after this release; the multi-head mount is a design on paper.
+**Not in it, for later:** the panels designed but not built (Meridian flip card, Safety and weather, Target planner, Ready, Topology and sync group, Guide log, Roof or dome, Switches and power box, Connect equipment, Uploads, Saved targets and import, Decision log; the flip itself is in the run); step timeouts; darks at the end of the night; more FITS cards; a rotator cable guard; refusing an AM5 in alt-az mode; a read-only SMB share of the capture drive (off by default); the rebuilt task sheets (after 0.32.0). Managing several telescopes ([multiscope](multiscope/README.md)) is built, always there since 2026-12-31 and labelled Beta; the multi-head mount is a design on paper.
 
 ## Stages
 

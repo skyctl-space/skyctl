@@ -4,6 +4,7 @@ import { useState } from 'react'
 import { t, tr } from '../i18n'
 import { AddScope, pendingAdd } from './AddScope'
 import { Box, byNeed, scopesOf, useFleet } from './store'
+import { BetaBadge } from './Beta'
 import { Card, problemText, scopeOf, stateTone, stateWord } from './Card'
 import './fleet.css'
 
@@ -51,7 +52,7 @@ export function FleetScreen() {
     <div className="fleet-screen" data-testid="fleet-screen" data-scrolls="">
       <div className="fleet-cards">
         {list.map((b) => <Card key={b.peer?.box_id ?? 'home'} box={b} onPair={(at) => setAdding({ at })} />)}
-        <button type="button" className="fleet-add" data-testid="fleet-add-open" onClick={() => setAdding({})}>{t('fleet.add')}</button>
+        <button type="button" className="fleet-add" data-testid="fleet-add-open" onClick={() => setAdding({})}>{t('fleet.add')} <BetaBadge /></button>
       </div>
       <Lanes boxes={list} />
       {adding && <AddScope at={adding.at} onClose={() => setAdding(null)} />}
