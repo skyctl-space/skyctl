@@ -32,7 +32,7 @@ Nothing of the fleet has run on two real computers, in Safari (iPhone or iPad), 
 
 ## 3. Open items
 
-Issues: F1 [#1344](https://github.com/skyctl-space/skyctl/issues/1344), F2 [#1345](https://github.com/skyctl-space/skyctl/issues/1345), F3 [#1346](https://github.com/skyctl-space/skyctl/issues/1346), F4 [#1355](https://github.com/skyctl-space/skyctl/issues/1355), F5 [#1347](https://github.com/skyctl-space/skyctl/issues/1347), F6 [#1348](https://github.com/skyctl-space/skyctl/issues/1348), F7 [#1349](https://github.com/skyctl-space/skyctl/issues/1349), F8 [#1350](https://github.com/skyctl-space/skyctl/issues/1350), F9 [#1351](https://github.com/skyctl-space/skyctl/issues/1351), F10 [#1352](https://github.com/skyctl-space/skyctl/issues/1352), F11 [#1353](https://github.com/skyctl-space/skyctl/issues/1353), F12 [#1354](https://github.com/skyctl-space/skyctl/issues/1354); H1 to H6 [#1356](https://github.com/skyctl-space/skyctl/issues/1356) to [#1361](https://github.com/skyctl-space/skyctl/issues/1361). The questions have no issue until they are answered.
+Issues: F1 [#1344](https://github.com/skyctl-space/skyctl/issues/1344), F2 [#1345](https://github.com/skyctl-space/skyctl/issues/1345), F3 [#1346](https://github.com/skyctl-space/skyctl/issues/1346), F4 [#1355](https://github.com/skyctl-space/skyctl/issues/1355), F5 [#1347](https://github.com/skyctl-space/skyctl/issues/1347), F6 [#1348](https://github.com/skyctl-space/skyctl/issues/1348), F7 [#1349](https://github.com/skyctl-space/skyctl/issues/1349), F8 [#1350](https://github.com/skyctl-space/skyctl/issues/1350), F9 [#1351](https://github.com/skyctl-space/skyctl/issues/1351), F10 [#1352](https://github.com/skyctl-space/skyctl/issues/1352), F11 [#1353](https://github.com/skyctl-space/skyctl/issues/1353), F12 [#1354](https://github.com/skyctl-space/skyctl/issues/1354); H1 to H6 [#1356](https://github.com/skyctl-space/skyctl/issues/1356) to [#1361](https://github.com/skyctl-space/skyctl/issues/1361). The answered questions' issues are in 3.4.
 
 ### 3.1 Found in the code
 
@@ -69,38 +69,28 @@ The mockups were approved; where the build is simply short of them, the item is 
 | H5 | The retry steps on a real restart and a pulled cable: *Trying again in…*, *Stopped trying*, *Reconnect*, *Keep trying*. | Built today (#1339) on simulators. | Real test first |
 | H6 | Chrome on a laptop reaches the other computer from the home page with no Local Network Access prompt (both are private addresses), or the page says what to allow. | Chrome now asks before a page reaches the local network from a public one; private to private should pass, unverified. | Real test first |
 
-### 3.4 For the owner
+### 3.4 Decided by the owner (2026-12-31)
 
-| # | Question | Mark |
-|---|---|---|
-| Q1 | The same computer at another address (`:80` and `:8080`, its name or its IP, `10.42.0.1` on its hotspot) is another page, with no keys. What should the page do? | Owner |
-| Q2 | Pinning a computer's identity (ADR 0093: "a hostile box can claim any id"). | Owner |
-| Q3 | Finding computers other than by avahi. | Owner |
-| Q4 | The Observer (watch-only person) role. | Owner |
-| Q5 | The joined scope (several heads, one mount). | Owner |
-| Q6 to Q9 | The safe defaults of 2026-12-24 (switch off at the end, the narrow window, the meridian figures, a deleted plan). | Owner |
-| Q10 | A custom object added to another computer's night. | Owner |
-| Q11 | The differences built on purpose (page reload on switching, the phone, the read-only pane). | Owner |
-| Q12 | The fleet on a computer in Solar mode. | Owner |
+The twelve questions were answered the same day; see section 5. Six become work (Q1 to Q5, Q10), six keep what is built (Q6 to Q9, Q11, Q12) and get no issue.
 
-The questions in full, recommended answer first:
-
-1. **Q1. The same computer at another address.** (a) The home box remembers the address its peers were added from, and a page opened elsewhere shows *Your scopes are at http://name.local* with a link; (b) the box answers a page load on `:8080` with a redirect to its port 80; (c) leave it to the guide's "open the same address every time".
-2. **Q2. Pinning.** (a) Before sending its key, the page asks the computer to prove it holds that key (an HMAC of a fresh challenge with the key's stored hash), so a computer that took over the address learns nothing; (b) keep the `box_id` check only (an honest-mistake guard). Reason for (a): a key sent to the wrong computer can be used from a script with no `Origin`.
-3. **Q3. Discovery beyond avahi.** (a) Both: a built-in mDNS listener where `avahi-browse` is missing, and the tailnet's devices that answer `/api/hello` when the computer is on Tailscale; (b) the built-in mDNS listener only; (c) none: typing the address is enough.
-4. **Q4. Observer.** (a) Not now: the page's watch key already covers watching another computer; build Observer with guest access; (b) build it now (a person who signs in and can only watch).
-5. **Q5. The joined scope** (decided: two computers, one per telescope, lockstep; design [joined-two-boxes-design.md](deep-sky/multiscope/joined-two-boxes-design.md), slices J2.0 to J2.8, about 6 to 7 weeks). (a) Start J2.0 to J2.3 (the ADR, link pairing, the link, two simulators with a shaper) after tonight's test, on simulators; (b) after deep-sky release 1; (c) only when two tubes on one mount are on the table.
-6. **Q6. Switch off at the end, from another page.** (a) Keep: a night another page started, resumed, skipped or ended leaves the computer on; (b) a right of its own, ticked with the code.
-7. **Q7. A narrow window on a managed computer.** (a) Keep: it asks *Stay on {name}* or *Show {home}*; (b) a read-only glance; (c) go home with a notice.
-8. **Q8. Meridian figures to a Manage key.** (a) Keep them dropped (no minutes to the meridian, no hour angle); (b) rounded (30 min, 5 degrees). Reason for (a): they give away the longitude.
-9. **Q9. A plan deleted with a Manage key.** (a) It goes to that computer's bin for 30 days, restorable there; (b) a Manage key cannot delete plans; (c) keep: it is gone.
-10. **Q10. A custom object of yours, added to another computer's night.** (a) Copy it along (a new Manage route that creates the object there, cleaned with `clean_text`); (b) keep it refused with its reason.
-11. **Q11. Built differently on purpose.** Switching to a managed scope reloads the page; the phone's *Open* goes to the computer's own phone screen instead of a Glance (09); no run bar under the phone's Scopes; the other Night pane is read only. (a) Keep all as built; (b) build the phone Glance of another computer (09) with its rescue buttons, each naming the computer; (c) make the other pane editable too.
-12. **Q12. A computer in Solar mode** has no All scopes. (a) A *Scopes* entry in the solar header opens the same All scopes; (b) the fleet stays on the Deep sky screen.
+| # | What the software will do | Why | Issue |
+|---|---|---|---|
+| Q1 | A page opened at another address of its computer (`:8080`, the IP, `10.42.0.1`) says *Your scopes are at {address}* with a link; the home box remembers the address its peers were added from. | Keys belong to one page origin; a link is clearer than pairing again, and the computer keeps answering on every address. | [#1364](https://github.com/skyctl-space/skyctl/issues/1364) |
+| Q2 | Before sending a key, the page has the computer answer an HMAC of a fresh challenge keyed with the key's stored hash; no match, nothing is sent. | A computer that took over the address would otherwise get a key it can use from a script with no `Origin`. | [#1365](https://github.com/skyctl-space/skyctl/issues/1365) |
+| Q3 | Where `avahi-browse` is missing, a built-in mDNS listener finds nearby computers. No tailnet listing. | *Add a scope* is empty without `avahi-utils`. | [#1366](https://github.com/skyctl-space/skyctl/issues/1366) |
+| Q4 | An Observer role: a person who signs in and can only watch, with the same redaction as a page key; an ADR addendum first. | Built now by the owner's choice, consistent with ADR 0065's roles and the `watch` grant. | [#1367](https://github.com/skyctl-space/skyctl/issues/1367) |
+| Q5 | The joined scope starts with J2.0 to J2.3 (the ADR, link pairing, the link socket, simulators with a shaper), on simulators, after the two-box test. | The design is approved and written for N heads; these slices need no rig. | [#1369](https://github.com/skyctl-space/skyctl/issues/1369), [#1370](https://github.com/skyctl-space/skyctl/issues/1370), [#1371](https://github.com/skyctl-space/skyctl/issues/1371), [#1372](https://github.com/skyctl-space/skyctl/issues/1372) |
+| Q10 | A custom object added to another computer's night is copied along by a new Manage route, cleaned with `clean_text` like any import. | Today it is refused, so a target of your own cannot go to the other telescope. | [#1368](https://github.com/skyctl-space/skyctl/issues/1368) |
+| Q6 | Kept: a night another page started, resumed, skipped or ended leaves the computer on. | Nothing happens that nobody at that computer asked for. | none |
+| Q7 | Kept: a narrow window on a managed computer asks *Stay on {name}* or *Show {home}*. | The page never changes telescope by itself. | none |
+| Q8 | Kept: no minutes to the meridian or hour angle to a Manage key. | They give away the longitude. | none |
+| Q9 | Kept: a plan deleted with a Manage key is gone. | The owner's choice. | none |
+| Q11 | Kept as built: the reload on switching, *Open* on the phone, no run bar under Scopes, the read-only other pane. | Each was a deliberate safety or simplicity choice. | none |
+| Q12 | Kept: the fleet stays on the Deep sky screen; a solar test sets `SKYCTL_DEEPSKY=1`. | The fleet is for deep-sky nights. | none |
 
 ## 4. Order of work
 
-One pull request per row, rows batched where they touch the same files (CI is congested). Rows 1 and 2 first; rows after a question wait for its answer.
+One pull request per row, rows batched where they touch the same files (CI is congested). Rows 1 and 2 first.
 
 | Order | Pull request | Items | Size | Waits for |
 |---|---|---|---|---|
@@ -112,6 +102,27 @@ One pull request per row, rows batched where they touch the same files (CI is co
 | 5 | Targets, Night and Monitor of another scope as drawn | F8, F9, F10 | M | - |
 | 6 | The managed computer's alerts and horizon | F11, F12 | S-M | - |
 | 7 | Fixes from tonight's debrief | from row 1 | S-M | row 1 |
-| 8 | Answers to Q1 to Q4 (address, pinning, discovery) | Q1, Q2, Q3 | M | the owner |
-| 9 | Answers to Q6 to Q12 (defaults, custom objects, phone, solar) | Q6 to Q12 | S-M | the owner |
-| 10 | Joined scope J2.0 to J2.3 | Q5 | L | the owner |
+| 8 | The key's proof before it is sent; the wrong-address link | Q2, Q1 | M | - |
+| 9 | The built-in mDNS listener | Q3 | S-M | - |
+| 10 | A custom object copied along | Q10 | S | - |
+| 11 | Observer: ADR addendum, then the role and its route walk | Q4 | M | - |
+| 12 | Joined scope J2.0 (ADR), then J2.1, J2.2, J2.3 | Q5 | L | row 1 |
+
+## 5. Decisions of 2026-12-31
+
+The owner's answers to the questions of this plan, the same day:
+
+1. **Another address of the same computer:** the page says where your scopes are, with a link (not a redirect).
+2. **Pinning:** the HMAC challenge before a key is sent.
+3. **Discovery:** a built-in mDNS listener only, where `avahi-browse` is missing; no tailnet listing.
+4. **Observer:** build it now, consistent with ADR 0065's roles and the `watch` grant, after an ADR addendum.
+5. **Joined scope:** J2.0 to J2.3 on simulators after tonight's two-box test.
+6. **Switch off at the end from another page:** keep; the computer stays on.
+7. **Narrow window:** keep *Stay* or *Show home*.
+8. **Meridian figures:** keep them dropped.
+9. **A plan deleted with a Manage key:** keep; it is gone.
+10. **A custom object:** copy it along through a new Manage route, cleaned with `clean_text`.
+11. **The differences built on purpose:** keep all as built.
+12. **Solar:** the fleet stays Deep sky only.
+
+Decisions 2, 4, 6, 8, 9 and 10 are also recorded in [ADR 0093](../adr/0093-a-fleet-of-independent-boxes-seen-from-one-page.md) (addendum of 2026-12-31).

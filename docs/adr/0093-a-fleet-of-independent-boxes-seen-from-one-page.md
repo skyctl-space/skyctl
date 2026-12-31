@@ -123,3 +123,15 @@ A review on two simulator servers found that the route list held but that some c
 The site is still not a secret from a Manage key (altitudes over a night give it away). A plan deleted with a Manage key is still gone, pictures loaded by `<img>` are still asked of the home box, and only Start and Resume are rate limited: none of these is changed here.
 
 When the box stops taking the page's key, the page says so and greys Start and Stop motion. It finds out from `GET /api/hello` (open to any page) after a refused call, since a refused key gets no answer the page can read.
+
+## Addendum (2026-12-31): the owner's decisions on what was open
+
+Plan: [fleet-plan-2026-12-31.md](../project/fleet-plan-2026-12-31.md). Not built yet unless said.
+
+* **Pinning a box's identity** (the open row of the threat model): before a page sends a key, it sends a fresh random challenge and the box answers an HMAC of it keyed with the key's stored hash; the page sends the key only when its own HMAC matches. A box that took over an address then learns nothing. ([#1365](https://github.com/skyctl-space/skyctl/issues/1365))
+* **The Observer role is built now** (it was "not decided here"): a person who signs in and can only watch, a third role of ADR 0065 with the same redaction as a page key (no site, serial numbers, paths or meridian figures). Its own addendum, before the code, says what it reaches and how it relates to the `watch` grant. ([#1367](https://github.com/skyctl-space/skyctl/issues/1367))
+* **Switch off at the end:** the default of 2026-12-24 is kept. A night a bound key started, resumed, skipped or ended leaves the box on; there is no right to switch it off.
+* **Meridian figures:** kept dropped for a bound key (no minutes to the meridian, no hour angle, no flip countdown); they would give away the longitude.
+* **A plan deleted with a Manage key** stays gone, as built.
+* **A custom object** added to another box's night is copied along: a new route with `"remote": "manage"` creates it on that box, its texts through `clean_text` like any import, then adds it to the plan. ([#1368](https://github.com/skyctl-space/skyctl/issues/1368))
+
