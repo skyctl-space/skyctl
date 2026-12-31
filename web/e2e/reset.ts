@@ -1,4 +1,4 @@
-import { expect, Locator, Page } from '@playwright/test'
+import { expect, Locator, Page, test } from '@playwright/test'
 import { clearPlans } from './plan-target'
 
 /**
@@ -74,4 +74,36 @@ export async function openSettings(page: Page, id: string): Promise<Locator> {
   await page.getByTestId(`settings-row-${id}`).click()
   await expect(pg).toHaveAttribute('data-section', id)
   return pg
+}
+
+/**
+ * Skips the running test where the box does not offer a thing on this operating system (the server answers with a key `error.macos.*` or
+ * `error.windows.*`, see `crates/server/src/unsupported.rs`): the CI runs Linux, where it always does, so a local run on a Mac or on Windows
+ * skips these with the server's own words instead of failing. `enable` is the call that would turn the thing on.
+ */
+export async function skipWhereUnsupported(page: Page, enable: () => ReturnType<Page['request']['put']>) {
+  const r = await enable()
+  if (r.ok()) return
+  const body = (await r.json().catch(() => ({}))) as { key?: string; error?: string }
+  test.skip(/^error\.(macos|windows)\./.test(body.key ?? ''), `the box refuses on this operating system: ${body.error ?? body.key}`)
+}
+
+/**
+ * The page sees a box that runs on Linux, whatever the machine under the test server is (the status says `platform`, from the status route and from every frame of
+ * the page's socket). For a spec that is about the Raspberry Pi's or the mini PC's own page: on a Mac or on Windows the page shows that system's note instead, and the
+ * CI always runs Linux. A spec about the Mac or Windows page is `windows.spec.ts`, which does the same the other way round.
+ */
+export async function asLinuxBox(page: Page) {
+  await page.routeWebSocket(/\/api\/ws/, (ws) => {
+    const server = ws.connectToServer()
+    server.onMessage((m) => {
+      const s = JSON.parse(String(m))
+      if (s && typeof s === 'object' && 'capture' in s) Object.assign(s, { platform: 'linux' })
+      ws.send(JSON.stringify(s))
+    })
+  })
+  await page.route('**/api/status', async (route) => {
+    const r = await route.fetch()
+    await route.fulfill({ response: r, json: { ...(await r.json()), platform: 'linux' } })
+  })
 }

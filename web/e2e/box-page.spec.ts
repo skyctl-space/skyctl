@@ -1,5 +1,5 @@
 import { expect, Page, test } from '@playwright/test'
-import { resetSimulators, stopCapture } from './reset'
+import { asLinuxBox, resetSimulators, stopCapture } from './reset'
 
 // Settings > Box (ADR 0056, 0060, 0061): the name is edited and saved, the mode is shown with Deep sky greyed and its reason, the ways to reach the box,
 // the time zone and the box number, and the first-run setup (Finish setup while it is not done, Run setup again after).
@@ -63,6 +63,7 @@ test('a box whose setup is not done offers Finish setup', async ({ page }) => {
 })
 
 test('the network name is greyed with its reason while a recording runs', async ({ page }) => {
+  await asLinuxBox(page) // a Mac or Windows app does not rename the computer: the field is always greyed there
   // the test box may have no host name to show: the page is given one
   await page.route('**/api/box', async (route) => {
     if (route.request().method() !== 'GET') return route.continue()

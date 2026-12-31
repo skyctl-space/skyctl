@@ -1,7 +1,7 @@
 import { expect, Page, test } from '@playwright/test'
 import { readFileSync } from 'node:fs'
 import path from 'node:path'
-import { resetSimulators } from './reset'
+import { resetSimulators, skipWhereUnsupported } from './reset'
 import { interpolate, resolve, termResolver } from '../src/i18n/core'
 
 // French (ADR 0053, #453). The whole page is machine translated (2026-12-14) and not yet read by a native speaker: these tests do not judge the
@@ -114,7 +114,7 @@ test.describe('French, the browser\'s language', () => {
     test.setTimeout(90_000)
     await page.goto('/')
     await page.request.post('/api/notices/ack', { data: {} })
-    await page.request.put('/api/power-off-when-done', { data: { enabled: true } })
+    await skipWhereUnsupported(page, () => page.request.put('/api/power-off-when-done', { data: { enabled: true } }))
     expect((await page.request.post('/api/capture/sequence', { data: { name: 'i18n-notice-fr', frames: 5, format: 'ser' } })).ok()).toBe(true)
     const found = async () => ((await (await page.request.get('/api/status')).json()).notices as { text: string; key?: string; acked: boolean }[]).find((x) => !x.acked && x.key === 'notice.dry_run_the_pi_would_be')
     await expect.poll(async () => !!(await found()), { timeout: 60_000 }).toBe(true)
