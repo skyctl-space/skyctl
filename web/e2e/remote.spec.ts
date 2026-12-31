@@ -2,6 +2,7 @@ import { expect, test, Locator, Page } from '@playwright/test'
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import { openSettings, skipOnDesktopApp } from './reset'
+import { glovesFor } from './gloves'
 
 /**
  * Settings > Remote access (ADR 0069, setup track slice 3, P6.S3.4) against the real server with a STAND-IN `tailscale`
@@ -495,7 +496,7 @@ test('a paired device (not the Admin) sees why the page is closed to it, in plai
   f.put('status.json', statusJson({ state: 'Running', https: true }))
   await adminPage(page)
   const made = JSON.parse((await call(page, 'POST', '/auth/pairing', { label: 'Phone' })).text) as { code: string }
-  const other = await browser.newContext({ baseURL: info.project.use.baseURL, viewport: page.viewportSize() ?? undefined })
+  const other = await browser.newContext({ baseURL: info.project.use.baseURL, viewport: page.viewportSize() ?? undefined, storageState: glovesFor(info.project.use.baseURL) })
   const second = await other.newPage()
   await second.goto('/')
   const paired = await call(second, 'POST', '/auth/pair', { code: made.code, label: 'Second phone' })

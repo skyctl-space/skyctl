@@ -1,5 +1,6 @@
 import { SKYVIEW_VERSION } from './e2e/skyview-version'
 import { defineConfig, devices } from '@playwright/test'
+import { SIZE_KEY } from './e2e/gloves'
 
 // Runs against the real server binary with the simulated camera and mount (never touches hardware).
 //   npm run build && cargo build --release -p skyctl-server && npx playwright test
@@ -36,6 +37,9 @@ const webkit = process.env.SKYCTL_WEBKIT === '1'
 // a different time zone for the browser and for the servers than the machine's (the nightly run: SKYCTL_TZ=Pacific/Auckland for the servers, SKYCTL_BROWSER_TZ=America/Los_Angeles for the pages)
 if (process.env.SKYCTL_TZ) process.env.TZ = process.env.SKYCTL_TZ // the web servers below inherit it
 const browserTz = process.env.SKYCTL_BROWSER_TZ
+// the solar suite is Gloves, the size the solar screen always had (e2e/gloves.ts): every server of this file has it stored for its origin. The deep-sky projects
+// are Automatic: deep sky's Gloves is its 56 px density, which those tests never had
+const glovesAll = { cookies: [], origins: Array.from({ length: 40 }, (_, i) => ({ origin: `http://127.0.0.1:${Number(port) + i}`, localStorage: [{ name: SIZE_KEY, value: 'gloves' }] })) }
 export default defineConfig({
   testDir: './e2e',
   globalSetup: './e2e/global-setup.ts',
@@ -45,16 +49,16 @@ export default defineConfig({
   // needed a retry in the job summary: a flake is reported, not hidden (see docs/project/development.md, "Flaky tests: the rules")
   retries: process.env.CI ? 1 : 0,
   reporter: process.env.CI ? [['list'], ['json', { outputFile: 'test-results/report.json' }]] : [['list']],
-  use: { baseURL: external ?? `http://127.0.0.1:${port}`, trace: 'retain-on-failure',
+  use: { baseURL: external ?? `http://127.0.0.1:${port}`, trace: 'retain-on-failure', storageState: glovesAll,
     // the tests match English text: the browser says it speaks English (the page's language setting then follows it), whatever the machine's own language is
     locale: 'en-US', ...(browserTz ? { timezoneId: browserTz } : {}) },
   projects: [
     ...(webkit ? [{ name: 'webkit', use: { ...devices['iPhone 14'] }, grep: /@webkit/, testIgnore: /poweroutputs\.spec|computer\.spec|fleet\.spec|security\.spec|remote\.spec|wifi\.spec|deepsky(-panels-[a-z]+)?\.spec/ }] : []),
     { name: 'phone', use: { ...devices['Pixel 7'] }, testIgnore: /poweroutputs\.spec|computer\.spec|fleet\.spec|security\.spec|remote\.spec|wifi\.spec|deepsky(-panels-[a-z]+)?\.spec/ },
     { name: 'desktop', use: { viewport: { width: 1280, height: 800 } }, testIgnore: /poweroutputs\.spec|computer\.spec|fleet\.spec|security\.spec|remote\.spec|wifi\.spec|deepsky(-panels-[a-z]+)?\.spec/ },
-    { name: 'deepsky-phone', use: { ...devices['Pixel 7'], baseURL: `http://127.0.0.1:${deepSkyPort}` }, testMatch: /deepsky(-panels-[a-z]+)?\.spec/ },
-    { name: 'deepsky-desktop', use: { viewport: { width: 1280, height: 800 }, baseURL: `http://127.0.0.1:${deepSkyPort}` }, testMatch: /deepsky(-panels-[a-z]+)?\.spec/ },
-    { name: 'deepsky-fleet', use: { viewport: { width: 1280, height: 800 } }, testMatch: /fleet\.spec/ },
+    { name: 'deepsky-phone', use: { storageState: { cookies: [], origins: [] }, ...devices['Pixel 7'], baseURL: `http://127.0.0.1:${deepSkyPort}` }, testMatch: /deepsky(-panels-[a-z]+)?\.spec/ },
+    { name: 'deepsky-desktop', use: { storageState: { cookies: [], origins: [] }, viewport: { width: 1280, height: 800 }, baseURL: `http://127.0.0.1:${deepSkyPort}` }, testMatch: /deepsky(-panels-[a-z]+)?\.spec/ },
+    { name: 'deepsky-fleet', use: { storageState: { cookies: [], origins: [] }, viewport: { width: 1280, height: 800 } }, testMatch: /fleet\.spec/ },
     { name: 'secured-phone', use: { ...devices['Pixel 7'], baseURL: `http://127.0.0.1:${securedPorts.phone}` }, testMatch: /security\.spec/ },
     { name: 'secured-desktop', use: { viewport: { width: 1280, height: 800 }, baseURL: `http://127.0.0.1:${securedPorts.desktop}` }, testMatch: /security\.spec/ },
     { name: 'wifi-phone', use: { ...devices['Pixel 7'], baseURL: `http://127.0.0.1:${wifiPorts.phone}` }, testMatch: /wifi\.spec/ },

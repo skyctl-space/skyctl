@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test'
 import { resetSimulators, stopCapture } from './reset'
+import { glovesFor } from './gloves'
 
 // Two pages that remember different modes (a PC in Video, a phone remembering Still) must settle on ONE mode and stay there: the server has one mode,
 // and a page that sees another value follows it instead of sending its own back every 2 s (issue #358).
@@ -9,8 +10,8 @@ test.afterEach(async ({ page }) => { await stopCapture(page) })
 test('two pages in different modes settle on one mode and stop switching the camera', async ({ browser, page }) => {
   const manual = async () => ((await (await page.request.get('/api/status')).json()) as { camera: { manual_exposure: boolean } }).camera.manual_exposure
   await page.request.put('/api/camera/manual-exposure', { data: { enabled: false } })
-  const a = await browser.newContext({ baseURL: test.info().project.use.baseURL, ignoreHTTPSErrors: true })
-  const b = await browser.newContext({ baseURL: test.info().project.use.baseURL, ignoreHTTPSErrors: true })
+  const a = await browser.newContext({ baseURL: test.info().project.use.baseURL, ignoreHTTPSErrors: true, storageState: glovesFor(test.info().project.use.baseURL) })
+  const b = await browser.newContext({ baseURL: test.info().project.use.baseURL, ignoreHTTPSErrors: true, storageState: glovesFor(test.info().project.use.baseURL) })
   await a.addInitScript(() => localStorage.setItem('rf.exposureMode', 'long'))
   await b.addInitScript(() => localStorage.setItem('rf.exposureMode', 'video'))
   const pa = await a.newPage(), pb = await b.newPage()

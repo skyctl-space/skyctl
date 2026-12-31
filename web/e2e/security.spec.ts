@@ -1,5 +1,6 @@
 import { expect, test, Page } from '@playwright/test'
 import { openSettings } from './reset'
+import { glovesFor } from './gloves'
 
 /**
  * The security story on a real server that starts with no password (setup track slice 2, ADRs 0064 to 0066): the open-box chip, setting a password,
@@ -83,7 +84,7 @@ test('a second browser pairs with the six digits and is a device that cannot cha
   await page.getByTestId('pair-show-qr').click()
   await expect(page.getByTestId('qr-code')).toBeVisible()
 
-  const other = await browser.newContext({ baseURL: test.info().project.use.baseURL, viewport: page.viewportSize() ?? undefined })
+  const other = await browser.newContext({ baseURL: test.info().project.use.baseURL, viewport: page.viewportSize() ?? undefined, storageState: glovesFor(test.info().project.use.baseURL) })
   const second = await other.newPage()
   await second.goto('/')
   await expect(signInSheet(second)).toBeVisible()

@@ -19,6 +19,7 @@ The **gear** at the top right of every screen opens Settings: the things that be
 | [Alerts](#alerts) | An alert on your phone (through the free ntfy app) when a run needs you: one at once and one more after 10 minutes, nothing after that. |
 | [Secure address](#secure-address) | A trusted https name for the computer on your own network: it makes Safari on an iPhone or iPad fast and encrypts the password. |
 | [Language](#language) | The language of the page, on this phone. |
+| [Display](#display) | The size of the controls on this device: Automatic, Gloves, Standard or Compact. |
 | [Site and clock](#site-and-clock) | Your latitude and longitude, and whether the clock is synchronised. |
 | [Sky](#sky) | The star density of the map, slow mode for Safari on plain http, and the credits of the sky data. |
 | [Storage](#storage) | Where recordings go, free space; the drive list opens the same *Use for captures…* sheet as Files. |
@@ -28,7 +29,7 @@ The **gear** at the top right of every screen opens Settings: the things that be
 | [Advanced](#advanced) | The RAM buffer and what happens at startup. |
 | [Help and records](#help-and-records) | Send diagnostics, the session log, folder names, the version and acknowledgements, and tips for this phone. |
 
-The sections are listed in three groups: **Access** (Name and mode to Language), **Place and computer** (Site and clock to Advanced) and **Help**.
+The sections are listed in three groups: **Access** (Name and mode to Display), **Place and computer** (Site and clock to Advanced) and **Help**.
 
 ## Name and mode
 
@@ -88,6 +89,17 @@ The language of the page: **Automatic** (the language of the browser on this dev
 Words about the sky and the camera (*stack*, *flat*, *dark*, *gain*, *seeing*...) stay in English in every language, in italics where the language has no word of its own of the same kind. A text that has not been translated yet shows in English. The Pi's logs, the files' notes, the session log and the API stay in English in every language. How the translations are made, and how to help: [Translating the interface](../project/translating.md).
 
 It is its own section because it is the one setting here that belongs to **this phone**, not to the computer. The page says so first.
+
+## Display
+
+The size of the controls (buttons, text, rows and bars) **on this device**: **Automatic**, **Gloves**, **Standard** or **Compact**. The picture, the sky map, the STOP buttons and the slew pad keep their size in every choice.
+
+- **Gloves** is the size SkyCtl always had: large controls, easy to press with gloves.
+- **Standard** draws controls as a phone app does. Each one still has a target of at least 44 px on a touch screen.
+- **Compact** is smaller controls and text, for a computer with a mouse.
+- **Automatic** (the choice of a new device) is Standard on a touch screen (a phone, an iPad, the phone apps) and Compact with a mouse (and in the desktop app). It never picks Gloves.
+
+Like the language, the choice is kept on this device only, so a gloved phone and a laptop can look at the same computer at different sizes. The whole page changes as soon as you pick one. The same choice sets the density of the deep-sky screen (Gloves, Standard and Compact are its gloves, touch and fine). The setup offers it as its first step. **After an update from a version without this setting, every device starts on Automatic**: a laptop that was drawn large now shows Compact, a phone Standard. Pick *Gloves* to get the old size back.
 
 ## Site and clock
 

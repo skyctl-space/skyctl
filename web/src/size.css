@@ -1,0 +1,73 @@
+/* The size of the interface (docs/project/proposal-interface-size.md, ADR 0103). `data-size` on <html> is gloves, standard or compact (size.ts).
+   GLOVES IS THE BASE: styles.css is the solar screen as it always was, and its tokens below hold today's numbers, so nothing here applies to it.
+   Standard and Compact change tokens (the root font size, which every rem follows; the drawn height of a control, of a row, of the chrome) and a few
+   structures. The picture, the sky map, STOP, Stop motion, the slew pad and the recording bar do not shrink; a control drawn under 44 px on a touch
+   screen keeps a 44 px hit area (the ::before pad); the rail stays as wide as it is. */
+
+/* the tokens, with Gloves' values */
+:root {
+  font-size: 16px;
+  --row: 44px;     /* a row pressed edge to edge (tab, summary, list row, status bar): drawn = hit on a touch screen */
+  --field: 44px;   /* a text field or a select (they cannot carry a pad) */
+  --tabs-h: 52px; --sbar-h: 44px; --rail-h: 48px;
+}
+
+/* Standard: 15 px root; controls drawn 36 */
+:root[data-size='standard'] { font-size: 15px; --tap: 36px; --radius: 8px; --row: 36px; --field: 36px; --tabs-h: 40px; --sbar-h: 36px; --rail-h: 44px; }
+/* Compact: 14 px root (13.5 with a mouse); controls drawn 34, 30 with a mouse */
+:root[data-size='compact'] { font-size: 14px; --tap: 34px; --radius: 8px; --row: 34px; --field: 34px; --tabs-h: 36px; --sbar-h: 32px; --rail-h: 40px; }
+@media (any-pointer: fine) { :root[data-size='compact'] { font-size: 13.5px; --tap: 30px; --row: 30px; --field: 30px; --radius: 6px; } }
+/* a touch screen: rows and fields are drawn at their 44 px hit, buttons are drawn smaller and padded to 44 */
+@media (any-pointer: coarse) {
+  /* a touch screen draws Compact's buttons at 36 too: two 34 px buttons 8 px apart cannot each have 44 px of hit */
+  :root[data-size='standard'], :root[data-size='compact'] { --tap: 36px; --row: 44px; --field: 44px; --tabs-h: 46px; --sbar-h: 45px; --rail-h: 44px; }
+}
+/* deep sky sizes itself (shell.css density tokens, in px): its rem text stays what it was */
+:root[data-density] { font-size: 16px; }
+
+/* the hit pad of a control drawn under 44 px on a touch screen: an invisible extension to 44 (only where the gaps around leave room for it) */
+@media (any-pointer: coarse) {
+  :root:is([data-size='standard'], [data-size='compact']) :where(button:not(:disabled), a.btn, a.btn-link) { position: relative; }
+  :root:is([data-size='standard'], [data-size='compact']) :where(button, a.btn, a.btn-link)::before { content: ''; position: absolute; inset: calc((var(--tap) - 44px) / 2 - 1px) 0; } /* from the padding box: the border (1 to 1.5 px) is outside it */
+}
+
+:root:is([data-size='standard'], [data-size='compact']) .seg button, :root:is([data-size='standard'], [data-size='compact']) .mode-seg button { min-height: var(--row); }
+:root:is([data-size='standard'], [data-size='compact']) .top { padding-block: .2rem; }
+:root:is([data-size='standard'], [data-size='compact']) .top :is(.helpbtn, .hfiles, .themebtn, .gearbtn, .hidebtn) { min-height: var(--tap); min-width: var(--tap); }
+:root:is([data-size='standard'], [data-size='compact']) .hright { gap: 8px; }
+:root:is([data-size='standard'], [data-size='compact']) .tabs button { min-height: var(--tabs-h); }
+:root:is([data-size='standard'], [data-size='compact']) .sbar { height: calc(var(--sbar-h) + env(safe-area-inset-bottom) * .5); }
+:root:is([data-size='standard'], [data-size='compact']) .sbar-btn { min-height: var(--sbar-h); }
+:root:is([data-size='standard'], [data-size='compact']) .rail-btn { min-height: var(--rail-h); }
+:root:is([data-size='standard'], [data-size='compact']) .vitals .vt, :root:is([data-size='standard'], [data-size='compact']) .live-slot > .vitals .vt { height: var(--row); min-height: var(--row); }
+@media (any-pointer: coarse) {
+  :root:is([data-size='standard'], [data-size='compact']) .top :is(.helpbtn, .hfiles, .themebtn, .gearbtn, .hidebtn)::before { inset: calc((var(--tap) - 44px) / 2 - 1px); }
+}
+/* dense rows (the exposure's fine buttons, the strip's small buttons) are drawn at their hit on a touch screen: no room for a pad */
+:root:is([data-size='standard'], [data-size='compact']) .fine button { min-height: var(--row); }
+@media (any-pointer: coarse) { :root:is([data-size='standard'], [data-size='compact']) .strip .quick > button:not(.quick-rec) { min-width: 44px; } }
+/* rows pressed edge to edge are drawn at their hit (--row): no pad, or it would cover the row beside it */
+@media (any-pointer: coarse) {
+  :root:is([data-size='standard'], [data-size='compact']) :is(.tabs button, .rail-btn, .sbar-btn, .seg button, .mode-seg button, .vitals .vt, .upd-row, .guide-list button)::before { content: none; }
+}
+/* the rail's items keep their 44 px at a container height of 440 (styles.css gives them 54) */
+@container slot (min-height: 440px) { :root:is([data-size='standard'], [data-size='compact']) .rail-btn { min-height: var(--rail-h); } }
+@media (any-pointer: coarse) {
+  :root:is([data-size='standard'], [data-size='compact']) .hright { gap: 10px; }
+  :root:is([data-size='standard'], [data-size='compact']) .top { min-height: 48px; }
+  :root:is([data-size='standard'], [data-size='compact']) .strip .quick .mode-seg button { min-width: 44px; }
+}
+
+/* the size picker (Settings > Display, the setup's size step; mockups p01 and p02): four cards, then a preview made of real controls */
+.size-cards { display: grid; gap: 8px; }
+.size-card { display: flex; align-items: center; gap: .8rem; width: 100%; height: auto; padding: .6rem .8rem; text-align: left; background: var(--surface); border: 1.5px solid var(--line); border-radius: var(--radius); font-weight: 600; }
+.size-card.on { background: color-mix(in srgb, var(--accent) 12%, var(--surface)); border-color: var(--accent); }
+.size-dot { flex: none; width: 1.3rem; height: 1.3rem; border-radius: 50%; border: 2px solid var(--line); }
+.size-card.on .size-dot { border-color: var(--accent); background: radial-gradient(circle, var(--accent) 0 38%, transparent 42%); }
+.size-text { display: grid; gap: .1rem; min-width: 0; }
+.size-text small { font-size: max(12px, .85rem); font-weight: 400; color: var(--muted); }
+.size-preview { margin-top: 1rem; padding: .7rem .8rem; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); display: grid; gap: .6rem; }
+.size-preview-head { margin: 0; font-size: max(12px, .8rem); letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
+.size-preview-row { display: flex; gap: 8px; align-items: center; }
+.size-preview-row .grow { flex: 1; }
+.size-preview-exp { display: flex; justify-content: space-between; }

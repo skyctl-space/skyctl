@@ -4,7 +4,9 @@ import { registerComputerSection } from './computer/section'
 import { LANGUAGES, currentLanguage, t } from '../i18n'
 import { registerGroup, registerSection } from './registry'
 import { BoxPage } from './BoxPage'
-import { AdvancedPage, HelpPage, LanguagePage, SiteSettings } from './pages'
+import { AdvancedPage, HelpPage, LanguagePage, SiteSettings, SizePage } from './pages'
+import { sizeLabel } from '../components/SizePicker'
+import { readSizeChoice } from '../size'
 import { SecurityPage } from './security/SecurityPage'
 import { startRemoteSection } from './remote/section'
 import { registerSecureSection } from './secure/section'
@@ -49,6 +51,13 @@ export function registerSolarSections(): void {
     summary: () => ({ text: LANGUAGES.find((l) => l.id === currentLanguage())?.name ?? t('moretab.english') }),
     safeDuringRecording: true, keywords: ['language', 'english', 'espanol', 'francais', 'idioma', 'langue'],
     render: () => <LanguagePage />,
+  })
+
+  registerSection({
+    id: 'display', title: () => t('size.section'), icon: 'sliders', group: 'box', order: 31, scope: 'device',
+    summary: () => ({ text: sizeLabel(readSizeChoice()) }),
+    safeDuringRecording: true, keywords: ['size', 'gloves', 'standard', 'compact', 'zoom', 'bigger', 'smaller', 'buttons', 'display', 'tamano', 'taille'],
+    render: () => <SizePage />,
   })
 
   registerSection({

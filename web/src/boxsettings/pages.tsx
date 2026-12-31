@@ -10,6 +10,7 @@ import { t } from '../i18n'
 import { reconnectingText } from '../startupText'
 import { LanguageSetting } from '../i18n/LanguageSwitch'
 import type { Ctx } from './registry'
+import { SizePicker } from '../components/SizePicker'
 
 /** The pages of the solar sections that are not a component of their own. The moved ones (site, RAM buffer, startup) are the same code as in More, word for word. */
 
@@ -92,6 +93,15 @@ export function AdvancedPage({ status }: { status: Status | null }) {
       <BufferSettings status={status} />
       <h2 className="subhead">{t('moretab.startup')}</h2>
       <Startup status={status} />
+    </div>
+  )
+}
+
+export function SizePage() {
+  return (
+    <div>
+      <p className="hint-text" role="note">{t('size.lead')}</p>
+      <SizePicker preview />
     </div>
   )
 }
