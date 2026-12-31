@@ -47,7 +47,12 @@ test.describe('warm up a cooled camera', () => {
     await expect(page.getByTestId('warmup-progress')).toContainText('Warming up')
     await expect(page.getByRole('button', { name: /^Start/ })).toBeDisabled()
     await expect(page.getByText('Cancel warm-up first').first()).toBeVisible()
+    // the Cooler box says it here, so the status bar does not say it again; on another tab the bar does (UI review F17)
+    await expect(page.locator('.sbar')).not.toContainText('Warming up')
+    await page.getByRole('tab', { name: /^Aim/ }).click()
     await expect(page.locator('.sbar')).toContainText('Warming up')
+    await page.getByRole('tab', { name: /^Camera/ }).click()
+    await expect(page.locator('.sbar')).not.toContainText('Warming up')
     // the engine ends it when the cooler has nothing left to do
     await expect.poll(async () => (await cooler(page))?.on, { timeout: 60_000 }).toBe(false)
     expect((await cooler(page))?.warmup).toBeNull()

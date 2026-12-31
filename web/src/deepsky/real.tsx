@@ -26,7 +26,7 @@ export const runState: Partial<PanelSpec> = {
     // the run bar's word for the night (a plan run counts: it may wait with no recording)
     const state = runBarState(c.status, null)
     return c.status && c.status.capture.state !== 'idle' ? { text: { key: 'deepsky.capturing' }, tone: 'info' }
-      : state === 'ready' || state === 'cannot' || state === 'ended' ? { text: { key: 'deepsky.idle' }, tone: 'off' }
+      : state === 'ready' || state === 'cannot' || state === 'ended' ? { text: { key: 'runbar.state_ready' }, tone: 'off' }
       : { text: { key: `runbar.state_${state}` }, tone: state === 'failed' || state === 'unsafe' ? 'bad' : state === 'running' ? 'info' : 'warn' }
   },
   render: (c) => <RunState c={c} />,

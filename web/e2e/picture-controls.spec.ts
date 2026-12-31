@@ -92,6 +92,7 @@ test.describe('Controls on the picture', () => {
   })
 
   test('the Aim tab Go to section is a launcher: its button opens the card over the picture, with no Go to button of its own; the rail icon is greyed without a mount', async ({ page }) => {
+    expect((await page.request.put('/api/site', { data: noonSite() })).ok()).toBe(true) // the Sun must be up for the launcher to be enabled
     for (const [w, h] of [[320, 640], [360, 740], [390, 844], [412, 915], [1180, 820]]) {
       await page.setViewportSize({ width: w, height: h })
       await page.goto('/')

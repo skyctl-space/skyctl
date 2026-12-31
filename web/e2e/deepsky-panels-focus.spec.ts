@@ -41,6 +41,22 @@ test('Focus assist is greyed with its reason on the Sun profile', async ({ page 
   await expect(live(page).locator('#ds-fa-why')).toContainText('Star size is measured on stars')
 })
 
+test('the chips of a solar profile wrap under each other: the reason is whole and does not overlap the other chips (UI review F24)', async ({ page }) => {
+  await put(page, '/profile', { id: 'sun_ha' })
+  await put(page, '/camera/manual-exposure', { enabled: true }) // adds the "No picture yet" chip beside the reason
+  await page.setViewportSize({ width: 1180, height: 820 })
+  await page.goto('/#/monitor')
+  const why = live(page).locator('#ds-fa-why')
+  await expect(why).toBeVisible()
+  await expect.poll(async () => why.evaluate((e) => e.scrollWidth <= e.clientWidth + 1)).toBe(true) // not cut
+  const other = live(page).locator('.lv-info .lv-chip').first()
+  if (await other.count()) {
+    const a = (await why.boundingBox())!
+    const b = (await other.boundingBox())!
+    expect(a.x + a.width <= b.x + 1 || b.x + b.width <= a.x + 1 || a.y + a.height <= b.y + 1 || b.y + b.height <= a.y + 1, 'the chips overlap').toBe(true)
+  }
+})
+
 test('Focus assist puts the HFR of the last finished frame on the picture', async ({ page }) => {
   await stars(page)
   await page.request.post('/api/camera/expose')

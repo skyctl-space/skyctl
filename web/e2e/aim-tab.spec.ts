@@ -88,6 +88,16 @@ test.describe('Aim tab', () => {
     await expect(ask.getByRole('button', { name: /^Go to (the )?Sun/ })).toBeEnabled()
   })
 
+  test('with the Sun below the horizon Go to the Sun is greyed and the line under it says why', async ({ page }) => {
+    await patchStatus(page, (s) => { s.sky_sun = { ...s.sky_sun, altitude_deg: -12 } })
+    await page.goto('/')
+    await tab(page, 'Aim')
+    const btn = page.getByTestId('goto-launch-btn')
+    await expect(btn).toBeDisabled()
+    await expect(page.locator('#why-goto-below-launch')).toContainText('below the horizon')
+    await expect(btn).toHaveAttribute('aria-describedby', 'why-goto-below-launch')
+  })
+
   test('the Go to button is greyed with its reason when the mount is parked and when there is no site', async ({ page }) => {
     await patchStatus(page, (s) => { s.mount.park = 'parked' })
     await page.goto('/')

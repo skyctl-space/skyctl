@@ -174,3 +174,12 @@ test('Logs: newest first, what needs you, tap an entry to read it, copy it, neve
     await expect(warn.getByTestId('ds-log-open')).toHaveCount(0)
   }
 })
+
+test('an idle Glance says "Nothing is running." once, and the Run state badge says Ready (UI review F17)', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.goto('/')
+  await page.getByTestId('ds-nav-glance').click()
+  await expect(page.getByTestId('ps-now')).toHaveText('Nothing is running.')
+  await expect(page.getByText('Nothing is running.')).toHaveCount(1)
+  await expect(page.locator('[data-panel="ds.run_state"]').getByTestId('pf-badge')).toHaveText('Ready')
+})

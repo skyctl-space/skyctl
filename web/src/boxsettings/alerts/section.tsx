@@ -22,7 +22,7 @@ function summary(c: Ctx): Summary {
 
 export function registerAlertsSection(): void {
   registerSection({
-    id: 'alerts', title: () => t('alerts.title'), icon: 'sliders', group: 'box', order: 26, scope: 'box',
+    id: 'alerts', title: () => t('alerts.title'), icon: 'bell', group: 'box', order: 26, scope: 'box',
     summary,
     // sending a test and switching alerts on or off disturb nothing, so the page stays usable during a recording
     safeDuringRecording: true, minRole: 'admin',
