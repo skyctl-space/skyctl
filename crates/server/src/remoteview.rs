@@ -27,6 +27,18 @@ const PRIVATE_KEYS: [&str; 15] = [
 /// Where a path on a box starts. A string that holds one is cut there.
 const PATH_ROOTS: [&str; 9] = ["/media/", "/mnt/", "/home/", "/var/", "/opt/", "/run/media/", "/Users/", "/Volumes/", "/tmp/"];
 
+/// Where a Windows path starts in a string, if one does: a drive (`C:\\Users\\name\\...`, `D:/data/...`, any letter, either slash) or a network share (`\\\\server\\share\\...`,
+/// and `//server/share/...` when it starts a word, so that `http://host` is left alone). The account name sits in `C:\\Users\\<name>`, so the cut is at the root.
+fn windows_path_start(s: &str) -> Option<usize> {
+    let b = s.as_bytes();
+    let at_word = |i: usize| i == 0 || !b[i - 1].is_ascii_alphanumeric();
+    (0..b.len()).find(|&i| {
+        let drive = b[i].is_ascii_alphabetic() && at_word(i) && b.get(i + 1) == Some(&b':') && matches!(b.get(i + 2), Some(b'\\') | Some(b'/'));
+        let unc = (b[i] == b'\\' && b.get(i + 1) == Some(&b'\\')) || (b[i] == b'/' && b.get(i + 1) == Some(&b'/') && (i == 0 || b[i - 1].is_ascii_whitespace() || matches!(b[i - 1], b'"' | b'\'' | b'(' | b'=')));
+        drive || unc
+    })
+}
+
 /// Takes the site, paths and serial numbers out of a value.
 pub fn scrub(v: &mut Value) {
     match v {
@@ -40,7 +52,7 @@ pub fn scrub(v: &mut Value) {
         }
         Value::Array(a) => a.iter_mut().for_each(scrub),
         Value::String(s) => {
-            if let Some(at) = PATH_ROOTS.iter().filter_map(|r| s.find(r)).min() {
+            if let Some(at) = PATH_ROOTS.iter().filter_map(|r| s.find(r)).chain(windows_path_start(s)).min() {
                 s.truncate(at);
                 s.push('…');
             }
@@ -113,6 +125,30 @@ mod tests {
         let mut none = json!({ "site": null, "reason_key": "error.sky.no_site" });
         scrub(&mut none);
         assert_eq!(none["site"], Value::Null);
+    }
+
+    #[test]
+    fn windows_paths_are_cut_too_so_no_account_name_leaves_the_box() {
+        for (said, left) in [
+            (r"cannot write C:\Users\alice\Pictures\a.fits", "cannot write …"),
+            (r"cannot write d:\data\a.ser", "cannot write …"),
+            ("cannot write C:/Users/alice/a.fits", "cannot write …"),
+            (r"C:\Users\alice", "…"),
+            (r"cannot reach \\nas01\captures\alice\a.fits", "cannot reach …"),
+            ("cannot reach //nas01/captures/alice/a.fits", "cannot reach …"),
+            (r"opened (\\nas01\x) failed", "opened (…"),
+        ] {
+            let mut v = json!({ "error": said });
+            scrub(&mut v);
+            assert_eq!(v["error"], left, "{said}");
+            assert!(!left.contains("alice"));
+        }
+        // text that only looks like it stays
+        for ok in ["http://host/a", "https://skyctl.app/x", "at 12:30/4", "M 31: C/D", "id:/x", "a//b", "ratio 3:/"] {
+            let mut v = json!({ "t": ok });
+            scrub(&mut v);
+            assert_eq!(v["t"], ok);
+        }
     }
 
     #[test]

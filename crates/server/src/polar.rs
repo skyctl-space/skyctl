@@ -534,11 +534,14 @@ pub fn simulated_solve_now() -> Option<(f64, f64)> { simulated_solve_at(None) }
 /// The simulated answer for a picture made at `at` (unix seconds; the middle of its exposure, as the run times it): a loaded test machine answers the
 /// solve seconds after the picture, and the axis error turns the sky's answer by 15 arcseconds a second.
 pub fn simulated_solve_at(at: Option<f64>) -> Option<(f64, f64)> {
-    static SEED: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0x9E37_79B9_7F4A_7C15);
+    // One sequence per thread, and an engine has a thread of its own: the noise a run meets must not depend on how many solves other engines (other tests,
+    // running at once) made before it. With three points 16 degrees apart the axis is 70 times as sensitive as with 60 degrees, so 2 arcseconds of noise
+    // is up to 3 arcminutes of axis: a shared sequence made a test's result depend on the order and the speed of its neighbours, not on its load.
+    thread_local! { static SEED: std::cell::Cell<u64> = const { std::cell::Cell::new(0x9E37_79B9_7F4A_7C15) }; }
     let p = skyctl_mount::simulator::sim_polar()?;
     let reading = skyctl_mount::simulator::sim_mount_reading()?;
     let mut next = || {
-        let x = SEED.fetch_add(0x9E37_79B9_7F4A_7C15, std::sync::atomic::Ordering::Relaxed).wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+        let x = SEED.with(|c| { let v = c.get(); c.set(v.wrapping_add(0x9E37_79B9_7F4A_7C15)); v }).wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
         ((x >> 33) as f64 / (1u64 << 31) as f64 - 0.5) * 2.0
     };
     let noise = (next(), next());

@@ -14,6 +14,8 @@ const en = JSON.parse(readFileSync(path.resolve('src/i18n/en.json'), 'utf8')) as
 
 test.describe('French, chosen by hand', () => {
   test.beforeEach(async ({ page }) => { await resetSimulators(page) })
+  // the tests below arm "power off when done" and switch it off again in their body: a failure between the two must not leave it armed
+  test.afterEach(async ({ page }) => { await page.request.put('/api/power-off-when-done', { data: { enabled: false } }) })
 
   test('chosen in Settings from an English browser: the tabs change at once and the choice is kept', async ({ page }) => {
     await page.goto('/#settings/language')
