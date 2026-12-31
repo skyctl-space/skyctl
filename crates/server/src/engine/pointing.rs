@@ -14,8 +14,12 @@ pub(super) struct Learned {
 }
 
 /// After a Go to (or a flip that did not centre the object) the screen asks the owner to centre it this long after the mount stops, if nothing was
-/// learned by itself in the meantime (learning needs the object centred for 5 s).
+/// learned by itself in the meantime. The question then stays until it is answered (a tap, or an offset learned by itself): it does not time out (#1277).
 pub(super) const POINTING_PROMPT_AFTER_S: u64 = 15;
+
+/// After a Go to the offset is learned by itself once the object has been in view, tracked by the model and not moving for this long (a single
+/// measurement never counts, AGENTS.md). Longer than the 5 s of the centred path because this one also takes an object framed off the middle.
+pub(super) const GOTO_LEARN_STEADY_S: u64 = 10;
 
 impl Engine {
     pub(super) fn load_pointing(&mut self) {
@@ -90,7 +94,7 @@ impl Engine {
     pub(super) fn pointing_prompt(&self) -> Option<String> {
         let t = self.pointing.prompt_after?;
         let now = self.now();
-        if now < t || now > t + Duration::from_secs(600) || self.goto.state.is_some() || self.flip.state.is_some() {
+        if now < t || self.goto.state.is_some() || self.flip.state.is_some() {
             return None;
         }
         Some(match self.target_body()? { None => "sun".to_string(), Some(b) => b.id().to_string() })
@@ -177,6 +181,7 @@ impl Engine {
         self.save_pointing();
         self.pointing.last_learn = Some(now);
         self.pointing.prompt_after = None;
+        self.pointing.settled = None;
         let used = self.pointing.store.offset_for(side, stamp).ok_or("not stored")?;
         let (off_px, corrected) = off_centre.map(|(p, (e, n))| (Some(p), Some((e * e + n * n).sqrt()))).unwrap_or((None, None));
         self.event("pointing_offset_learned", json!({ "side": side.word(), "mount_minus_truth_dra_deg": dra, "mount_minus_truth_ddec_deg": ddec, "weight": weight, "smoothed": used, "n": match side { crate::calstore::Side::East => self.pointing.store.east, crate::calstore::Side::West => self.pointing.store.west }.map(|o| o.n),
@@ -221,8 +226,39 @@ impl Engine {
         }
         let since = *self.pointing.centred_since.get_or_insert(now);
         if now.saturating_duration_since(since) >= Duration::from_secs(5) && self.pointing.last_learn.map_or(true, |t| now.saturating_duration_since(t) >= Duration::from_secs(30)) {
-            let _ = self.learn_pointing(false, now);
+            let asked = self.pointing.prompt_after.is_some(); // answering the open question is said; the quiet re-learning of the day is not
+            if self.learn_pointing(false, now).is_ok() && asked { self.notice_key("ok", "notice.pointing_offset_learned", &[]); }
             self.pointing.last_learn = Some(now);
         }
+    }
+}
+
+impl Engine {
+    /// The offset learned by itself after a Go to (or a flip that did not centre the object): the owner no longer has to notice the prompt (#1277).
+    /// Once the question is open (`prompt_after`), the object must be in view and held by the model (not lost, not held, not dark), the mount tracking and
+    /// still, and the object still (within 3 percent of the sensor's short side of where it was) for `GOTO_LEARN_STEADY_S`. It then takes the way of the
+    /// button (`learn_pointing(true)`: an object up to 8 percent off the middle counts as centred, one further out is corrected for where it is, which needs
+    /// the guiding calibration; the reference net of a value learned centred applies), so a Sun centred by the pad only to within 8 percent (the centred path wants 5, which a hand on the pad rarely gives), or left a little off, still
+    /// teaches the mount. An object further out, or a missing calibration, leaves the question open. A mount at home or parked closes it.
+    pub(super) fn maybe_learn_after_goto(&mut self) {
+        if self.pointing.prompt_after.is_none() { self.pointing.settled = None; return; }
+        if self.out.status.mount.as_ref().is_some_and(|ms| ms.at_home == Some(true) || matches!(ms.park, Some(ParkState::Parked) | Some(ParkState::Parking))) {
+            self.pointing.prompt_after = None;
+            self.pointing.settled = None;
+            return;
+        }
+        let now = self.now();
+        let Some(armed) = self.pointing.prompt_after else { return };
+        if now < armed || self.goto.state.is_some() || self.flip.state.is_some() { self.pointing.settled = None; return; }
+        let pos = self.out.status.sun.map(|p| p.pos);
+        let Some(g) = self.region_geometry() else { self.pointing.settled = None; return };
+        let still_px = 0.03 * g.sensor_w.min(g.sensor_h) / g.scale;
+        let steady = self.target_in_view() && self.mnt.tracking && self.pointing_ready(true, now).is_ok();
+        let (true, Some(pos)) = (steady, pos) else { self.pointing.settled = None; return };
+        let (since, anchor) = *self.pointing.settled.get_or_insert((now, pos));
+        if (pos.x - anchor.x).hypot(pos.y - anchor.y) > still_px { self.pointing.settled = Some((now, pos)); return; }
+        if now.saturating_duration_since(since) < Duration::from_secs(GOTO_LEARN_STEADY_S) { return; }
+        self.pointing.settled = None;
+        if self.learn_pointing(true, now).is_ok() { self.notice_key("ok", "notice.pointing_offset_learned", &[]); }
     }
 }

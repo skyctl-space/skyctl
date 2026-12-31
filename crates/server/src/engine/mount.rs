@@ -176,6 +176,7 @@ impl Engine {
         self.check_link();
         self.persist_mount_rate();
         self.maybe_learn_pointing();
+        self.maybe_learn_after_goto();
         self.maybe_learn_after_flip();
         self.maybe_learn_jump();
         self.maybe_restore_calibration();

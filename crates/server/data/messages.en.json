@@ -428,6 +428,7 @@
   "notice.flip_jump_learned": "Meridian flip: learned how far this mount jumps between the two sides ({dra} degrees in right ascension, {ddec} in declination): the next flip aims with it.",
   "notice.flip_needs_you": "Meridian flip: it needs you ({reason}). The recording is paused and guiding is off. Open the flip card to resume, search again, keep waiting or abort.",
   "notice.flip_offset_learned": "Meridian flip: learned the offset of this side: the next Go to uses it.",
+  "notice.pointing_offset_learned": "Learned where the mount points on this side of the pier: the next Go to uses it.",
   "notice.secure_address_rate_limited": "The weekly certificate limit was reached; the Secure address is tried again about {when}.",
   "notice.the_camera_is_back": "The camera ({name}) is back.",
   "notice.the_filter_wheel_is_back": "The filter wheel ({name}) is back.",

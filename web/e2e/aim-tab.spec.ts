@@ -114,6 +114,18 @@ test.describe('Aim tab', () => {
     await expect(page.locator('details.disc', { has: page.locator('.disc-title', { hasText: 'Meridian flip' }) }).locator('.disc-sum').first()).toContainText('needs your site')
   })
 
+  test('the Centre-the-Sun chip stays until it is answered: it has no discard cross, and a tap asks the server to learn (#1277)', async ({ page }) => {
+    await patchStatus(page, (s) => { if (s.mount) s.mount.pointing_prompt = 'sun' })
+    const learn = page.waitForRequest((r) => r.url().endsWith('/api/mount/pointing-offset') && r.method() === 'POST')
+    await page.goto('/')
+    const chip = page.getByRole('button', { name: /Sun framed\? Learn now/ })
+    await expect(chip).toBeVisible()
+    await expect(page.getByRole('button', { name: /Hide the pointing chip/ })).toHaveCount(0)
+    await chip.click()
+    expect((await learn).postDataJSON()).toEqual({ learn: true })
+    await expect(chip).toBeVisible() // answering is the server's business: the chip goes when the prompt does
+  })
+
   test('the pointing offset is an open block: Learn now and Forget side by side, the side and the age in its head, the flip jump with Clear', async ({ page }) => {
     await page.goto('/')
     await tab(page, 'Aim')

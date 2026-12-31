@@ -4446,6 +4446,7 @@
   "srv.flip.status_clock_differs": "{noun_The} está a {sun_min} min del meridiano y la montura a {mount_min} min: el giro sigue el reloj propio de la montura.",
   "srv.flip.status_past_meridian": "{noun_The} ya pasó el meridiano; la montura gira cuando llegue al suyo (en unos {minutes} min).",
   "srv.notice.flip_offset_learned": "Giro de meridiano: se aprendió el desfase de este lado: el próximo Go to lo usa.",
+  "srv.notice.pointing_offset_learned": "Se aprendió el desfase de apuntado de este lado del pilar: el próximo Go to lo usa.",
   "journal.away_digest_one": "Mientras estabas fuera: ha ocurrido {count} cosa",
   "journal.away_digest_other": "Mientras estabas fuera: han ocurrido {count} cosas",
   "journal.and_n_more": "y {count} más",

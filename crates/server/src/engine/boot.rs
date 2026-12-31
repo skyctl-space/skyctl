@@ -235,6 +235,7 @@ pub fn spawn_with_camera_thread(storage: Arc<Storage>, stretch: Arc<std::sync::a
             last_learn: None,
             used: None,
             prompt_after: None,
+            settled: None,
         },
         power: PowerUnit {
             off: None,

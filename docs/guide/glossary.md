@@ -209,7 +209,7 @@ The words the app uses, in the same wording as the **i** bubbles in the app (the
 :   Finding where the telescope points by recognising the stars in a picture. SkyCtl then says how far the mount is from that, and you can sync the mount to the real position.
 
 **Pointing offset**
-:   How far the mount's own coordinates are from the sky's, in degrees. Go to and the flip add it to their target so the object lands in the picture. It is kept for each side of the pier. It is learned by itself, or when you frame the object and tap Learn now.
+:   How far the mount's own coordinates are from the sky's, in degrees. Go to and the flip add it to their target so the object lands in the picture. It is kept for each side of the pier. It is learned by itself after a Go to once the object stands still in view, or when you frame the object and tap Learn now.
 
 **Polar alignment**
 :   Pointing the mount's right ascension axis at the celestial pole. The closer it is, the less the stars drift in a long exposure and the less the guider has to correct. On a deep-sky night SkyCtl measures it from three plate-solved pictures and shows the error live in arcminutes while you turn the screws.
