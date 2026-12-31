@@ -8,7 +8,7 @@ For a clear day with the Sun, the Pi, the AM3 and the Apollo-M MINI. It serves t
 
 - Before you start: passed. Version shown, session log on, 199 GB free, no USB trouble, `get_throttled` 0x0, the mount's clock 1.4 s from the Pi's and its place within 0.0001 degrees.
 - 1, the first Go to: **failed**, but the rig had been set up again. The Go to used the offset saved on the east side on an earlier day (+0.024 RA, +0.099 Dec, marked old) and the Sun landed out of the frame. The owner found it with the pad in about a minute. The offset learned at 08:52 was +0.487 degrees RA (times cos dec) and +0.554 Dec, about 0.46 degrees from the saved one on each axis. The second Go to and *Clear* were not done.
-- 2, dark spells (natural, cloud from 13:45): 20 losses and 18 finds, 8 spells dead reckoned, none gave up. 160 guide corrections were sent on dead-reckoned positions while the picture was dark. That is how dead reckoning works (it feeds the guider the learned drift), but the *Passed when* line above says no pulse goes out while the picture is dark.
+- 2, dark spells (natural, cloud from 13:45): 20 losses and 18 finds, 8 spells dead reckoned, none gave up. 160 guide corrections were sent on dead-reckoned positions while the picture was dark. That is how dead reckoning works (it feeds the guider the learned drift), but the *Passed when* line above then said no pulse goes out while the picture is dark (corrected on 2026-12-31, #1246).
 - 3, the flip: **passed**. It started 1.0 minute past the mount's meridian (the mount reads the Sun 4.5 minutes of RA later than the ephemeris because of its pointing offset and the morning's guiding, not its clock). It took 312 s in all, against 178 s on 2026-12-24. The jump used (n=3: -0.46 RA, +1.72 Dec) was 1.1 degrees off in Dec, so the search found the Sun at look 16 (first seen at look 4, then 12 more looks to centre it). One nudge, a new calibration (residual 6.3 px), framed 16.8 px from the target (tolerance 30) and 22.2 px after re-centring. The west offset was learned by itself (+0.240, +1.372), the jump was re-learned as -0.61, +0.61 (n reset to 1), Focus after the flip moved 20393 to 20398, and the recording resumed after 6 min 48 s.
 - 4, Stop between bursts: not done.
 - 5: three pause and resume cycles of one recording (the flip and two by hand), and every burst was stacked (#380). Every stack has the flat dark applied (`FLATDARK = T`, #382). The stacker-while-streaming comparison (#90) was not done.
@@ -25,7 +25,7 @@ For a clear day with the Sun, the Pi, the AM3 and the Apollo-M MINI. It serves t
 ## Before you start
 
 - [ ] The status bar shows the version you mean to test (a local build says `(local <commit>)`).
-- [ ] **Session log on** (More > Logs). It switches off at every restart; switch it on again. Without it a flip or a dark spell cannot be reconstructed.
+- [ ] **Session log on** (More > Logs). A log that was on stays on across a restart (a new file is started); ejecting the drive, a failed write or the size limit switch it off, so check it is on. Without it a flip or a dark spell cannot be reconstructed.
 - [ ] Free space on the capture drive: at least 30 GB (it was at 87 percent full on 2026-12-12). Delete test recordings you do not need.
 - [ ] Camera on one blue USB 3 port, the drive on the other. No *USB trouble* in the status bar.
 - [ ] The clock is synchronised and the site is set (Aim tab > Mount time and place says *matches*).
@@ -47,7 +47,7 @@ The case to catch: light returning dimly after the picture was dark for more tha
 
 - [ ] Guiding on and holding. Cover the front of the telescope for 30 to 60 seconds (a cloth over the scope, not the finder), then uncover it slowly, or wait for a thick cloud to pass.
 - [ ] Look at the Sun circle on the picture while the light comes back, and at the status bar.
-- **Passed when:** tracking says lost within a few seconds of the dark, the circle never jumps outside the frame on the way back, no guide pulse goes out while the picture is dark, and the Sun is found again where it was.
+- **Passed when:** tracking says lost within a few seconds of the dark, the circle never jumps outside the frame on the way back, and the Sun is found again where it was. Guide corrections may go on while the picture is dark: dead reckoning sends them from the learned drift, not from the dark frames, which kept the Sun in the frame through a 19-minute cloud on 2026-12-29 (owner's decision of 2026-12-31, #1246).
 - If the circle jumps: keep the session log; it is the evidence for #96.
 
 ## 3. The meridian flip (#280)
