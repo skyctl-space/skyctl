@@ -8190,7 +8190,7 @@
   "fleet.this_box_here": "cet ordinateur",
   "fleet.dropped": "Ce navigateur n’a pas de clé de gestion pour l’ordinateur que cette adresse nommait. Cette page est maintenant celle de {home}.",
   "fleet.key_ended": "{name} n’accepte plus la clé de cette page. Rien envoyé d’ici ne lui parvient : associez à nouveau, ou utilisez sa propre page.",
-  "fleet.key_off": "{name} utilise une version de SkyCtl sans plusieurs télescopes. Rien envoyé d’ici ne lui parvient : utilisez sa propre page.",
+  "fleet.key_off": "{name} utilise une version de SkyCtl sans plusieurs télescopes. Rien envoyé d’ici ne lui parvient : utilisez sa propre page.",
   "fleet.why_no_camera": "Pas de caméra sur {name}. Connectez-la sur la page de {name}.",
   "fleet.start_no_power_off": "{name} reste allumé à la fin : un démarrage depuis la page d’un autre ordinateur ne l’éteint jamais.",
   "plan.run.ask.end_power_off": "Ensuite l’ordinateur s’éteint.",
@@ -9057,9 +9057,9 @@
   "fleet.keep_trying": "Continuer d’essayer",
   "fleet.keep_trying_hint": "Désactivé : la page essaie six fois (après 1, 2, 5, 15, 30 et 60 s) puis attend Reconnecter. Activé : elle continue toutes les 60 s jusqu’à ce que vous appuyiez sur Arrêter les essais.",
   "fleet.beta": "Bêta",
-  "fleet.beta_meaning": "Bêta : fonctionne sur les simulateurs, à l’essai sur de vrais ordinateurs.",
+  "fleet.beta_meaning": "Bêta : fonctionne sur les simulateurs, à l’essai sur de vrais ordinateurs.",
   "glossary.beta.term": "Bêta",
-  "glossary.beta.short": "Fonctionne sur les simulateurs, à l’essai sur de vrais ordinateurs. Plusieurs télescopes sur une page est en bêta : utilisez-le et dites-nous ce que vous constatez.",
+  "glossary.beta.short": "Fonctionne sur les simulateurs, à l’essai sur de vrais ordinateurs. Plusieurs télescopes sur une page est en bêta : utilisez-le et dites-nous ce que vous constatez.",
   "fleet.settings_title": "Plusieurs télescopes",
   "fleet.settings_hint": "Voyez d’autres ordinateurs SkyCtl depuis cette page et lancez leurs nuits. Il faut un code fait sur l’autre ordinateur (Réglages, Sécurité)."
 }

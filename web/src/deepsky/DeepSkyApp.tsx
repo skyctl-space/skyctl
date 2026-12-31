@@ -99,12 +99,13 @@ export function DeepSkyApp() {
   const assistantOpen = useAssistantOpen()
   const fleet = !!status?.fleet
   useEffect(() => { if (fleet) registerFleet() }, [fleet])
-  setScopeName(fleet ? status?.rig?.setup || status?.box?.name || managed?.name || null : null)
   // several scopes this page can run: Monitor can show them side by side
   const boxes = useFleet(fleet)
   const canSide = manageable(boxes).length > 1
   // a box with no other computer looks as it always did: the switcher, the Scopes tab and the Beta label come with a second computer, or on the All scopes screen (Settings, Box has the way in)
   const fleetShown = fleet && (scopesOf(boxes).length > 1 || route?.at === 'fleet' || !!managed || !!homeOrigin())
+  // the scope's name in the words of Start, Stop and the like is for a page that has several to tell apart
+  setScopeName(fleetShown ? status?.rig?.setup || status?.box?.name || managed?.name || null : null)
   const [side, setSide] = useState(false)
   // two nights side by side need a laptop's width (mockup 13)
   const [sideNights, setSideNights] = useState(false)
