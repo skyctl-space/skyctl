@@ -4,7 +4,8 @@
   "route": "GET /api/boxes/nearby",
   "shape": {
     "available": "bool",
-    "boxes": []
+    "boxes": [],
+    "source": "string"
   },
   "status": 200
 }
