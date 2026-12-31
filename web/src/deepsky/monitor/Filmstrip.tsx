@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { t } from '../../i18n'
+import { useBoxSrc } from '../../fleet/boxSrc'
 import type { FrameRec } from '../history'
 
 const SHOWN = 13
@@ -10,8 +11,11 @@ export function Thumb({ runId, n, big }: { runId: string; n: number; big?: boole
   const [failed, setFailed] = useState(false)
   const timer = useRef<ReturnType<typeof setTimeout>>()
   useEffect(() => () => clearTimeout(timer.current), [])
+  // on a managed computer the picture is fetched from THAT computer with its key (ADR 0093); '' while it is on its way
+  const src = useBoxSrc(`/api/run/${encodeURIComponent(runId)}/frames/${n}/thumb.jpg?try=${again}`)
   if (failed && again >= 8) return <span className="film-none" aria-hidden="true" />
-  return <img className={big ? 'ds-picture' : 'film-th'} src={`/api/run/${encodeURIComponent(runId)}/frames/${n}/thumb.jpg?try=${again}`} alt="" draggable={false}
+  if (!src) return <span className="film-none" aria-hidden="true" />
+  return <img className={big ? 'ds-picture' : 'film-th'} src={src} alt="" draggable={false}
     onError={() => { setFailed(true); clearTimeout(timer.current); if (again < 8) timer.current = setTimeout(() => setAgain((a) => a + 1), 4000) }} />
 }
 

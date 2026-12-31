@@ -533,6 +533,27 @@ async function silentBox(page: Page, keep: boolean) {
   return { card, hellos: () => hellos, run, scheduled }
 }
 
+// A computer whose `hello` has no `fleet` is an older SkyCtl: the card says to update it, not to switch something on (issue 1345).
+test('a computer that answers hello without the fleet is said to run an older SkyCtl', async ({ page }) => {
+  await page.route(`${C}/**`, (route) => {
+    const path = new URL(route.request().url()).pathname
+    if (path === '/api/hello') void route.fulfill({ json: { box_id: 'old-box', name: 'old-pi', version: '0.30.0', auth: 'password' }, headers: { 'access-control-allow-origin': '*' } })
+    else void route.abort()
+  })
+  await page.request.post(`${A}/api/fleet/peers`, { headers: { origin: A }, data: { origin: C, box_id: 'old-box', name: 'old-pi', scope_id: '' } })
+  const peer = { box_id: 'old-box', name: 'old-pi', origin: C, token: 'not-a-key', rights: 'watch', scope_id: '' }
+  await page.addInitScript(([origin, p]) => { if (location.origin === origin) localStorage.setItem('skyctl.fleet', JSON.stringify([p])) }, [A, peer] as const)
+  try {
+    await page.goto(`${A}/#fleet`)
+    const card = page.locator('[data-testid="fleet-card"][data-box="old-box"]')
+    await expect(card).toContainText('Older version')
+    await expect(card).toContainText('old-pi runs an older SkyCtl: update it.')
+    await expect(card).not.toContainText('Switched off')
+  } finally {
+    await page.request.delete(`${A}/api/fleet/peers`, { headers: { origin: A }, data: { origin: C } }).catch(() => undefined)
+  }
+})
+
 test.describe('a silent box', () => {
   test.afterEach(async ({ page }) => { await page.request.delete(`${A}/api/fleet/peers`, { headers: { origin: A }, data: { origin: C } }).catch(() => undefined) })
 
