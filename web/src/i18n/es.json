@@ -9045,5 +9045,10 @@
   "updates.fact_hours_one": "{hours} h, iniciada {count} vez",
   "updates.fact_hours_other": "{hours} h, iniciada {count} veces",
   "deepsky.rescue_idle": "Pausa y Abortar funcionan mientras una noche está en marcha.",
-  "aimtab.nothing_to_forget": "Todavía no se ha aprendido nada, así que no hay nada que olvidar."
+  "aimtab.nothing_to_forget": "Todavía no se ha aprendido nada, así que no hay nada que olvidar.",
+  "fleet.retry_in": "Reintentando en {n} s.",
+  "fleet.retry_stopped": "Se dejó de intentar. Pulse Reconectar para volver a intentarlo.",
+  "fleet.stop_retrying": "Dejar de reintentar",
+  "fleet.keep_trying": "Seguir intentando",
+  "fleet.keep_trying_hint": "Apagado: la página lo intenta seis veces (tras 1, 2, 5, 15, 30 y 60 s) y luego espera a Reconectar. Encendido: sigue cada 60 s hasta que pulse Dejar de reintentar."
 }
