@@ -97,7 +97,13 @@ async function keyed(peer: Peer, path: string, method = 'GET', body?: unknown, i
     checked.set(peer.origin, peer.box_id)
   }
   // the computer proves it holds this key before the key is sent (ADR 0093, addendum of 2026-12-31); nothing is sent to one that does not
-  const proof = await proveBox(peer, (p) => call(peer.origin, p))
+  // (an older computer answers `hello` but not this route in a way the browser may read: that is "older", not "does not answer")
+  const proof = await proveBox(peer, (p) => call(peer.origin, p)).catch(async (e) => {
+    if ((e as FleetError).problem !== 'offline') throw e
+    const h = await hello(peer.origin).catch(() => null)
+    if (h && h.box_id === peer.box_id && !h.fleet) return 'older' as const
+    throw e
+  })
   if (proof !== 'ok') {
     checked.delete(peer.origin)
     throw new FleetError(proof === 'wrong' ? 'wrong_box' : proof === 'no_key' ? 'key' : 'fleet_off')
