@@ -23,7 +23,9 @@ function sessionText(status: Status | null, deepsky = false): string {
 }
 
 type Entry = { key: string; tone: Severity; text: string; detail?: string; action?: Message['action']; at?: string; dismiss: (() => void) | null }
-const RANK: Record<Severity, number> = { bad: 0, warn: 1, info: 2, ok: 3 }
+// ok ties with info (the sort is stable, notices come first): an `ok` notice is news that leaves after OK_SEEN_MS, so a standing info message (saving to the
+// internal storage) must not hide it for the whole time it is there
+const RANK: Record<Severity, number> = { bad: 0, warn: 1, info: 2, ok: 2 }
 /** A server notice keeps the tone of its level: error is bad, warning is warn, ok is ok, everything else (info) is info. */
 export const noticeTone = (level: string): Severity => (level === 'error' ? 'bad' : level === 'warning' || level === 'warn' ? 'warn' : level === 'ok' ? 'ok' : 'info')
 /** An `ok` notice is news, not a state: it leaves by itself once it has been on the bar this long. */
