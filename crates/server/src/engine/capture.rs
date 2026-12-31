@@ -383,8 +383,14 @@ impl Engine {
         // the automatic flip's pause is not a stop and not a failure: the run starts again after the flip, so it keeps its arms; they are dropped
         // where the run is given up (`flip_pause_given_up`). Only when the flip really holds a run to resume.
         let flip_pause = why == "paused for the automatic meridian flip" && self.flip.resume_after_flip.is_some();
+        // a camera drop in a sequence that goes on by itself is a pause too: the arms wait for that run (`step_power_off_drop_watch`)
+        let drop_pause = why == "camera error" && self.plan.seq_pending.as_ref().is_some_and(|p| p.after == "camera_drop");
         if matches!(self.capture.job, Job::Capture(_)) && !flip_pause {
-            self.run_ended_unfinished(why == "shutting down");
+            if drop_pause {
+                if self.power.off.is_some() || self.power.cooler_off_armed.is_some() { self.hk.after_restart.power_waiting_resume = false; /* the restart's own wait is over: the run did start */ self.power.waiting_drop_resume = true; self.event("power_off_kept_for_resume", json!({ "after": "camera_drop" })); }
+            } else {
+                self.run_ended_unfinished(why == "shutting down");
+            }
         }
         if !matches!(why, "camera error" | "shutting down" | "paused for the automatic meridian flip") {
             self.clear_plan(); // stopped by the user or for the supply: the plan does not outlive it

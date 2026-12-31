@@ -161,7 +161,6 @@ async fn a_restored_power_off_is_still_cancelled_by_a_stopped_recording() {
     h.call(Command::SetPowerOff { enabled: true }).await.unwrap();
     let (h, jh) = restart(h, jh, &dir);
     until(&h, 10.0, "armed again", |s| s.power_off.is_some()).await;
-    let calls = POWER_OFF_CALLS.load(std::sync::atomic::Ordering::SeqCst);
     open(&h).await;
     h.call(Command::CaptureBursts { name: Some("restored".into()), frames: Some(100_000), seconds: None, interval_s: None, bursts: None, format: Some("ser".into()), on_full: Some("drop".into()), home_when_done: false, until_stopped: false, filter: None }).await.unwrap();
     until(&h, 10.0, "recording", |s| s.capture.state != "idle").await;
@@ -170,7 +169,7 @@ async fn a_restored_power_off_is_still_cancelled_by_a_stopped_recording() {
     assert!(h.status.borrow().power_off.is_none(), "a stopped recording disarms it");
     assert!(cfg(&dir).get("power_off_armed").is_none(), "and a restart does not bring it back");
     tokio::time::sleep(Duration::from_secs(3)).await;
-    assert_eq!(POWER_OFF_CALLS.load(std::sync::atomic::Ordering::SeqCst), calls, "no power-off after a stop");
+    assert!(!powered_off(&dir), "no power-off after a stop");
     drop(h);
     jh.join().unwrap();
     let _ = std::fs::remove_dir_all(dir);
@@ -301,7 +300,7 @@ async fn a_resumed_run_that_is_stopped_leaves_the_box_on_and_says_so() {
 }
 
 #[tokio::test]
-async fn a_resumed_run_that_fails_leaves_the_box_on() {
+async fn a_resumed_run_whose_camera_drops_and_is_not_resumed_again_leaves_the_box_on() {
     let _turn = crate::engine::real_time_turn().await;
     let dir = fresh("power-resumed-fail");
     seed_running(&dir, true, 600, 100);
@@ -309,9 +308,11 @@ async fn a_resumed_run_that_fails_leaves_the_box_on() {
     until(&h, 10.0, "armed for the resumed run", |s| s.power_off.is_some()).await;
     open(&h).await;
     until_resumed(&h).await;
-    h.call(Command::SimCameraDrop).await.unwrap(); // the camera drops: the run fails
+    h.call(Command::SimCameraDrop).await.unwrap(); // the camera drops: the sequence waits to start again, and the arm waits with it (ADR 0034, second addendum of 2026-12-31)
+    assert!(h.status.borrow().power_off.is_some(), "kept while the run can start again");
+    h.call(Command::CancelSequenceResume).await.unwrap(); // it does not start again: the run is given up
     until(&h, 15.0, "disarmed", |s| s.power_off.is_none()).await;
-    assert!(notice_text(&h, "stopped or failed before it finished by itself"));
+    until(&h, 10.0, "the notice", |s| s.notices.iter().any(|n| n.text.contains("stopped or failed before it finished by itself"))).await;
     tokio::time::sleep(Duration::from_secs(4)).await;
     assert!(!powered_off(&dir));
     drop(h);

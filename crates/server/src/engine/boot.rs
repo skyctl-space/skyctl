@@ -240,6 +240,7 @@ pub fn spawn_with_camera_thread(storage: Arc<Storage>, stretch: Arc<std::sync::a
         power: PowerUnit {
             off: None,
             cooler_off_armed: None,
+            waiting_drop_resume: false,
             src: sampler.0,
             ntp: sampler.1,
             sdk_src: if cfg!(test) { Arc::new(Mutex::new(vec![])) } else { crate::sdkcheck::spawn() },
