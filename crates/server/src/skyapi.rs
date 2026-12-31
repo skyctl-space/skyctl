@@ -1351,7 +1351,7 @@ mod tests {
     }
 
     /// The engine's turns, measured from outside: the age of its heartbeat, sampled while the sky is hammered.
-    async fn hammer(r: &Rig, clients: usize, rounds: usize) -> (f64, usize, usize, usize, u64) {
+    async fn hammer(r: &Rig, clients: usize, rounds: usize, first: usize) -> (f64, usize, usize, usize, u64) {
         let (stop, mut stopped) = tokio::sync::oneshot::channel::<()>();
         let hb = r.h.heartbeat.clone();
         let sampler = tokio::spawn(async move {
@@ -1370,11 +1370,11 @@ mod tests {
             let app = r.app.clone();
             tasks.push(tokio::spawn(async move {
                 let mut out = (0usize, 0usize, 0usize);
-                for k in 0..rounds {
-                    // every request is a different point, so the cache absorbs nothing
+                for k in first..first + rounds {
+                    // every request is a different point (`first` moves on with each barrage, a slow machine needs several), so the cache absorbs nothing
                     let ra = ((c * 7 + k * 13) % 2400) as f64 / 100.0;
                     let dec = ((c * 31 + k * 17) % 160) as f64 - 80.0;
-                    let uri = if k % 4 == 3 { format!("/api/sky/objects?q=m{}", c * rounds + k) } else { format!("/api/sky/visibility?ra_hours={ra}&dec_deg={dec}&{SITE}&{T}") };
+                    let uri = if k % 4 == 3 { format!("/api/sky/objects?q=m{}", c * 100_000 + k) } else { format!("/api/sky/visibility?ra_hours={ra}&dec_deg={dec}&{SITE}&{T}") };
                     match get(&app, &uri).await.0 {
                         StatusCode::OK => out.0 += 1,
                         StatusCode::TOO_MANY_REQUESTS => out.1 += 1,
@@ -1411,14 +1411,14 @@ mod tests {
         let slack = crate::engine::test_slack();
         // 1. the camera streams, nothing records: the sky does real work on its pool. Fifty clients ask again and again until at least 5 frames went by (a
         // condition, not a time), so the engine is measured for as long as the barrage lasts
-        let barrage = |rounds_of: usize| {
+        let barrage = |rounds_of: usize, from: usize| {
             let r = &r;
             async move {
                 let (mut worst, mut tot, mut frames, mut n) = (0f64, (0, 0, 0), 0u64, 0);
                 let t0 = Instant::now();
                 while frames < 5 {
                     assert!(t0.elapsed().as_secs_f64() < 60.0 * slack, "the pipeline made no progress under the barrage");
-                    let (w, ok, busy, waits, f) = hammer(r, 50, rounds_of).await;
+                    let (w, ok, busy, waits, f) = hammer(r, 50, rounds_of, from + n / 50).await;
                     worst = worst.max(w);
                     tot = (tot.0 + ok, tot.1 + busy, tot.2 + waits);
                     frames += f;
@@ -1427,7 +1427,7 @@ mod tests {
                 (worst, tot, frames, n)
             }
         };
-        let (worst, (ok, busy, waits), frames, n) = barrage(8).await;
+        let (worst, (ok, busy, waits), frames, n) = barrage(8, 0).await;
         eprintln!("streaming: engine worst turn {worst:.3} s, {ok} answered, {busy} refused 429, {waits} 503, {frames} frames");
         assert_eq!(ok + busy + waits, n, "every request got an answer");
         assert!(ok > 0, "the pool worked");
@@ -1438,7 +1438,7 @@ mod tests {
         // 2. a recording: the sky answers from the cache only, and the recording runs on
         r.h.call(bursts()).await.unwrap();
         until_status(&r.h, "a recording", |s| s.capture.state != "idle").await;
-        let (worst, (ok, busy, waits), frames, n) = barrage(8).await;
+        let (worst, (ok, busy, waits), frames, n) = barrage(8, 1_000_000).await;
         eprintln!("recording: engine worst turn {worst:.3} s, {ok} answered, {busy} refused 429, {waits} 503, {frames} frames");
         assert_eq!(ok + busy + waits, n);
         assert!(waits > n * 3 / 4, "a recording refuses new work: {waits} of {n}");

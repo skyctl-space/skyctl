@@ -609,7 +609,7 @@ test('Stacking: the stacker, its settings, and the stacks it made are looked at 
   await expect.poll(async () => (await post(page, '/capture/sequence', { name: 'stackme', frames: 12, format: 'ser' })).text(), { timeout: 10_000 }).toContain('buffer_frames')
   await expect.poll(async () => (await (await page.request.get('/api/status')).json()).capture.state, { timeout: 20_000 }).toBe('idle')
   await page.waitForTimeout(1500)
-  execFileSync(path.resolve('../target/release/skyctl-stack'), ['session', path.resolve('.e2e-data/data'), '--threads', '2'])
+  execFileSync(process.env.SKYCTL_STACK_BIN ?? path.resolve('../target/release/skyctl-stack'), ['session', path.resolve('.e2e-data/data'), '--threads', '2'])
 
   await page.goto('/')
   await page.getByRole('tab', { name: /^More/ }).click()
@@ -962,6 +962,7 @@ test('Files: the parts of the screen never overlap, with the hour chips and a lo
 test('direct writes can be switched on, are used for a recording, and the file is a valid SER', async ({ page }) => {
   const sw = await put(page, '/capture/direct-io', { enabled: true })
   test.skip(sw.status() === 400, 'this filesystem does not allow O_DIRECT')
+  test.skip(sw.status() === 501, 'a Mac or Windows app does not write around the system cache (crates/server/src/unsupported.rs)')
   expect(sw.status()).toBe(200)
   try {
     await expect.poll(async () => (await post(page, '/capture/sequence', { name: 'directio', frames: 12, format: 'ser' })).text(), { timeout: 10_000 }).toContain('buffer_frames')
@@ -1000,6 +1001,7 @@ test('auto-stretch is a button on the live view and stays in step with the Displ
 test('the Pi\'s own disk can be recorded to, and always keeps a reserve free', async ({ page }) => {
   const get = async () => (await (await page.request.get('/api/storage')).json()) as { current: { internal?: boolean; reserve_bytes?: number; label: string }; candidates: { internal?: boolean }[] }
   const s = await get()
+  test.skip(!s.current.internal && !!(s.current as { mount_point?: string | null }).mount_point, 'the test server\'s data folder is on a mounted volume (a repository on an external drive), which the box rightly treats as a drive of its own, not the computer\'s own disk')
   expect(s.current.internal).toBe(true) // the test server records to its own data folder
   expect(s.candidates.some((c) => c.internal)).toBe(true)
   expect((await put(page, '/storage/reserve', { gb: 1 })).status()).toBe(400)
@@ -1199,9 +1201,10 @@ test.describe('cooled camera', () => {
   })
 
   test('switching off a cold sensor is immediate, and a retired immediate field is ignored', async ({ page }) => {
+    test.setTimeout(60_000) // the simulated sensor cools about a degree a second from where the last test left it: a deadline that only ends a hung test
     await openCooled(page)
     await put(page, '/camera/cooler', { target_c: -20, on: true })
-    await expect.poll(async () => (await status(page)).camera?.temperature_c ?? 99, { timeout: 15_000 }).toBeLessThan(10)
+    await expect.poll(async () => (await status(page)).camera?.temperature_c ?? 99, { timeout: 40_000 }).toBeLessThan(10)
     const r = await put(page, '/camera/cooler', { on: false, immediate: true })
     expect(r.ok()).toBe(true)
     await expect.poll(async () => (await status(page)).camera?.cooler.on).toBe(false)

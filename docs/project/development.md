@@ -47,6 +47,10 @@ Agents and new contributors: start with `AGENTS.md` and `CONTRIBUTING.md` at the
 
 `web/e2e/tour.spec.ts` walks every step of every guide on a phone and a desktop viewport and fails when a step's control is not on the screen, when a section it points at is not opened, or when a `[[term]]` has no glossary entry. The first-run choice would cover the screen in every other test, so `e2e/global-setup.ts` answers it once for the test server.
 
+### Browser tests on a Mac or on Windows
+
+The CI runs Linux. On a Mac or Windows server the box refuses what only a Linux box has (the Wi-Fi, the 12 V ports, power-off, the Tailscale page, direct writes, the Raspberry Pi's own settings: `crates/server/src/unsupported.rs`), and those specs skip with the reason (`skipOnDesktopApp`, `skipWhereUnsupported`) or see a Linux box (`asLinuxBox`), all in `web/e2e/reset.ts`. `skyctl-stack` is then not started beside the server in the tests (`SKYCTL_TEST_NO_STACKER`, set by `playwright.config.ts`), and `SKYCTL_STACK_BIN` names the stacker the Stacking spec runs when the build folder is not `target/`. A repository on an external drive makes the test data folder a mounted volume, which the box rightly does not take for its own disk: the one spec about that skips.
+
 ### Browser test rules
 
 All browser tests share one server and one data folder, so each starts from `resetSimulators` and ends with `stopCapture` (`web/e2e/reset.ts`). A test must not depend on the time of day, the brightness of the simulated picture, or two live readings being equal; compare with a tolerance, or poll. CI retries a failed browser test once and the report marks the pass as flaky: a flaky test is a bug to fix, not a pass to ignore.

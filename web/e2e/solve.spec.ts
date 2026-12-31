@@ -1,5 +1,5 @@
 import { expect, Page, test } from '@playwright/test'
-import { resetSimulators, tool } from './reset'
+import { asLinuxBox, resetSimulators, tool } from './reset'
 
 // Plate solving, over the picture (Moon, planet and Other profiles): a button on the image opens a card that solves, says how far the mount is,
 // and offers Sync and Sync and Go to. On the simulators the answer is made up from the mount's reading, so the flow is what is tested.
@@ -166,6 +166,7 @@ test.describe('Plate solve on the picture', () => {
   test('More has the plate solving settings: the longest focal length and the storage give a plan', async ({ page }) => {
     // the field size comes from the open camera's real sensor when there is one: the plan below is for the default sensor (11.3 mm), so no camera
     await page.request.post('/api/camera/close', { data: {} })
+    await asLinuxBox(page) // a Mac or Windows app greys the settings (the solver is not offered there)
     await page.goto('/')
     await page.getByRole('tab', { name: /^More/ }).click()
     const sum = page.locator('details.disc > summary', { has: page.locator('.disc-title', { hasText: /^Plate solving$/ }) })
@@ -249,8 +250,11 @@ test.describe('Long exposure', () => {
     // the plate solution of this picture goes into the saved file (the simulated solve has no WCS, but says what was measured and what the mount said)
     expect((await page.request.post('/api/solve')).ok()).toBe(true)
     await expect.poll(async () => ((await (await page.request.get('/api/status')).json()) as { solve?: { phase: string } }).solve?.phase, { timeout: 15_000 }).toBe('solved')
+    // the file of an earlier exposure may still be the last one: wait for a different one
+    const lastFile = async () => ((await (await page.request.get('/api/status')).json()) as { capture: { last_file: string | null } }).capture.last_file
+    const before = await lastFile()
     await page.getByRole('button', { name: 'Save', exact: true }).click()
-    await expect.poll(async () => ((await (await page.request.get('/api/status')).json()) as { capture: { last_file: string | null } }).capture.last_file, { timeout: 10_000 }).toMatch(/exposure_.*\.fits$/)
+    await expect.poll(async () => { const f = await lastFile(); return f !== before && /exposure_.*\.fits$/.test(f ?? '') }, { timeout: 10_000 }).toBe(true)
     const saved = ((await (await page.request.get('/api/status')).json()) as { capture: { last_file: string } }).capture.last_file
     const header = await (await page.request.get(`/files/${saved}`)).body()
     expect(header.subarray(0, 8000).toString('latin1')).toContain('plate solved by astrometry.net')

@@ -107,3 +107,12 @@ export async function asLinuxBox(page: Page) {
     await route.fulfill({ response: r, json: { ...(await r.json()), platform: 'linux' } })
   })
 }
+
+/**
+ * Skips the running test on a Mac or Windows app: the box there does not offer what the test drives (the Wi-Fi, the 12 V ports, a Raspberry Pi's own settings; the list
+ * is `crates/server/src/unsupported.rs`, the pages say so). The CI runs Linux. `what` names it in the skip message.
+ */
+export async function skipOnDesktopApp(page: Page, what: string) {
+  const platform = ((await (await page.request.get('/api/status')).json()) as { platform?: string }).platform
+  test.skip(platform === 'macos' || platform === 'windows', `${what} is not offered by the ${platform === 'macos' ? 'Mac' : 'Windows'} app, which refuses it (crates/server/src/unsupported.rs)`)
+}
