@@ -334,7 +334,10 @@ impl Engine {
     pub(super) fn low_battery_poweroff(&mut self) {
         self.event("power_off", json!({ "why": "battery" }));
         #[cfg(test)]
-        { POWER_OFF_CALLS.fetch_add(1, std::sync::atomic::Ordering::SeqCst); }
+        {
+            POWER_OFF_CALLS.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+            POWER_OFF_FROM.lock().unwrap_or_else(|e| e.into_inner()).push(self.storage.config_file().to_path_buf());
+        }
         #[cfg(not(test))]
         if power_off_dry_run() {
             self.notice_key("warning", "notice.dry_run_the_computer_would_be", &[]);

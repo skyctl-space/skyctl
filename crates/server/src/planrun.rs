@@ -1658,9 +1658,29 @@ pub(crate) mod tests {
     async fn the_dry_run_and_the_run_agree_on_order_waits_and_skips() {
         let _turn = crate::engine::real_time_turn().await;
         let r = rig("parity").await;
-        let status = r.h.status_now();
-        let site = status.site.as_ref().map(|s| skyctl_sky::horizon::Site::new(s.latitude, s.longitude)).unwrap();
+        let z = chrono::Local;
         let now = unix_now();
+        // A start time that the plan reads as 25 to 90 minutes ahead, inside the dark. The clock times of a plan belong to the night of the ZONE (noon to
+        // noon, named by the date of the place's noon), and this rig's place is wherever it is dark now, up to 12 hours from the zone of the machine: the
+        // time 30 minutes ahead by the clock can then fall on the other side of the zone's noon from the evening the night is named by, and name the
+        // NEXT day (at 16:00 UTC in UTC-6 the check skipped the target and the run waited a day). A box's place is in its zone, where the two agree. So the
+        // place is the first one (the rig's own, then the others) where a clock time 25 to 90 minutes ahead is read as such, and where it stays dark.
+        let start_for = |site: skyctl_sky::horizon::Site| -> Option<String> {
+            let night = crate::plannight::night_of(site, None, now, &z);
+            let dark = (0..=6).all(|k| skyctl_sky::twilight::sun_altitude(site, now + k as f64 * 1800.0) < -20.0);
+            let at = (0..144)
+                .map(|k| crate::plannight::local_hhmm(&z, night.t0 + k as f64 * 600.0))
+                .find(|h| crate::plannight::on_night(&z, night.evening, h).is_some_and(|(u, _)| u > now + 1500.0 && u < now + 5400.0))?;
+            dark.then_some(at)
+        };
+        let own = r.h.status_now().site.as_ref().map(|s| skyctl_sky::horizon::Site::new(s.latitude, s.longitude)).unwrap();
+        let (site, at) = std::iter::once(own)
+            .chain((0..72).map(|k| skyctl_sky::horizon::Site::new(56.0, k as f64 * 5.0 - 180.0)))
+            .find_map(|c| start_for(c).map(|a| (c, a)))
+            .expect("a place that is dark for 3 hours and where a start time 25 to 90 minutes ahead exists");
+        if site.lon_east_deg != own.lon_east_deg {
+            r.h.call(Command::SetSite { latitude: 56.0, longitude: site.lon_east_deg }).await.unwrap();
+        }
         let jd = now / 86400.0 + 2_440_587.5;
         let lst = (280.460_618_37 + 360.985_647_366_29 * (jd - 2_451_545.0) + site.lon_east_deg).rem_euclid(360.0);
         // at latitude 56: always high; about 16 degrees and rising; never up
@@ -1682,7 +1702,6 @@ pub(crate) mod tests {
         let high2 = add((lst - 60.0).rem_euclid(360.0), 76.0).await;
         let rising = add((lst + 90.0).rem_euclid(360.0), 20.0).await;
         let never = add(lst, -60.0).await;
-        let (at, _) = start_at(1800.0);
         // (the targets, the start rule of each: `asap`, `at` a time, or `up` above a number of degrees)
         let cases: Vec<Vec<(&(String, f64, f64), &str)>> = vec![
             vec![(&high, "asap"), (&never, "asap"), (&high2, "asap")],
@@ -1732,7 +1751,9 @@ pub(crate) mod tests {
                 })
                 .find(|e| (crate::plannight::night_of(site, Some(e), now, &z).t0 - current.t0).abs() < 43200.0)
                 .unwrap_or_else(|| crate::plannight::date_text(current.evening));
-            let (night, dry) = crate::plannight::judge(&form, site, Some(&evening), now, &z, true, None, &Default::default());
+            // A case with a start time takes the night in progress as the zone names it (see above); the others name the evening by the place's noon
+            let by_clock = case.iter().any(|(_, rule)| *rule == "at");
+            let (night, dry) = crate::plannight::judge(&form, site, if by_clock { None } else { Some(&evening) }, now, &z, true, None, &Default::default());
             let promised: Vec<Fate> = {
                 let mut free = now;
                 dry.targets

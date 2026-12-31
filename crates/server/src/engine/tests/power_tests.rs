@@ -80,11 +80,11 @@ async fn the_low_battery_stop_can_be_switched_off_and_a_scheduled_power_off_is_c
     until(&h, 20.0, "stopped", |s| s.capture.state == "idle").await;
     assert_eq!(h.status.borrow().power.low_battery_action, Some("poweroff"));
     assert!(notices(&h).contains("powers off in 20 seconds"));
-    let before = POWER_OFF_CALLS.load(std::sync::atomic::Ordering::SeqCst);
+    let before = power_offs_of(&dir);
     battery(&h, 2.0, true, true).await;
     assert_eq!(h.status.borrow().power.low_battery_action, None);
     assert!(notices(&h).contains("will not be powered off"), "{}", notices(&h));
-    assert_eq!(POWER_OFF_CALLS.load(std::sync::atomic::Ordering::SeqCst), before, "nothing was powered off");
+    assert_eq!(power_offs_of(&dir), before, "nothing was powered off");
     let _ = std::fs::remove_dir_all(dir);
 }
 
@@ -169,3 +169,6 @@ async fn the_computer_is_kept_awake_where_it_can_sleep_and_by_the_chosen_mode() 
     assert!(h.call(hw(true, true)).await.unwrap_err().contains("simulated camera"));
     let _ = std::fs::remove_dir_all(dir);
 }
+
+/// The power-offs of THIS engine (its settings file is under `dir`): the process-wide counter also counts the engines of the tests beside this one.
+fn power_offs_of(dir: &std::path::Path) -> usize { POWER_OFF_FROM.lock().unwrap_or_else(|e| e.into_inner()).iter().filter(|p| p.starts_with(dir)).count() }
