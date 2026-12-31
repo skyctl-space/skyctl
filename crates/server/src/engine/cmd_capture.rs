@@ -22,7 +22,7 @@ impl Engine {
         if !(2.0..=64.0).contains(&factor) {
             return Err(crate::msg::keyed("error.exposure_factor_must_be_2_to", &[]));
         }
-        if self.out.status.sun.is_none() {
+        if self.object_in_view().is_none() {
             return Err(crate::msg::keyed("error.no_sun_found_in_the_frame", &[]));
         }
         let exp = self.exposure();

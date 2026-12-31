@@ -343,7 +343,7 @@ state_tests! {
 /// The commands that today answer differently under a profile than under `sun_white`, `(profile, command)`: a known gap against ADR 0021 (the API
 /// refuses nothing because of the profile), to be emptied by a fix. The test fails when the list is wrong in either direction. (`other` assumes nothing
 /// about what is in the picture, so it has no target.)
-const PROFILE_DEPENDENT_TODAY: &[(&str, &str)] = &[("other", "StartFlip"), ("other", "MountSync"), ("other", "CaptureProminence")];
+const PROFILE_DEPENDENT_TODAY: &[(&str, &str)] = &[];
 
 /// A Sync is judged by where the target is in the picture, where the body of the profile stands in the sky at this hour (the Moon past the meridian,
 /// seen in CI on 2026-12-24 at 04:50 and 05:27 UTC) and whether the mount is still moving from the row before (seen at 13:00 UTC): `ok` or any of those
@@ -354,14 +354,14 @@ fn by_the_hour(line: &str) -> &str {
     if measured { "MountSync: judged by where the sky is" } else { line }
 }
 
-/// I18: the API refuses nothing because of the profile. The same commands in the same state give the same answers under each of the five profiles.
+/// I18: the API refuses nothing because of the profile. The same commands in the same state give the same answers under each of the six profiles (a refusal is about the state; the profile may only change its text, #549).
 #[tokio::test]
 async fn refusals_do_not_depend_on_the_profile() {
     let want = STATES.iter().find(|s| s.name == "idle").unwrap();
     let base = matrix("profile-sun_white", want, "sun_white", true).await;
     let mut differ: Vec<(String, String)> = Vec::new();
-    for p in ["sun_ha", "moon", "planet", "other"] {
-        let name: &'static str = match p { "sun_ha" => "profile-sun_ha", "moon" => "profile-moon", "planet" => "profile-planet", _ => "profile-other" };
+    for p in ["sun_ha", "moon", "planet", "deep_sky", "other"] {
+        let name: &'static str = match p { "sun_ha" => "profile-sun_ha", "moon" => "profile-moon", "planet" => "profile-planet", "deep_sky" => "profile-deep_sky", _ => "profile-other" };
         let got = matrix(name, want, p, true).await;
         assert_eq!(got.len(), base.len());
         for (a, b) in base.iter().zip(&got) {

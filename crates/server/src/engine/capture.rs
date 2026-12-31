@@ -1124,7 +1124,7 @@ impl Engine {
         }
         match p.disc.take() {
             None => {
-                let Some(sun) = self.out.status.sun.as_ref().map(|s| (s.pos.x, s.pos.y, s.radius)) else {
+                let Some(sun) = self.object_in_view().map(|s| (s.pos.x, s.pos.y, s.radius)) else {
                     self.out.status.error = Some(crate::msg::keyed("error.prominence_the_sun_was_lost_from", &[]));
                     self.finish_capture(None, "failed");
                     return Job::Idle;
