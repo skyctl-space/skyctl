@@ -26,7 +26,7 @@
 .tl-name { display: flex; flex-direction: column; min-width: 0; }
 .tl-name b { display: flex; gap: 6px; align-items: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 13px; }
 .tl-name small { color: var(--faint); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.tl-ticks { position: relative; height: 16px; font-size: 11px; color: var(--faint); }
+.tl-ticks { position: relative; height: 16px; font-size: 12px; color: var(--faint); }
 .tl-ticks span { position: absolute; transform: translateX(-50%); white-space: nowrap; }
 .tl-track { position: relative; display: block; height: 22px; border-radius: 5px; background: var(--raised); overflow: hidden; }
 .tl-dark { position: absolute; top: 0; bottom: 0; background: color-mix(in srgb, var(--bg) 82%, transparent); }
@@ -36,8 +36,8 @@
 .tl-usable { background: var(--muted); opacity: .9; }
 .tl-washed { background: repeating-linear-gradient(135deg, transparent 0 3px, var(--warn) 3px 6px); }
 .tl-moon { top: 9px; bottom: 9px; background: var(--faint); }
-.tl-target { background: var(--tc); z-index: 2; top: 3px; bottom: 3px; padding-left: 5px; color: #0e0c0b; font-size: 11px; line-height: 16px; white-space: nowrap; overflow: hidden; }
-.tl-free { top: 3px; bottom: 3px; border: 1px dashed var(--muted); color: var(--muted); font-size: 10.5px; text-align: center; white-space: nowrap; overflow: hidden; }
+.tl-target { background: var(--tc); z-index: 2; top: 3px; bottom: 3px; padding-left: 5px; color: #0e0c0b; font-size: 12px; line-height: 16px; white-space: nowrap; overflow: hidden; }
+.tl-free { top: 3px; bottom: 3px; border: 1px dashed var(--muted); color: var(--muted); font-size: 12px; text-align: center; white-space: nowrap; overflow: hidden; }
 .tl-score { font-size: 12px; color: var(--muted); text-align: right; white-space: nowrap; }
 .tl-score.ok { color: var(--ok); }
 .tl-score.warn { color: var(--warn); }
@@ -46,7 +46,7 @@
 .ob-name small { color: var(--faint); font-weight: 400; font-size: 12px; }
 .ob-thumb { margin: 0; position: relative; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; background: #000; }
 .ob-thumb svg { display: block; width: 100%; height: 150px; }
-.ob-thumb figcaption { position: absolute; left: 6px; bottom: 5px; right: 6px; font-size: 11px; color: var(--muted); }
+.ob-thumb figcaption { position: absolute; left: 6px; bottom: 5px; right: 6px; font-size: 12px; color: var(--muted); }
 .ob-thumb-obj { fill: color-mix(in srgb, var(--muted) 35%, transparent); stroke: none; }
 .ob-thumb-field { fill: color-mix(in srgb, var(--accent) 8%, transparent); stroke: var(--accent); stroke-width: 1.6; }
 .ob-facts { display: grid; grid-template-columns: 64px 1fr; gap: 3px 8px; margin: 0; font-size: 13px; }

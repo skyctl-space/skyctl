@@ -2,7 +2,7 @@
 .pgrid { display: grid; gap: 4px; }
 .pgrid-cell, .ds .pgrid button.pgrid-cell { display: flex; flex-direction: column; align-items: stretch; justify-content: space-between; min-width: 0; min-height: 48px; padding: 4px 6px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); color: var(--fg); font-size: 12px; text-align: left; }
 .pgrid-cell b { font-size: 12.5px; }
-.pgrid-cell span { color: var(--faint); font-size: 11.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pgrid-cell span { color: var(--faint); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .pgrid-cell i { display: block; height: 4px; border-radius: 2px; background: var(--line); overflow: hidden; }
 .pgrid-cell u { display: block; height: 4px; background: var(--ok); }
 .pgrid-cell[aria-pressed='true'], .ds .pgrid button.pgrid-cell[aria-pressed='true'] { border-color: var(--accent); }

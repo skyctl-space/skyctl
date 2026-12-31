@@ -18,10 +18,10 @@
 .rig-t { display: flex; align-items: center; gap: 4px; white-space: nowrap; min-width: 0; }
 .rig-t > svg { flex: none; }
 .rig-t b { font-size: 12.5px; }
-.rig-t .badge { margin-left: auto; flex: none; font-size: 9.5px; padding: 0 5px; gap: 3px; text-transform: uppercase; }
+.rig-t .badge { margin-left: auto; flex: none; font-size: 12px; padding: 0 5px; gap: 3px; text-transform: uppercase; }
 .rig-s, .rig-cut { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
 .rig-s { color: var(--muted); }
-.rig-m { display: flex; align-items: center; gap: 6px; color: var(--faint); font-size: 11.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.rig-m { display: flex; align-items: center; gap: 6px; color: var(--faint); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .rig-wheel, .rig-dial { flex: none; }
 .rig-wheel circle { fill: var(--faint); }
 .rig-wheel circle.on { fill: var(--accent); }
@@ -30,7 +30,7 @@
 .rig-space { flex: none; width: 48px; height: 7px; border-radius: 4px; background: var(--bg); border: 1px solid var(--line); overflow: hidden; }
 .rig-space i { display: block; height: 100%; background: var(--ok); }
 .rig-space.warn i { background: var(--warn); }
-.ds button.rig-cover { position: absolute; transform: translate(-30%, 6px); min-height: 32px; padding: 2px 6px; font-size: 11px; font-weight: 400; color: var(--faint); background: transparent; border: 1px dashed transparent; white-space: nowrap; }
+.ds button.rig-cover { position: absolute; transform: translate(-30%, 6px); min-height: 32px; padding: 2px 6px; font-size: 12px; font-weight: 400; color: var(--faint); background: transparent; border: 1px dashed transparent; white-space: nowrap; }
 .ds button.rig-cover[aria-pressed='true'] { border-color: var(--accent); }
 .rig-before { flex: none; background: var(--surface); border: 1px solid var(--line-soft); border-radius: var(--radius-shell); padding: 6px 10px 10px; }
 .rig-before-head { display: flex; align-items: baseline; justify-content: space-between; gap: var(--gap); margin-bottom: 6px; }
@@ -63,7 +63,7 @@
 .cool-ring .arc { stroke: var(--info); }
 .cool-ring > div { position: relative; display: flex; flex-direction: column; }
 .cool-ring b { font-size: 1.3rem; font-variant-numeric: tabular-nums; }
-.cool-ring small { color: var(--muted); font-size: 11px; }
+.cool-ring small { color: var(--muted); font-size: 12px; }
 .cool-set { flex: 1; display: flex; flex-direction: column; gap: 4px; min-width: 0; }
 .cool-label { font-size: var(--font-small); color: var(--muted); }
 .cool-target { display: flex; gap: 6px; }
@@ -74,8 +74,8 @@
 .cool-history polyline { vector-effect: non-scaling-stroke; }
 .cool-history .temp { stroke: var(--info); stroke-width: 1.6; }
 .cool-history .power { stroke: var(--faint); stroke-width: 1; stroke-dasharray: 3 3; }
-.cool-since { position: absolute; top: 3px; right: 6px; font-size: 10px; color: var(--faint); }
-.cool-history figcaption { display: flex; gap: 12px; font-size: 11px; color: var(--faint); }
+.cool-since { position: absolute; top: 3px; right: 6px; font-size: 12px; color: var(--faint); }
+.cool-history figcaption { display: flex; gap: 12px; font-size: 12px; color: var(--faint); }
 .cool-history figcaption span::before { content: ''; display: inline-block; width: 12px; margin-right: 4px; vertical-align: middle; border-top: 2px solid var(--info); }
 .cool-history figcaption .k-power::before { border-top: 2px dashed var(--faint); }
 .cool-empty { margin: 0; color: var(--faint); font-size: var(--font-small); }
@@ -107,12 +107,12 @@
 .eq-vcurve circle { fill: var(--info); }
 .eq-vcurve .fit { fill: none; stroke: var(--faint); stroke-dasharray: 4 3; }
 .eq-vcurve line { stroke: var(--accent); }
-.eq-vcurve text { fill: var(--faint); font-size: 10px; }
-.eq-vcurve text.best { fill: var(--accent); font-size: 10.5px; }
+.eq-vcurve text { fill: var(--faint); font-size: 12px; }
+.eq-vcurve text.best { fill: var(--accent); font-size: 12px; }
 .eq-guide-frame { flex: none; }
 .eq-guide-frame .ds-guide-picture { max-height: 120px; }
 .eq-graph { position: relative; margin: 0; }
-.eq-graph figcaption { position: absolute; top: 3px; left: 8px; font-size: 10px; color: var(--faint); }
+.eq-graph figcaption { position: absolute; top: 3px; left: 8px; font-size: 12px; color: var(--faint); }
 .eq-actions { display: flex; flex-wrap: wrap; gap: var(--gap-ctl, 8px); }
 .eq-actions button { min-height: var(--tap); }
 .eq-focuser > .rescue { align-self: flex-start; }
