@@ -1373,6 +1373,7 @@
   "error.fleet.origin_invalid": "{origin} is not the address of a computer on your network: write it as http://name.local:port",
   "error.fleet.too_many": "at most {max} other computers",
   "error.fleet.own_page": "this is done on this computer's own page: the key of another computer's page only watches it and runs its nights",
+  "error.fleet.writes_too_fast": "another computer's page is changing this computer too fast: try again in {seconds} s",
   "error.fleet.start_too_soon": "another computer's page started a night here a moment ago: try again in {seconds} s",
   "error.fleet.watch_only": "the key of another computer's page may only watch: open this computer's own page to change anything",
   "fleet.alert.camera": "The camera stopped answering",

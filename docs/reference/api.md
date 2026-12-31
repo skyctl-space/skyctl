@@ -247,7 +247,7 @@ What such a key is shown: no site (no latitude, longitude or sidereal time), no 
 
 **Power off.** Such a key cannot set or change a plan's `end.power_off` (a new or imported plan has it off, a save keeps the stored value), and a run it started or resumed, or cut short with `skip` or `end`, does not switch the computer off (journal `power_off_skipped {why: "remote_page"}`), also after a restart.
 
-One key starts or resumes a night at most once in 30 s (429 `error.fleet.start_too_soon`; a refused Start does not count). What it did is in the audit log (`remote.run`) and the journal (`remote_run`, with the page's address), and while a run that it started or resumed goes on this computer's status has `remote_run: {origin, action, at_unix}`.
+One key starts or resumes a night at most once in 30 s (429 `error.fleet.start_too_soon`; a refused Start does not count). Its other writes (plan create, save, delete, set active, import, add a target, live edit and undo, keep a frame) come in a burst of 10, then one a second (429 `error.fleet.writes_too_fast` with `Retry-After`; each is audited as `remote.write` and journalled as `remote_write`); Pause, Wait, Skip, End, Stop motion and Abort are never held back. What it did is in the audit log (`remote.run`) and the journal (`remote_run`, with the page's address), and while a run that it started or resumed goes on this computer's status has `remote_run: {origin, action, at_unix}`.
 
 ## Remote access: Tailscale ([ADR 0069](../adr/0069-remote-access-is-tailscale-only-through-a-loopback-listener-that-always-authenticates.md))
 
