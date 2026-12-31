@@ -6874,6 +6874,7 @@
   "srv.error.fleet.start_too_soon": "another computer's page started a night here a moment ago: try again in {seconds} s",
   "srv.error.fleet.too_many": "at most {max} other computers",
   "srv.error.fleet.watch_only": "the key of another computer's page may only watch: open this computer's own page to change anything",
+  "srv.error.fleet.writes_too_fast": "another computer's page is changing this computer too fast: try again in {seconds} s",
   "srv.error.flip.alt_az": "Alt-az mount: no meridian flip.",
   "srv.error.flip_answer_not_allowed": "'{answer}' is not an answer the flip offers now: read status.flip_help.actions",
   "srv.error.flip_answer_unknown": "the answer must be resume or recentre",

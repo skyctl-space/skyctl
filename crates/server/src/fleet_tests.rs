@@ -565,6 +565,82 @@ fn a_start_from_another_page_is_let_through_once_in_30_s() {
     assert!(acc.take_start_slot("t_1", t0 + Duration::from_secs(31)).is_ok());
 }
 
+/// Every write a Manage key makes is limited per key (ADR 0093, addendum of 2026-12-31): a burst of ten, then one a second.
+#[test]
+fn a_manage_keys_writes_come_in_a_burst_of_ten_and_then_one_a_second() {
+    let acc = Access::temp();
+    let t0 = std::time::Instant::now();
+    for i in 0..10 {
+        assert!(acc.take_write("t_1", t0).is_ok(), "write {i}");
+    }
+    let wait = acc.take_write("t_1", t0).unwrap_err();
+    assert_eq!(wait, Duration::from_secs(1));
+    // half a second later it is still half a second away, a second later there is one
+    assert_eq!(acc.take_write("t_1", t0 + Duration::from_millis(500)).unwrap_err(), Duration::from_millis(500));
+    assert!(acc.take_write("t_1", t0 + Duration::from_secs(1)).is_ok());
+    assert!(acc.take_write("t_1", t0 + Duration::from_secs(1)).is_err());
+    // another key has its own, and a long rest fills the bucket again but never above ten
+    assert!(acc.take_write("t_2", t0).is_ok());
+    for _ in 0..10 {
+        assert!(acc.take_write("t_1", t0 + Duration::from_secs(600)).is_ok());
+    }
+    assert!(acc.take_write("t_1", t0 + Duration::from_secs(600)).is_err());
+}
+
+/// A route that a Manage key can write with is either limited or on the list of what is not and why: a new one is a visible decision.
+#[test]
+fn every_write_a_manage_key_can_make_is_limited_or_listed() {
+    use crate::access_http::{limited_write, UNLIMITED_MANAGE};
+    for r in crate::openapi::route_table().iter().filter(|r| r.remote.as_deref() == Some("manage")) {
+        if r.method == "GET" {
+            continue;
+        }
+        let route = format!("{} {}", r.method, r.path);
+        let limited = limited_write(&r.method, &path_of(&r.path)).is_some();
+        assert!(limited != UNLIMITED_MANAGE.contains(&route.as_str()), "{route}: limited ({limited}) or listed as not, never both or neither");
+    }
+    for r in UNLIMITED_MANAGE {
+        assert!(MANAGE_ROUTES.contains(&r), "{r} is not a Manage route");
+    }
+}
+
+#[tokio::test]
+async fn a_page_that_writes_too_fast_is_told_when_to_try_again_and_every_write_is_written_down() {
+    let t = fleet_box("fleet-manage-writes");
+    let admin = t.set_password(PW).await;
+    let key = manage_key(&t, &admin, HOME).await;
+    let auth = bearer(&key);
+    let mut told = 0;
+    let mut refused = None;
+    for i in 0..14 {
+        let r = t.send("POST", "/api/plans", &[("authorization", &auth), ("origin", HOME)], Some(json!({ "name": format!("plan {i}"), "form": { "targets": [] } }))).await;
+        if r.status == StatusCode::TOO_MANY_REQUESTS {
+            refused = Some(r);
+            break;
+        }
+        if r.status.is_success() {
+            told += 1;
+        }
+    }
+    let r = refused.expect("the eleventh write in a burst is refused");
+    assert_eq!(told, 10, "the first ten were made");
+    assert_eq!(r.json["key"], json!("error.fleet.writes_too_fast"), "{}", r.text);
+    assert!(r.headers.get("retry-after").is_some(), "it says when to try again");
+    assert_eq!(allowed(&r), Some(HOME), "the page may read the refusal");
+    let events = t.h.journal.since(0, 400).events;
+    assert_eq!(events.iter().filter(|e| e["event"] == "remote_write" && e["action"] == "plan_create").count(), 10, "{events:?}");
+    // Stop motion, Pause and Abort are never held back by it
+    for p in ["/api/mount/stop", "/api/night/plan/stop"] {
+        let r = t.send("POST", p, &[("authorization", &auth), ("origin", HOME)], Some(json!({}))).await;
+        assert_ne!(r.status, StatusCode::TOO_MANY_REQUESTS, "{p}");
+    }
+    // the box's own admin is not limited by it
+    for _ in 0..12 {
+        let r = t.browser(&admin, "POST", "/api/plans", Some(json!({ "name": "mine", "form": { "targets": [] } }))).await;
+        assert_ne!(r.json["key"], json!("error.fleet.writes_too_fast"), "{}", r.text);
+    }
+}
+
 #[tokio::test]
 async fn what_another_page_did_is_written_down_and_a_refused_start_costs_nothing() {
     let t = fleet_box("fleet-manage-journal");
