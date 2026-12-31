@@ -240,7 +240,7 @@ impl Engine {
             let cam = self.out.status.camera.as_ref().ok_or("no camera open")?;
             Vec2::new(cam.width as f64 / 2.0, cam.height as f64 / 2.0)
         } else {
-            self.out.status.sun.ok_or("no object is found in the picture: open the camera, choose the profile and centre the object first")?.pos
+            self.object_in_view().ok_or("no object is found in the picture: open the camera, choose the profile and centre the object first")?.pos
         };
         let g = self.region_geometry().ok_or("no camera open")?;
         let (sw, sh) = (g.sensor_w, g.sensor_h);

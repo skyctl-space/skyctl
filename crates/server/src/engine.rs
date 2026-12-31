@@ -431,11 +431,22 @@ impl Engine {
         }
     }
 
+    /// The object in the picture, for the commands that refuse when there is none (a flip, a sync, a prominence frame). ADR 0021: the API refuses
+    /// nothing because of the profile, so the answer is the same whatever the profile: a profile that tracks has measured it already; a profile that
+    /// does not (`other`, `deep_sky`) is asked once now, of the last picture, with the same detector as the Sun's. (#549)
+    pub(super) fn object_in_view(&self) -> Option<skyctl_tracking::tracker::SunLocation> {
+        if let Some(l) = self.out.status.sun { return Some(l) }
+        if !matches!(self.profile, Profile::DeepSky | Profile::Other) { return None }
+        let frame = self.cam.last_frame.as_ref()?;
+        detect_target(Profile::SunWhite, frame, self.radius_hint(), self.sun.expected_radius, None)
+    }
+
     /// Where the mount points and where the Sun is in the picture right now, for the flip to come back to.
     fn snapshot_pre(&mut self, now_unix: f64) -> Result<Value, String> {
         let cam = self.out.status.camera.as_ref().ok_or("no camera open")?;
         let (w, h) = (cam.width as f64, cam.height as f64);
-        let sun = self.out.status.sun.as_ref().ok_or_else(|| format!("the {} must be in view to record its position", self.noun()))?;
+        let sun = self.object_in_view().ok_or_else(|| format!("the {} must be in view to record its position", self.noun()))?;
+        let sun = &sun;
         let (sx, sy, sr) = (sun.pos.x, sun.pos.y, sun.radius);
         let (ra, dec) = self.mnt.mount.equatorial().ok_or("no mount connected")?.map_err(s)?.ok_or("this mount does not report where it points, so the position cannot be recorded")?;
         let site = self.site_time.site.map(|st| skyctl_tracking::solar::local_sidereal_hours(now_unix, st.longitude));
