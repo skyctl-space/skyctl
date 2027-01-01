@@ -26,7 +26,18 @@ SkyCtl's own code is MIT: the engine, the server, the web interface (all of `web
 
 <https://github.com/OpenPHDGuiding/phd2>, commit `9174a180`. Copyright (c) 2006-2010 Craig Stark; (c) 2012 Bret McKee; (c) 2013-2019 Open PHD Guiding development team; (c) 2013-2020 Bruce Waddington; (c) 2014-2017 Max Planck Society; (c) 2018 Ken Self. Licence text: `LICENSE.phd2`. The star guider's axis algorithms, output stage, calibration checks, smart min move, spiral dither and subframe rule in `crates/tracking/src/phd2/` are ported from PHD2's `src/guide_algorithm*.cpp`, `guiding_stats.cpp`, `zfilterfactory.cpp` (itself based on A. J. Fisher's mkfilter; SkyCtl derives its own filter coefficients and uses no mkfilter code), `mount.cpp`, `scope.cpp`, `calstep_dialog.cpp`, `guiding_assistant.cpp`, `myframe.cpp` and `guider.cpp`. The test fixtures in `crates/tracking/tests/phd2/logs/` are the 11 guide logs of PHD2's repository (its Gaussian-process tests, Copyright (c) 2014-2017 Max Planck Society, BSD-3-Clause), gzipped and unchanged, with `LICENSE.phd2` beside them; `crates/tracking/tests/phd2_replay/transform.rs` is a test helper derived from `Mount::TransformCameraCoordinatesToMountCoordinates` in `mount.cpp` and carries PHD2's notice. The log reader `crates/tracking/src/phd2/log.rs` parses PHD2's published text format and holds no PHD2 code. The golden-vector harness in `tools/phd2-golden/` compiles PHD2's files, fetched at that commit and never committed. SkyCtl is not affiliated with or endorsed by the PHD2 project.
 
-**In progress** ([the plan](docs/project/phd2-parity-plan-2027-01-01.md)): so far only the harness in `tools/phd2-golden/` exists. It is a developer and test tool that is not shipped in any package; no file of PHD2's is yet ported into the product or committed. This section is completed with a table of each SkyCtl file and what it derives from, as the Vidoxide table does, when the first ported file is merged.
+Ported so far (stage 2 of [the plan](docs/project/phd2-parity-plan-2027-01-01.md)); each file carries PHD2's notice in its header. The rest of the list above arrives with the later stages of the plan and is added to this table as each file is merged.
+
+| SkyCtl file | Derived from (PHD2 at `9174a180`) | What is changed |
+|---|---|---|
+| `crates/tracking/src/phd2/algo/hysteresis.rs` | `src/guide_algorithm_hysteresis.cpp` | Rust; the parameter ranges and the clipping are PHD2's; no settings dialog, no configuration profile. |
+| `crates/tracking/src/phd2/algo/resist_switch.rs` | `src/guide_algorithm_resistswitch.cpp` | Rust; the ten-entry history, the fast switch and the vetoes are PHD2's; the reason for a veto is kept for the log. |
+| `crates/tracking/src/phd2/algo/identity.rs` | `src/guide_algorithm_identity.cpp` | Rust. |
+| `crates/tracking/src/phd2/algo/mod.rs` | `src/guide_algorithm.h` | The interface of an axis algorithm as a Rust trait. |
+| `crates/tracking/src/phd2/output.rs` | `src/mount.cpp` (`Mount::MoveOffset`, `TransformCameraCoordinatesToMountCoordinates`, the orthogonality error of `SetCalibration`), `src/scope.cpp` (`Scope::MoveAxis`, `AlertLimitReached`, `DeferPulseLimitAlertCheck`), `src/phd.h` (`ROUND`) | Rust; the pulse is a closure the caller gives, the alert's wording is left to the caller, no backlash compensation (SkyCtl has its own, after this stage), no adaptive optics. |
+| `crates/tracking/tests/phd2/legacy_axis.rs`, `crates/tracking/tests/phd2/output_replay.rs`, `crates/tracking/tests/phd2_replay/ported.rs` | none | SkyCtl's own test code; they read PHD2's numbers from the golden vectors and the logs, never its source. |
+
+`crates/tracking/src/starguide.rs` uses these files for the star guider's correction (the transform of the offset, the algorithms, the output stage); what it adds around them (the outlier guard, the minimum pulse, the Dec backlash take up, the calibration, the tracker) is SkyCtl's own.
 
 ## Other references (no code copied)
 

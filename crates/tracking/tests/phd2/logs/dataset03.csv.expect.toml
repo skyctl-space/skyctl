@@ -1,5 +1,5 @@
 log = "dataset03.csv.gz"
-about = "One of PHD2's own guide logs (byte for byte the same file as performance_dataset08.txt; PHD2 ships it twice): RA Predictive PEC, Dec Resist Switch. Each replayable axis is replayed open loop through the legacy guider and compared with what PHD2 logged; the numbers below are that baseline, the value stage 2 must beat."
+about = "One of PHD2's own guide logs: RA Predictive PEC, Dec Resist Switch. Each replayable axis is replayed open loop through the legacy guider and compared with what PHD2 logged; the numbers below are the frozen legacy baseline, and the ported PHD2 algorithms (guider = \"phd2\") must agree on 99.5 % of the steps at least. A dither's direct move, a lost frame's row and the three steps after a change of a setting are not judged (see replay.rs)."
 source = "OpenPHDGuiding/phd2 at 9174a180, contributions/MPI_IS_gaussian_process/tests/gaussian_process/dataset03.csv (BSD-3-Clause, LICENSE.phd2)"
 
 [replay]
@@ -27,6 +27,13 @@ agreement = { approx = 0.9966, tol = 0.0005 }
 decision_agreement = { approx = 0.9966, tol = 0.0005 }
 value_agreement = { approx = 0.9966, tol = 0.0005 }
 pulse_agreement = { approx = 0.9966, tol = 0.0005 }
+
+[[expect]]
+name = "ported PHD2 algorithm, dec (ResistSwitch)"
+axis = "dec"
+guider = "phd2"
+steps = 597
+agreement = { min = 0.995 }
 
 [[expect]]
 name = "no pulse on a lost frame, dec"

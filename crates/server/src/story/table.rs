@@ -210,7 +210,7 @@ pub(super) const QUIET: &[&str] = &[
     "flip_afterwards_gave_up", "flip_asked", "flip_jump_cleared", "flip_jump_learned", "flip_jump_refused", "flip_jump_used",
     "flip_calibration_from_centring", "flip_calibration_from_centring_dropped", "flip_nudge", "flip_nudge_given_up", "flip_nudge_refused", "flip_nudge_skipped", "flip_pointing_offset", "flip_rotation_applied",
     "flip_rotation_dropped_frames", "flip_rotation_settings", "flip_search_sighted", "frame_gap", "frames_dropped", "guide_boost",
-    "guide_assistant_backlash", "guide_assistant_measured", "guide_backlash_adjusted", "guide_centring", "guide_correction", "guide_frames_late_during_stack", "guide_mass_changed", "guide_params_set", "guide_response", "guide_settings",
+    "guide_assistant_backlash", "guide_assistant_measured", "guide_backlash_adjusted", "guide_centring", "guide_correction", "guide_frames_late_during_stack", "guide_limit_reached", "guide_mass_changed", "guide_params_set", "guide_response", "guide_settings",
     "guide_star_replaced", "guide_stars_reselected", "guiding_backoff", "guiding_held_wrong_radius", "guiding_pulse_forced_during_capture", "job",
     "lane", "memory", "motion_intent_bounded_found", "motion_intent_other_mount", "motion_intent_recovered", "motion_intent_write_failed",
     "mount_goto_speed", "mount_goto_speed_loaded", "mount_home_changed", "mount_position_untrusted", "mount_rate_at_connect", "mount_rate_from_record", "mount_reconnect_discarded", "mount_reconnect_failed",
