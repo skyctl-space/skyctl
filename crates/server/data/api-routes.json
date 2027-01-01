@@ -1457,6 +1457,7 @@
  {
   "method": "GET",
   "path": "/api/sky/events",
+  "remote": "manage",
   "tag": "read",
   "summary": "What is coming up in the sky: Moon phases, conjunctions, oppositions, greatest elongations, eight meteor showers and eclipses, eight weeks by default.",
   "description": "Query `from` (Unix seconds, default now, kept to the hour), `days` (1 to 366, default 56), `kinds` (comma separated: `moon_phase`, `opposition`, `greatest_elongation`, `conjunction`, `moon_conjunction`, `meteor_shower`, `solar_eclipse`, `lunar_eclipse`; default all), `lat` and `lon` (both, for another place). `{from, days, site {lat_deg, lon_deg} or null, events [{t, t_local, kind, body?, other?, phase?, name?, value?, zhr?, moon_illuminated?, alt_deg?, here?}]}` oldest first, `t` in Unix seconds UTC. `phase` is `new`, `first_quarter`, `full`, `last_quarter` for a Moon phase, `east` (evening sky) or `west` for a greatest elongation, and the type of an eclipse (`penumbral`, `partial`, `annular`, `total`); `name` is a meteor shower's id; `value` is a separation in degrees (Moon within 3 degrees of Venus, Mars, Jupiter or Saturn; two planets within 1 degree), a greatest elongation's angle, a solar eclipse's gamma or a lunar eclipse's umbral magnitude; `moon_illuminated` is the Moon's lit fraction at a shower's peak. Computed offline from the ephemeris the computer uses (a planet's day, a Moon phase's minute); the meteor showers are a small static table (Quadrantids, Lyrids, Eta Aquariids, Southern Delta Aquariids, Perseids, Orionids, Leonids, Geminids). With a site, `alt_deg` is the height of the event's body there (the page dims what is under the horizon) and a solar eclipse has `here` `{visible, kind, c1, max, c4, magnitude, obscuration, sun_altitude_deg}` from the same maths as `GET /api/eclipse/next` (#141). Worked out in the sky's own pool and cached by hour: `429` with `Retry-After` when its queue is full, `503` `error.sky.waits_for_recording` for what is not cached while a high-rate video recording runs; `400` `error.sky.bad_kinds`, `error.sky.bad_time`. No side effect; nothing here touches the engine, a camera or the mount."
@@ -1464,6 +1465,7 @@
  {
   "method": "GET",
   "path": "/api/sky/moon",
+  "remote": "manage",
   "tag": "read",
   "summary": "The Moon's colongitude now and the named features on the terminator (IAU Gazetteer of Planetary Nomenclature).",
   "description": "Query `t` (Unix seconds within 100 years of now, default now, kept to the minute), `window_deg` (1 to 30, default 12: the Sun's height over a feature up to which it counts), `limit` (1 to 60, default 12). `{t, colongitude_deg, subsolar_lon_deg, subearth_lon_deg, terminator: sunrise|sunset, moon {illuminated, phase, waxing}, window_deg, features [{name, kind, lat_deg, lon_deg, diameter_km, sun_alt_deg, rising, past_line_deg, best}], source}`. The colongitude is the Sun's (Meeus chapter 53, agrees with JPL Horizons to 0.03 degree); a feature is listed when the Sun stands between -2 and `window_deg` degrees over its horizon; `rising` is the morning terminator, `past_line_deg` how many degrees of longitude the line is past it and `best` is 1 to 4 of them (low Sun, long shadows); best first, then the closest to the line. The features are 307 of the IAU Gazetteer's (public domain, credited in NOTICE.md), near side, within 80 degrees of the equator. It follows `t`: ask for tomorrow's evening to see tomorrow's terminator. Same pool, cache and recording rule as the other sky routes; `400` `error.sky.bad_time`, `error.sky.bad_number`. No side effect; no site and no sky pack needed."
@@ -1471,6 +1473,7 @@
  {
   "method": "GET",
   "path": "/api/sky/darkness",
+  "remote": "manage",
   "tag": "read",
   "summary": "The site's sky darkness (not set, city, suburb, rural, dark, or a meter reading) and the levels.",
   "description": "`{level, sqm, sky_mag_arcsec2, set, levels [{id, sky_mag_arcsec2, bortle, naked_eye_limit_mag}], sqm_range}`. `level` is `unknown` (not set: Tonight ranks exactly as it did before the setting), `city` (18.0 magnitudes per square arcsecond), `suburb` (19.5), `rural` (21.0) or `dark` (21.7); `sqm` is an optional sky quality meter reading that replaces the level's value. Box-level, kept in the settings file with the site (ADR 0056)."

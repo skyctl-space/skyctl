@@ -398,12 +398,12 @@ async fn the_home_box_remembers_which_boxes_were_added() {
 
 /// Every route a Manage key reaches, beyond what a watch key does. A route added here is a route another box's page can call on this one: that is
 /// a security decision, which is why the list is written twice.
-const MANAGE_ROUTES: [&str; 39] = [
+const MANAGE_ROUTES: [&str; 42] = [
     "GET /api/ws", "POST /api/auth/ws-ticket",
     "GET /api/plans", "POST /api/plans", "GET /api/plans/:id", "PUT /api/plans/:id", "DELETE /api/plans/:id", "PUT /api/plans/active",
     "POST /api/plans/:id/targets", "GET /api/plans/:id/check", "GET /api/plans/:id/progress", "GET /api/plans/:id/export", "POST /api/plans/import",
     "GET /api/sky/objects", "GET /api/sky/objects/:id", "GET /api/sky/visibility", "GET /api/sky/setup", "GET /api/sky/framing",
-    "GET /api/sky/month", "GET /api/sky/night", "GET /api/sky/tonight", "GET /api/sky/lists", "GET /api/sky/lists/:uuid",
+    "GET /api/sky/month", "GET /api/sky/night", "GET /api/sky/tonight", "GET /api/sky/events", "GET /api/sky/moon", "GET /api/sky/darkness", "GET /api/sky/lists", "GET /api/sky/lists/:uuid",
     "GET /api/horizon", "POST /api/sky/user-objects/copy",
     "POST /api/run", "POST /api/run/:id/resume", "POST /api/run/:id/wait", "POST /api/run/:id/pause", "POST /api/run/:id/skip",
     "POST /api/run/:id/end", "POST /api/run/:id/edit", "POST /api/run/:id/undo", "GET /api/run/:id/frames", "POST /api/run/:id/frames/keep",
