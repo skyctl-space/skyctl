@@ -548,6 +548,7 @@ impl Engine {
             Command::GuideCameraDisconnect => self.cmd_guide_camera_disconnect(),
             Command::StarGuideStart { source } => self.cmd_star_guide_start(source),
             Command::StarGuideStop => self.cmd_star_guide_stop(),
+            Command::StarGuideFlipped => self.cmd_star_guide_flipped(),
             Command::StarGuideSettings(patch) => self.cmd_star_guide_settings(patch),
             Command::StarGuideCalibrate => self.cmd_star_guide_calibrate(),
             Command::GuideAssistantStart { seconds, backlash } => self.cmd_guide_assistant_start(seconds, backlash),
@@ -556,6 +557,13 @@ impl Engine {
             Command::StarGuideDither { arcsec, seed, tolerance_px, settle_s, timeout_s, restart_walk } => self.cmd_star_guide_dither(arcsec, seed, tolerance_px, settle_s, timeout_s, restart_walk),
             #[cfg(test)]
             Command::TestStarCalibration(c) => self.cmd_test_star_calibration(c),
+            #[cfg(test)]
+            Command::TestStarCalibrationSide(c, side) => {
+                let r = self.cmd_test_star_calibration(c);
+                let side = if side == "west" { crate::calstore::Side::West } else { crate::calstore::Side::East };
+                self.star.cal_info = Some(star_guide::CalInfo { at: chrono::Utc::now().timestamp(), side: Some(side), restored: false, turned_over: false, backlash_ms: None });
+                r
+            }
             #[cfg(test)]
             Command::TestSimGuideBacklash(px) => { self.guide_cam.sim.set_dec_backlash_px(px); Ok(json!({})) }
             #[cfg(test)]
