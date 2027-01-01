@@ -9085,7 +9085,7 @@
   "overlay.choose": "Choisir",
   "overlay.chip_north_assumed": "Nord supposé",
   "overlay.chip_no_names_yet": "Pas encore de noms pour {body}",
-  "overlay.chip_pick_body": "Quelle planète ?",
+  "overlay.chip_pick_body": "Quelle planète ?",
   "overlay.event_shadow": "Ombre de {name} sur le disque jusqu'à environ {time}",
   "overlay.event_transit": "{name} devant le disque jusqu'à environ {time}",
   "overlay.mirrored": "En miroir",
