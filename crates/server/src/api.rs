@@ -1599,13 +1599,13 @@ fn polar_dir(s: &str) -> Option<skyctl_sky::polar::Direction> {
     match s { "west" => Some(skyctl_sky::polar::Direction::West), "east" => Some(skyctl_sky::polar::Direction::East), _ => None }
 }
 #[derive(Deserialize, Default)]
-struct HandSearchBody { #[serde(default)] max_looks: Option<usize>, #[serde(default)] radius_deg: Option<f64> }
+struct HandSearchBody { #[serde(default)] max_looks: Option<usize>, #[serde(default)] radius_deg: Option<f64>, #[serde(default)] allow_unsynced_clock: bool }
 /// Starts the search for a target by hand: a spiral of Go tos around where the mount points (issue #1333). Moves the mount.
 async fn hand_search_start(s: State<AppState>, body: axum::body::Bytes) -> Res {
     let b: HandSearchBody = if body.iter().all(|c| c.is_ascii_whitespace()) { HandSearchBody::default() } else {
         match serde_json::from_slice(&body) { Ok(b) => b, Err(e) => return (StatusCode::BAD_REQUEST, Json(json!({ "error": format!("not valid JSON: {e}") }))).into_response() }
     };
-    run(s, Command::HandSearchStart { max_looks: b.max_looks, radius_deg: b.radius_deg }).await
+    run(s, Command::HandSearchStart { max_looks: b.max_looks, radius_deg: b.radius_deg, allow_unsynced_clock: b.allow_unsynced_clock }).await
 }
 async fn hand_search_stop(s: State<AppState>) -> Res { run(s, Command::HandSearchStop).await }
 async fn polar_start(s: State<AppState>, Json(b): Json<PolarStartBody>) -> Res {

@@ -42,6 +42,8 @@ pub(super) struct HandSearch {
     refused: u32,
     looks_done: u32,
     radius_deg: f64,
+    /// The person said the computer's clock may be unsynchronised (as for any Go to).
+    allow_unsynced_clock: bool,
 }
 
 impl Engine {
@@ -56,7 +58,7 @@ impl Engine {
         if (Self::touches_mount(cmd) && !allowed) || capture_start || takes_picture { Some(crate::msg::keyed("handsearch.busy", &[])) } else { None }
     }
 
-    pub(super) fn cmd_hand_search_start(&mut self, max_looks: Option<usize>, radius_deg: Option<f64>) -> Reply {
+    pub(super) fn cmd_hand_search_start(&mut self, max_looks: Option<usize>, radius_deg: Option<f64>, allow_unsynced_clock: bool) -> Reply {
         if self.hand_search.is_some() { return Err(crate::msg::keyed("handsearch.already", &[])); }
         if !self.cam.camera.is_open() { return Err(crate::msg::keyed("error.no_camera_open", &[])); }
         if !self.mnt.mount.connected() { return Err(crate::msg::keyed("error.no_mount_connected", &[])); }
@@ -81,7 +83,7 @@ impl Engine {
         let here = self.mnt.mount.equatorial_ok().ok_or_else(|| crate::msg::keyed("handsearch.no_position", &[]))?;
         let centre = crate::platesolve::date_to_j2000(here.0, here.1, unix_now() as f64);
         self.event("hand_search", json!({ "started": true, "looks": steps.len(), "radius_deg": radius, "field_deg": [field.0, field.1] }));
-        self.hand_search = Some(HandSearch { started: self.now(), steps, i: 0, centre, sub: Sub::Settle { until: self.now() + SETTLE }, refused: 0, looks_done: 0, radius_deg: radius });
+        self.hand_search = Some(HandSearch { started: self.now(), steps, i: 0, centre, sub: Sub::Settle { until: self.now() + SETTLE }, refused: 0, looks_done: 0, radius_deg: radius, allow_unsynced_clock });
         // the first look is where the mount is: nothing moves until that picture shows nothing
         self.hand_status("searching", 1, None);
         self.publish();
@@ -119,10 +121,10 @@ impl Engine {
                 return false;
             }
             let (e, n, idx) = (hs.steps[hs.i].0, hs.steps[hs.i].1, hs.i);
-            let centre = hs.centre;
+            let (centre, allow_clock) = (hs.centre, hs.allow_unsynced_clock);
             let dec = (centre.1 + n).clamp(-89.5, 89.5);
             let ra = (centre.0 + e / dec.to_radians().cos().max(0.05) / 15.0).rem_euclid(24.0);
-            let req = GotoReq { what: GotoWhat::Point { ra_hours: ra, dec_deg: dec, name: Some("Search".into()), user: false }, check_only: false, allow_unsynced_clock: false, allow_below_horizon: false, allow_near_sun: false, ticket: None, cards: vec![] };
+            let req = GotoReq { what: GotoWhat::Point { ra_hours: ra, dec_deg: dec, name: Some("Search".into()), user: false }, check_only: false, allow_unsynced_clock: allow_clock, allow_below_horizon: false, allow_near_sun: false, ticket: None, cards: vec![] };
             match self.goto_point_with(&req, Some("Search".into()), false, false) {
                 Ok(_) => {
                     let look = idx as u32 + 1;

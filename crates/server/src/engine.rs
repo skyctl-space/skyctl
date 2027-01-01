@@ -794,7 +794,7 @@ impl Engine {
             Command::DeleteSetup { name } => self.cmd_delete_setup(name),
             Command::SaveDrawing { name, text } => self.cmd_save_drawing(name, text),
             Command::ResetDrawing { name } => self.cmd_reset_drawing(name),
-            Command::HandSearchStart { max_looks, radius_deg } => self.cmd_hand_search_start(max_looks, radius_deg),
+            Command::HandSearchStart { max_looks, radius_deg, allow_unsynced_clock } => self.cmd_hand_search_start(max_looks, radius_deg, allow_unsynced_clock),
             Command::HandSearchStop => self.cmd_hand_search_stop(),
             Command::SetGuideOffset { name, body } => self.cmd_set_guide_offset(name, body),
             Command::ClearGuideOffset { name } => self.cmd_clear_guide_offset(name),

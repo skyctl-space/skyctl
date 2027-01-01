@@ -199,6 +199,8 @@ export interface Status {
   remote_run?: { origin: string; action: 'start' | 'resume'; at_unix: number }
   /** The software version (a local build adds its commit): shown in the corner of the status bar. */
   version?: string
+  /** The search for a target by hand (issue #1333): absent before the first one. */
+  hand_search?: { state: 'searching' | 'found' | 'not_found' | 'stopped' | 'failed'; look: number; looks: number; east_arcmin: number; north_arcmin: number } | null
   site?: { latitude: number; longitude: number; /** World Magnetic Model, degrees, magnetic north east of true north positive; null outside the model's years */ magnetic_declination_deg?: number | null } | null
   sky_targets?: { id: string; name: string; altitude_deg: number; azimuth_deg: number; ra_hours: number; dec_deg: number }[]
   /** In an eclipse: the Moon's disc against the Sun's, in picture pixels (`predicted`: carried on from earlier frames, as in totality). */

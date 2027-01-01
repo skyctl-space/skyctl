@@ -340,7 +340,7 @@ pub enum Command {
     ResetDrawing { name: String },
     /// A search for a target by hand at a long focal length: a square spiral of Go tos around where the mount points, a frame at each, stopping at the first
     /// with a target in it (issue #1333). `HandSearchStop` ends it (and stops the mount).
-    HandSearchStart { max_looks: Option<usize>, radius_deg: Option<f64> },
+    HandSearchStart { max_looks: Option<usize>, radius_deg: Option<f64>, allow_unsynced_clock: bool },
     HandSearchStop,
     /// The offset between the guide camera and the main camera of a setup (issue #1334): stored from `{east_arcmin, north_arcmin}` or measured from
     /// `{guide: {ra_hours, dec_deg}, main: {ra_hours, dec_deg}}` (`side` east or west optional); `ClearGuideOffset` forgets it. Moves nothing.
