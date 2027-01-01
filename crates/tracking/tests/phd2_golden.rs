@@ -392,6 +392,8 @@ fn closed_loop(algo: &str, s: usize, set: &str, frames: usize, reset_every: usiz
         sum.rows += 1;
         sum.sum_sq += input * input;
         sum.sum_sq_moves += o * o;
+        // the mount cannot move further than 50 px a frame: an unstable set must not run to infinity (the harness's rule, 1.1b fix)
+        let o = if o > 50.0 { 50.0 } else if o < -50.0 { -50.0 } else { o };
         q += o;
         if q - p > h {
             p = q - h;
