@@ -7808,6 +7808,7 @@
   "srv.helper.region.same": "The camera already reads this region.",
   "srv.helper.region.whole_sensor": "The disc is large for this sensor, so the whole sensor is kept.",
   "srv.night.autofocus_done": "Autofocus done: position {pos}, radius {hfr} px",
+  "srv.night.autofocus_retry": "Autofocus did not finish ({why}): trying once more in {seconds} seconds",
   "srv.night.autofocus_failed": "Autofocus did not finish ({why}): the night goes on at the focus it had",
   "srv.night.autofocus_running": "Autofocus after {frames} frames",
   "srv.night.dither_done": "Dither {n}: the mount is {ra} arcseconds in right ascension and {dec} in declination from where the plan began",

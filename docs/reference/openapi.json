@@ -4187,6 +4187,12 @@
             "minimum": 0.0,
             "type": "integer"
           },
+          "frames_skipped_tagged": {
+            "description": "Frames tagged in their FITS header (`SKYFLAGS`, `docs/reference/frame-tags.md`) that were left out because the stack was started with `skip_tagged`.",
+            "format": "uint32",
+            "minimum": 0.0,
+            "type": "integer"
+          },
           "height": {
             "format": "uint",
             "minimum": 0.0,
@@ -4253,6 +4259,10 @@
             "minimum": 0.0,
             "type": "integer"
           },
+          "skip_tagged": {
+            "description": "The stack leaves out the frames that carry a tag (`skip_tagged` at Start; off by default: a tagged frame is kept and stacked like any other).",
+            "type": "boolean"
+          },
           "stars": {
             "description": "Stars the reference frame had.",
             "format": "uint",
@@ -4309,6 +4319,7 @@
           "frame_s",
           "frames_added",
           "frames_rejected",
+          "frames_skipped_tagged",
           "height",
           "picture_seq",
           "rejected_few_stars",
@@ -4317,6 +4328,7 @@
           "rejected_star_loss",
           "reset_suggested",
           "restarts",
+          "skip_tagged",
           "stars",
           "started_unix",
           "state",

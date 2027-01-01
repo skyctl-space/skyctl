@@ -684,6 +684,9 @@ impl X {
                         }
                         // the night goes on at the Go to's aim: a solve that failed must not cost the rest of it
                         crate::nightrun::note(&self.night, "centre_failed", json!({"target": t.id, "why": e}));
+                        crate::frametags::set_level(&self.st.engine, &self.night, crate::frametags::POINTING_UNVERIFIED, true);
+                    } else {
+                        crate::frametags::set_level(&self.st.engine, &self.night, crate::frametags::POINTING_UNVERIFIED, false);
                     }
                     crate::runtriggers::centred(&self.night);
                 }
@@ -1082,6 +1085,7 @@ pub async fn execute(st: AppState, plan: PlanDoc, run_id: Option<String>, target
     *night.policy_wait.lock().unwrap_or_else(|e| e.into_inner()) = None;
     crate::runtriggers::reset(&night);
     *night.hfr_rule.lock().unwrap_or_else(|e| e.into_inner()) = None;
+    crate::frametags::clear(&st.engine);
     let watch = crate::mountwatch::spawn(st.engine.clone(), night.clone());
     let stall_watch = crate::stallwatch::spawn(st.engine.clone(), night.clone());
     let over = match x.opts.end_now {
@@ -1090,6 +1094,7 @@ pub async fn execute(st: AppState, plan: PlanDoc, run_id: Option<String>, target
     };
     watch.abort();
     stall_watch.abort();
+    crate::frametags::clear(&st.engine);
     // the guider the run started ends with the run (a stop, never a move)
     if night.guided_by_run.swap(false, Ordering::Relaxed) {
         crate::runguide::stop(&st.engine, &night, "run_over").await;

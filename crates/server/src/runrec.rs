@@ -443,6 +443,10 @@ impl RunLog {
                 if let Some(r) = self.guide_rms {
                     l["guide_rms_arcsec"] = json!(r);
                 }
+                let flags = crate::frametags::of_file(&self.data_dir, &rel);
+                if !flags.is_empty() {
+                    l["flags"] = json!(flags);
+                }
                 if self.put("frame_accepted", fields(l), Sync::Later) {
                     crate::thumbs::offer(&self.data_dir, &rel);
                     wrote = true;
@@ -476,6 +480,10 @@ impl RunLog {
                         }
                         if let Some(r) = self.guide_rms {
                             l["guide_rms_arcsec"] = json!(r);
+                        }
+                        let flags = crate::frametags::of_file(&self.data_dir, &rel);
+                        if !flags.is_empty() {
+                            l["flags"] = json!(flags);
                         }
                         if self.put("frame_accepted", fields(l), Sync::Later) {
                             crate::thumbs::offer(&self.data_dir, &rel);
@@ -873,6 +881,23 @@ mod tests {
         let j = read_journal(&store.journal_path(&l.run_id)).unwrap();
         let rms: Vec<Option<f64>> = j.entries.iter().filter(|e| e.k == "frame_accepted").map(|e| e.fields.get("guide_rms_arcsec").and_then(Value::as_f64)).collect();
         assert_eq!(rms, vec![Some(0.82), None]);
+    }
+
+    #[test]
+    fn a_frame_with_tags_in_its_header_has_them_in_its_journal_line_and_a_clean_one_has_none() {
+        let (state, data) = (tmp("flags-s"), tmp("flags-d"));
+        let store = RunStore::in_state_dir(&state);
+        let mut l = start(RunStore::in_state_dir(&state), &data);
+        std::fs::create_dir_all(data.join("t1")).unwrap();
+        let f = skyctl_core::Frame::new(2, 2, skyctl_core::PixelFormat::Mono16, vec![0; 8]);
+        skyctl_capture::write_fits(&data.join("t1/frame_000001.fits"), &f, &skyctl_capture::FitsMeta { tags: vec!["focus_suspect".into(), "unguided".into()], ..Default::default() }).unwrap();
+        skyctl_capture::write_fits(&data.join("t1/frame_000002.fits"), &f, &Default::default()).unwrap();
+        l.node_started("t", None);
+        l.step_folder("t", "t1");
+        l.node_ended("t", None, "done");
+        let j = read_journal(&store.journal_path(&l.run_id)).unwrap();
+        let flags: Vec<Option<Value>> = j.entries.iter().filter(|e| e.k == "frame_accepted").map(|e| e.fields.get("flags").cloned()).collect();
+        assert_eq!(flags, vec![Some(json!(["focus_suspect", "unguided"])), None]);
     }
 
     #[test]

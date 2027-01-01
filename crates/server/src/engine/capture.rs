@@ -235,6 +235,7 @@ impl Engine {
             pointing: self.mnt.pointing.filter(|(_, at)| at.elapsed() < Duration::from_secs(60)).map(|(p, _)| p),
             focus_pos: self.focus.focuser.as_ref().map(|f| f.state.position as f64),
             focus_temp_c: self.focus.focuser.as_ref().and_then(|f| f.state.temperature_c),
+            tag_source: Some(self.hk.frame_tags.clone()),
             ..Default::default()
         }
     }
