@@ -2,7 +2,7 @@
 //!
 //! Pixels in, pulses out: no I/O, no clock (times are passed in as seconds), no engine. Written from the published description of how
 //! PHD2 finds, measures and tracks stars and corrects the mount (the idea of `AutoFind`, of `Star::Find` with a local background and a
-//! mass check, of multistar, of the Hysteresis and Resist Switch algorithms); none of PHD2's source is copied. Unverified on real star
+//! mass check, of multistar, of the Hysteresis and Resist Switch algorithms); none of PHD2's source is copied here (the algorithms themselves are ported in `crate::phd2`, each file with PHD2's notice). Unverified on real star
 //! fields: every test here runs on synthetic frames.
 //!
 //! The pieces, in the order a frame goes through them:
@@ -17,7 +17,7 @@
 //!    per axis (aggression, hysteresis, minimum move, resist switch, declination compensation).
 //! 6. [`SettleTracker`]: when has a move (a dither) settled.
 
-use crate::phd2::algo::{AlgoTrace, AxisAlgorithm, Hysteresis, ResistSwitch};
+use crate::phd2::algo::{AlgoTrace, AxisAlgorithm, Hysteresis, LowPass, LowPass2, ResistSwitch};
 use crate::phd2::output::{LimitAlert, AxisMove, Direction, MountCal, MoveOptions, MoveResult, Offset, OutputStage};
 use skyctl_core::Vec2;
 
@@ -747,8 +747,21 @@ pub enum DecMode {
     Off,
 }
 
-/// One axis's settings (PHD2's parameter names in brackets). The algorithm is chosen by `resist_switch`: Resist Switch (PHD2's default
-/// for Dec) when set, Hysteresis (its default for RA) when not.
+/// Which PHD2 algorithm an axis runs when it is not the one `resist_switch` picks (stage 2.2; the settings and the screen that choose it come
+/// in stage 2.4, so nothing in the product sets it yet).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum AxisAlgo {
+    /// Resist Switch when `resist_switch` is set, Hysteresis when not.
+    #[default]
+    Standard,
+    /// PHD2's Low-pass (`min_move_px` and `slope_weight`).
+    LowPass,
+    /// PHD2's Low-pass 2 (`min_move_px` and `aggressiveness`, a percentage).
+    LowPass2,
+}
+
+/// One axis's settings (PHD2's parameter names in brackets). The algorithm is chosen by `algorithm`; with `Standard` by `resist_switch`:
+/// Resist Switch (PHD2's default for Dec) when set, Hysteresis (its default for RA) when not.
 #[derive(Clone, Copy, Debug)]
 pub struct AxisParams {
     /// The fraction of the error to correct (PHD2: `aggression`).
@@ -764,20 +777,36 @@ pub struct AxisParams {
     pub resist_switch: bool,
     /// Resist Switch's fast switch: an error of more than three times the minimum move switches at once (PHD2: `fastSwitch`, default on).
     pub fast_switch: bool,
+    /// Low-pass or Low-pass 2 instead of the standard pair.
+    pub algorithm: AxisAlgo,
+    /// Low-pass's weight of the window's slope, 0 or more (PHD2: `slopeWeight`, default 5).
+    pub slope_weight: f64,
+    /// Low-pass 2's percentage of the computed correction that is applied, 0 or more (PHD2: `aggressiveness`, default 80).
+    pub aggressiveness: f64,
 }
 
 impl AxisParams {
     pub fn ra() -> AxisParams {
-        AxisParams { aggression: 0.7, hysteresis: 0.1, min_move_px: 0.15, max_move_px: 5.0, resist_switch: false, fast_switch: true }
+        AxisParams { aggression: 0.7, hysteresis: 0.1, min_move_px: 0.15, max_move_px: 5.0, resist_switch: false, fast_switch: true, algorithm: AxisAlgo::Standard, slope_weight: 5.0, aggressiveness: 80.0 }
     }
     pub fn dec() -> AxisParams {
-        AxisParams { aggression: 0.7, hysteresis: 0.0, min_move_px: 0.15, max_move_px: 5.0, resist_switch: true, fast_switch: true }
+        AxisParams { aggression: 0.7, hysteresis: 0.0, min_move_px: 0.15, max_move_px: 5.0, resist_switch: true, fast_switch: true, algorithm: AxisAlgo::Standard, slope_weight: 5.0, aggressiveness: 80.0 }
     }
 }
 
 /// The algorithm of an axis with these settings, set in PHD2's order.
 fn build_axis(p: &AxisParams) -> Box<dyn AxisAlgorithm> {
-    if p.resist_switch {
+    if p.algorithm == AxisAlgo::LowPass {
+        let mut a = LowPass::new();
+        a.set_param("minMove", p.min_move_px);
+        a.set_param("slopeWeight", p.slope_weight);
+        Box::new(a)
+    } else if p.algorithm == AxisAlgo::LowPass2 {
+        let mut a = LowPass2::new();
+        a.set_param("minMove", p.min_move_px);
+        a.set_param("aggressiveness", p.aggressiveness);
+        Box::new(a)
+    } else if p.resist_switch {
         let mut a = ResistSwitch::new();
         a.set_param("minMove", p.min_move_px);
         a.set_param("aggression", p.aggression);
@@ -795,12 +824,27 @@ fn build_axis(p: &AxisParams) -> Box<dyn AxisAlgorithm> {
 /// A changed setting goes to the running algorithm by PHD2's setters (which forget what PHD2 forgets: the last move of Hysteresis when the
 /// aggressiveness is set, Resist Switch's side when the minimum move is). A changed algorithm is built new.
 fn update_axis(algo: &mut Box<dyn AxisAlgorithm>, old: &AxisParams, new: &AxisParams) {
-    if old.resist_switch != new.resist_switch {
+    if old.resist_switch != new.resist_switch || old.algorithm != new.algorithm {
         *algo = build_axis(new);
         return;
     }
     if old.min_move_px != new.min_move_px {
         algo.set_param("minMove", new.min_move_px);
+    }
+    match new.algorithm {
+        AxisAlgo::LowPass => {
+            if old.slope_weight != new.slope_weight {
+                algo.set_param("slopeWeight", new.slope_weight);
+            }
+            return;
+        }
+        AxisAlgo::LowPass2 => {
+            if old.aggressiveness != new.aggressiveness {
+                algo.set_param("aggressiveness", new.aggressiveness);
+            }
+            return;
+        }
+        AxisAlgo::Standard => {}
     }
     if !new.resist_switch && old.hysteresis != new.hysteresis {
         algo.set_param("hysteresis", new.hysteresis);
@@ -1487,6 +1531,29 @@ mod tests {
         let s4 = g.step(Vec2::new(-1.0, 0.0), 0.0);
         assert!((s4.ra_move_px - 0.8 * 0.7).abs() < 1e-12);
         assert!(s4.ra_ms > 0.0, "a star on the RA- side is brought back by RA+ (West)");
+    }
+
+    /// Low-pass and Low-pass 2 run the whole guider as PHD2 runs them: the first frames of Low-pass 2 are the attenuated error, Low-pass never
+    /// exceeds the error and nothing moves under the minimum move; a change of algorithm builds the new one and a change of a value goes to the setter.
+    #[test]
+    fn low_pass_and_low_pass_2_run_in_the_guider() {
+        let mut ra = AxisParams { min_move_px: 0.2, algorithm: AxisAlgo::LowPass2, aggressiveness: 50.0, ..AxisParams::ra() };
+        let mut g = StarGuide::new(square_cal(), GuideParams { ra, faithful: true, ..GuideParams::default() });
+        let s1 = g.step(Vec2::new(1.0, 0.0), 0.0);
+        assert_eq!((s1.ra_error_px, s1.ra_move_px), (-1.0, -0.5), "{s1:?}");
+        assert_eq!(s1.trace.ra.window, Some(1));
+        let s2 = g.step(Vec2::new(0.1, 0.0), 0.0);
+        assert_eq!((s2.ra_move_px, s2.ra_ms), (0.0, 0.0), "under the minimum move");
+        // the value changes in place, the algorithm is replaced
+        let old = ra;
+        ra.aggressiveness = 100.0;
+        g.set_params(GuideParams { ra, faithful: true, ..GuideParams::default() });
+        assert_eq!(g.step(Vec2::new(1.0, 0.0), 0.0).ra_move_px, -1.0);
+        ra = AxisParams { algorithm: AxisAlgo::LowPass, slope_weight: 5.0, ..old };
+        g.set_params(GuideParams { ra, faithful: true, ..GuideParams::default() });
+        let s = g.step(Vec2::new(1.0, 0.0), 0.0);
+        assert!(s.ra_move_px.abs() <= 1.0 && s.ra_move_px < 0.0, "{s:?}");
+        assert_eq!(s.trace.ra.window, Some(10), "Low-pass keeps a window of ten");
     }
 
     #[test]

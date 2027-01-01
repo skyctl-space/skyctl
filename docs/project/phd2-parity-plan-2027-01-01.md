@@ -147,7 +147,7 @@ Two simulators, for two questions:
 | PR | Content | Depends on |
 |---|---|---|
 | **2.1** the trait, Hysteresis, Resist Switch, output stage | `phd2/algo/{mod,hysteresis,resist_switch,identity}.rs`, `phd2/output.rs` (angle transform, `floor(x + 0.5)`, no minimum pulse, cap per axis in ms, the limit counter and its alert after 5 capped moves in one direction, Dec mode applied after the algorithm with the algorithm keeping its unclipped output); `StarGuide` uses them; `GuideStep` carries the trace; the guide log writes PHD2's exact `RAGuideDistance`/`DECGuideDistance`. The legacy 5 px cap and 20 ms minimum move to the safety layer (section 8). **Defaults unchanged in this PR** except where the algorithm needs them (stage 5 changes the numbers). | 1.2, 1.3 |
-| **2.2** LowPass2 and LowPass | `stats.rs` with PHD2's running sums added and subtracted in PHD2's order (a recomputed fit differs in the last bits); LowPass's median of 11 | 2.1 |
+| **2.2** LowPass2 and LowPass (built: PR "PHD2 parity 2.2") | `stats.rs` with PHD2's running sums added and subtracted in PHD2's order (a recomputed fit differs in the last bits); LowPass's median of 11 | 2.1 |
 | **2.3** ZFilter | `zfilter.rs` with the filter design (bilinear transform with pre-warp, Bessel or Butterworth by `4 x expFactor < 6`), the complex-division emulation, rebuilding and resetting on a parameter change | 2.1 |
 | **2.4** algorithm choice per axis | settings v2 (section 9), the API (`PUT /api/guide/settings` accepts `ra.algorithm`, `dec.algorithm` and their parameters, PHD2's names and ranges), the engine wiring, `docs/reference/api.md`, api-shapes goldens; UI after the mockup (section 10) | 2.1 to 2.3, mockup M1 |
 

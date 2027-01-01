@@ -2,7 +2,8 @@
 //
 // Ported from PHD2 (https://github.com/OpenPHDGuiding/phd2, commit 9174a18034f2423a5365bffea421b282a08f280c, BSD-3-Clause):
 // src/guide_algorithm.cpp and .h (the base class: the parameter interface), src/guide_algorithm_identity.cpp,
-// src/guide_algorithm_hysteresis.cpp and src/guide_algorithm_resistswitch.cpp. Copyright (c) 2006-2010 Craig Stark,
+// src/guide_algorithm_hysteresis.cpp and src/guide_algorithm_resistswitch.cpp (stage 2.2: src/guide_algorithm_lowpass.cpp and
+// src/guide_algorithm_lowpass2.cpp). Copyright (c) 2006-2010 Craig Stark,
 // (c) 2012 Bret McKee, (c) 2013-2019 Open PHD Guiding development team.
 //
 // Redistribution and use in source and binary forms, with or without modification, are permitted provided that the conditions of
@@ -15,7 +16,7 @@
 // What is changed: Rust, no wxWidgets (no profile, no dialogs, no Debug log), the parameter setters keep PHD2's ranges and what
 // they do when a value is refused (a default or a clip, the error returned), and the state a test reads is `trace()`.
 
-//! The per-axis guide algorithms: a number of pixels in, a number of pixels out (PHD2's `GuideAlgorithm::result`).
+//! The per-axis guide algorithms (Identity, Hysteresis, Resist Switch, Low-pass and Low-pass 2): a number of pixels in, a number of pixels out (PHD2's `GuideAlgorithm::result`).
 //!
 //! The input is the star's distance from the lock position along one mount axis, in PHD2's sign (the move the mount has to make);
 //! the output is the part of it to correct. Units are image pixels throughout; the output stage ([`super::output`]) turns the output
@@ -23,10 +24,14 @@
 
 pub mod hysteresis;
 pub mod identity;
+pub mod lowpass;
+pub mod lowpass2;
 pub mod resist_switch;
 
 pub use hysteresis::Hysteresis;
 pub use identity::Identity;
+pub use lowpass::LowPass;
+pub use lowpass2::LowPass2;
 pub use resist_switch::ResistSwitch;
 
 use super::mutant::Mutant;
@@ -78,6 +83,10 @@ pub struct AlgoTrace {
     /// Resist Switch: the last step switched the side (`switched_fast` when a large excursion forced it).
     pub switched: bool,
     pub switched_fast: bool,
+    /// LowPass and LowPass2: how many entries the window holds after the step.
+    pub window: Option<usize>,
+    /// LowPass2: corrections in a row that were cut to the input (`m_rejects`).
+    pub rejects: Option<u32>,
 }
 
 pub trait AxisAlgorithm: Send + std::fmt::Debug {

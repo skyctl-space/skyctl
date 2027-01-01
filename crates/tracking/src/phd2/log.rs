@@ -116,6 +116,15 @@ impl AlgoSpec {
                 }
                 _ => AlgoKind::Unsupported(self.name.clone()),
             },
+            // PHD2's class names, and what `GetSettingsSummary` prints: `Slope weight = 5.000, Minimum move = 0.200`, `Aggressiveness = 80.000, ...`
+            "lowpass" => match (self.num("slope weight"), self.num("minimum move")) {
+                (Some(slope_weight), Some(min_move)) => AlgoKind::LowPass { slope_weight, min_move },
+                _ => AlgoKind::Unsupported(self.name.clone()),
+            },
+            "lowpass2" => match (self.num("aggressiveness"), self.num("minimum move")) {
+                (Some(aggressiveness), Some(min_move)) => AlgoKind::LowPass2 { aggressiveness, min_move },
+                _ => AlgoKind::Unsupported(self.name.clone()),
+            },
             "identity" => AlgoKind::Identity,
             _ => AlgoKind::Unsupported(self.name.clone()),
         }
@@ -128,7 +137,10 @@ pub enum AlgoKind {
     Identity,
     Hysteresis { hysteresis: f64, aggression: f64, min_move: f64 },
     ResistSwitch { aggression: f64, min_move: f64, fast_switch: bool },
-    /// Predictive PEC, LowPass, LowPass2, ZFilter and anything unknown: the log cannot be replayed on this axis yet.
+    /// `slope_weight` as printed, `aggressiveness` in percent as printed (80 is 80 %).
+    LowPass { slope_weight: f64, min_move: f64 },
+    LowPass2 { aggressiveness: f64, min_move: f64 },
+    /// Predictive PEC, ZFilter and anything unknown: the log cannot be replayed on this axis yet.
     Unsupported(String),
 }
 
@@ -652,6 +664,15 @@ Guiding Ends at 2017-02-18 21:07:41\n";
         let Item::Drop(d) = &s.items[3] else { panic!() };
         assert_eq!((d.frame, d.error_code, d.reason.as_str()), (3, 3, "Star lost - low mass"));
         assert!(matches!(s.items[4], Item::Event(Event::Dither { .. })));
+    }
+
+    #[test]
+    fn lowpass_and_lowpass2_are_read_from_the_header_lines() {
+        let lp = AlgoSpec { name: "Lowpass".into(), params: vec![("Slope weight".into(), "5.000".into()), ("Minimum move".into(), "0.200".into())] };
+        assert_eq!(lp.kind(), AlgoKind::LowPass { slope_weight: 5.0, min_move: 0.2 });
+        let lp2 = AlgoSpec { name: "Lowpass2".into(), params: vec![("Aggressiveness".into(), "80.000".into()), ("Minimum move".into(), "0.200".into())] };
+        assert_eq!(lp2.kind(), AlgoKind::LowPass2 { aggressiveness: 80.0, min_move: 0.2 });
+        assert!(matches!(AlgoSpec { name: "Lowpass2".into(), params: vec![] }.kind(), AlgoKind::Unsupported(_)));
     }
 
     #[test]

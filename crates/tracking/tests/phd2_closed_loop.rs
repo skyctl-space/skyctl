@@ -18,7 +18,7 @@
 use sha2::{Digest, Sha256};
 use skyctl_core::Vec2;
 use skyctl_tracking::simguide::{phd2_scenarios, Phd2Scenario, Rng, SimGuideCamera};
-use skyctl_tracking::phd2::algo::{AxisAlgorithm, Hysteresis, ResistSwitch};
+use skyctl_tracking::phd2::algo::{AxisAlgorithm, Hysteresis, LowPass, LowPass2, ResistSwitch};
 use skyctl_tracking::phd2::output::{Direction, MountCal, MoveOptions, MoveResult, Offset, OutputStage};
 use skyctl_tracking::starguide::{DecMode, GuideParams, Settle, SettleTracker, StarCalibration, StarGuide, StarTracker, TrackParams};
 use std::fmt::Write as _;
@@ -310,6 +310,24 @@ fn ported_trace(text: &str) -> String {
     run_world(text, Driver::Ported(a, b, OutputStage::new(2500, 2500, DecMode::Both)))
 }
 
+/// PHD2's Low-pass or Low-pass 2 on both axes (min move 0.15, slope weight 5 / aggressiveness 80), as `world.cpp`'s `lowpass` and `lowpass2`.
+fn lowpass_trace(text: &str, which: &str) -> String {
+    let make = || -> Box<dyn AxisAlgorithm> {
+        if which == "lowpass" {
+            let mut a = LowPass::new();
+            a.set_param("minMove", 0.15);
+            a.set_param("slopeWeight", 5.0);
+            Box::new(a)
+        } else {
+            let mut a = LowPass2::new();
+            a.set_param("minMove", 0.15);
+            a.set_param("aggressiveness", 80.0);
+            Box::new(a)
+        }
+    };
+    run_world(text, Driver::Ported(make(), make(), OutputStage::new(2500, 2500, DecMode::Both)))
+}
+
 /// The compact pulses file of the C++ world's trace (`phd2-ms/<scenario>.txt`): frame, RA ms, Dec ms.
 fn compact_of(cph: &str) -> String {
     let mut compact = String::from("# PHD2's pulses in the lockstep world: frame,ra_ms,dec_ms (positive RA+ / Dec+ as the world's sign)\n");
@@ -491,6 +509,35 @@ fn the_ported_algorithms_are_phd2_in_the_world() {
     }
 }
 
+/// `tests/phd2/world/expected-lowpass.txt` (stage 2.2): `scenario lowpass-sha256 lowpass2-sha256`, the SHA-256 of the whole trace of PHD2's
+/// Low-pass and Low-pass 2 in the C++ world, for all sixty scenarios.
+fn read_expected_lowpass() -> std::collections::BTreeMap<String, (String, String)> {
+    let text = std::fs::read_to_string(world_dir().join("expected-lowpass.txt")).expect("tests/phd2/world/expected-lowpass.txt");
+    text.lines()
+        .filter(|l| !l.starts_with('#') && !l.trim().is_empty())
+        .map(|l| {
+            let f: Vec<&str> = l.split_whitespace().collect();
+            assert_eq!(f.len(), 3, "{l}");
+            (f[0].to_string(), (f[1].to_string(), f[2].to_string()))
+        })
+        .collect()
+}
+
+/// Low-pass and Low-pass 2 in the lockstep world write PHD2's trace to the last bit (the whole trace, every kind of disturbance, the flips, the
+/// lost frames, the resets, the cap), sixty scenarios each.
+#[test]
+fn the_ported_lowpass_algorithms_are_phd2_in_the_world() {
+    let exp = read_expected_lowpass();
+    assert_eq!(exp.len(), 60);
+    for (name, kind, seed) in all_scenarios() {
+        let text = scenario_text(&kind, seed);
+        for (which, want) in [("lowpass", &exp[&name].0), ("lowpass2", &exp[&name].1)] {
+            let tr = lowpass_trace(&text, which);
+            assert_eq!(&sha(&tr), want, "{name} {which}: differs from PHD2's (first lines: {})", tr.lines().take(3).collect::<Vec<_>>().join(" | "));
+        }
+    }
+}
+
 /// Regenerates or checks everything against PHD2's own code: needs `tools/phd2-golden/build.sh` (or run `tools/phd2-golden/world.sh`).
 /// `PHD2_WORLD_UPDATE=1` rewrites `tests/phd2/world/expected.txt` and `phd2-ms/`.
 #[test]
@@ -534,6 +581,28 @@ fn world_against_cpp() {
     }
     if update {
         std::fs::write(dir.join("expected.txt"), out).unwrap();
+    }
+    // stage 2.2: Low-pass and Low-pass 2 on both axes
+    let mut lp = String::from("# scenario lowpass-sha256 lowpass2-sha256: the whole trace of PHD2's Low-pass and Low-pass 2 (both axes) in the C++ world; the Rust ports must write the same text.\n");
+    let old_lp = if update { Default::default() } else { read_expected_lowpass() };
+    for (name, kind, seed) in all_scenarios() {
+        let text = scenario_text(&kind, seed);
+        let mut shas = vec![];
+        for cfg in ["lowpass", "lowpass2"] {
+            use std::io::Write;
+            let mut c = std::process::Command::new(&bin).arg(cfg).stdin(std::process::Stdio::piped()).stdout(std::process::Stdio::piped()).spawn().unwrap();
+            c.stdin.take().unwrap().write_all(text.as_bytes()).unwrap();
+            let cpp = String::from_utf8(c.wait_with_output().unwrap().stdout).unwrap();
+            assert_eq!(cpp, lowpass_trace(&text, cfg), "{name} {cfg}: the Rust port differs from PHD2's harness");
+            shas.push(sha(&cpp));
+        }
+        if !update {
+            assert_eq!((&old_lp[&name].0, &old_lp[&name].1), (&shas[0], &shas[1]), "{name}: PHD2's trace changed");
+        }
+        let _ = writeln!(lp, "{name} {} {}", shas[0], shas[1]);
+    }
+    if update {
+        std::fs::write(dir.join("expected-lowpass.txt"), lp).unwrap();
     }
 }
 
@@ -589,6 +658,11 @@ impl LegacyGuide {
 
 /// `legacy`: the frozen guider; otherwise the guider of the crate.
 fn image_run_with(sc: &Phd2Scenario, seed: u64, measure_s: f64, dither: bool, guided: bool, legacy: bool) -> Metrics {
+    image_run_params(sc, seed, measure_s, dither, guided, legacy, GuideParams::default())
+}
+
+/// The same with the settings of the guider given (the algorithm of each axis).
+fn image_run_params(sc: &Phd2Scenario, seed: u64, measure_s: f64, dither: bool, guided: bool, legacy: bool, params: GuideParams) -> Metrics {
     let cfg = sc.config(seed);
     let scale = cfg.scale();
     let dec = cfg.dec_deg;
@@ -598,7 +672,7 @@ fn image_run_with(sc: &Phd2Scenario, seed: u64, measure_s: f64, dither: bool, gu
     let first = cam.expose(exp);
     let mut tracker = StarTracker::lock_on(cam.width(), cam.height(), &first, TrackParams::default()).expect("a star to lock on");
     let origin = cam.offset_at(cam.time() - exp / 2.0);
-    let mut guide = StarGuide::new(cal, GuideParams::default());
+    let mut guide = StarGuide::new(cal, params);
     let mut old = LegacyGuide::new(cal);
     let start_s = 60.0;
     let (mut sa, mut sd, mut n) = (0.0, 0.0, 0usize);
@@ -719,6 +793,28 @@ fn image_world_against_the_legacy_baseline() {
         std::fs::write(p, &table).unwrap();
     }
     assert!(worse.is_empty(), "worse than the legacy baseline by more than 5 %: {worse:?}");
+}
+
+/// Stage 2.2: the image world with PHD2's Low-pass and Low-pass 2 on both axes, beside the standard pair (Hysteresis RA, Resist Switch Dec), same seed.
+/// Report mode: it writes the table and asserts only that every run finished (the numbers are in `image-stage2.md`).
+/// `PHD2_BASELINE_OUT=<file> cargo test --release -p skyctl-tracking --test phd2_closed_loop image_world_lowpass -- --ignored --nocapture`
+#[test]
+#[ignore = "about a minute in release: the numbers for the PR body"]
+fn image_world_lowpass() {
+    use skyctl_tracking::starguide::{AxisAlgo, AxisParams};
+    let mk = |a: AxisAlgo| GuideParams { ra: AxisParams { algorithm: a, ..AxisParams::ra() }, dec: AxisParams { algorithm: a, ..AxisParams::dec() }, ..GuideParams::default() };
+    let mut table = String::from("| scenario | standard total RMS \" | Low-pass total RMS \" | Low-pass 2 total RMS \" | standard RA / Dec \" | Low-pass RA / Dec \" | Low-pass 2 RA / Dec \" | standard pulses/min | Low-pass pulses/min | Low-pass 2 pulses/min | unguided total RMS \" |\n|---|---|---|---|---|---|---|---|---|---|---|\n");
+    for sc in phd2_scenarios() {
+        let run = |p: GuideParams| image_run_params(&sc, 1, 600.0, true, true, false, p);
+        let (st, lp, lp2) = (run(GuideParams::default()), run(mk(AxisAlgo::LowPass)), run(mk(AxisAlgo::LowPass2)));
+        let un = image_run(&sc, 1, 600.0, false, false);
+        assert!(lp.total_rms.is_finite() && lp2.total_rms.is_finite(), "{}", sc.name);
+        let _ = writeln!(table, "| {} | {:.2} | {:.2} | {:.2} | {:.2} / {:.2} | {:.2} / {:.2} | {:.2} / {:.2} | {:.1} | {:.1} | {:.1} | {:.2} |", sc.name, st.total_rms, lp.total_rms, lp2.total_rms, st.ra_rms, st.dec_rms, lp.ra_rms, lp.dec_rms, lp2.ra_rms, lp2.dec_rms, st.pulses_per_min, lp.pulses_per_min, lp2.pulses_per_min, un.total_rms);
+    }
+    println!("{table}");
+    if let Ok(p) = std::env::var("PHD2_BASELINE_OUT") {
+        std::fs::write(p, &table).unwrap();
+    }
 }
 
 /// The stage-1 baseline: the guider of the crate on every scenario of the table, 10 minutes after a 60 s start, seed 1 (and a dither at 60 % of the run).
