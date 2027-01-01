@@ -58,6 +58,7 @@ test('the mount panel sets a park position, parks after the question and unparks
 })
 
 test('the search for the target is greyed with its reason, asks before it moves and stops at once', async ({ page }) => {
+  await page.request.post('/api/camera/close') // an earlier test may have left the camera open
   await page.request.post('/api/mount/connect', { data: { driver: 'simulator' } })
   await page.request.put('/api/site', { data: { latitude: 20, longitude: -100 } })
   await open(page, 'mount')
