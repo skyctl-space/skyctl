@@ -1,0 +1,11 @@
+# name file first last  (verbatim line ranges of PHD2 at the pinned commit; see extract.sh)
+pixscale src/myframe.h 732 735
+degrad src/image_math.h 102 128
+mountstructs src/mount.h 59 123
+spiraldecl src/myframe.h 102 110
+spiral src/myframe.cpp 2017 2068
+calstepmin src/calstep_dialog.cpp 45 45
+calstep src/calstep_dialog.cpp 208 241
+scopeconsts src/scope.cpp 57 60
+scopelimit src/scope.cpp 68 68
+calcheck src/scope.cpp 890 1007

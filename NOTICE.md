@@ -7,7 +7,7 @@ SkyCtl's own code is MIT: the engine, the server, the web interface (all of `web
 - The camera, filter wheel and focuser SDK libraries in `/opt/skyctl/lib/` (ZWO, Player One, ToupTek, QHY, SVBONY) and QHY's firmware files, which travel in the packages `skyctl-driver-zwo`, `-playerone`, `-toupcam`, `-qhy` and `-svbony` (one per maker, each with its own licence or notice under `/usr/share/doc/<package>/`, [ADR 0090](docs/adr/0090-the-vendor-libraries-are-packages-of-their-own-one-per-vendor.md)): proprietary, redistributed as described in their own sections here and in [ADR 0043](docs/adr/0043-bundle-zwo-sdk-libraries.md) and [ADR 0055](docs/adr/0055-qhy-cameras-filter-wheels-and-focuser.md). ToupTek's, QHY's and SVBONY's SDKs have no licence text.
 - The sky data in `/opt/skyctl/sky/` (see "Sky data" below): the star files (ESA Hipparcos and Tycho-2, CC BY-NC 3.0 IGO) and the DSS2 pictures (CC BY-NC-SA) are for non-commercial use only; OpenNGC is CC BY-SA 4.0; the all-sky picture is CC BY-SA 3.0 IGO; and so on, one file each.
 - The manufacturers' product photos in `web/public/devices`.
-- Every dependency under its own licence (checked by `scripts/check-licences.mjs`), and the code ported from Vidoxide (MIT, its own copyright, below).
+- Every dependency under its own licence (checked by `scripts/check-licences.mjs`), the code ported from Vidoxide (MIT, its own copyright, below), and PHD2 (BSD-3-Clause, below).
 
 ## Vidoxide (MIT)
 
@@ -21,6 +21,12 @@ SkyCtl's own code is MIT: the engine, the server, the web interface (all of `web
 | `crates/tracking/src/guiding.rs` | `guiding.rs` | Direction maths and guide loop kept; timing restructured as pure state machines; automatic calibration is new |
 | `crates/capture/src/ser.rs` | `output/ser.rs` | Timestamp trailer, standard signature, tests |
 | `crates/core/src/camera.rs` | `camera/mod.rs` | Control model simplified to a list of `ControlDesc` |
+
+## PHD2 (BSD-3-Clause)
+
+<https://github.com/OpenPHDGuiding/phd2>, commit `9174a180`. Copyright (c) 2006-2010 Craig Stark; (c) 2012 Bret McKee; (c) 2013-2019 Open PHD Guiding development team; (c) 2013-2020 Bruce Waddington; (c) 2014-2017 Max Planck Society; (c) 2018 Ken Self. Licence text: `LICENSE.phd2`. The star guider's axis algorithms, output stage, calibration checks, smart min move, spiral dither and subframe rule in `crates/tracking/src/phd2/` are ported from PHD2's `src/guide_algorithm*.cpp`, `guiding_stats.cpp`, `zfilterfactory.cpp` (itself based on A. J. Fisher's mkfilter; SkyCtl derives its own filter coefficients and uses no mkfilter code), `mount.cpp`, `scope.cpp`, `calstep_dialog.cpp`, `guiding_assistant.cpp`, `myframe.cpp` and `guider.cpp`. The test fixtures in `crates/tracking/tests/phd2/logs/` are guide logs from PHD2's repository. The golden-vector harness in `tools/phd2-golden/` compiles PHD2's files, fetched at that commit and never committed. SkyCtl is not affiliated with or endorsed by the PHD2 project.
+
+**In progress** ([the plan](docs/project/phd2-parity-plan-2027-01-01.md)): so far only the harness in `tools/phd2-golden/` exists. It is a developer and test tool that is not shipped in any package; no file of PHD2's is yet ported into the product or committed. This section is completed with a table of each SkyCtl file and what it derives from, as the Vidoxide table does, when the first ported file is merged.
 
 ## Other references (no code copied)
 
