@@ -98,7 +98,12 @@ export function calibrationLine(status: Status | null): string {
 function FlatDarkLine({ f }: { f: LibraryFile }) {
   const d = f.flat_dark
   if (d?.file && d.match === 'exact') return <div className="hint-text" data-testid="flat-dark-line">{t('calibrationmodal.flat_dark_matches_file_it', { file: baseName(d.file) })}</div>
-  if (d?.file) return <div className="hint-text" data-testid="flat-dark-line">{t('calibrationmodal.flat_dark_none_that_fits', { file: baseName(d.file), differs: d.differs.join(', ') })}</div>
+  if (d?.file) return (
+    <div className="hint-text" data-testid="flat-dark-line">
+      {t('calibrationmodal.flat_dark_none_that_fits', { file: baseName(d.file), differs: d.differs.join(', ') })}
+      {d.differs.includes('exposure') && <span data-testid="flat-dark-hint"> {t('calibrationmodal.flat_dark_take_some')}</span>}
+    </div>
+  )
   return <div className="hint-text" data-testid="flat-dark-line">{t('calibrationmodal.flat_dark_none_the_flat')}</div>
 }
 

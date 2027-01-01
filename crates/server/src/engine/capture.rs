@@ -1102,6 +1102,7 @@ impl Engine {
                                 st.dark_gain = Some(d.gain);
                             }
                             self.save_flat_choice();
+                            self.notice_key("info", "notice.the_dark_is_applied_to_the_live_view", &[]);
                         }
                         let sc = self.sidecar("darks", json!({ "frames": d.frames, "exposure_us": d.exposure_us, "gain": d.gain, "master": rel_png, "calibration_key": self.cal_key(), "flat_for": d.flat_for }));
                         self.write_sidecar(&d.stem, &sc);
