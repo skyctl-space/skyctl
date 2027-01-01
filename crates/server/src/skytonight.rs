@@ -379,7 +379,7 @@ fn tonight_answer(sky: &Sky, site: Site, t0: f64, a: &Ask, horizon: &Horizon) ->
     }
     let illuminated = moon_phase(t0 + 43200.0).illuminated;
     let moon = Target::Body(Body::Moon);
-    let mut found: Vec<(f64, Core, &Object, Target)> = found
+    let mut found: Vec<(f64, Core, &Object, Target, f64)> = found
         .into_iter()
         .map(|(c, o, target)| {
             let t = c.best.map_or(t0 + 43200.0, |b| b.0);
@@ -387,7 +387,7 @@ fn tonight_answer(sky: &Sky, site: Site, t0: f64, a: &Ask, horizon: &Horizon) ->
             // the sky's own discount (#1391): zero, and the Moon's penalty untouched to the bit, when the darkness is not set
             let lp = skyctl_sky::darkness::penalty(a.sky, moon_sensitivity(o.kind), o.mag, o.major_arcmin, o.minor_arcmin);
             let penalty = skyctl_sky::darkness::combine(penalty, lp);
-            (ranked_half_hours(c.hours, penalty), c, o, target)
+            (ranked_half_hours(c.hours, penalty), c, o, target, lp)
         })
         .collect();
     found.sort_by(|a, b| {
@@ -403,8 +403,12 @@ fn tonight_answer(sky: &Sky, site: Site, t0: f64, a: &Ask, horizon: &Horizon) ->
         .iter()
         .skip(a.offset)
         .take(a.limit)
-        .map(|(_, c, o, target)| {
+        .map(|(_, c, o, target, lp)| {
             let mut r = row_json(&o.id, &o.name, o.kind, o.mag, *target, site, t0, c, a.min_hours, true);
+            // only when the sky is set (#1391), so that an answer without it is the answer there always was: how much the sky takes off this object, 0 to 1
+            if a.sky.is_set() {
+                r["sky_penalty"] = json!((lp * 100.0).round() / 100.0);
+            }
             r["source"] = json!(if o.source == Source::User { "user" } else { "catalogue" });
             r["ra_hours"] = json!(o.ra_hours.map(|v| (v * 1e6).round() / 1e6));
             r["dec_deg"] = json!(o.dec_deg.map(|v| (v * 1e5).round() / 1e5));

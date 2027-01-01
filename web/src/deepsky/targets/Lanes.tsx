@@ -41,7 +41,9 @@ function Ground({ ax, dark, now }: { ax: Axis; dark: Span[]; now: number | null 
   </>
 }
 
-export function Lanes({ ax, night, dark, now, tz, doc, check, free, list, cards, minAlt, selected, onPick, horizon, scope, others }: {
+export function Lanes({ sky, ax, night, dark, now, tz, doc, check, free, list, cards, minAlt, selected, onPick, horizon, scope, others }: {
+  /** the sky the ranking used ("suburb"), null when the site's darkness is not set */
+  sky?: string | null
   ax: Axis; night: Night | null; dark: Span[]; now: number | null; tz?: string; doc: PlanDoc | null; check: CheckDoc | null; free: Span[]
   list: Candidate[]; cards: Map<string, ObjectAnswer>; minAlt: number | null; selected: string | null; onPick: (id: string) => void; horizon: Point[]
   /** several scopes (ADR 0093): this night's scope, and each other one's night on the same axis */
@@ -102,13 +104,16 @@ export function Lanes({ ax, night, dark, now, tz, doc, check, free, list, cards,
           const lastDark = dark.length ? dark[dark.length - 1].b : null
           const before = end ? hidden.find((s) => s.b <= end.a + 60) : null
           const after = end ? hidden.find((s) => s.a >= end.b - 60) : null
-          const score = !v ? '' : fits && fits.b - fits.a >= 1800 && !near ? t('targets.fits', { time: hours(fits.b - fits.a) })
+          // a row the sky pushed down says so, in amber (#1391): the Moon's own words come first
+          const faint = !!sky && (c.row?.sky_penalty ?? 0) > 0.5
+          const score = !v ? '' : fits && fits.b - fits.a >= 1800 && !near && !faint ? t('targets.fits', { time: hours(fits.b - fits.a) })
             : near ? t('targets.moon_sep', { sep: String(Math.round(sep!)) })
+              : faint ? t('targets.faint_sky', { sky: sky! })
               : before ? t('limits.score_until', { stretch: stretch(before.a), time: clock(before.b, tz) })
               : after ? t('limits.score_at', { stretch: stretch(after.a), time: clock(after.a, tz) })
               : !end ? t('targets.not_tonight')
                 : lastDark != null && end.b < lastDark - 1800 ? t('targets.ends', { time: clock(end.b, tz) }) : hours(end.b - end.a)
-          const tone = score && fits && fits.b - fits.a >= 1800 && !near ? 'ok' : near ? 'warn' : ''
+          const tone = score && fits && fits.b - fits.a >= 1800 && !near && !faint ? 'ok' : near || faint ? 'warn' : ''
           const n = doc ? doc.form.targets.findIndex((x) => x.object.id === c.id) + 1 : 0
           return (
             <li key={c.id}>
