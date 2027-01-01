@@ -23,6 +23,13 @@ pub struct Entry {
     pub seconds: u64,
     #[serde(default)]
     pub starts: u32,
+    /// The version first ran while the clock was not set by a time server (a box with no clock battery starts on its image's date): `first_seen` waits
+    /// until the clock is right and is then worked out from the time the version has run.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub first_pending: bool,
+    /// The same for `left`.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub left_pending: bool,
     /// An install of this version that did not come up (UTC, the helper's reason, whether the old version is back)
     #[serde(default)]
     pub failed: Option<Failed>,
@@ -45,6 +52,10 @@ pub struct Check {
     /// the helper's code for `failed`
     #[serde(default)]
     pub error: Option<String>,
+}
+
+fn is_false(b: &bool) -> bool {
+    !*b
 }
 
 fn yes() -> bool {
@@ -106,20 +117,56 @@ impl History {
         self.save();
     }
 
-    /// The server started as `current`: it has been seen, it started once more, and every other version that was running is left.
-    pub fn started(&mut self, current: &Ver, now: &str) {
+    /// The server started as `current`: it has been seen, it started once more, and every other version that was running is left. With a clock that
+    /// is not trusted (`synced` false) no date is written: the entry waits for `settle_clock`.
+    pub fn started(&mut self, current: &Ver, now: &str, synced: bool) {
         let key = current.to_string();
         for (k, e) in self.data.versions.iter_mut() {
-            if *k != key && e.first_seen.is_some() && e.left.is_none() {
-                e.left = Some(now.to_string());
+            if *k != key && (e.first_seen.is_some() || e.first_pending) && e.left.is_none() && !e.left_pending {
+                if synced {
+                    e.left = Some(now.to_string());
+                } else {
+                    e.left_pending = true;
+                }
             }
         }
         let e = self.data.versions.entry(key).or_default();
-        e.first_seen.get_or_insert_with(|| now.to_string());
+        if e.first_seen.is_none() && !e.first_pending {
+            if synced {
+                e.first_seen = Some(now.to_string());
+            } else {
+                e.first_pending = true;
+            }
+        }
         e.left = None;
+        e.left_pending = false;
         e.starts = e.starts.saturating_add(1);
         self.data.v = 1;
         self.save();
+    }
+
+    /// The clock is right now (`now`, UTC, RFC 3339): the dates that waited are written. A version's first run is `now` minus the time it has run; a
+    /// leaving is `now` minus `since_start_s`, the time this process has run.
+    pub fn settle_clock(&mut self, now: &str, since_start_s: u64) {
+        let Ok(t) = chrono::DateTime::parse_from_rfc3339(now) else { return };
+        let at = |back: u64| (t - chrono::Duration::seconds(back.min(i64::MAX as u64 / 4) as i64)).with_timezone(&chrono::Utc).to_rfc3339_opts(chrono::SecondsFormat::Secs, true);
+        let mut changed = false;
+        for e in self.data.versions.values_mut() {
+            if e.first_pending {
+                e.first_seen = Some(at(e.seconds));
+                e.first_pending = false;
+                changed = true;
+            }
+            if e.left_pending {
+                e.left = Some(at(since_start_s));
+                e.left_pending = false;
+                changed = true;
+            }
+        }
+        if changed {
+            self.data.v = 1;
+            self.save();
+        }
     }
 
     pub fn set_look_daily(&mut self, on: bool) {

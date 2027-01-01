@@ -7,7 +7,7 @@
 
 ## Connect the mount
 
-Choose the **driver**: *zwo* (the AM3 and AM5 family), *ioptron* (CEM70 series and relatives, the HAE69C), *onstep*, *skywatcher* or *simulator*.
+Choose the **driver**: *zwo* (the AM3 and AM5 family), *ioptron* (CEM70 series and relatives, the HAE69C), *onstep*, *skywatcher* or *simulator* (the simulator is listed only while **Show simulators** is ticked, see [Camera](camera.md)).
 
 - **ZWO:** choose USB cable or Bluetooth (Bluetooth is not supported in the [Windows app](windows.md#mounts)). For Bluetooth, close the ZWO phone app first and press the mount's pairing button, then use *Scan for mounts* and pick the mount in the list. See [Troubleshooting](troubleshooting.md#mount-bluetooth-does-not-connect).
 - **USB (either brand):** press **Find my mount**. It asks each serial port a read-only question of each protocol and names the model that answered (a ZWO mount, or an iOptron one such as `iOptron HAE69C`); pick it and connect. If nothing answers, switch the mount on, check the cable, and pick the driver by hand. A device path can also be typed.

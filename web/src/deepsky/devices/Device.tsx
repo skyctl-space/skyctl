@@ -3,6 +3,7 @@ import { api, Status } from '../../api'
 import { onWindows } from '../../platform'
 import { MountConnect } from '../../components/AimTab'
 import { ErrorLine, ToneIcon, useAction, useAgainWhileEmpty } from '../../components/ui'
+import { ShowSimulators, useShowSimulators, visibleDevices } from '../../components/simulators'
 import { t } from '../../i18n'
 
 /** One kind of equipment: where it is listed, connected and disconnected, and what is connected now. Nothing here moves anything. */
@@ -25,30 +26,25 @@ export const KINDS: Record<Kind['id'], Kind> = {
 
 interface Found { driver: string; id: string; name: string }
 
-/** Whether the box runs on the simulators: something simulated is connected, or nothing real is (a development box). */
-export function runsSimulators(s: Status | null, list: Found[]): boolean {
-  const connected = [s?.camera?.name, s?.guide_camera?.name, s?.mount?.info, s?.focuser?.name, s?.filter_wheel?.name, s?.rotator?.name, s?.flat_cover?.name].filter((x): x is string => !!x)
-  const simulated = connected.some((x) => /^simulated\b/i.test(x))
-  return simulated || (connected.length === 0 && !list.some((d) => d.driver !== 'simulator'))
-}
-
 /** The camera and the mount are not let go while they are working. */
 const busy = (k: Kind, s: Status) => (k.id === 'camera' || k.id === 'mount') && (s.capture.state !== 'idle' || s.guiding.state !== 'off')
 
-function Connect({ kind, status }: { kind: Kind; status: Status }) {
+function Connect({ kind }: { kind: Kind }) {
   const { err, busy: going, run } = useAction()
   const [list, setList] = useState<Found[] | null>(null)
   const rescan = () => run(async () => setList(await api<Found[]>('GET', kind.list!)))
   useEffect(() => { void rescan() }, []) // eslint-disable-line react-hooks/exhaustive-deps
-  useAgainWhileEmpty(list?.length === 0, () => { void api<Found[]>('GET', kind.list!).then(setList).catch(() => {}) })
-  // a box with real gear does not offer the simulators (they are for development and tests)
-  const shown = list && (kind.id !== 'camera' || runsSimulators(status, list) ? list : list.filter((d) => d.driver !== 'simulator'))
+  // simulators are hidden unless the box says "Show simulators" (one setting for every picker); the connected one has its own row, not a button here
+  const [showSim] = useShowSimulators()
+  const shown = list && visibleDevices(list, showSim)
+  useAgainWhileEmpty(shown?.length === 0, () => { void api<Found[]>('GET', kind.list!).then(setList).catch(() => {}) })
   return (
     <>
       {shown?.length === 0 && <p className="hint-text">{t('deepsky.devices.none_found')}</p>}
       {shown?.map((d) => (
         <button key={`${d.driver}|${d.id}`} type="button" disabled={going} onClick={() => run(() => api('POST', kind.open!, { driver: d.driver, id: d.id }))}>{t('deepsky.devices.connect_name', { name: shown.some((x) => x !== d && x.name === d.name) ? `${d.name} [${d.driver}]` : d.name })}</button>
       ))}
+      <ShowSimulators id={`ds-sim-${kind.id}`} />
       <button type="button" className="quiet" onClick={rescan}>{t('deepsky.devices.rescan')}</button>
       <ErrorLine error={err} />
     </>
@@ -70,7 +66,7 @@ export function Device({ kind, status, readOnly, bare, noState, children }: { ki
           <button type="button" className="quiet" disabled={!!why} aria-describedby={why ? `ds-why-${kind.id}` : undefined} onClick={() => { void run(() => api('POST', kind.close)) }}>{t('deepsky.devices.disconnect')}</button>
           {why && <p id={`ds-why-${kind.id}`} className="gate-why hint-text" role="note">{why}</p>}
         </>
-      ) : kind.id === 'mount' ? <MountConnect windows={onWindows(status)} /> : <Connect kind={kind} status={status} />)}
+      ) : kind.id === 'mount' ? <MountConnect windows={onWindows(status)} /> : <Connect kind={kind} />)}
       <ErrorLine error={err} />
       {children}
     </section>

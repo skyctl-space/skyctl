@@ -5393,6 +5393,7 @@
   "shell.ws_plan": "Cibles",
   "shell.ws_frame": "Cadrage",
   "shell.ws_sequence": "Nuit",
+  "simulators.show": "Afficher les simulateurs",
   "shell.ws_monitor": "Suivi",
   "shell.ws_review": "Résultats",
   "shell.ws_equipment": "Matériel",

@@ -3,6 +3,7 @@ import { api, Status } from '../api'
 import { openCard } from '../pictureCard'
 import { ErrorLine, useAction } from './ui'
 import { Term } from './Term'
+import { ShowSimulators, useDevicePicker } from './simulators'
 import { t, rich } from '../i18n'
 
 interface Found { driver: string; id: string; name: string }
@@ -17,7 +18,7 @@ export function RotatorPanel({ status, inline }: { status: Status | null; inline
   const r = status?.rotator ?? null
   const { err, run } = useAction()
   const [list, setList] = useState<Found[]>([])
-  const [sel, setSel] = useState('')
+  const { sel, setSel, visible } = useDevicePicker(list)
   const [label, setLabel] = useState('')
   const [scanned, setScanned] = useState(false)
   useEffect(() => { setLabel(r?.label ?? '') }, [r?.identity, r?.label]) // eslint-disable-line react-hooks/exhaustive-deps
@@ -26,7 +27,6 @@ export function RotatorPanel({ status, inline }: { status: Status | null; inline
     const l = await api<Found[]>('GET', '/rotators')
     setList(l)
     setScanned(true)
-    setSel((cur) => (cur && l.some((d) => `${d.driver}|${d.id}` === cur) ? cur : l.length ? (([d]) => `${d.driver}|${d.id}`)([l.find((d) => d.driver !== 'simulator') ?? l[0]]) : ''))
   })
   const missing = !r
   useEffect(() => { if (missing) rescan() }, [missing]) // eslint-disable-line react-hooks/exhaustive-deps
@@ -38,11 +38,12 @@ export function RotatorPanel({ status, inline }: { status: Status | null; inline
         <div className="field">
           <label htmlFor="rot-pick">{t('rotatorpanel.rotator_2')}</label>
           <select id="rot-pick" value={sel} onChange={(e) => setSel(e.target.value)}>
-            {list.length === 0 && <option value="">{scanned ? t('rotatorpanel.no_rotators_found') : t('rotatorpanel.looking')}</option>}
-            {list.map((d) => <option key={d.driver + d.id} value={`${d.driver}|${d.id}`}>{d.name} [{d.driver}]</option>)}
+            {visible.length === 0 && <option value="">{scanned ? t('rotatorpanel.no_rotators_found') : t('rotatorpanel.looking')}</option>}
+            {visible.map((d) => <option key={d.driver + d.id} value={`${d.driver}|${d.id}`}>{d.name} [{d.driver}]</option>)}
           </select>
         </div>
-        {scanned && list.length === 0 && <p className="hint-text" role="note">{t('rotatorpanel.none_found_plug_it_in')}</p>}
+        <ShowSimulators id="rot-sim" />
+        {scanned && visible.length === 0 && <p className="hint-text" role="note">{t('rotatorpanel.none_found_plug_it_in')}</p>}
         <div className="btnrow">
           <button type="button" onClick={rescan}>{t('rotatorpanel.rescan')}</button>
           <button type="button" className="primary grow" disabled={!sel} onClick={() => { const [driver, id] = sel.split('|'); run(() => api('POST', '/rotator/open', { driver, id })) }}>{t('rotatorpanel.connect_rotator')}</button>

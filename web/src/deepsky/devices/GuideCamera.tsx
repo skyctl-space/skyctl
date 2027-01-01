@@ -1,6 +1,7 @@
 import { useEffect, useId, useRef, useState } from 'react'
 import { api, GuideCameraStatus, Status } from '../../api'
 import { ErrorLine, ToneIcon, useAction, useAgainWhileEmpty } from '../../components/ui'
+import { ShowSimulators, useShowSimulators, visibleDevices } from '../../components/simulators'
 import { t } from '../../i18n'
 
 interface Found { driver: string; id: string; name: string; in_use_as: 'main' | 'guide' | null }
@@ -9,14 +10,16 @@ interface Found { driver: string; id: string; name: string; in_use_as: 'main' | 
 export function GuideConnect() {
   const { err, busy, run } = useAction()
   const [list, setList] = useState<Found[] | null>(null)
+  const [showSim] = useShowSimulators()
+  const shown = list && visibleDevices(list, showSim)
   const why = useId()
   const rescan = () => run(async () => setList(await api<Found[]>('GET', '/guide-camera/list')))
   useEffect(() => { void rescan() }, []) // eslint-disable-line react-hooks/exhaustive-deps
-  useAgainWhileEmpty(list?.length === 0, () => { void api<Found[]>('GET', '/guide-camera/list').then(setList).catch(() => {}) })
+  useAgainWhileEmpty(shown?.length === 0, () => { void api<Found[]>('GET', '/guide-camera/list').then(setList).catch(() => {}) })
   return (
     <>
-      {list?.length === 0 && <p className="hint-text">{t('deepsky.devices.guide_none_found')}</p>}
-      {list?.map((d) => {
+      {shown?.length === 0 && <p className="hint-text">{t('deepsky.devices.guide_none_found')}</p>}
+      {shown?.map((d) => {
         const taken = d.in_use_as === 'main'
         return (
           <div key={`${d.driver}|${d.id}`} className="ds-guide-found">
@@ -25,6 +28,7 @@ export function GuideConnect() {
           </div>
         )
       })}
+      <ShowSimulators id="ds-sim-guide" />
       <button type="button" className="quiet" onClick={rescan}>{t('deepsky.devices.rescan')}</button>
       <ErrorLine error={err} />
     </>

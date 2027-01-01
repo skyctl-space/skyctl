@@ -2805,3 +2805,7 @@ h3.grp { margin: .8rem 0 .3rem; font-size: .95rem; }
 .sd-bars u[data-on] { background: var(--muted); }
 .sd-sqm { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; margin: .4rem 0; }
 .sd-sqm input { width: 9rem; }
+
+/* "Show simulators" beside a device picker (components/simulators.tsx): a row of the Gloves size, so it is a target a glove can hit */
+.sim-tick { display: flex; align-items: center; gap: .75rem; min-height: var(--row); font-size: max(12px, .88rem); color: var(--muted); }
+.sim-tick input { flex: none; width: 28px; height: 28px; }
