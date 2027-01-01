@@ -1065,6 +1065,18 @@ pub struct FlipTargetStatus {
     pub rate: skyctl_core::TrackingRate,
 }
 
+/// The picture's axes from the guiding calibration (`Status::picture_axes`): where sky east and north point on the picture, as unit vectors in
+/// frame pixels (x right, y down). The engine only says what it owns; the overlay route turns them into an angle and a parity.
+#[derive(Clone, Serialize, schemars::JsonSchema)]
+pub struct PictureAxes {
+    pub east: (f64, f64),
+    pub north: (f64, f64),
+    /// The side of the pier the calibration holds for (`east` or `west`), when known.
+    pub side: Option<&'static str>,
+    /// The calibration was restored and something may have moved since (the camera turned, a restart): the overlay says so.
+    pub unchecked: bool,
+}
+
 /// The Moon and bright planets for the saved site (the targets of Go to besides the Sun).
 #[derive(Clone, Serialize, schemars::JsonSchema)]
 pub struct SkyTarget {
@@ -1472,6 +1484,10 @@ pub struct Status {
     /// crosses the meridian. For the Sun it is the same numbers as `sky_sun`. Needs a saved site.
     pub flip_target: Option<FlipTargetStatus>,
     pub sky_targets: Vec<SkyTarget>,
+    /// Where sky north lies on the picture and whether the picture is mirrored, from the guiding calibration in use (the live overlay's best source, see
+    /// `pointing::picture_axes`). Absent without a calibration, or when the mount does not say what its guide axes do on the sky. Display only: nothing reads it back.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub picture_axes: Option<PictureAxes>,
     pub clock: ClockStatus,
     pub goto: Option<GotoStatus>,
     pub solver: SolverStatus,
@@ -1659,6 +1675,7 @@ impl Default for Status {
             target: None,
             flip_target: None,
             sky_targets: Vec::new(),
+            picture_axes: None,
             clock: ClockStatus::default(),
             goto: None,
             solver: SolverStatus { program: false, settings: Default::default(), plan: crate::solverdata::plan(13.9, 0), installed: vec![], field_arcmin: None, ready: false, reason: None, download: Default::default(), dir: String::new() },

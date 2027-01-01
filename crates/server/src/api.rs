@@ -420,6 +420,7 @@ pub fn router(state: AppState, web_dir: PathBuf) -> Router {
         .route("/api/sky/month", get(crate::skynights::month))
         .route("/api/sky/events", get(crate::skycoming::events))
         .route("/api/sky/moon", get(crate::skycoming::moon))
+        .route("/api/overlay", get(crate::overlayapi::overlay))
         .route("/api/sky/darkness", get(crate::skycoming::darkness_get).put(crate::skycoming::darkness_put))
         .route("/api/plans", get(crate::planapi::plans_get).post(crate::planapi::plan_post).layer(axum::extract::DefaultBodyLimit::max(crate::plandoc::MAX_FILE_BYTES)))
         .route("/api/run", post(crate::planrun::start))

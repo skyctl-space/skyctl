@@ -62,6 +62,8 @@ The colour pictures that the map shows when you zoom in come in their own packag
 
 **Settings, Sky** has a row that opens Site and clock, and the credits of the sky data (the stars from ESA's Hipparcos and Tycho-2 catalogues, the objects from OpenNGC, the dark nebulae and emission regions from Lynds (1962) and Rodgers, Campbell and Whiteoak (1960) (their terms are not confirmed, see NOTICE.md), the pictures from the Digitized Sky Survey and ESA's Gaia) with their licences, as the data pack lists them. The code of the map is MIT; the star and picture files are for non-commercial use.
 
+The public demo of the map (an HTTPS page) never talks to your computer: a page served over HTTPS cannot call a plain HTTP box, and SkyCtl does not ask you to list a public site as an allowed origin. The map runs in the page your own SkyCtl serves, and only the server fetches anything from the internet.
+
 *Tried on the simulators only; not on a phone or tablet in the field.*
 
 ## Star density
