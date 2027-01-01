@@ -22083,7 +22083,7 @@
     },
     "/api/security": {
       "get": {
-        "description": "`{allowed_origins: []}`.",
+        "description": "`{allowed_origins: [], public_origins: []}`. `public_origins` are the listed origins that a save would now refuse (saved before the rule; still honoured, and a notice says so at start).",
         "operationId": "get_api_security",
         "responses": {
           "200": {
@@ -22114,7 +22114,7 @@
         "x-skyctl-role": "admin"
       },
       "put": {
-        "description": "Body `{allowed_origins: [..]}`. A page at a listed origin gets CORS headers (never credentials: cookies do not cross origins) and can call with a token. Never list a public site or a demo page: a listed origin may call the whole API of this computer with a token it holds.",
+        "description": "Body `{allowed_origins: [..]}`. A page at a listed origin gets CORS headers (never credentials: cookies do not cross origins) and can call with a token. A public address or name (anything but loopback, a private or link-local or 100.64/10 address, a `.local` or `.ts.net` name or a name of one word) is refused with 400 and the key `error.access.origin_public`, for http and https alike: a listed origin may call the whole API of this computer with a token it holds.",
         "operationId": "put_api_security",
         "requestBody": {
           "content": {

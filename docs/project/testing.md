@@ -156,6 +156,10 @@ Passed at once: *Unit tests in another time zone* (five parts, `TZ=Pacific/Auckl
 * `flip-focus.sh`: the flip's autofocus span is what the focuser learned (100 steps on the simulator) since 2026-12-27, so a start 150 steps off was past its edge and the autofocus kept the position; the script asks for a span of 300 now.
 * `autoflip-moon.sh` (issue #1424): it places the site so that the Moon crosses the meridian in 0.6 minutes from the real clock and at the time of the run the Moon ended at -1 minute; it is listed as KNOWN in `scripts/sim/nightly.sh` (it runs, is printed, does not fail the run) until the scenario can fix its own sky.
 
+## Notes on testing the star guider (research, not built)
+
+Three dated notes describe how to prove the star guider behaves like PHD2 and how to test it from logs: [PHD2 port research](phd2-port-research-2026-12-14.md) (golden vectors from PHD2's own code, boundary vectors, replays of real guide logs), [round 2](phd2-port-research-2-2026-12-14.md) (calibration, pulse pipeline, flip, settle, the other algorithms) and [the guide log and test framework design](guide-log-and-test-framework-design-2026-12-14.md) (a log plus a file of expectations is a test). Each starts with what has been built since. The unguided deep-sky gap list of 2026-12-17 is [here](deep-sky-unguided-gaps-2026-12-17.md).
+
 ## Cost: where the time goes
 
 * **The browser suite is the critical path.** A full run is the app build (about 4.5 min) plus the slowest browser shard (17.5 to 24.5 min); the shards are unbalanced by 7 minutes. About 74 runner-minutes in all: phone 27, desktop 24, deep sky desktop 15, everything else under 6.
