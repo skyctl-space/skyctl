@@ -548,7 +548,8 @@ async fn a_key_is_never_told_the_site() {
     }
     let r = t.send("GET", "/api/sky/visibility?ra_hours=10&dec_deg=20", &[("authorization", &bearer(&key)), ("origin", HOME)], None).await;
     assert_eq!(r.status, StatusCode::OK, "{}", r.text);
-    assert!(!r.text.contains("lat_deg") && !r.text.contains("51.5"), "{}", r.text);
+    // (not a bare "51.5": the altitude curve is numbers that depend on the clock, and one of them can read -51.5)
+    assert!(!r.text.contains("lat_deg") && !r.text.contains("\"lat\"") && !r.text.contains("\"lon"), "{}", r.text);
 }
 
 #[test]
