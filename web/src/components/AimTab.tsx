@@ -1,4 +1,5 @@
 import { Fragment, useEffect, useState } from 'react'
+import { ShowSimulators, useShowSimulators } from './simulators'
 import { api, Status, reportError } from '../api'
 import { Disclosure, ErrorLine, Section, Switch, ToneIcon, useAction } from './ui'
 import { useSetting } from '../settings'
@@ -19,6 +20,7 @@ type Port = { path: string; label: string; driver?: string; model?: string }
 /** `windows`: the server runs on Windows, where there is no Bluetooth (ADR 0094). */
 export function MountConnect({ windows = false }: { windows?: boolean }) {
   const [drivers, setDrivers] = useState<string[]>([])
+  const [showSim] = useShowSimulators()
   const [driver, setDriver] = useSetting('mount.driver', 'zwo')
   const [device, setDevice] = useSetting('mount.device', '')
   const [typed, setTyped] = useState('')
@@ -68,7 +70,7 @@ export function MountConnect({ windows = false }: { windows?: boolean }) {
         <div className="field">
           <label htmlFor="mount-driver">{t('aimtab.mount')}</label>
           <select id="mount-driver" value={driver} onChange={(e) => setDriver(e.target.value)}>
-            {(drivers.length ? drivers : ['zwo', 'simulator']).map((d) => <option key={d}>{d}</option>)}
+            {(drivers.length ? drivers : ['zwo', 'simulator']).filter((d) => showSim || d !== 'simulator' || d === driver).map((d) => <option key={d}>{d}</option>)}
           </select>
         </div>
         {driver === 'zwo' && (
@@ -81,6 +83,7 @@ export function MountConnect({ windows = false }: { windows?: boolean }) {
           </div>
         )}
       </div>
+      <ShowSimulators id="mount-sim" />
       {driver === 'zwo' && windows && <p className="hint-text gate-why" id="mount-ble-why" role="note">{t('windows.bluetooth')}</p>}
       {ble && (
         <div className="field">

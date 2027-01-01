@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { api, Status } from '../api'
 import { ErrorLine, Field, Segmented, Switch, useAction } from './ui'
+import { ShowSimulators, useDevicePicker } from './simulators'
 import { t, rich } from '../i18n'
 
 interface Found { driver: string; id: string; name: string }
@@ -20,7 +21,7 @@ export function FocuserPanel({ status, part }: { status: Status | null; /** `pad
   const [step, setStep] = useState<(typeof STEPS)[number]>('50')
   const [goto, setGoto] = useState('')
   const [list, setList] = useState<Found[]>([])
-  const [sel, setSel] = useState('')
+  const { sel, setSel, visible } = useDevicePicker(list)
   const [zeroAsk, setZeroAsk] = useState(false)
   const [maxStep, setMaxStep] = useState('')
   const [backlash, setBacklash] = useState('')
@@ -31,7 +32,6 @@ export function FocuserPanel({ status, part }: { status: Status | null; /** `pad
   const rescan = () => run(async () => {
     const l = await api<Found[]>('GET', '/focusers')
     setList(l)
-    setSel((cur) => (cur && l.some((d) => `${d.driver}|${d.id}` === cur) ? cur : l.length ? (([d]) => `${d.driver}|${d.id}`)([l.find((d) => d.driver !== 'simulator') ?? l[0]]) : ''))
   })
   const missing = !f
   useEffect(() => { if (missing) rescan() }, [missing]) // eslint-disable-line react-hooks/exhaustive-deps
@@ -43,12 +43,13 @@ export function FocuserPanel({ status, part }: { status: Status | null; /** `pad
         <div className="field">
           <label htmlFor="foc-pick">{t('focuserpanel.available_focusers')}</label>
           <select id="foc-pick" value={sel} onChange={(e) => setSel(e.target.value)}>
-            {list.length === 0 && <option value="">{t('focuserpanel.no_focusers_found')}</option>}
-            {list.map((d) => <option key={d.driver + d.id} value={`${d.driver}|${d.id}`}>{d.name} [{d.driver}]</option>)}
+            {visible.length === 0 && <option value="">{t('focuserpanel.no_focusers_found')}</option>}
+            {visible.map((d) => <option key={d.driver + d.id} value={`${d.driver}|${d.id}`}>{d.name} [{d.driver}]</option>)}
             {status?.eaf_needs_macos != null && <option value="eaf-unavailable" disabled>ZWO EAF [eaf]</option>}
           </select>
           {status?.eaf_needs_macos != null && <p className="hint-text">{t('focuserpanel.zwo_eaf_needs_macos', { version: status.eaf_needs_macos })}</p>}
         </div>
+        <ShowSimulators id="foc-sim" />
         <div className="btnrow">
           <button type="button" onClick={rescan}>{t('focuserpanel.rescan')}</button>
           <button type="button" className="primary grow" disabled={!sel} onClick={() => { const [driver, id] = sel.split('|'); run(() => api('POST', '/focuser/open', { driver, id })) }}>{t('focuserpanel.connect_focuser')}</button>

@@ -50,6 +50,7 @@ export async function resetSimulators(page: Page) {
   // "Power off when done" armed by a test that failed before it switched it off would power the box off at the end of every later recording (a dry run on the test server, but a notice that takes the status bar)
   await put('/power-off-when-done', { enabled: false })
   await put('/power', { keep_awake: 'recording' }) // a spec that chose 'always' leaves the chip "Kept awake" on every later screen (it takes room from the picture)
+  await put('/ui', { key: 'ui.show_simulators', value: true }) // the pickers hide simulators by default (one box setting); the tests use them, and the spec of the box turns it off again
   await put('/ui', { key: 'ui.more_open', value: '' }) // More remembers the row that was open: a test that opened one would make the next test's first tap close it
   await post('/notices/ack')
 }

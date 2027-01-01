@@ -6449,6 +6449,7 @@
   "shell.ws_plan": "Targets",
   "shell.ws_review": "Review",
   "shell.ws_sequence": "Night",
+  "simulators.show": "Show simulators",
   "site.magnetic_east": "On a compass, true north is {deg}° east of the needle here (magnetic declination, World Magnetic Model). Use it for a first rough polar alignment.",
   "site.magnetic_west": "On a compass, true north is {deg}° west of the needle here (magnetic declination, World Magnetic Model). Use it for a first rough polar alignment.",
   "site.magnetic_zero": "Here a compass points at true north to within a tenth of a degree (magnetic declination, World Magnetic Model).",

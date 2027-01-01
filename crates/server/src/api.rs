@@ -2306,6 +2306,10 @@ async fn ui_put(State(st): State<AppState>, Json(b): Json<UiSetting>) -> Res {
     }
     let file = st.storage.config_file().to_path_buf();
     let r = tokio::task::spawn_blocking(move || {
+        // two settings sent at the same moment (the page saves a choice and what it caused together) each read the file, change one key and write it: without
+        // this lock the second write brings back the first one's old value
+        static UI_WRITE: std::sync::Mutex<()> = std::sync::Mutex::new(());
+        let _one_at_a_time = UI_WRITE.lock().unwrap_or_else(|e| e.into_inner());
         let mut ui = crate::config::read(&file).get("ui").cloned().and_then(|v| v.as_object().cloned()).unwrap_or_default();
         if ui.len() >= 200 && !ui.contains_key(&b.key) {
             return Err("too many settings".to_string());

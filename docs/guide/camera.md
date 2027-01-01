@@ -9,6 +9,8 @@ The tab leads with what the hands use: when an optical setup is in use, a line n
 
 Open the camera, then set up the picture.
 
+**Simulated equipment is hidden.** The lists of cameras, mounts, focusers, filter wheels, rotators, flat covers and guide cameras do not show the simulators (the entries marked `[simulator]`) unless you tick **Show simulators** next to a list. It is one setting for the whole computer, kept on it, so every list and every phone or laptop that opens it agrees; a simulator that is connected, or that you chose, stays in its list when you untick the box.
+
 ## Exposure and gain
 
 Exposure and gain take typed values or the slider. The exposure slider is logarithmic, so a few milliseconds are easy to hit. You can also choose the bit depth.
