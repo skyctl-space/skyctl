@@ -161,6 +161,7 @@ pub fn replay_axis(log: &ImportedLog, axis: Axis, make: Make, policy: Policy) ->
             AlgoKind::ResistSwitch { .. } => "resist switch",
             AlgoKind::LowPass { .. } => "lowpass",
             AlgoKind::LowPass2 { .. } => "lowpass2",
+            AlgoKind::ZFilter { .. } => "zfilter",
             _ => "",
         };
         let mut since_change = 99usize;

@@ -237,7 +237,7 @@ static const char *ALGOS[] = { "identity", "hysteresis", "resistswitch", "lowpas
 // The seeded closed-loop scenario: a pixel-space mount driven by the algorithm's own output.
 // Disturbance (periodic error + drift + gusts + seeing), a Dec-like dead band, a reset every 400 frames.
 static const int FRAMES = 5000, RESET_EVERY = 400, SCENARIOS = 200;
-static void closed_loop(const std::string& algo, int s, std::string& text, std::string& head, int& lines)
+static void closed_loop(const std::string& algo, int s, std::string& text, std::string& head, int& lines, int frames = FRAMES)
 {
     Algo al;
     al.make(algo);
@@ -256,7 +256,7 @@ static void closed_loop(const std::string& algo, int s, std::string& text, std::
     text = b;
     double q = 0, p = 0, gust = 0, h = backlash / 2.0;
     lines = 0;
-    for (int t = 0; t < FRAMES; t++)
+    for (int t = 0; t < frames; t++)
     {
         if (t > 0 && t % RESET_EVERY == 0) { al.a->reset(); text += "RESET\n"; }
         double g = 0;
@@ -489,6 +489,39 @@ int main(int argc, char **argv)
         cal("vs-previous-other-angle", 0, M_PI / 2, 0.001, 0.001, 999, 10, 10, 0.0015, 6 * D, 1, 1);
         write_file(od + "/misc/calcheck.csv", t);
         digests += "misc-calcheck " + hash(t) + " " + std::to_string((long) std::count(t.begin(), t.end(), '\n') - 1) + "\n";
+    }
+    // 6b. ZFilter (stage 2.3): the filter's coefficients for the expFactors that matter (the Butterworth / Bessel switch is at 1.5) and the first
+    //     500 frames of the closed loop of each of the eight parameter sets, whole. They are what the Rust port, which derives its own
+    //     coefficients, is compared with within a tolerance (plan section 4.1); the C runtime makes their last bits differ, so their digests are
+    //     kept per platform like the other ZFilter ones.
+    {
+        std::string t = "# expFactor,design,order,gain,xcoeffs(5),ycoeffs(5)\n";
+        for (double ef : { 1.0, 1.25, 1.49, 1.5, 1.51, 2.0, 2.5, 3.0, 5.0, 10.0, 20.0 })
+        {
+            Algo al;
+            al.make("zfilter");
+            GuideAlgorithmZFilter *z = (GuideAlgorithmZFilter *) al.a.get();
+            z->SetParam("expFactor", ef);
+            char b[600];
+            snprintf(b, sizeof b, "%.17g,%s,%d,%.17g", ef, z->m_pFactory->getname().c_str(), z->m_order, z->m_gain);
+            t += b;
+            for (double v : z->m_xcoeff) { snprintf(b, sizeof b, ",%.17g", v); t += b; }
+            for (double v : z->m_ycoeff) { snprintf(b, sizeof b, ",%.17g", v); t += b; }
+            t += "\n";
+        }
+        write_file(od + "/misc/zfilter-coeffs.csv", t);
+        digests += "misc-zfilter-coeffs " + hash(t) + " 11\n";
+        std::string loops;
+        long rows = 0;
+        for (int s = 0; s < 8; s++)
+        {
+            std::string text, head; int lines;
+            closed_loop("zfilter", s, text, head, lines, 500);
+            loops += text;
+            rows += (long) std::count(text.begin(), text.end(), '\n');
+        }
+        write_file(od + "/misc/zfilter-loops.csv", loops);
+        digests += "misc-zfilter-loops " + hash(loops) + " " + std::to_string(rows) + "\n";
     }
     // 7. the output stage, the lock reflections and the Guiding Assistant's min move (vectors_output.h)
     gen_output_vectors(od, digests, steps);

@@ -33,6 +33,12 @@ pub enum Mutant {
     LowPass2FiveValues,
     /// Low-pass 2: the history is cleared at the third reject in a row instead of the fourth (`> 3` becomes `>= 3`).
     LowPass2RejectsGe,
+    /// ZFilter: the Butterworth / Bessel switch `corner < 6` becomes `<= 6`.
+    ZFilterCornerLe,
+    /// ZFilter: a result under the minimum move, which is not issued, is added to the sum of the corrections all the same.
+    ZFilterSumsUnderMinMove,
+    /// ZFilter: the refused exposure factor `< 1` becomes `<= 1`.
+    ZFilterExpFactorLe,
     /// Output stage: `floor(x + 0.5)` becomes Rust's `round` (half away from zero).
     RoundInsteadOfFloor,
     /// Output stage: the cap `duration > max` becomes `>=`.
@@ -43,7 +49,7 @@ pub enum Mutant {
 
 impl Mutant {
     /// Every mutant of this stage (plan section 5).
-    pub const ALL: [Mutant; 16] = [
+    pub const ALL: [Mutant; 19] = [
         Mutant::HysteresisMinMoveLe,
         Mutant::ResistMinMoveLe,
         Mutant::FastSwitchFactor,
@@ -57,6 +63,9 @@ impl Mutant {
         Mutant::LowPass2OutlierGe,
         Mutant::LowPass2FiveValues,
         Mutant::LowPass2RejectsGe,
+        Mutant::ZFilterCornerLe,
+        Mutant::ZFilterSumsUnderMinMove,
+        Mutant::ZFilterExpFactorLe,
         Mutant::RoundInsteadOfFloor,
         Mutant::CapGe,
         Mutant::LimitCountFour,

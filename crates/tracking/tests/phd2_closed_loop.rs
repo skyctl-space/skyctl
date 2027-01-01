@@ -18,7 +18,7 @@
 use sha2::{Digest, Sha256};
 use skyctl_core::Vec2;
 use skyctl_tracking::simguide::{phd2_scenarios, Phd2Scenario, Rng, SimGuideCamera};
-use skyctl_tracking::phd2::algo::{AxisAlgorithm, Hysteresis, LowPass, LowPass2, ResistSwitch};
+use skyctl_tracking::phd2::algo::{AxisAlgorithm, Hysteresis, LowPass, LowPass2, ResistSwitch, ZFilter};
 use skyctl_tracking::phd2::output::{Direction, MountCal, MoveOptions, MoveResult, Offset, OutputStage};
 use skyctl_tracking::starguide::{DecMode, GuideParams, Settle, SettleTracker, StarCalibration, StarGuide, StarTracker, TrackParams};
 use std::fmt::Write as _;
@@ -310,7 +310,8 @@ fn ported_trace(text: &str) -> String {
     run_world(text, Driver::Ported(a, b, OutputStage::new(2500, 2500, DecMode::Both)))
 }
 
-/// PHD2's Low-pass or Low-pass 2 on both axes (min move 0.15, slope weight 5 / aggressiveness 80), as `world.cpp`'s `lowpass` and `lowpass2`.
+/// PHD2's Low-pass, Low-pass 2 or ZFilter on both axes (min move 0.15, slope weight 5 / aggressiveness 80 / exposure factor 2), as `world.cpp`'s `lowpass`,
+/// `lowpass2` and `zfilter`.
 fn lowpass_trace(text: &str, which: &str) -> String {
     let make = || -> Box<dyn AxisAlgorithm> {
         if which == "lowpass" {
@@ -318,10 +319,15 @@ fn lowpass_trace(text: &str, which: &str) -> String {
             a.set_param("minMove", 0.15);
             a.set_param("slopeWeight", 5.0);
             Box::new(a)
-        } else {
+        } else if which == "lowpass2" {
             let mut a = LowPass2::new();
             a.set_param("minMove", 0.15);
             a.set_param("aggressiveness", 80.0);
+            Box::new(a)
+        } else {
+            let mut a = ZFilter::new();
+            a.set_param("minMove", 0.15);
+            a.set_param("expFactor", 2.0);
             Box::new(a)
         }
     };
@@ -509,6 +515,22 @@ fn the_ported_algorithms_are_phd2_in_the_world() {
     }
 }
 
+/// The pulses of PHD2's ZFilter in the lockstep world (`phd2-ms-zfilter/<scenario>.txt`, the first seed of each kind, in the format of `compact_of`).
+/// ZFilter's filter is derived here and not read from PHD2's table, so it is compared by its pulses in whole milliseconds, not by the bits of its
+/// traces: every pulse must be the same, and the guide distances agree (checked against the harness by `world_against_cpp`) to 1e-9.
+#[test]
+fn the_ported_zfilter_sends_phd2s_pulses_in_the_world() {
+    let dir = world_dir().join("phd2-ms-zfilter");
+    let mut checked = 0;
+    for (name, kind, seed) in all_scenarios() {
+        let Ok(want) = std::fs::read_to_string(dir.join(format!("{name}.txt"))) else { continue };
+        let got = compact_of(&lowpass_trace(&scenario_text(&kind, seed), "zfilter"));
+        assert_eq!(got, want, "{name}: the ported ZFilter sends different pulses from PHD2's");
+        checked += 1;
+    }
+    assert_eq!(checked, 12, "the first seed of each kind");
+}
+
 /// `tests/phd2/world/expected-lowpass.txt` (stage 2.2): `scenario lowpass-sha256 lowpass2-sha256`, the SHA-256 of the whole trace of PHD2's
 /// Low-pass and Low-pass 2 in the C++ world, for all sixty scenarios.
 fn read_expected_lowpass() -> std::collections::BTreeMap<String, (String, String)> {
@@ -588,12 +610,29 @@ fn world_against_cpp() {
     for (name, kind, seed) in all_scenarios() {
         let text = scenario_text(&kind, seed);
         let mut shas = vec![];
-        for cfg in ["lowpass", "lowpass2"] {
+        for cfg in ["lowpass", "lowpass2", "zfilter"] {
             use std::io::Write;
             let mut c = std::process::Command::new(&bin).arg(cfg).stdin(std::process::Stdio::piped()).stdout(std::process::Stdio::piped()).spawn().unwrap();
             c.stdin.take().unwrap().write_all(text.as_bytes()).unwrap();
             let cpp = String::from_utf8(c.wait_with_output().unwrap().stdout).unwrap();
-            assert_eq!(cpp, lowpass_trace(&text, cfg), "{name} {cfg}: the Rust port differs from PHD2's harness");
+            let mine = lowpass_trace(&text, cfg);
+            if cfg == "zfilter" {
+                // derived filter: the pulses are the same, the guide distances (the second and fifth numbers of a row, raw bits) agree to 1e-9
+                assert_eq!(ms_rows(&cpp), ms_rows(&mine), "{name} zfilter: the pulses differ from PHD2's");
+                let val = |l: &str, i: usize| f64::from_bits(u64::from_str_radix(l.split(',').nth(i).unwrap(), 16).unwrap());
+                for (a, b) in cpp.lines().zip(mine.lines()).filter(|(a, _)| a.split(',').nth(2).map_or(false, |f| f.len() == 16)) {
+                    for i in [2, 5] {
+                        let (x, y) = (val(a, i), val(b, i));
+                        assert!((x - y).abs() <= 1e-9 * x.abs().max(1.0), "{name} zfilter: guide distance {x} against {y}");
+                    }
+                }
+                if update && seed == 0 {
+                    std::fs::create_dir_all(dir.join("phd2-ms-zfilter")).unwrap();
+                    std::fs::write(dir.join("phd2-ms-zfilter").join(format!("{name}.txt")), compact_of(&cpp)).unwrap();
+                }
+                continue;
+            }
+            assert_eq!(cpp, mine, "{name} {cfg}: the Rust port differs from PHD2's harness");
             shas.push(sha(&cpp));
         }
         if !update {
@@ -810,6 +849,27 @@ fn image_world_lowpass() {
         let un = image_run(&sc, 1, 600.0, false, false);
         assert!(lp.total_rms.is_finite() && lp2.total_rms.is_finite(), "{}", sc.name);
         let _ = writeln!(table, "| {} | {:.2} | {:.2} | {:.2} | {:.2} / {:.2} | {:.2} / {:.2} | {:.2} / {:.2} | {:.1} | {:.1} | {:.1} | {:.2} |", sc.name, st.total_rms, lp.total_rms, lp2.total_rms, st.ra_rms, st.dec_rms, lp.ra_rms, lp.dec_rms, lp2.ra_rms, lp2.dec_rms, st.pulses_per_min, lp.pulses_per_min, lp2.pulses_per_min, un.total_rms);
+    }
+    println!("{table}");
+    if let Ok(p) = std::env::var("PHD2_BASELINE_OUT") {
+        std::fs::write(p, &table).unwrap();
+    }
+}
+
+/// Stage 2.3: the same with ZFilter (exposure factor 2, a Bessel filter of corner period 8) on both axes. Report mode.
+/// `PHD2_BASELINE_OUT=<file> cargo test --release -p skyctl-tracking --test phd2_closed_loop image_world_zfilter -- --ignored --nocapture`
+#[test]
+#[ignore = "about a minute in release: the numbers for the PR body"]
+fn image_world_zfilter() {
+    use skyctl_tracking::starguide::{AxisAlgo, AxisParams};
+    let zf = GuideParams { ra: AxisParams { algorithm: AxisAlgo::ZFilter, ..AxisParams::ra() }, dec: AxisParams { algorithm: AxisAlgo::ZFilter, ..AxisParams::dec() }, ..GuideParams::default() };
+    let mut table = String::from("| scenario | standard total RMS \" | ZFilter total RMS \" | standard RA / Dec \" | ZFilter RA / Dec \" | standard pulses/min | ZFilter pulses/min | unguided total RMS \" |\n|---|---|---|---|---|---|---|---|\n");
+    for sc in phd2_scenarios() {
+        let run = |p: GuideParams| image_run_params(&sc, 1, 600.0, true, true, false, p);
+        let (st, z) = (run(GuideParams::default()), run(zf));
+        let un = image_run(&sc, 1, 600.0, false, false);
+        assert!(z.total_rms.is_finite(), "{}", sc.name);
+        let _ = writeln!(table, "| {} | {:.2} | {:.2} | {:.2} / {:.2} | {:.2} / {:.2} | {:.1} | {:.1} | {:.2} |", sc.name, st.total_rms, z.total_rms, st.ra_rms, st.dec_rms, z.ra_rms, z.dec_rms, st.pulses_per_min, z.pulses_per_min, un.total_rms);
     }
     println!("{table}");
     if let Ok(p) = std::env::var("PHD2_BASELINE_OUT") {

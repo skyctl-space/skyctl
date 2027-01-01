@@ -19,7 +19,7 @@ impl Legacy {
                 Some(Legacy::new(Params { aggression: *aggression, min_move_px: *min_move, resist_switch: true, fast_switch_px: if *fast_switch { 3.0 } else { 0.0 }, ..base }))
             }
             AlgoKind::Identity => Some(Legacy::new(Params { aggression: 1.0, min_move_px: 0.0, max_move_px: f64::INFINITY, ..base })),
-            AlgoKind::LowPass { .. } | AlgoKind::LowPass2 { .. } | AlgoKind::Unsupported(_) => None,
+            AlgoKind::LowPass { .. } | AlgoKind::LowPass2 { .. } | AlgoKind::ZFilter { .. } | AlgoKind::Unsupported(_) => None,
         }
     }
 

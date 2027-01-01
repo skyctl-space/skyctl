@@ -3,7 +3,7 @@
 // Ported from PHD2 (https://github.com/OpenPHDGuiding/phd2, commit 9174a18034f2423a5365bffea421b282a08f280c, BSD-3-Clause):
 // src/guide_algorithm.cpp and .h (the base class: the parameter interface), src/guide_algorithm_identity.cpp,
 // src/guide_algorithm_hysteresis.cpp and src/guide_algorithm_resistswitch.cpp (stage 2.2: src/guide_algorithm_lowpass.cpp and
-// src/guide_algorithm_lowpass2.cpp). Copyright (c) 2006-2010 Craig Stark,
+// src/guide_algorithm_lowpass2.cpp; stage 2.3: src/guide_algorithm_zfilter.cpp). Copyright (c) 2006-2010 Craig Stark,
 // (c) 2012 Bret McKee, (c) 2013-2019 Open PHD Guiding development team.
 //
 // Redistribution and use in source and binary forms, with or without modification, are permitted provided that the conditions of
@@ -27,12 +27,14 @@ pub mod identity;
 pub mod lowpass;
 pub mod lowpass2;
 pub mod resist_switch;
+pub mod zfilter;
 
 pub use hysteresis::Hysteresis;
 pub use identity::Identity;
 pub use lowpass::LowPass;
 pub use lowpass2::LowPass2;
 pub use resist_switch::ResistSwitch;
+pub use zfilter::ZFilter;
 
 use super::mutant::Mutant;
 
@@ -87,6 +89,8 @@ pub struct AlgoTrace {
     pub window: Option<usize>,
     /// LowPass2: corrections in a row that were cut to the input (`m_rejects`).
     pub rejects: Option<u32>,
+    /// ZFilter: the sum of every correction issued (`m_sumCorr`).
+    pub sum_corr: Option<f64>,
 }
 
 pub trait AxisAlgorithm: Send + std::fmt::Debug {

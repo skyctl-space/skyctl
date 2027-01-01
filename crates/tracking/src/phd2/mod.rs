@@ -1,8 +1,9 @@
 //! PHD2 parity (docs/project/phd2-parity-plan-2027-01-01.md): what is ported from PHD2 and what reads its files.
 //!
 //! * [`log`] (stage 1.3) reads PHD2's guide-log text format; it holds no PHD2 code.
-//! * [`algo`] (stages 2.1 and 2.2) is the guide algorithms' trait and the Identity, Hysteresis, Resist Switch, Low-pass and Low-pass 2 algorithms.
+//! * [`algo`] (stages 2.1 and 2.2) is the guide algorithms' trait and the Identity, Hysteresis, Resist Switch, Low-pass, Low-pass 2 and ZFilter algorithms.
 //! * [`stats`] (stage 2.2) is PHD2's windowed statistics, the running sums Low-pass and Low-pass 2 fit a line to.
+//! * [`zfilter_design`] (stage 2.3) derives ZFilter's Bessel and Butterworth filters from their definitions (SkyCtl's own, no PHD2 table).
 //! * [`output`] (stage 2.1) is the output stage: the camera-to-mount transform, `floor(x + 0.5)`, the cap per axis, the Dec guide
 //!   mode and the limit counter.
 //!
@@ -15,3 +16,4 @@ pub mod log;
 pub mod mutant;
 pub mod output;
 pub mod stats;
+pub mod zfilter_design;

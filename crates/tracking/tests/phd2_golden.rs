@@ -11,7 +11,7 @@
 //!   (the outputs of PHD2 in the head are fed back, as they were) and, with PHD2's Identity algorithm (a pass-through, so it needs
 //!   no PHD2 output), against all 200 full-length digests.
 //! * A `Candidate` is an implementation of one algorithm. A candidate with `exact = true` must match PHD2 bit for bit: a broken
-//!   digest fails. `ported` (the algorithms of `skyctl_tracking::phd2::algo`: Identity, Hysteresis, Resist Switch, Low-pass, Low-pass 2) is exact; the
+//!   digest fails. `ported` (the algorithms of `skyctl_tracking::phd2::algo`: Identity, Hysteresis, Resist Switch, Low-pass, Low-pass 2; ZFilter within a tolerance, see `zfilter_follows_phd2_within_tolerance`) is exact; the
 //!   frozen `legacy` law runs in REPORT mode: it writes agreement numbers to `target/phd2/report.json` and asserts nothing. Stage 3 adds the
 //!   other algorithms' exact candidates as they land.
 
@@ -21,7 +21,7 @@ use std::io::Read;
 use std::path::{Path, PathBuf};
 
 use sha2::{Digest, Sha256};
-use skyctl_tracking::phd2::algo::{AxisAlgorithm, Hysteresis, Identity, LowPass, LowPass2, ResistSwitch};
+use skyctl_tracking::phd2::algo::{AxisAlgorithm, Hysteresis, Identity, LowPass, LowPass2, ResistSwitch, ZFilter};
 use skyctl_tracking::phd2::mutant::Mutant;
 
 /// The star guider's axis law before stage 2, frozen (test code shared with the closed-loop test and the replay): the report candidate `legacy`.
@@ -331,6 +331,7 @@ impl Ported {
             "resistswitch" => (Box::new(ResistSwitch::new()), "resistswitch"),
             "lowpass" => (Box::new(LowPass::new()), "lowpass"),
             "lowpass2" => (Box::new(LowPass2::new()), "lowpass2"),
+            "zfilter" => (Box::new(ZFilter::new()), "zfilter"),
             _ => (Box::new(Identity), "identity"),
         };
         let mut p = Ported { a, kind };
@@ -355,6 +356,7 @@ impl Candidate for Ported {
             "resistswitch" => t.side.unwrap_or(0).to_string(),
             "lowpass" => t.window.unwrap_or(0).to_string(),
             "lowpass2" => format!("{} {}", t.window.unwrap_or(0), t.rejects.unwrap_or(0)),
+            "zfilter" => g17(t.sum_corr.unwrap_or(0.0)),
             _ => String::new(),
         }
     }
@@ -563,6 +565,8 @@ fn the_committed_vectors_match_their_digests() {
         ("spiral-both.csv", "misc-spiral-both"),
         ("spiral-ra-only.csv", "misc-spiral-ra-only"),
         ("calcheck.csv", "misc-calcheck"),
+        ("zfilter-coeffs.csv", "misc-zfilter-coeffs"),
+        ("zfilter-loops.csv", "misc-zfilter-loops"),
     ] {
         let text = read(&d.join("misc").join(file));
         check_digest(name, &text, dg.get(name).unwrap_or_else(|| panic!("no digest for {name}")), None).unwrap();
@@ -574,8 +578,8 @@ fn the_committed_vectors_match_their_digests() {
     for (prefix, n) in [("output-transform-", 200), ("output-move-", 200), ("output-lockreflect-", 200), ("misc-minmove-", 121), ("output-limit-", 16), ("output-rounding", 1)] {
         assert_eq!(outputs.keys().filter(|k| k.starts_with(prefix)).count(), n, "{prefix}");
     }
-    // one digest per vector: the closed loops, the boundary files, the six misc ones and PR 1.1b's
-    assert_eq!(dg.len(), 1200 + files.len() + 6 + outputs.len());
+    // one digest per vector: the closed loops, the boundary files, the eight misc ones and PR 1.1b's
+    assert_eq!(dg.len(), 1200 + files.len() + 8 + outputs.len());
     // the copies of the harness's expected files have not drifted (only when the tools directory is there)
     let tools = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tools/phd2-golden/expected");
     if tools.is_dir() {
@@ -688,6 +692,95 @@ fn the_ported_output_stage_reproduces_the_output_vectors() {
     assert!(bad.is_empty(), "{} differences, the first ones:\n{}", bad.len(), bad.iter().take(12).cloned().collect::<Vec<_>>().join("\n"));
 }
 
+// ---------------------------------------------------------------------------------------------------------------------------
+// ZFilter: compared with a tolerance, because its coefficients are derived here and not read from PHD2's table of twelve digits
+
+/// The plan's 1e-12 (section 4.1) was written for a port that reads PHD2's own table; the owner decided to derive the coefficients instead, and
+/// PHD2's table has twelve digits, so the coefficients differ by up to 1e-11 (measured, below) and the outputs by up to 1e-11: the coefficients
+/// must agree to this relative amount ...
+const ZFILTER_COEFF_TOL: f64 = 1e-10;
+/// ... and the outputs to this (ten times what is measured, and a thousand times smaller than anything that matters to a guide pulse), relative to the larger of 1, the output and the sum of the corrections (the output is a difference of
+/// numbers of that size), with the same decision (zero or not, and the sign) on every step.
+const ZFILTER_OUT_TOL: f64 = 1e-10;
+
+fn near(mine: f64, theirs: f64, tol: f64) -> bool {
+    (mine - theirs).abs() <= tol * theirs.abs().max(1.0)
+}
+
+/// What a ZFilter run disagreed about and the largest deviation seen: `(messages, max relative deviation of an output)`.
+fn zfilter_rows(c: &mut dyn Candidate, text: &str, label: &str, out: &mut Vec<String>, worst: &mut f64) {
+    for (i, l) in text.lines().filter(|l| !l.starts_with('#') && !l.trim().is_empty()).enumerate() {
+        if l == "RESET" {
+            c.reset();
+            continue;
+        }
+        let f: Vec<&str> = l.split(',').collect();
+        let (input, theirs, theirs_sum): (f64, f64, f64) = (f[0].parse().unwrap(), f[1].parse().unwrap(), f[2].parse().unwrap());
+        let mine = c.step(input);
+        let mine_sum: f64 = c.state().parse().unwrap();
+        let scale = theirs.abs().max(theirs_sum.abs()).max(1.0);
+        *worst = worst.max((mine - theirs).abs() / scale).max((mine_sum - theirs_sum).abs() / scale);
+        let same_decision = (mine == 0.0) == (theirs == 0.0) && (mine == 0.0 || mine.signum() == theirs.signum());
+        let tol = |a: f64, b: f64| (a - b).abs() <= ZFILTER_OUT_TOL * scale;
+        if !same_decision || !tol(mine, theirs) || !tol(mine_sum, theirs_sum) {
+            out.push(format!("{label} row {i}: input {input}: PHD2 {theirs} (sum {theirs_sum}), ported {mine} (sum {mine_sum})"));
+        }
+    }
+}
+
+/// The ZFilter vectors against the port: the open-loop boundary vectors (set 0), the first 500 frames of the closed loop of each of the eight
+/// parameter sets, fed PHD2's own inputs (so the two never drift apart) with their resets, and the coefficients.
+fn zfilter_differences(p: &Params, files: &BTreeMap<String, String>, mutant: Option<Mutant>) -> (Vec<String>, f64) {
+    let mut bad = vec![];
+    let mut worst = 0.0f64;
+    for (name, text) in files.iter().filter(|(n, _)| boundary_algo_of(n) == "zfilter") {
+        let mut c = Ported::new("zfilter", mutant);
+        apply_set(&mut c, &p.sets["zfilter"][0]);
+        zfilter_rows(&mut c, text, name, &mut bad, &mut worst);
+    }
+    let loops = read(&golden_dir().join("misc/zfilter-loops.csv"));
+    let mut sections: Vec<(String, String)> = vec![];
+    for l in loops.split_inclusive('\n') {
+        if l.starts_with("# zfilter scenario ") {
+            sections.push((l.to_string(), String::new()));
+        } else {
+            sections.last_mut().unwrap().1.push_str(l);
+        }
+    }
+    assert_eq!(sections.len(), 8);
+    for (i, (header, rows)) in sections.iter().enumerate() {
+        // the header names the parameter set PHD2 used: `params "minMove=0.1 expFactor=2"`
+        let set = header.split('"').nth(1).unwrap();
+        assert_eq!(set, p.sets["zfilter"][i % 8], "the committed loop {i} uses the parameter set of params.txt");
+        let mut c = Ported::new("zfilter", mutant);
+        apply_set(&mut c, set);
+        zfilter_rows(&mut c, rows, &format!("loop {i}"), &mut bad, &mut worst);
+    }
+    for l in read(&golden_dir().join("misc/zfilter-coeffs.csv")).lines().filter(|l| !l.starts_with('#')) {
+        let f: Vec<&str> = l.split(',').collect();
+        let mut z = ZFilter::new();
+        if let Some(m) = mutant {
+            z.set_mutant(Some(m));
+        }
+        z.set_param("expFactor", f[0].parse().unwrap());
+        let (d, gain) = (z.filter().design.name(), z.filter().gain);
+        let theirs: Vec<f64> = f[3..].iter().map(|v| v.parse().unwrap()).collect();
+        let mut mine = vec![gain];
+        mine.extend(&z.filter().x);
+        mine.extend(&z.filter().y);
+        if d != f[1] {
+            bad.push(format!("expFactor {}: PHD2 uses {}, ported {d}", f[0], f[1]));
+        }
+        for (k, (a, b)) in mine.iter().zip(&theirs).enumerate() {
+            // y[0] is -1 and not used; a coefficient that is zero in exact arithmetic is rounding noise in both
+            if !near(*a, *b, ZFILTER_COEFF_TOL) {
+                bad.push(format!("expFactor {}: coefficient {k}: PHD2 {b}, ported {a}", f[0]));
+            }
+        }
+    }
+    (bad, worst)
+}
+
 /// Did any vector notice the planted bug? The open-loop boundary vectors of the two algorithms, then the output vectors, then (only when nothing
 /// has yet) the first closed-loop scenarios.
 fn vectors_noticing(m: Mutant, p: &Params, files: &BTreeMap<String, String>, outputs: &BTreeMap<String, String>) -> usize {
@@ -705,6 +798,7 @@ fn vectors_noticing(m: Mutant, p: &Params, files: &BTreeMap<String, String>, out
         }
     }
     n += output_replay::check_output_vectors(outputs, &p.sets, Some(m)).len();
+    n += zfilter_differences(p, files, Some(m)).0.len();
     if n == 0 {
         let dg = digests(platform_zfilter_file());
         for algo in ["hysteresis", "resistswitch", "lowpass", "lowpass2"] {
@@ -723,14 +817,14 @@ fn vectors_noticing(m: Mutant, p: &Params, files: &BTreeMap<String, String>, out
     n
 }
 
-/// Plan section 5: the sixteen boundary mutants (`>` for `>=` at each threshold, `round` for `floor(x + 0.5)`, four alerts for five, and stage 2.2's six for Low-pass and Low-pass 2). Each one, planted
+/// Plan section 5: the nineteen boundary mutants (`>` for `>=` at each threshold, `round` for `floor(x + 0.5)`, four alerts for five, stage 2.2's six for Low-pass and Low-pass 2 and stage 2.3's three for ZFilter). Each one, planted
 /// in the port, must make at least one golden vector fail; without one the port passes everything.
 #[test]
 fn every_boundary_mutant_is_caught_by_at_least_one_vector() {
     let p = load_params();
     let files = boundary_files();
     let outputs = output_files();
-    assert_eq!(Mutant::ALL.len(), 16);
+    assert_eq!(Mutant::ALL.len(), 19);
     let mut missed = vec![];
     for m in Mutant::ALL {
         let n = vectors_noticing(m, &p, &files, &outputs);
@@ -740,6 +834,35 @@ fn every_boundary_mutant_is_caught_by_at_least_one_vector() {
         }
     }
     assert!(missed.is_empty(), "no golden vector notices: {missed:?}");
+}
+
+/// ZFilter against PHD2, within the tolerances of plan section 4.1 (PHD2's filter is made from a table of twelve digits, ours from the definition).
+#[test]
+fn zfilter_follows_phd2_within_tolerance() {
+    let p = load_params();
+    let (bad, worst) = zfilter_differences(&p, &boundary_files(), None);
+    eprintln!("ZFilter: the largest deviation of an output or of the sum of the corrections from PHD2's is {worst:e} (relative to max(1, |value|))");
+    assert!(bad.is_empty(), "{} differences, the first ones:\n{}", bad.len(), bad.iter().take(12).cloned().collect::<Vec<_>>().join("\n"));
+}
+
+/// All 200 closed-loop scenarios of ZFilter (5,000 frames each, 1,000,000 steps) against PHD2 itself, run from the harness build
+/// (`tools/phd2-golden/build.sh`; the long vectors are not committed, only their digests), fed PHD2's own inputs, same tolerance.
+#[test]
+#[ignore = "needs the PHD2 harness build: tools/phd2-golden/build.sh"]
+fn zfilter_follows_phd2_on_all_the_closed_loop_scenarios() {
+    let bin = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tools/phd2-golden/.cache/phd2-golden");
+    assert!(bin.exists(), "build the harness first: tools/phd2-golden/build.sh");
+    let p = load_params();
+    let (mut bad, mut worst) = (vec![], 0.0f64);
+    for s in 0..p.scenarios {
+        let out = std::process::Command::new(&bin).args(["loop", "zfilter", &s.to_string()]).output().unwrap();
+        let text = String::from_utf8(out.stdout).unwrap();
+        let mut c = Ported::new("zfilter", None);
+        apply_set(&mut c, &p.sets["zfilter"][s % 8]);
+        zfilter_rows(&mut c, &text, &format!("loop-zfilter-{s:03}"), &mut bad, &mut worst);
+    }
+    eprintln!("ZFilter, 200 scenarios: the largest deviation is {worst:e}");
+    assert!(bad.is_empty(), "{} differences, the first ones:\n{}", bad.len(), bad.iter().take(12).cloned().collect::<Vec<_>>().join("\n"));
 }
 
 /// REPORT MODE. Runs every candidate that is not exact and writes what it measured to `target/phd2/report.json`. Asserts nothing

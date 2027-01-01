@@ -125,6 +125,11 @@ impl AlgoSpec {
                 (Some(aggressiveness), Some(min_move)) => AlgoKind::LowPass2 { aggressiveness, min_move },
                 _ => AlgoKind::Unsupported(self.name.clone()),
             },
+            // `Type=Bessel-4, Exp-factor=2.0, Minimum move = 0.200` (the exposure factor is printed with one decimal)
+            "zfilter" => match (self.num("exp-factor"), self.num("minimum move")) {
+                (Some(exp_factor), Some(min_move)) => AlgoKind::ZFilter { exp_factor, min_move },
+                _ => AlgoKind::Unsupported(self.name.clone()),
+            },
             "identity" => AlgoKind::Identity,
             _ => AlgoKind::Unsupported(self.name.clone()),
         }
@@ -140,7 +145,8 @@ pub enum AlgoKind {
     /// `slope_weight` as printed, `aggressiveness` in percent as printed (80 is 80 %).
     LowPass { slope_weight: f64, min_move: f64 },
     LowPass2 { aggressiveness: f64, min_move: f64 },
-    /// Predictive PEC, ZFilter and anything unknown: the log cannot be replayed on this axis yet.
+    ZFilter { exp_factor: f64, min_move: f64 },
+    /// Predictive PEC and anything unknown: the log cannot be replayed on this axis yet.
     Unsupported(String),
 }
 
@@ -673,6 +679,15 @@ Guiding Ends at 2017-02-18 21:07:41\n";
         let lp2 = AlgoSpec { name: "Lowpass2".into(), params: vec![("Aggressiveness".into(), "80.000".into()), ("Minimum move".into(), "0.200".into())] };
         assert_eq!(lp2.kind(), AlgoKind::LowPass2 { aggressiveness: 80.0, min_move: 0.2 });
         assert!(matches!(AlgoSpec { name: "Lowpass2".into(), params: vec![] }.kind(), AlgoKind::Unsupported(_)));
+    }
+
+    #[test]
+    fn zfilter_is_read_from_the_header_line() {
+        let (is_x, spec) = algo_line("X guide algorithm = ZFilter, Type=Bessel-4, Exp-factor=2.0, Minimum move = 0.200").unwrap();
+        assert!(is_x);
+        assert_eq!(spec.kind(), AlgoKind::ZFilter { exp_factor: 2.0, min_move: 0.2 });
+        let (_, butter) = algo_line("Y guide algorithm = ZFilter, Type=Butterworth-4, Exp-factor=1.0, Minimum move = 0.100").unwrap();
+        assert_eq!(butter.kind(), AlgoKind::ZFilter { exp_factor: 1.0, min_move: 0.1 });
     }
 
     #[test]
