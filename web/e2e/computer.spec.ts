@@ -126,7 +126,7 @@ const cool = async (page: Page) => {
   await expect.poll(async () => { await put(page, '/camera/cooler', { on: true, target_c: 12 }); return ((await (await page.request.get('/api/status')).json()).camera?.temperature_c as number | undefined) ?? 99 }, { timeout: 30_000 }).toBeLessThan(13.5)
 }
 
-test('Shut down with the cooler on offers Warm up the camera first, on; the box shuts down after the ramp, with the cooler off and the ports off before the power', async ({ page }) => {
+test('Shut down with the cooler on offers Warm up the camera first, on; the box shuts down after the ramp, with the cooler off and the ports off before the power @one-viewport', async ({ page }) => {
   expect((await put(page, '/power/outputs/dc1', { on: true })).ok()).toBe(true)
   await cool(page)
   await page.goto('/')
@@ -143,7 +143,7 @@ test('Shut down with the cooler on offers Warm up the camera first, on; the box 
   expect((await ports(page)).filter((p) => p.on)).toEqual([])
 })
 
-test('Cancel the shut down cancels the warm-up and nothing is powered off', async ({ page }) => {
+test('Cancel the shut down cancels the warm-up and nothing is powered off @one-viewport', async ({ page }) => {
   await cool(page)
   await page.goto('/')
   const pg = await openSettings(page, 'computer')
@@ -162,7 +162,7 @@ test('Cancel the shut down cancels the warm-up and nothing is powered off', asyn
   await page.request.post('/api/camera/close', { data: {} })
 })
 
-test('Shut down with the warm-up switch off powers off at once as before', async ({ page }) => {
+test('Shut down with the warm-up switch off powers off at once as before @one-viewport', async ({ page }) => {
   await cool(page)
   await page.goto('/')
   const pg = await openSettings(page, 'computer')

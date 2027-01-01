@@ -42,7 +42,7 @@ test.describe('star size and autofocus on stars', () => {
     await expect(page.getByTestId('find-focus')).toBeVisible()
   })
 
-  test('the star size is a number with a count, and shows none where there are no stars', async ({ page }) => {
+  test('the star size is a number with a count, and shows none where there are no stars @one-viewport', async ({ page }) => {
     await stars(page)
     // Still mode takes a picture only when asked: two seconds of exposure, then the measure has something to read
     await page.request.post('/api/camera/expose')
@@ -61,7 +61,7 @@ test.describe('star size and autofocus on stars', () => {
     await expect.poll(async () => { await page.request.post('/api/camera/expose'); await new Promise((r) => setTimeout(r, 1500)); return (await (await page.request.get('/api/focus/star-size')).json()).measured }, { timeout: 60_000 }).toBe(false)
   })
 
-  test('autofocus on stars sweeps, then a finer pass, and ends within a few steps of the best focus', async ({ page }) => {
+  test('autofocus on stars sweeps, then a finer pass, and ends within a few steps of the best focus @one-viewport', async ({ page }) => {
     test.setTimeout(300_000)
     await page.request.post('/api/focuser/open', { data: { driver: 'simulator', id: 'sim_eaf' } })
     await stars(page)

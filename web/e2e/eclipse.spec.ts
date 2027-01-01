@@ -70,7 +70,7 @@ test.describe('an eclipse in the live view (simulated Moon crossing the simulate
   })
   const status = async (page: import('@playwright/test').Page) => (await (await page.request.get('/api/status')).json()) as { sun: { pos: { x: number; y: number }; radius: number } | null; occluder: { x: number; y: number; r: number; predicted: boolean } | null }
 
-  test('the Moon is drawn as it covers the Sun, and the lit part follows the cut', async ({ page }) => {
+  test('the Moon is drawn as it covers the Sun, and the lit part follows the cut @one-viewport', async ({ page }) => {
     test.setTimeout(150_000)
     // the optics that make the simulated 300 px disc the size the engine expects
     expect((await page.request.put('/api/optics', { data: { focal_length_mm: 242, focal_multiplier: 1, pixel_size_um: null, binning: 1 } })).ok()).toBe(true)
@@ -144,7 +144,7 @@ test.describe('an eclipse in the live view (simulated Moon crossing the simulate
     await expect(chip).toHaveAttribute('title', /Is the computer's clock and the site right/)
   })
 
-  test('More, Eclipse: the mode switches the Moon off, and an eclipse starts the debug trace by itself and says so', async ({ page }) => {
+  test('More, Eclipse: the mode switches the Moon off, and an eclipse starts the debug trace by itself and says so @one-viewport', async ({ page }) => {
     test.setTimeout(180_000)
     expect((await page.request.put('/api/optics', { data: { focal_length_mm: 242, focal_multiplier: 1, pixel_size_um: null, binning: 1 } })).ok()).toBe(true)
     await page.goto('/')
@@ -210,7 +210,7 @@ test.describe('an eclipse in the live view (simulated Moon crossing the simulate
     await expect(page.getByRole('list', { name: 'Eclipse checklist' }).getByRole('checkbox', { name: /Exposure and gain are decided/ })).not.toBeChecked()
   })
 
-  test('More, Eclipse: a rehearsal plays an eclipse on the simulated camera and can be stopped', async ({ page }) => {
+  test('More, Eclipse: a rehearsal plays an eclipse on the simulated camera and can be stopped @one-viewport', async ({ page }) => {
     test.setTimeout(150_000)
     expect((await page.request.put('/api/optics', { data: { focal_length_mm: 242, focal_multiplier: 1, pixel_size_um: null, binning: 1 } })).ok()).toBe(true)
     await page.goto('/')

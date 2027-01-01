@@ -155,7 +155,7 @@ test.describe('the Focus tab', () => {
     await expect.poll(async () => (await status(page)).focuser?.position, { timeout: 30_000 }).toBe(4250)
   })
 
-  test('autofocus sweeps, shows the curve and goes to the sharpest position', async ({ page }) => {
+  test('autofocus sweeps, shows the curve and goes to the sharpest position @one-viewport', async ({ page }) => {
     test.setTimeout(150_000)
     await page.request.post('/api/mount/tracking', { data: { enabled: true } }) // untracked, the simulated Sun drifts out of the scoring window
     await page.request.post('/api/focuser/open', { data: { driver: 'simulator', id: 'sim_eaf' } })
