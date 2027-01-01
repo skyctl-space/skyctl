@@ -23,7 +23,7 @@ async function hold(page: Page, east: ReturnType<Page['getByRole']>) {
   await page.mouse.down()
 }
 
-test('holding a button asks for a lease, renews it, and a release stops it at once with no notice', async ({ page }) => {
+test('holding a button asks for a lease, renews it, and a release stops it at once with no notice @webkit', async ({ page }) => {
   const east = await openPad(page)
   const bodies: { speed: number; lease_ms?: number; renew?: boolean }[] = []
   page.on('request', (r) => { if (isSlew(r)) bodies.push(slewBody(r)) })
