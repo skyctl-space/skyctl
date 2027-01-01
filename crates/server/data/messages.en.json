@@ -830,6 +830,7 @@
   "night.plan_loop_again": "Round {round} starts; the loop has {minutes} minutes left",
   "night.autofocus_running": "Autofocus after {frames} frames",
   "night.autofocus_done": "Autofocus done: position {pos}, radius {hfr} px",
+  "night.autofocus_retry": "Autofocus did not finish ({why}): trying once more in {seconds} seconds",
   "night.autofocus_failed": "Autofocus did not finish ({why}): the night goes on at the focus it had",
   "night.reconnect_waiting": "The camera dropped: waiting for it to come back (attempt {attempt} of {attempts})",
   "night.reconnect_done": "The camera is back: cooler, exposure, filter and focuser put back; the frames that are left go on",

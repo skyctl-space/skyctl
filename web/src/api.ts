@@ -573,6 +573,8 @@ export type LiveStackStatus = {
   rejected_star_loss: number
   rejected_no_match: number
   rejected_in_a_row: number
+  frames_skipped_tagged?: number
+  skip_tagged?: boolean
   reset_suggested: boolean
   total_exposure_s: number
   stars: number
