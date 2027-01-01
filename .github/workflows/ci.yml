@@ -306,6 +306,12 @@ jobs:
           else
             scripts/ci-test-parts.sh run "$PART" 4 ${skip[@]+"${skip[@]}"}
           fi
+      - name: The sky maths stay free of the serial-port code (they must build for WebAssembly; crates/sky/README.md, "Dependencies")
+        if: matrix.part == 0
+        run: |
+          rustup target add wasm32-unknown-unknown
+          cargo check -p skyctl-sky --target wasm32-unknown-unknown
+          if cargo tree -p skyctl-sky --target wasm32-unknown-unknown | grep -E 'serialport|libc'; then echo "skyctl-sky pulls in serialport or libc"; exit 1; fi
       - uses: actions/upload-artifact@v4
         if: matrix.part != 0
         with:

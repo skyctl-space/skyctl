@@ -17,7 +17,7 @@ path = "src/main.rs"
 rustfft = "6"
 realfft = "3"
 skyctl-ring.workspace = true
-skyctl-core.workspace = true
+skyctl-core = { workspace = true, features = ["native"] }
 serde.workspace = true
 serde_json.workspace = true
 chrono = { version = "0.4", default-features = false, features = ["clock"] }
