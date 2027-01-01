@@ -22,6 +22,7 @@ run(){ # $1: with or without a focuser
   if [ "$1" = with ]; then
     post POST /focuser/open '{"driver":"simulator","id":"sim_eaf"}' >/dev/null
     post POST /focuser/move '{"to":4150}' >/dev/null; sleep 3
+    post PUT /mount/flip-autofocus '{"span":300}' >/dev/null   # the default span is what the focuser learned (100 steps on the simulator): 150 steps off is past its edge, so say how far to look
     echo "focuser at: $(st 'print(s["focuser"]["position"])'); focus after the flip: $(st 'print(s["flip_autofocus"])')"
   fi
   post POST /mount/connect '{"driver":"simulator"}' >/dev/null

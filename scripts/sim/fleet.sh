@@ -23,7 +23,7 @@ json=(-H 'content-type: application/json')
 
 curl -fs -c "$D/cookie" -X PUT "$B/api/auth/password" "${json[@]}" -H "origin: $B" -d '{"new":"correct horse battery"}' >/dev/null
 curl -fs -X POST "$A/api/fleet/peers" "${json[@]}" -d "{\"origin\":\"$B\"}" >/dev/null
-want 1 "$(curl -sD - -o /dev/null "$A/" | grep -ci "connect-src 'self' $B;")" "A's policy names B"
+want 1 "$(curl -sD - -o /dev/null "$A/" | grep -ci "connect-src 'self' $B[ ;]")" "A's policy names B"
 CODE=$(curl -fs -b "$D/cookie" -X POST "$B/api/auth/pairing" "${json[@]}" -H "origin: $B" -d '{"label":"fleet"}' | field code)
 want 403 "$(code_of -X POST "$B/api/auth/pair" "${json[@]}" -H 'origin: https://example.com' -d "{\"code\":\"$CODE\",\"token\":true}")" "a public page cannot pair"
 KEY=$(curl -fs -X POST "$B/api/auth/pair" "${json[@]}" -H "origin: $A" -d "{\"code\":\"$CODE\",\"label\":\"A\",\"token\":true}" | field token)

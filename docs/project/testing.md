@@ -146,6 +146,16 @@ The job *Browser tests of the specs this pull request changes* of PR C ran 18 sp
 * **WebKit, the Sky sheet:** `sky-sheet.spec.ts` "the way in is a quiet row ..." fails on an iPhone 14 viewport in WebKit: the sheet's bottom edge is 620 px, the status bar's top 611.4 px (9 px of overlap); Chromium passes. It is not tagged `@webkit` until the sheet's height is fixed for Safari (issue #1404); the other four tests tagged and the new socket test pass.
 * **WebKit, the status chip:** the "Online" chip of the page is not drawn while the connection is good (CSS), so a test looks at its class, not its visibility.
 
+### The first run of the nightly lanes on CI (2026-12-31, run 53075271669 on main)
+
+Passed at once: *Unit tests in another time zone* (five parts, `TZ=Pacific/Auckland`), *Browser tests in other time zones*, *Browser tests in WebKit, iPhone*, *A night of power cuts, on a sim-faults build*. Failed: *Scenario scripts on the simulators*, five of 40 scripts, the first time they ran anywhere but by hand. None was a product bug; four were the scripts having gone out of date, one depends on the clock:
+
+* `stacker.sh`: `stat -f %m` is the file's modified time on macOS but the file SYSTEM's status on Linux (and exits 0), so "a second run does no work" compared two unrelated numbers; GNU `stat -c` goes first now.
+* `lanes-stop.sh`: its last line, `grep -c "tracking lost"`, exits 1 when the count is 0, which is the good answer; it no longer decides the exit status.
+* `fleet.sh`: the policy now lists the page's own socket after the peer (`connect-src 'self' <peer> ws://...;`), the script looked for `<peer>;`.
+* `flip-focus.sh`: the flip's autofocus span is what the focuser learned (100 steps on the simulator) since 2026-12-27, so a start 150 steps off was past its edge and the autofocus kept the position; the script asks for a span of 300 now.
+* `autoflip-moon.sh` (issue #1424): it places the site so that the Moon crosses the meridian in 0.6 minutes from the real clock and at the time of the run the Moon ended at -1 minute; it is listed as KNOWN in `scripts/sim/nightly.sh` (it runs, is printed, does not fail the run) until the scenario can fix its own sky.
+
 ## Cost: where the time goes
 
 * **The browser suite is the critical path.** A full run is the app build (about 4.5 min) plus the slowest browser shard (17.5 to 24.5 min); the shards are unbalanced by 7 minutes. About 74 runner-minutes in all: phone 27, desktop 24, deep sky desktop 15, everything else under 6.
