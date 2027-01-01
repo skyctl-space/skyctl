@@ -2684,6 +2684,7 @@ dependencies = [
  "schemars",
  "serde",
  "serde_json",
+ "sha2",
  "skyctl-core",
  "thiserror 1.0.69",
  "toml",

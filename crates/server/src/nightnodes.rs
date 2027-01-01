@@ -369,6 +369,43 @@ pub(crate) fn learned_span(r: &crate::status::FocusRangesStatus, max_step: u32) 
 /// Runs the star autofocus now (the caller is between frames: nothing exposes) and reports it in the plan's `autofocus`. A failure never ends the
 /// night (the focuser stays where the sweep left it, which `run_loop` puts back at the start on a flat or end-stopped curve); a Stop does.
 pub async fn autofocus(st: &AppState, night: &Night, a: &AutofocusTrigger) -> Focused {
+    let (first, why) = autofocus_once(st, night, a).await;
+    let r = if matches!(first, Focused::Failed) {
+        // error-handling.md, class `autofocus_failed`: two attempts, 60 s apart (the sweep put the focuser back where it began), then the night goes on
+        // and the frames are tagged `focus_suspect` until a sweep works
+        let delay = retry_delay();
+        night.set(|p| (p.message, p.message_key, p.message_params) = say("night.autofocus_retry", &[("why", why.clone()), ("seconds", format!("{:.0}", delay.as_secs_f64()))]));
+        crate::nightrun::note(night, "autofocus_retry", serde_json::json!({"why": why, "in_s": delay.as_secs_f64()}));
+        let t0 = Instant::now();
+        while t0.elapsed() < delay {
+            // a Stop of the run, or a person's pause or skip, ends the wait; the caller tells which
+            if night.stop.load(Ordering::Relaxed) || crate::runcontrol::cut(night).is_some() { return Focused::Stopped; }
+            tokio::time::sleep(POLL).await;
+        }
+        autofocus_once(st, night, a).await.0
+    } else {
+        first
+    };
+    match r {
+        Focused::Done => crate::frametags::set_level(&st.engine, night, crate::frametags::FOCUS_SUSPECT, false),
+        Focused::Failed => crate::frametags::set_level(&st.engine, night, crate::frametags::FOCUS_SUSPECT, true),
+        Focused::Stopped => {}
+    }
+    r
+}
+
+/// Seconds between a failed autofocus and its second try.
+pub const AUTOFOCUS_RETRY_S: f64 = 60.0;
+static RETRY_DELAY_MS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new((AUTOFOCUS_RETRY_S * 1000.0) as u64);
+fn retry_delay() -> Duration { Duration::from_millis(RETRY_DELAY_MS.load(Ordering::Relaxed)) }
+/// A test shortens the wait (the tests of the focuser already hold the process-wide focuser turn); `None` puts the 60 s back.
+#[cfg(test)]
+pub(crate) fn set_retry_delay_for_tests(d: Option<Duration>) {
+    RETRY_DELAY_MS.store(d.map_or((AUTOFOCUS_RETRY_S * 1000.0) as u64, |d| d.as_millis() as u64), Ordering::Relaxed);
+}
+
+/// One sweep and what it says in the plan's status. The text is why it failed, for the retry's message.
+async fn autofocus_once(st: &AppState, night: &Night, a: &AutofocusTrigger) -> (Focused, String) {
     let req = crate::starfocus::FocusRequest {
         span: a.span.or_else(|| st.engine.status_now().focuser.as_ref().and_then(|f| learned_span(&f.ranges, f.max_step))),
         points: a.points,
@@ -383,7 +420,7 @@ pub async fn autofocus(st: &AppState, night: &Night, a: &AutofocusTrigger) -> Fo
         (p.message, p.message_key, p.message_params) = m;
     });
     let Some(done) = crate::starfocus::run_for_plan(st, &req).await else {
-        return Focused::Stopped;
+        return (Focused::Stopped, String::new());
     };
     let ok = done.phase == "done";
     if done.phase != "stopped" {
@@ -421,11 +458,12 @@ pub async fn autofocus(st: &AppState, night: &Night, a: &AutofocusTrigger) -> Fo
         });
         (p.message, p.message_key, p.message_params) = m;
     });
-    match done.phase {
+    let why = done.message.clone();
+    (match done.phase {
         "done" => Focused::Done,
         "stopped" => Focused::Stopped,
         _ => Focused::Failed,
-    }
+    }, why)
 }
 
 // ---- reconnect

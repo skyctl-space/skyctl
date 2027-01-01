@@ -521,6 +521,8 @@ pub(super) struct Housekeeping {
     pub(super) slog: crate::sessionlog::SessionLog,
     pub(super) journal: Arc<crate::journal::Journal>,
     pub(super) guide_samples: Arc<crate::guidesamples::GuideSamples>,
+    /// What was off while the frames were taken: the night run raises the tags, the FITS writer reads them (`skyctl_capture::FrameTags`).
+    pub(super) frame_tags: Arc<skyctl_capture::FrameTags>,
     /// Stamped on every turn of the loop and every publish; the HTTP side reads it to say the engine stalled (ADR 0052).
     pub(super) heartbeat: Arc<crate::heartbeat::Heartbeat>,
     pub(super) last_prune: Option<Instant>,

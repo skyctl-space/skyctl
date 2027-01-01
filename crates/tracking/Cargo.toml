@@ -16,6 +16,8 @@ flate2 = "1"
 libtest-mimic = "0.8"
 serde_json.workspace = true
 toml = "0.9"
+# the lockstep traces are compared with PHD2's by their SHA-256 (tests/phd2_closed_loop.rs); sha2 is already in the lock file
+sha2 = "0.10"
 
 # PHD2's guide logs replayed through the star guider's laws: one named test per fixture (docs/project/phd2-parity-plan-2027-01-01.md, 4.2)
 [[test]]

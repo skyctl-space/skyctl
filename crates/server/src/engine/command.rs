@@ -387,6 +387,8 @@ pub struct Handle {
     pub journal: Arc<crate::journal::Journal>,
     /// The star guider's recent samples (`GET /api/guide/samples`): read without the engine thread.
     pub guide_samples: Arc<crate::guidesamples::GuideSamples>,
+    /// The tags the next frame written carries (`SKYFLAGS`): read and set by the night run without the engine thread.
+    pub frame_tags: Arc<skyctl_capture::FrameTags>,
 }
 
 impl Handle {

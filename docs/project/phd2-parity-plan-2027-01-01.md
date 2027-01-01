@@ -274,7 +274,7 @@ Today `starsettings.rs` saves one `Settings` per (guide camera, mount) context i
 
 ## 10. UI changes and mockups
 
-The design language is binding (DESIGN.md, `docs/project/design/deepsky.md`, ui-guidelines "Deep-sky UX rules"). **One docs PR of mockups (M1 to M4) comes before any UI PR** and waits for the owner's approval; the built screens are then compared at 1180 x 820 in each UI PR, with every difference listed.
+The design language is binding (DESIGN.md, `docs/project/design/deepsky.md`, ui-guidelines "Deep-sky UX rules"). **One docs PR of mockups (M1 to M4) comes before any UI PR** and waits for the owner's approval ([mockups-phd2-parity-2027-01-01/](mockups-phd2-parity-2027-01-01/README.md), issue #1445, drawn 2027-01-01, not yet approved); the built screens are then compared at 1180 x 820 in each UI PR, with every difference listed.
 
 | Mockup | Screen | What changes | Needed before |
 |---|---|---|---|

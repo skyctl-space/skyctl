@@ -128,6 +128,7 @@ mod overlayapi;
 mod skynights;
 mod gotoapi;
 mod night;
+mod frametags;
 mod mountwatch;
 mod trackguard;
 mod handrun;

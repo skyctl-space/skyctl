@@ -953,8 +953,12 @@ async fn take_inner(engine: &Handle, night: &Night, req: &PlanRequest, flat: &Fl
                     let _ = engine.call(Command::CaptureStop).await;
                     wait_idle(engine).await;
                     return Took::TrackingLost(done_here.max(engine.status_now().capture.done).min(frames));
+                } else if tracking_off_since.is_some_and(|t| t.elapsed() >= TRACKING_GAP_S) {
+                    // off for longer than a guide pulse makes it read: the frame in progress is trailed even if tracking comes back (frame tags)
+                    engine.frame_tags.raise_once(crate::frametags::TRACKING_GAP);
                 }
             }
+            crate::frametags::watch(engine, &st, req.run.guide);
             crate::nightrun::seen(night, node, &c.file);
             saw_active = true;
             done_here = c.done.min(frames);
@@ -985,6 +989,8 @@ async fn take_inner(engine: &Handle, night: &Night, req: &PlanRequest, flat: &Fl
 /// How long the mount is seen not tracking, with no move of its own, before a frame is given up (the AM3's guide pulses and the engine's own window make
 /// `tracking` read false for a moment; the engine itself waits 6 s before it says the mount stopped).
 const TRACKING_LOST_S: Duration = Duration::from_secs(8);
+/// How long the mount is seen not tracking before the frame being taken is tagged `tracking_gap` (the tag is for a loss that recovers; a loss that does not ends the run at `TRACKING_LOST_S`).
+const TRACKING_GAP_S: Duration = Duration::from_secs(2);
 
 pub(crate) fn minutes_to_meridian(st: &crate::status::Status) -> Option<f64> {
     st.mount.as_ref().and_then(|m| m.pointing.as_ref()).and_then(|p| p.minutes_to_meridian)
@@ -1107,6 +1113,9 @@ async fn night_flip(cx: &Ctx<'_>) -> Result<bool, Say> {
             if stopped() { return Err(say("night.plan_stopped", &[])); }
             // the night goes on at the Go to's aim: a solve that failed (no stars, no index) must not cost the rest of it
             flip_stage(cx.night, "not_centred", say("night.flip_not_centred", &[("why", e)]));
+            crate::frametags::set_level(cx.engine, cx.night, crate::frametags::POINTING_UNVERIFIED, true);
+        } else {
+            crate::frametags::set_level(cx.engine, cx.night, crate::frametags::POINTING_UNVERIFIED, false);
         }
     }
     flip_phase(cx.night, "done");
@@ -1197,12 +1206,14 @@ pub async fn run(engine: Handle, night: Arc<Night>, req: PlanRequest, flat: Flat
         let _ = skyctl_access::store::write_durable(m, &m.with_extension("run.tmp"), b"night\n");
     }
     crate::nightrun::begin(&night, &req, &flat, &engine.status_now());
+    crate::frametags::clear(&engine);
     let _ = take_mount_fault(&night);
     *night.outcome.lock().unwrap_or_else(|e| e.into_inner()) = None;
     let watch = crate::mountwatch::spawn(engine.clone(), night.clone());
     run_plan(engine.clone(), night.clone(), req.clone(), flat, reach).await;
     watch.abort();
     finish_failed_night(&engine, &night, &req).await;
+    crate::frametags::clear(&engine);
     crate::nightrun::finish(&night);
     if let Some(m) = &mark { let _ = std::fs::remove_file(m); }
 }
@@ -2237,6 +2248,20 @@ mod tests {
         (app, h, dir)
     }
 
+    /// A rig with the simulator camera `sim0`, the one the star-field sweep of `starfocus.rs` is tested with (the cooled simulator's picture does not give the sweep enough positions).
+    async fn rig_star_field(name: &str, sim: skyctl_core::sim::SimSky) -> (axum::Router, Handle, PathBuf) {
+        let dir = std::env::temp_dir().join(format!("skyctl-night-{name}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(dir.join("data")).unwrap();
+        let storage = Arc::new(crate::storage::Storage::load(dir.join("cfg.json"), dir.join("data")));
+        let (h, _t) = crate::engine::spawn_with_sky(storage.clone(), Default::default(), Default::default(), sim);
+        let app = crate::api::router(AppState { engine: h.clone(), storage, stretch: Default::default(), demand: Default::default(), access: crate::access_http::Access::temp(), opts: Default::default() }, dir.clone());
+        h.call(Command::OpenCamera { driver: "simulator".into(), id: "sim0".into() }).await.unwrap();
+        let t0 = Instant::now();
+        while h.status_now().camera.is_none_or(|c| c.width == 0) { assert!(t0.elapsed().as_secs_f64() < 60.0 * crate::engine::test_slack(), "no frame"); tokio::time::sleep(Duration::from_millis(100)).await; }
+        (app, h, dir)
+    }
+
     /// What a runner needs of the box beyond the engine, with the test sky pack `rig` wrote.
     fn app_state(h: &Handle, dir: &Path, night: &Arc<Night>) -> AppState {
         let sky = Arc::new(crate::skyapi::Sky::with_pool(vec![dir.join("pack")], crate::skyapi::SkyPool::new(2, 8)).with_store(crate::skystore::SkyStore::memory().unlimited()));
@@ -2477,6 +2502,114 @@ mod tests {
         assert!((2..200).contains(&done), "the frames taken before are kept and counted, none after: {last}");
         assert!(!h.status_now().mount.unwrap().tracking, "nothing switched tracking on again");
         assert_eq!(h.status_now().capture.state, "idle");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// The FITS frames under a folder, in name order, with the tags each carries.
+    fn tagged_frames(dir: &Path) -> Vec<(String, Vec<String>)> {
+        fn walk(d: &Path, out: &mut Vec<PathBuf>) {
+            for e in std::fs::read_dir(d).into_iter().flatten().flatten() {
+                let p = e.path();
+                if p.is_dir() { walk(&p, out) } else if p.extension().is_some_and(|x| x == "fits") { out.push(p) }
+            }
+        }
+        let mut files = vec![];
+        walk(dir, &mut files);
+        files.sort();
+        files.into_iter().map(|p| (p.file_name().unwrap().to_string_lossy().to_string(), skyctl_capture::fits::read_flags(&p))).collect()
+    }
+
+    /// Frame tags, the tracking case: the mount stops tracking for a few seconds and starts again (something, or somebody, switched it back on); the run goes on
+    /// and the frames that were exposed through the gap carry `tracking_gap` in their header. The frames before it carry nothing.
+    #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+    async fn a_tracking_loss_that_recovers_tags_the_frames_taken_through_it() {
+        let _turn = crate::engine::real_time_turn().await;
+        let (app, h, dir) = rig("tracking-gap").await;
+        let (s, v) = call(&app, "POST", "/api/night/plan", json!({ "name": "T", "format": "fits", "steps": [{ "frames": 14, "exposure_s": 1.0 }], "then": "none" })).await;
+        assert_eq!(s, StatusCode::OK, "{v}");
+        let done = || async { plan_state(&app).await["frames_done"].as_u64().unwrap_or(0) };
+        let t0 = Instant::now();
+        while done().await < 2 { assert!(t0.elapsed().as_secs() < 60, "no frames"); tokio::time::sleep(Duration::from_millis(100)).await; }
+        let at = done().await;
+        h.call(Command::MountTracking { enabled: Some(false), rate: None }).await.unwrap();
+        // the fault is held until three more frames have been exposed through it (more than the runner's 2 s, less than its 8 s)
+        let t1 = Instant::now();
+        while done().await < at + 3 { assert!(t1.elapsed().as_secs() < 60, "no frames while off"); tokio::time::sleep(Duration::from_millis(100)).await; }
+        h.call(Command::MountTracking { enabled: Some(true), rate: None }).await.unwrap();
+        let last = plan_ended(&app, 120).await;
+        assert_eq!(last["phase"], "done", "a loss that recovered does not end the run: {last}");
+        let frames = tagged_frames(&dir.join("data"));
+        assert_eq!(frames.len(), 14, "{frames:?}");
+        let tagged: Vec<usize> = frames.iter().enumerate().filter(|(_, f)| f.1 == vec!["tracking_gap"]).map(|(i, _)| i).collect();
+        assert!(!tagged.is_empty() && tagged.len() <= 4, "the frames exposed through the gap, and only those: {frames:?}");
+        assert!(tagged.iter().all(|i| *i >= 2), "none before the gap: {frames:?}");
+        assert!(frames.iter().all(|f| f.1.is_empty() || f.1 == vec!["tracking_gap"]), "no other tag: {frames:?}");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// Frame tags, the autofocus case (error-handling.md, `autofocus_failed`): a sweep that fails is tried once more after a wait, and when that fails too the
+    /// night goes on and every frame after it is tagged `focus_suspect`. The frames before the sweep carry nothing. (No focuser is open: the sweep fails at once.)
+    #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+    async fn an_autofocus_that_fails_twice_tags_the_frames_after_it_and_a_run_that_ends_clears_the_tag() {
+        let _turn = crate::engine::real_time_turn().await;
+        crate::nightnodes::set_retry_delay_for_tests(Some(Duration::from_millis(300)));
+        let (_app, h, dir) = rig("focus-suspect").await;
+        let mut r = req(vec![PlanStep { filter: None, frames: 6, exposure_s: Some(0.5), gain: None, offset: None, bin: None, disabled: false }]);
+        r.autofocus = Some(crate::nightnodes::AutofocusTrigger { every_frames: 2, every_min: None, on_filter_change: false, on_temp_c: None, span: Some(200), points: Some(5), exposure_s: Some(0.2), then_finer: Some(false) });
+        r.format = Some("fits".into());
+        r.then = Some("none".into());
+        let n = Arc::new(Night::default());
+        let flat = check(&r).unwrap();
+        begin(&n, &flat);
+        let st = app_state(&h, &dir, &n);
+        run(h.clone(), n.clone(), r, flat, Some(Reach { st })).await;
+        crate::nightnodes::set_retry_delay_for_tests(None);
+        let v = serde_json::to_value(n.plan_status().unwrap()).unwrap();
+        // after frame 2 and after frame 4, each a sweep and its second try
+        assert_eq!(v["autofocus"]["count"], 4, "{v}");
+        assert_eq!(v["autofocus"]["failed"], 4, "{v}");
+        let frames = tagged_frames(&dir.join("data"));
+        assert_eq!(frames.len(), 6, "{frames:?}");
+        assert!(frames[..2].iter().all(|f| f.1.is_empty()), "before the sweep: {frames:?}");
+        assert!(frames[2..].iter().all(|f| f.1 == vec!["focus_suspect"]), "after it: {frames:?}");
+        assert!(h.frame_tags.level().is_empty(), "the run's end clears what it raised");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// The second try of a failed autofocus (error-handling.md, `autofocus_failed`), on the simulated star field with fault injection: the pictures of the first
+    /// sweep are blank (a cloud), the fault is cleared while the run waits, and the second sweep finds the focus. The frames carry no `focus_suspect`.
+    #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+    async fn a_failed_autofocus_is_tried_once_more_and_when_that_works_no_frame_is_tagged() {
+        let _turn = crate::engine::real_time_turn().await;
+        let _focus = crate::seq_tests::FOCUS_TURN.lock().await;
+        crate::nightnodes::set_retry_delay_for_tests(Some(Duration::from_secs(2)));
+        let sim = skyctl_core::sim::SimSky::default();
+        let (app, h, dir) = rig_star_field("focus-retry", sim.clone()).await;
+        h.call(Command::SetProfile { id: "other".into() }).await.unwrap();
+        h.call(Command::OpenFocuser { driver: "simulator".into(), id: "sim_eaf".into() }).await.unwrap();
+        h.call(Command::SetControl { id: "sim_scene".into(), value: 4.0 }).await.unwrap();
+        h.call(Command::SetManualExposure { enabled: true }).await.unwrap();
+        h.call(Command::SetControl { id: skyctl_core::camera::CTRL_EXPOSURE_US.into(), value: 200_000.0 }).await.unwrap();
+        // near the best focus, so that the sweep's wings are not the flat ones of a far defocus
+        h.call(Command::FocuserMove { to: Some((skyctl_core::sim::SIM_BEST_FOCUS - 100) as u32), by: None }).await.unwrap();
+        until_mount(&h, "the focuser is there", |s| s.focuser.as_ref().is_some_and(|f| !f.moving && f.position == (skyctl_core::sim::SIM_BEST_FOCUS - 100) as u32)).await;
+        sim.set_starless_frames(10_000);
+        let (s, v) = call(&app, "POST", "/api/night/plan", json!({ "format": "fits", "steps": [{ "frames": 4, "exposure_s": 0.2 }], "autofocus": { "every_frames": 2, "exposure_s": 0.2, "span": 500, "points": 7, "then_finer": false } })).await;
+        assert_eq!(s, StatusCode::OK, "{v}");
+        let t0 = Instant::now();
+        let last = loop {
+            let v = plan_state(&app).await;
+            // the fault is cleared while the run waits for its second try
+            if v["message_key"] == "night.autofocus_retry" { sim.set_starless_frames(0) }
+            if v["phase"] != "running" { break v }
+            assert!(t0.elapsed().as_secs_f64() < 400.0 * crate::engine::test_slack(), "still running: {v}");
+            tokio::time::sleep(Duration::from_millis(100)).await;
+        };
+        crate::nightnodes::set_retry_delay_for_tests(None);
+        assert_eq!(last["phase"], "done", "{last}");
+        assert_eq!(last["autofocus"]["count"], 2, "the failed sweep and the one that worked: {last}");
+        assert_eq!(last["autofocus"]["failed"], 1, "{last}");
+        assert!(tagged_frames(&dir.join("data")).iter().all(|f| f.1.is_empty()), "a good focus tags nothing");
         let _ = std::fs::remove_dir_all(&dir);
     }
 
@@ -2725,11 +2858,16 @@ mod tests {
     async fn the_plan_refocuses_after_every_n_frames_and_never_while_a_frame_exposes() {
         let _turn = crate::engine::real_time_turn().await;
         let _focus = crate::seq_tests::FOCUS_TURN.lock().await;
-        let (app, h, dir) = rig("autofocus").await;
+        // the star-field camera, and a focuser near the best focus: a sweep that fails now would be retried (a minute later), and it must not fail here
+        let (app, h, dir) = rig_star_field("autofocus", Default::default()).await;
+        h.call(Command::SetProfile { id: "other".into() }).await.unwrap();
         h.call(Command::OpenFocuser { driver: "simulator".into(), id: "sim_eaf".into() }).await.unwrap();
         h.call(Command::SetControl { id: "sim_scene".into(), value: 4.0 }).await.unwrap();
         h.call(Command::SetManualExposure { enabled: true }).await.unwrap();
-        let (s, v) = call(&app, "POST", "/api/night/plan", json!({ "steps": [{ "frames": 4, "exposure_s": 0.2 }], "autofocus": { "every_frames": 2, "exposure_s": 0.2, "span": 800, "points": 5, "then_finer": false } })).await;
+        h.call(Command::SetControl { id: skyctl_core::camera::CTRL_EXPOSURE_US.into(), value: 200_000.0 }).await.unwrap();
+        h.call(Command::FocuserMove { to: Some((skyctl_core::sim::SIM_BEST_FOCUS - 100) as u32), by: None }).await.unwrap();
+        until_mount(&h, "the focuser is there", |s| s.focuser.as_ref().is_some_and(|f| !f.moving && f.position == (skyctl_core::sim::SIM_BEST_FOCUS - 100) as u32)).await;
+        let (s, v) = call(&app, "POST", "/api/night/plan", json!({ "steps": [{ "frames": 4, "exposure_s": 0.2 }], "autofocus": { "every_frames": 2, "exposure_s": 0.2, "span": 500, "points": 7, "then_finer": false } })).await;
         assert_eq!(s, StatusCode::OK, "{v}");
         let t0 = Instant::now();
         let last = loop {
@@ -2742,6 +2880,7 @@ mod tests {
         assert_eq!(last["phase"], "done", "{last}");
         assert_eq!(last["frames_done"], 4, "{last}");
         assert_eq!(last["autofocus"]["count"], 1, "after frame 2, and not after the last: {last}");
+        assert_eq!(last["autofocus"]["failed"], 0, "the sweep found its focus: {last}");
         // refused with the reason: no focuser on the Sun profile
         h.call(Command::SetProfile { id: "sun_white".into() }).await.unwrap();
         let (s, v) = call(&app, "POST", "/api/night/plan", json!({ "steps": [{ "frames": 2 }], "autofocus": { "every_frames": 1 } })).await;
