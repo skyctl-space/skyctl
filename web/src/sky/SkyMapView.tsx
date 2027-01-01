@@ -7,7 +7,8 @@ import { LayersSheet } from './Layers'
 import { objectCard } from './skyApi'
 import { Covered, fieldRect, layerChanges } from './mapLogic'
 import { MapApi, MapList, MapMarker, MapState, SkyMap } from './SkyMap'
-import { TimeBar } from './TimeBar'
+import { SkyStrip, type StripMode } from './SkyStrip'
+import { isSun, profileOf } from '../profile'
 import { setMapOffset } from './mapTime'
 import { VIEWS, ViewId, viewDefs, viewLayers } from './views'
 import { detailAttr, useSlowMode } from './jitProbe'
@@ -100,6 +101,7 @@ export function SkyMapView({ view, status, theme, selectedId, onSelect, covered,
   const wasSlow = useRef(false)
   if (slow) wasSlow.current = true
   const slowMode = slow ? 'on' : wasSlow.current ? 'back' : 'off'
+  const stripMode: StripMode = view !== 'sheet' ? 'deep' : isSun(profileOf(status)) ? 'sun' : 'night'
   const hasField = !!fieldRect(status)
   const actions = !(phone && profile.readOnlyOnPhone)
 
@@ -154,7 +156,7 @@ export function SkyMapView({ view, status, theme, selectedId, onSelect, covered,
             </button>
             <Term id="sky-layers"><></></Term>
           </div>
-          {mapState === 'ready' && profile.timeBar && <TimeBar nowMs={status?.server_time_unix_ms} offsetOf={(p) => mapApi.current?.scrubOffset(p) ?? p * 3 * 86400} onOffset={setTimeOffset} />}
+          {mapState === 'ready' && profile.timeBar && <SkyStrip mode={stripMode} status={status} selectedId={selectedId} onOffset={setTimeOffset} />}
           {mapState === 'ready' && (
             <div className="sky-tools-right">
               <SkyWidth bus={widthBus} />
