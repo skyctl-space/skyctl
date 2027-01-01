@@ -45,7 +45,7 @@ test('off the Moon and planet profiles the row is greyed with its reason, and th
   expect((await r.json()).chips[0].key).toBe('not_planet')
 })
 
-test('Jupiter: the names are placed from the tracker disc, north is assumed until known, and nothing is asked while the layer is off', async ({ page }, info) => {
+test('Jupiter: the names are placed from the tracker disc, north is assumed until known, and nothing is asked while the layer is off', async ({ page }) => {
   await toPlanet(page)
   const asked: string[] = []
   page.on('request', (r) => { if (r.url().includes('/api/overlay')) asked.push(r.url()) })
@@ -57,18 +57,18 @@ test('Jupiter: the names are placed from the tracker disc, north is assumed unti
   await expect(row).toBeEnabled()
   await row.check()
   await expect(card.getByRole('radio', { name: 'Few' })).toBeVisible()
-  if (info.project.name === 'desktop') await expect(card.getByText(/never in the recording/)).toBeVisible() // a phone's card leaves its hints out
+  await expect(card.getByTestId('names-note')).toContainText('never in the recording') // the note is a line of its own: a phone's card leaves the switch's hint out, not this
   await card.getByRole('button', { name: 'Close' }).click()
   // no Go to and the mount does not point at a planet: the chip asks which one
   const pick = page.getByTestId('names-pick').locator('select')
   await expect(pick).toBeVisible()
   await pick.selectOption('jupiter')
   await expect(page.getByTestId('names-overlay')).toBeVisible()
-  await expect(page.getByTestId('names-north')).toHaveText('North assumed')
+  await expect(page.getByTestId('names-north')).toHaveText('North assumed: set it')
   await expect(page.getByTestId('names-overlay')).toHaveAttribute('data-north-known', '0')
   // where each visible moon lands: the page's place against the server's offsets and the tracker's disc (north up, east left)
   const placed = async (mirrored: boolean) => {
-    const ans = await (await page.request.get(`/api/overlay?body=jupiter${mirrored ? '&mirrored=1' : ''}`)).json()
+    const ans = await (await page.request.get(`/api/overlay?body=jupiter${mirrored ? '&top_pa_deg=0&mirrored=1' : ''}`)).json()
     const sun = (await status(page)).sun!
     for (const m of ans.moons as Moon[]) {
       const g = page.getByTestId(`name-${m.name}`)
@@ -85,9 +85,14 @@ test('Jupiter: the names are placed from the tracker disc, north is assumed unti
   // each name is 12 screen pixels at least, whatever the zoom and the picture's size
   const px = await page.getByTestId('names-overlay').evaluate((svg) => { const t = svg.querySelector('text')!; const k = svg.getBoundingClientRect().width / Number(svg.getAttribute('viewBox')!.split(' ')[2]); return parseFloat(t.getAttribute('font-size')!) * k })
   expect(px).toBeGreaterThan(11.5)
-  // the Mirrored switch turns every name to the other side of the disc
-  await page.getByTestId('names-mirrored').click()
-  await expect(page.getByTestId('names-mirrored')).toHaveAttribute('aria-pressed', 'true')
+  // the chip opens the one-time card: a mirrored picture with north up is the person's answer, the names turn to the other side, and nothing is dimmed
+  await page.getByTestId('names-north').click()
+  const north = page.getByTestId('names-card')
+  await expect(north).toBeVisible()
+  await north.getByRole('switch', { name: 'Mirrored' }).check()
+  await page.getByTestId('names-save').click()
+  await expect(page.getByTestId('names-overlay')).toHaveAttribute('data-north-known', '1')
+  await expect(page.getByTestId('names-north')).toHaveCount(0)
   await expect.poll(async () => { try { await placed(true); return true } catch { return false } }, { timeout: 15_000 }).toBe(true)
   // it asks every 5 s and not more, and the answer is never in the picture's stream (an SVG in the page, not pixels)
   expect(asked.length).toBeGreaterThan(0)

@@ -42,6 +42,7 @@ function DisplaySettings({ d, set, reset, status }: { d: Display; set: (p: Parti
       <Switch label={t('displaycard.rule_of_thirds_grid')} checked={d.grid} onChange={(on) => set({ grid: on })} />
       <div data-tour="names-switch"><Switch label={t('displaycard.names_on_the_picture')} checked={d.names && !noNames} disabled={!!noNames} describedBy="why-names" onChange={(on) => set({ names: on })} hint={noNames ? undefined : t('displaycard.names_hint')} /></div>
       <Why id="why-names" text={noNames} subject={t('displaycard.names_on_the_picture')} />
+      {!noNames && <div className="gate-why hint-text" id="note-names" role="note" data-testid="names-note">{t('displaycard.names_note')}</div>}
       {d.names && !noNames && <Segmented label={t('displaycard.names_density')} value={d.namesDensity} onChange={(v) => set({ namesDensity: v })} options={[{ id: 'few', label: t('displaycard.names_few') }, { id: 'more', label: t('displaycard.names_more') }]} />}
       <Switch label={t('displaycard.show_overlays')} checked={d.overlays} onChange={(on) => set({ overlays: on })} hint={t('displaycard.off_shows_the_bare_image')} />
       <Switch label={t('displaycard.nn_edge_circle', { Nn })} checked={d.sunOutline} disabled={!!noCircle} describedBy="why-circle" onChange={(on) => set({ sunOutline: on })} />

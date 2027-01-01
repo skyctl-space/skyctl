@@ -73,20 +73,36 @@ pub async fn overlay(State(st): State<AppState>, Query(q): Query<HashMap<String,
             None => return (StatusCode::BAD_REQUEST, Json(error_body(&crate::msg::keyed("error.overlay.bad_body", &[])))).into_response(),
         },
     };
-    let (profile, angle, pointing, planets) = {
+    let (profile, angle, pointing, planets, cal) = {
         let s = st.engine.status.borrow();
         let planets: Vec<(Body, f64, f64)> = s.sky_targets.iter().filter_map(|x| Body::from_id(x.id).filter(|b| *b != Body::Moon).map(|b| (b, x.ra_hours, x.dec_deg))).collect();
-        (s.profile, crate::skyapi::angle_of(&s), s.mount.as_ref().and_then(|m| m.pointing.as_ref()).map(|p| (p.ra_hours, p.dec_deg)), planets)
+        (s.profile, crate::skyapi::angle_of(&s), s.mount.as_ref().and_then(|m| m.pointing.as_ref()).map(|p| (p.ra_hours, p.dec_deg)), planets, s.picture_orientation.clone())
     };
     let mut chips: Vec<Value> = Vec::new();
-    let (top_pa, source, known) = match (asked_pa, angle) {
-        (Some(a), _) => (a, "person", true),
-        (None, AngleSource::Rotator(a)) => (a, "rotator", true),
-        (None, AngleSource::Solve(a)) => (a, "solve", true),
-        (None, AngleSource::None) => (0.0, "assumed", false),
+    // Where north is, best source first (design 2.2): the guiding calibration of the side of the pier (angle AND parity, it follows a flip), the
+    // rotator's sky angle, the last plate solve, then the person's one-time answer (`top_pa_deg`, `mirrored`). The rotator and the solve say nothing
+    // about parity: it is the calibration's when there is one, else the person's `mirrored`. Nothing is ever guessed: with none of them, north is
+    // assumed up and said so.
+    let (top_pa, is_mirrored, source, known) = match (&cal, angle, asked_pa) {
+        (Some(c), _, _) => (c.top_pa_deg, c.mirrored, "calibration", true),
+        (None, AngleSource::Rotator(a), _) => (a, mirrored, "rotator", true),
+        (None, AngleSource::Solve(a), _) => (a, mirrored, "solve", true),
+        (None, AngleSource::None, Some(a)) => (a, mirrored, "person", true),
+        (None, AngleSource::None, None) => (0.0, mirrored, "assumed", false),
     };
-    let o = Orientation { top_pa_deg: top_pa, mirrored };
-    let orientation = json!({ "top_pa_deg": r2(top_pa), "mirrored": mirrored, "north_deg": r2(o.north_deg()), "source": source, "known": known });
+    let o = Orientation { top_pa_deg: top_pa, mirrored: is_mirrored };
+    let mut orientation = json!({ "top_pa_deg": r2(top_pa), "mirrored": is_mirrored, "north_deg": r2(o.north_deg()), "source": source, "known": known });
+    if let Some(c) = &cal {
+        orientation["side"] = json!(c.side);
+        // a restored calibration may be for a camera that was turned since: say so, the names stay
+        if c.unchecked { chips.push(json!({ "key": "north_unchecked" })); }
+        // a rotator that disagrees with the calibration by more than 10 degrees: one of them is stale, and every name would be turned
+        if let AngleSource::Rotator(a) = angle {
+            let rot_north = if c.mirrored { (-a).rem_euclid(360.0) } else { a };
+            let d = (rot_north - c.north_deg + 540.0).rem_euclid(360.0) - 180.0;
+            if d.abs() > 10.0 { chips.push(json!({ "key": "north_disagrees" })); }
+        }
+    }
     if profile != "planet" {
         chips.push(json!({ "key": "not_planet" }));
         return Json(json!({ "t": t.floor() as i64, "body": Value::Null, "body_source": Value::Null, "profile": profile, "orientation": orientation, "moons": [], "chips": chips })).into_response();

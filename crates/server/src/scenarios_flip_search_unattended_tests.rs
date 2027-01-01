@@ -425,6 +425,36 @@ async fn the_aim_keeps_the_framing(minutes_past: f64, with_old: bool) {
     r.h.call(Command::FlipAnswer { answer: "abort".into(), recording: None }).await.unwrap();
 }
 
+/// The live overlay's orientation from the guiding calibration, on the simulators: after a calibration the status says where sky north lies on the
+/// picture and that it is not mirrored, as the simulated picture really is (`axis_dirs`: east is along -primary, north along -secondary), on each side
+/// of the pier; a mount that does not say what its guide axes do (no `set_sim_oriented`) gives nothing, and `/api/overlay` says which source it used.
+async fn the_calibration_gives_the_overlay_its_north(minutes_past: f64) {
+    let r = start().await;
+    r.up_at(minutes_past).await;
+    assert!(r.h.status.borrow().picture_orientation.is_none(), "no calibration, no orientation");
+    r.until(30.0, "the target is held before calibrating", |s| s.tracking.as_ref().is_some_and(|t| !t.lost) && s.sun.is_some()).await;
+    // the simulated mount does not say what its axes do on the sky: nothing is guessed from the calibration
+    let cals = r.h.journal.head();
+    r.h.call(Command::Calibrate).await.unwrap();
+    r.event(120.0, "calibration_done", cals).await;
+    r.until(30.0, "the calibration is over", |s| s.guiding.state == "off").await;
+    assert!(r.h.status.borrow().picture_orientation.is_none(), "the axes' meaning is not known: no orientation");
+    skyctl_mount::simulator::set_sim_oriented(&r.sky);
+    // the mount is asked again on the next publish
+    r.until(30.0, "the orientation from the calibration", |s| s.picture_orientation.is_some()).await;
+    let o = r.h.status.borrow().picture_orientation.clone().unwrap();
+    let (p, q) = skyctl_core::sim::axis_dirs();
+    let want = skyctl_sky::overlay::Orientation::from_axes((-p.x, -p.y), (-q.x, -q.y)).unwrap();
+    assert!(!o.mirrored && !want.mirrored, "the simulated picture is not mirrored");
+    assert!((o.north_deg - 30.0).abs() < 5.0 && (o.north_deg - want.north_deg()).abs() < 5.0, "north is 30 degrees clockwise from the top: {} want {}", o.north_deg, want.north_deg());
+    assert!(o.side.is_some(), "the side the calibration holds for is kept");
+}
+
+#[tokio::test]
+async fn the_calibration_gives_the_overlay_its_north_on_the_west_side() { the_calibration_gives_the_overlay_its_north(10.0).await; }
+#[tokio::test]
+async fn the_calibration_gives_the_overlay_its_north_on_the_east_side() { the_calibration_gives_the_overlay_its_north(-10.0).await; }
+
 #[tokio::test]
 async fn the_aim_keeps_the_framing_from_the_west_side_by_the_calibration() { the_aim_keeps_the_framing(10.0, false).await; }
 #[tokio::test]

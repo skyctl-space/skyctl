@@ -5,7 +5,7 @@ import { api, Status, reportError } from '../api'
 import { Display, cssFilter } from '../display'
 import { HudLayer, WidgetsPanel, useHudLayout } from './Hud'
 import { noun, profileOf, why } from '../profile'
-import { useCard } from '../pictureCard'
+import { useCard, openCard } from '../pictureCard'
 import { DisplayCard } from './DisplayCard'
 import { PictureCard } from './PictureCard'
 import { RegionSelect } from './RegionSelect'
@@ -13,7 +13,7 @@ import { RegionApi, regionWhy } from './RegionPanel'
 import { regionLabel } from '../region'
 import { SolveOverlay } from './SolveOverlay'
 import { CollimOverlay } from './CollimOverlay'
-import { NamesSvg, NamesChips, useNames } from './NamesOverlay'
+import { NamesSvg, NamesChips, NamesCard, useNames } from './NamesOverlay'
 import { GotoCard } from './GotoCard'
 import { SlewPad } from './SlewPad'
 import { FocusCard } from './FocusCard'
@@ -117,7 +117,7 @@ export function LiveView({ storage, goto, status, display, setDisplay, resetDisp
       overlays={d.overlays} toggleOverlays={() => setDisplay({ overlays: !d.overlays })}
       region={{ why: regionWhy(status), start: region.start }} />
   )
-  const widgetsCard = <><WidgetsCard hud={hud} /><DisplayCard status={status} display={display} setDisplay={setDisplay} reset={resetDisplay} /></>
+  const widgetsCard = <><WidgetsCard hud={hud} /><DisplayCard status={status} display={display} setDisplay={setDisplay} reset={resetDisplay} /><NamesCard status={status} names={names} /></>
   const cards = <><Stage opacity={hud.opacity}>{!!cam && !selecting && <HudLayer status={status} api={hud} previewFps={d.fps} />}<SolveOverlay status={status} /><GotoCard status={status} openMore={openMore} /><SlewPad status={status} /><FocusCard status={status} /><RotatorCard status={status} /><FilterWheelCard status={status} /><PlanetHelperCard status={status} /><FlatCoverCard status={status} /><PowerOutputsCard status={status} />{widgetsCard}</Stage></>
   if (!cam) return <div className="live-row">{rail}<div className="live-main"><div className="placeholder"><div>{rich('liveview.no_camera_open')}<br />{tx('liveview.open_a_camera_to_see', { status: noun(profileOf(status)) })}</div></div>{cards}</div></div>
   const W = cam.width, H = cam.height
@@ -210,7 +210,7 @@ export function LiveView({ storage, goto, status, display, setDisplay, resetDisp
           <span>{cam.exposing ? tx('liveview.the_picture_appears_here_when') : tx('liveview.the_camera_rests_until_you')}</span>
         </div>
       )}
-      {!selecting && d.overlays && <NamesChips ans={names.ans} mirrored={names.mirrored} setMirrored={names.setMirrored} pick={names.pick} setPick={names.setPick} />}
+      {!selecting && d.overlays && <NamesChips ans={names.ans} pick={names.pick} setPick={names.setPick} openNorth={() => openCard('names')} />}
       {!selecting && status && goto && <FlipPill status={status} goto={goto} />}
       {anchorPick && <div className="hint" role="status">{tx('liveview.tap_a_feature_sunspot_filament')}</div>}
     </div>

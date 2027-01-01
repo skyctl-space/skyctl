@@ -121,6 +121,13 @@ impl Engine {
         self.out.status.guiding.dead_reckoning = self.guide.dead.is_some();
         self.out.status.guiding.calibration_from = if self.guide.calibration.is_some() { self.guide.cal_restored_from.clone() } else { None };
         self.out.status.guiding.calibration_unchecked = self.guide.calibration.is_some() && self.guide.cal_check.is_some();
+        // the picture's north and parity from the calibration, for the live overlay (display only)
+        self.out.status.picture_orientation = self.guide.calibration.as_ref().and_then(|cal| {
+            let signs = self.mnt.mount.guide_sky_signs()?;
+            let (east, north) = crate::pointing::picture_axes(cal, signs, self.mnt.mount.dec_guide_follows_pier(), self.guide.cal_side)?;
+            let o = skyctl_sky::overlay::Orientation::from_axes(east, north)?;
+            Some(PictureOrientation { top_pa_deg: o.top_pa_deg, mirrored: o.mirrored, north_deg: o.north_deg(), side: self.guide.cal_side.map(|s| s.word()), unchecked: self.guide.cal_check.is_some() })
+        });
         self.out.status.guiding.calibration_refused = if self.guide.calibration.is_none() { self.guide.cal_refused_from.clone() } else { None };
         self.out.status.guiding.state = match self.guide.state {
             GuideState::Off => "off",
