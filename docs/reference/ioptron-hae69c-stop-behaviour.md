@@ -1,6 +1,6 @@
 # iOptron HAE69C: stops that may not take, and what SkyCtl does about it
 
-Read this before changing `stop()` in `crates/mount/src/ioptron.rs`, `crates/server/src/stopwatch.rs` or `verify_our_stop` in `engine.rs`. Decision: [ADR 0030](../adr/0030-confirm-our-own-stops-never-interfere.md). Issue: #255. Status: built 2026-12-07; **the confirmation ran on the real mount on the night of 2026-12-23 (local) and no stop was missed, so the resend path has never run** (see *On the real mount* below).
+Read this before changing `stop()` in `crates/mount/src/ioptron.rs`, `crates/server/src/stopwatch.rs` or `verify_our_stop` in `engine.rs`. Decision: [ADR 0030](../adr/0030-confirm-our-own-stops-never-interfere.md). Issue: #255. Status: built 2026-12-07; **the confirmation ran on the real mount on the night of 2026-12-23 (local, pad releases) and on 2027-01-01 (UTC, a STOP about 3 s into a Go to: `:Q#` 303 ms, `:qR#` 319 ms, `:qD#` 309 ms, `mount_stop_confirmed` at 995 ms, 0 retries) and no stop was missed, so the resend path has never run** (see *On the real mount* below).
 
 ## What was observed
 
