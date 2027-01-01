@@ -144,18 +144,38 @@ fn keyed_table() -> &'static std::sync::Mutex<HashMap<String, (String, Map<Strin
 /// The English text of a key (for an `Err(..)` or a status error), remembering its key and parameters for `lookup`.
 pub fn keyed(key: &str, params: &[(&str, String)]) -> String {
     let text = render(key, params);
+    if params.is_empty() && plain_keys().get(&text).is_some_and(|k| k == key) { return text }
     if let Ok(mut t) = keyed_table().lock() {
-        if t.len() >= 256 {
-            t.clear();
+        // a message without parameters needs no entry (`lookup` finds it in the catalog); when the table is full a quarter of it goes, not all of it
+        if t.len() >= 4096 && !t.contains_key(&text) {
+            let old: Vec<String> = t.keys().take(1024).cloned().collect();
+            for k in old { t.remove(&k); }
         }
         t.insert(text.clone(), (key.to_string(), params_object(params)));
     }
     text
 }
 
-/// The key and parameters that made this text, when it was made by `keyed` lately.
+/// The key and parameters that made this text. A message with parameters is found only when `keyed` made it lately; one without parameters is always found, whichever engine (or none) raised it
+/// first: its key comes from the catalog itself (issue #550), so a key never depends on the order the tests ran in or on what the server did before.
 pub fn lookup(text: &str) -> Option<(String, Map<String, Value>)> {
-    keyed_table().lock().ok()?.get(text).cloned()
+    if let Some(found) = keyed_table().lock().ok().and_then(|t| t.get(text).cloned()) { return Some(found) }
+    plain_keys().get(text).map(|k| (k.clone(), Map::new()))
+}
+
+/// The keys of the catalog whose text has no parameter, by that text. Two keys with the same text: an `error.` key first, then the first by name.
+fn plain_keys() -> &'static HashMap<String, String> {
+    static P: OnceLock<HashMap<String, String>> = OnceLock::new();
+    P.get_or_init(|| {
+        let mut keys: Vec<&String> = catalog().keys().filter(|k| !k.ends_with("_one") && !k.ends_with("_other")).collect();
+        keys.sort_by_key(|k| (!k.starts_with("error."), k.as_str()));
+        let mut out: HashMap<String, String> = HashMap::new();
+        for k in keys {
+            let t = &catalog()[k];
+            if !t.contains('{') { out.entry(t.clone()).or_insert_with(|| k.clone()); }
+        }
+        out
+    })
 }
 
 /// A message on the wire: the key, its parameters (object of strings) and the English text.
@@ -177,6 +197,17 @@ pub fn msg(key: &str, params: &[(&str, String)]) -> Msg {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn a_plain_message_carries_its_key_whichever_engine_raised_it_first() {
+        // nobody called `keyed` in this test, and the table is shared by the whole test binary: the key comes from the catalog itself (#550)
+        let (k, p) = lookup("no camera open").expect("the text of a key without parameters is found");
+        assert_eq!(k, "error.no_camera_open");
+        assert!(p.is_empty());
+        // a message with parameters still needs `keyed`, and is found after it
+        let text = keyed("error.the_mount_has_tracked_across_the_meridian", &[("then", "-0.50".into()), ("now", "+0.50".into()), ("name", term("sun"))]);
+        assert_eq!(lookup(&text).map(|(k, _)| k).as_deref(), Some("error.the_mount_has_tracked_across_the_meridian"));
+    }
+
     use super::*;
 
     fn small() -> HashMap<String, String> {

@@ -274,6 +274,18 @@ impl Engine {
                 SkyTarget { id: b.id(), name: b.name(), altitude_deg: alt, azimuth_deg: az, ra_hours: ra, dec_deg: dec }
             }).collect()
         }).unwrap_or_default();
+        // the Sync's meridian rule, told before the person tries (`cmd_mount_sync` refuses the same way)
+        self.out.status.sync_crossed = match (self.site_time.site, self.mnt.sync_ha_ref) {
+            (Some(st), Some(then)) => {
+                let now = skyctl_core::clock::sky_now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs_f64()).unwrap_or(0.0);
+                let lst = skyctl_tracking::solar::local_sidereal_hours(now, st.longitude);
+                let sun_ra = skyctl_tracking::solar::sun_equatorial(now).0;
+                std::iter::once(("sun", sun_ra)).chain(self.out.status.sky_targets.iter().map(|t| (t.id, t.ra_hours)))
+                    .filter_map(|(id, ra)| { let h = super::hour_angle_wrapped(lst, ra); super::crossed_meridian(then, h).then_some(SyncCrossed { target: id, then_h: then, now_h: h }) })
+                    .collect()
+            }
+            _ => Vec::new(),
+        };
     }
 
     /// Status fragment: the Go to.

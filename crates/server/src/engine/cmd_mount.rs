@@ -266,7 +266,7 @@ impl Engine {
         let ha_now = hour_angle_wrapped(lst, ra);
         if let Some(r) = self.mnt.sync_ha_ref {
             if crossed_meridian(r, ha_now) {
-                return Err(format!("the mount has tracked across the meridian since it was positioned (hour angle {r:+.2} h then, {ha_now:+.2} h now): its pier side may not fit {name}. Do a Go to again first (it chooses the side), then sync"));
+                return Err(crate::msg::keyed("error.the_mount_has_tracked_across_the_meridian", &[("then", format!("{r:+.2}")), ("now", format!("{ha_now:+.2}")), ("name", crate::msg::term(if body.is_none() { "sun" } else { target.as_str() }))]));
             }
         }
         let unknown_side = self.mnt.sync_ha_ref.is_none();

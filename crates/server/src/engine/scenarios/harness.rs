@@ -372,7 +372,7 @@ fn status_shape(v: &Value, key: &str) -> Value {
 /// the objects that stay (the RAM and the drive the buffer was sized from, the USB link of the camera).
 const HOST_TOP: &[&str] = &[
     "box", "setup", "clock", "power", "power_off_available", "session_log", "camera_sdk", "toupcam_sdk", "qhy_sdk", "solver", "startup", "memory", "perf",
-    "sky_sun", "sky_targets", "usb_trouble", "server_tz", "server_time_unix_ms", "epoch", "event_head", "seq", "version", "engine_stalled_s", "eclipse_settings", "platform",
+    "sky_sun", "sky_targets", "sync_crossed", "usb_trouble", "server_tz", "server_time_unix_ms", "epoch", "event_head", "seq", "version", "engine_stalled_s", "eclipse_settings", "platform",
 ];
 /// `(object, key)` pairs inside the objects that stay.
 const HOST_NESTED: &[(&str, &str)] = &[
