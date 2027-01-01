@@ -1850,7 +1850,7 @@
   "path": "/api/security",
   "tag": "security",
   "summary": "Set the allowed page origins (`http://name:port` or `https://...`, at most 20).",
-  "description": "Body `{allowed_origins: [..]}`. A page at a listed origin gets CORS headers (never credentials: cookies do not cross origins) and can call with a token."
+  "description": "Body `{allowed_origins: [..]}`. A page at a listed origin gets CORS headers (never credentials: cookies do not cross origins) and can call with a token. Never list a public site or a demo page: a listed origin may call the whole API of this computer with a token it holds."
  },
  {
   "method": "GET",
