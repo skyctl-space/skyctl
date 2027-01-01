@@ -171,7 +171,10 @@ pub async fn run_loop<O: Ops>(ops: &O, req: &FocusRequest) {
         Ok(f) => f,
         Err(Ok(e)) => {
             put_back(ops, start, backlash, span, max).await;
-            let key = match e { CurveError::OneSided { .. } => "night.focus_at_an_end", CurveError::Flat => "night.focus_flat", CurveError::TooFew => "night.focus_too_few" };
+            // not one picture showed a star: that is what the person has to hear (a lens cap, a cloud), not "too few positions"
+            let mut measured = 0;
+            ops.progress(&mut |s| measured = s.points.len());
+            let key = match e { CurveError::OneSided { .. } => "night.focus_at_an_end", CurveError::Flat => "night.focus_flat", CurveError::TooFew if measured == 0 => "night.focus_no_stars", CurveError::TooFew => "night.focus_too_few" };
             return end("failed", say(key, &[]));
         }
         Err(Err(e)) => {
@@ -549,6 +552,13 @@ mod tests {
         let m = f.moves.lock().unwrap().clone();
         let n = m.len();
         assert!(m[n - 2] < m[n - 1], "the last move is upward: {m:?}");
+        // not one picture showed a star: the person is told that, not that positions were too few
+        let mut f = Fake::new(5120.0);
+        f.blank = (1..=14).collect();
+        run_loop(&f, &req).await;
+        let s = f.status.lock().unwrap().clone();
+        assert_eq!((s.phase, s.message_key.as_deref(), s.skipped), ("failed", Some("night.focus_no_stars"), 7), "{}", s.message);
+        assert_eq!(*f.pos.lock().unwrap(), 5000, "back at the start");
         // a picture that fails for another reason than having no stars (the camera does not answer)
         let mut f = Fake::new(5120.0);
         f.broken_from = Some(4);
@@ -629,7 +639,7 @@ mod tests {
             tokio::time::sleep(Duration::from_millis(250)).await;
         };
         assert_eq!(last["phase"], "failed", "{last}");
-        assert!(last["message"].as_str().unwrap().contains("No stars") || last["message_key"] == "night.focus_too_few", "{last}");
+        assert!(last["message"].as_str().unwrap().contains("No stars"), "{last}");
         // the failed sweep put the focuser back where it began (error-handling.md, `autofocus_failed`), not at a sweep point
         let t1 = Instant::now();
         while h.status_now().focuser.is_some_and(|f| f.moving || f.position != began_at) { assert!(t1.elapsed().as_secs() < 60, "the focuser is at {:?}, it began at {began_at}", h.status_now().focuser.map(|f| f.position)); tokio::time::sleep(Duration::from_millis(200)).await; }
