@@ -61,6 +61,9 @@ The words the app uses, in the same wording as the **i** bubbles in the app (the
 **Coronagraph mask**
 :   Blocking out the bright disc so faint things beside it show. Here it only changes the display and the optional mask lane.
 
+**Correction method (guiding)**
+:   How the guider turns the star's error into a pulse, chosen for RA and for Dec in the guide camera's Advanced settings: Smoothed (PHD2's Hysteresis), Resist a change of side (Resist Switch, Dec only), Follow the trend (LowPass2, and the older LowPass) and Filter out the seeing (Z-Filter). The defaults are PHD2's: Smoothed on RA, Resist a change of side on Dec. Each method has its own values; only the chosen one's are shown.
+
 **Dark**
 :   A frame taken with the cap on. It records the sensor's own noise and hot pixels, which are then subtracted.
 
@@ -246,6 +249,9 @@ The words the app uses, in the same wording as the **i** bubbles in the app (the
 
 **Region (ROI)**
 :   Reading only part of the sensor. It gives a much higher frame rate and smaller files.
+
+**Resist a change of side (Resist Switch)**
+:   PHD2's Dec algorithm: the guider reverses a Dec correction only when the last several errors agree that the star really is on the other side, so seeing and backlash do not make the Dec motor chase noise. A jump over 3 times the min move switches at once (Switch at once on a big jump).
 
 **Rotator**
 :   A motorised ring that turns the camera around the optical axis (a camera angle adjuster such as the ZWO CAA), so the picture on the sensor turns with it. The angle is kept per rotator and written into every recording.

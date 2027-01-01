@@ -1,7 +1,7 @@
 // How the guider corrects (docs/project/deep-sky/guiding-assistant, page 06): a property of this guide camera on this mount, saved like its
 // calibration. Every change is one PUT and a running guider takes it at its next frame. The Measured line is the Guiding Assistant's last result.
 import { useEffect, useState } from 'react'
-import { api, type AssistDoc, type AssistResult, type DecModeWord, type GuideSettingsDoc, type Status } from '../../api'
+import { api, type AssistDoc, type AssistResult, type DecModeWord, type GuideAlgoWord, type GuideAxisDoc, type GuideSettingsDoc, type Status } from '../../api'
 import { ErrorLine, Switch, ToneIcon, useAction } from '../../components/ui'
 import { t } from '../../i18n'
 import { formatTime } from '../../timeofday'
@@ -65,10 +65,9 @@ export function GuideCorrections({ status, c }: { status: Status; c: Corrections
         <Switch checked={doc.backlash_adjust} onChange={(v) => save({ backlash_adjust: v })} label={t('deepsky.corr.adjust')} disabled={locked || oneWay} describedBy="eq-lash-why" />
       </div>
       <p className="hint-text" id="eq-lash-why" data-why={oneWay ? '' : undefined}>{oneWay ? t('deepsky.corr.lash_one_way') : doc.backlash_ms > 0 ? t('deepsky.corr.lash_on') : t('deepsky.corr.lash_off')}</p>
-      <div className="eq-corr-three">
-        <Num label={t('deepsky.corr.min_move_ra_px')} value={doc.min_move_px.ra} min={0} max={5} step={0.05} disabled={locked} testid="eq-min-ra" save={(v) => save({ min_move_px: { ra: v } })} />
-        <Num label={t('deepsky.corr.min_move_dec_px')} value={doc.min_move_px.dec} min={0} max={5} step={0.05} disabled={locked} testid="eq-min-dec" save={(v) => save({ min_move_px: { dec: v } })} />
-        <Num label={t('deepsky.corr.aggression')} value={Math.round(doc.aggression * 100)} min={10} max={100} step={5} disabled={locked} testid="eq-aggression" save={(v) => save({ aggression: v / 100 })} />
+      <div className="eq-corr-two">
+        <Num label={t('deepsky.corr.min_move_ra_px')} value={doc.min_move_px.ra} min={0} max={20} step={0.05} disabled={locked} testid="eq-min-ra" save={(v) => save({ min_move_px: { ra: v } })} />
+        <Num label={t('deepsky.corr.min_move_dec_px')} value={doc.min_move_px.dec} min={0} max={20} step={0.05} disabled={locked} testid="eq-min-dec" save={(v) => save({ min_move_px: { dec: v } })} />
       </div>
       {status.guide?.dec?.drifting_against && <p className="ga-moves" role="status"><ToneIcon tone="warn" size={12} /> {t('deepsky.corr.drifting')}</p>}
       {last && (
@@ -82,17 +81,89 @@ export function GuideCorrections({ status, c }: { status: Status; c: Corrections
   )
 }
 
-/** The rarer corrections, inside the Inspector's Advanced fold. */
+// PHD2's names are kept as they are, in every language: they are what a PHD2 user looks for.
+const ALGOS: Record<GuideAlgoWord, { phd2: string; forRa: boolean }> = {
+  hysteresis: { phd2: 'Hysteresis', forRa: true },
+  resist_switch: { phd2: 'Resist Switch', forRa: false },
+  low_pass_2: { phd2: 'LowPass2', forRa: true },
+  low_pass: { phd2: 'LowPass', forRa: true },
+  z_filter: { phd2: 'Z-Filter', forRa: true },
+}
+const ORDER: GuideAlgoWord[] = ['hysteresis', 'resist_switch', 'low_pass_2', 'low_pass', 'z_filter']
+
+function Phd2({ name }: { name: string }) { return <span className="eq-phd2">{t('deepsky.corr.phd2_name', { name })}</span> }
+
+/** The choice of a correction method: our name with PHD2's small beside it, and a list of rows that each say what the method does. */
+function Method({ axis, value, disabled, save }: { axis: 'ra' | 'dec'; value: GuideAlgoWord; disabled: boolean; save: (a: GuideAlgoWord) => void }) {
+  const [open, setOpen] = useState(false)
+  const list = ORDER.filter((a) => axis === 'dec' || ALGOS[a].forRa)
+  return (
+    <div className="eq-method">
+      <button type="button" className="eq-method-pick" aria-haspopup="listbox" aria-expanded={open} disabled={disabled} data-testid={`eq-${axis}-method`} onClick={() => setOpen(!open)}>
+        <b>{t(`deepsky.corr.algo_${value}`)}</b><Phd2 name={ALGOS[value].phd2} /><span aria-hidden="true">▾</span>
+      </button>
+      {open && (
+        <ul className="eq-method-list" role="listbox" aria-label={t('deepsky.corr.method')}>
+          {list.map((a) => (
+            <li key={a} role="option" aria-selected={a === value}>
+              <button type="button" className={a === value ? 'on' : ''} data-testid={`eq-${axis}-${a}`} onClick={() => { setOpen(false); if (a !== value) save(a) }}>
+                <span className="eq-method-head"><b>{t(`deepsky.corr.algo_${a}`)}</b><Phd2 name={ALGOS[a].phd2} /></span>
+                <span className="hint-text">{t(`deepsky.corr.algo_${a}_why`)}</span>
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  )
+}
+
+/** One axis: the method, then only that method's values, PHD2's range and default said once under them. */
+function AxisBox({ axis, a, disabled, offWhy, save }: { axis: 'ra' | 'dec'; a: GuideAxisDoc; disabled: boolean; offWhy: boolean; save: (p: Record<string, unknown>) => void }) {
+  const set = (p: Record<string, unknown>) => save({ [axis]: p })
+  const pct = (v: number) => Math.round(v * 100)
+  const id = `eq-${axis}-why`
+  const off = disabled || offWhy
+  return (
+    <div className="eq-axis" role="group" aria-label={t(`deepsky.corr.axis_${axis}`)} data-testid={`eq-axis-${axis}`} data-off={offWhy ? '' : undefined}>
+      <h5>{t(`deepsky.corr.axis_${axis}`)} <span className="hint-text">{t('deepsky.corr.how')}</span></h5>
+      <Method axis={axis} value={a.algorithm} disabled={off} save={(v) => set({ algorithm: v })} />
+      <div className="eq-corr-two">
+        {a.algorithm === 'hysteresis' && <>
+          <Num label={t('deepsky.corr.aggression')} value={pct(a.aggression)} min={0} max={200} step={5} disabled={off} describedBy={id} testid={`eq-${axis}-aggression`} save={(v) => set({ aggression: v / 100 })} />
+          <Num label={t('deepsky.corr.hysteresis')} value={pct(a.hysteresis)} min={0} max={99} step={5} disabled={off} describedBy={id} testid={`eq-${axis}-hysteresis`} save={(v) => set({ hysteresis: v / 100 })} />
+        </>}
+        {a.algorithm === 'resist_switch' && <>
+          <Num label={t('deepsky.corr.aggression')} value={pct(a.aggression)} min={1} max={100} step={5} disabled={off} describedBy={id} testid={`eq-${axis}-aggression`} save={(v) => set({ aggression: v / 100 })} />
+          <Switch checked={a.fast_switch} onChange={(v) => set({ fast_switch: v })} label={t('deepsky.corr.fast_switch')} disabled={off} describedBy={id} />
+        </>}
+        {a.algorithm === 'low_pass_2' && <Num label={t('deepsky.corr.aggression')} value={Math.round(a.aggressiveness)} min={0} max={100} step={5} disabled={off} describedBy={id} testid={`eq-${axis}-aggressiveness`} save={(v) => set({ aggressiveness: v })} />}
+        {a.algorithm === 'low_pass' && <Num label={t('deepsky.corr.slope_weight')} value={a.slope_weight} min={0} max={20} step={0.5} disabled={off} describedBy={id} testid={`eq-${axis}-slope`} save={(v) => set({ slope_weight: v })} />}
+        {a.algorithm === 'z_filter' && <Num label={t('deepsky.corr.exp_factor')} value={a.exp_factor} min={1} max={20} step={0.5} disabled={off} describedBy={id} testid={`eq-${axis}-exp`} save={(v) => set({ exp_factor: v })} />}
+      </div>
+      <p className="hint-text" id={id} data-why={offWhy ? '' : undefined}>{offWhy ? t('deepsky.corr.axis_off') : t(`deepsky.corr.params_${a.algorithm}`)}</p>
+      {!offWhy && <p className="hint-text"><Phd2 name={t(`deepsky.corr.phd2_params_${a.algorithm}`)} /></p>}
+    </div>
+  )
+}
+
+/** The rarer corrections, inside the Inspector's Advanced fold: one box per axis, the longest pulses and the largest move. */
 export function GuideAdvancedCorrections({ c }: { c: Corrections }) {
   const { doc, save } = c
   if (!doc) return null
+  const locked = !doc.can_save
+  const cut = doc.link_cap_ms < Math.max(doc.max_ra_ms, doc.max_dec_ms)
   return (
     <div className="eq-corr">
-      <div className="eq-corr-three">
-        <Num label={t('deepsky.corr.hysteresis')} value={Math.round(doc.advanced.ra_hysteresis * 100)} min={0} max={90} step={5} disabled={!doc.can_save} testid="eq-hysteresis" save={(v) => save({ advanced: { ra_hysteresis: v / 100 } })} />
-        <Num label={t('deepsky.corr.max_move')} value={doc.advanced.max_move_px} min={0.5} max={20} step={0.5} disabled={!doc.can_save} testid="eq-max-move" save={(v) => save({ advanced: { max_move_px: v } })} />
+      <AxisBox axis="ra" a={doc.ra} disabled={locked} offWhy={false} save={save} />
+      <AxisBox axis="dec" a={doc.dec} disabled={locked} offWhy={doc.dec_mode === 'off'} save={save} />
+      <div className="eq-corr-two">
+        <Num label={t('deepsky.corr.max_ra_ms')} value={doc.max_ra_ms} min={50} max={8000} step={50} disabled={locked} describedBy="eq-pulse-why" testid="eq-max-ra" save={(v) => save({ max_ra_ms: v })} />
+        <Num label={t('deepsky.corr.max_dec_ms')} value={doc.max_dec_ms} min={50} max={8000} step={50} disabled={locked} describedBy="eq-pulse-why" testid="eq-max-dec" save={(v) => save({ max_dec_ms: v })} />
       </div>
-      <Switch checked={doc.advanced.dec_resist_switch} onChange={(v) => save({ advanced: { dec_resist_switch: v } })} label={t('deepsky.corr.resist_switch')} disabled={!doc.can_save} />
+      <p className="hint-text" id="eq-pulse-why">{cut ? t('deepsky.corr.pulse_why_cut', { cap: doc.link_cap_ms }) : t('deepsky.corr.pulse_why')}</p>
+      <Num label={t('deepsky.corr.max_move')} value={doc.max_move_px} min={0.5} max={20} step={0.5} disabled={locked} describedBy="eq-move-why" testid="eq-max-move" save={(v) => save({ max_move_px: v })} />
+      <p className="hint-text" id="eq-move-why">{t('deepsky.corr.max_move_why')}</p>
     </div>
   )
 }

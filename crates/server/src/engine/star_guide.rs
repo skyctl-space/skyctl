@@ -560,8 +560,8 @@ impl Engine {
         let s = self.star_settings();
         let mut p = s.params(self.pier_side_now(), self.mnt.mount.dec_guide_follows_pier());
         let cap = max_pulse_for_link(self.mnt.mount.link().map(|l| l.kind));
-        p.max_ra_ms = cap;
-        p.max_dec_ms = cap;
+        p.max_ra_ms = p.max_ra_ms.min(cap);
+        p.max_dec_ms = p.max_dec_ms.min(cap);
         p
     }
 
@@ -587,16 +587,20 @@ impl Engine {
             let p = self.star_params();
             if let Some(g) = self.star.guide.as_mut() { g.set_params(p); }
             if patch.dec_mode.is_some() { self.star.drift = DriftAgainst::new(DRIFT_AGAINST_S); self.star.drifting_against = false; }
-            self.event("guide_settings", json!({ "source": "guide_camera", "dec_mode": s.dec_mode, "backlash_ms": s.backlash_ms, "backlash_adjust": s.backlash_adjust, "min_move_px": s.min_move_px, "aggression": s.aggression }));
+            self.event("guide_settings", json!({ "source": "guide_camera", "dec_mode": s.dec_mode, "backlash_ms": s.backlash_ms, "backlash_adjust": s.backlash_adjust, "min_move_px": s.min_move_px, "ra": s.ra.effective(), "dec": s.dec.effective(), "max_ra_ms": p.max_ra_ms, "max_dec_ms": p.max_dec_ms }));
             self.refresh_star_status();
             self.publish();
         }
         let p = self.star_params();
-        Ok(json!({
-            "dec_mode": s.dec_mode, "backlash_ms": s.backlash_ms, "backlash_adjust": s.backlash_adjust, "min_move_px": s.min_move_px, "aggression": s.aggression, "advanced": s.advanced,
-            "effective_dec_mode": crate::starsettings::word(p.dec_mode), "backlash_in_use_ms": self.star.guide.as_ref().map_or(p.dec_backlash_ms, |g| g.backlash_ms()),
-            "measured_backlash_ms": self.star.cal_info.and_then(|i| i.backlash_ms), "can_save": ctx.is_some(),
-        }))
+        let mut doc = s.document();
+        doc["effective_dec_mode"] = json!(crate::starsettings::word(p.dec_mode));
+        doc["backlash_in_use_ms"] = json!(self.star.guide.as_ref().map_or(p.dec_backlash_ms, |g| g.backlash_ms()));
+        doc["measured_backlash_ms"] = json!(self.star.cal_info.and_then(|i| i.backlash_ms));
+        doc["can_save"] = json!(ctx.is_some());
+        // the longest pulse the link allows (Bluetooth 400 ms): what is in use is the smaller of it and the person's
+        doc["link_cap_ms"] = json!(max_pulse_for_link(self.mnt.mount.link().map(|l| l.kind)));
+        if patch.deprecated() { doc["deprecated"] = json!("aggression and advanced are the version 1 names; use ra and dec, with their own algorithm and values"); }
+        Ok(doc)
     }
 
     /// Test hook (G5): puts a calibration in place, as the calibration run of G6 will.

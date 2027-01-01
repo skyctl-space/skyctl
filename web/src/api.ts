@@ -31,7 +31,9 @@ export interface StarGuideStatus {
   assistant?: { phase: 'measuring' | 'backlash'; elapsed_s: number; seconds: number; backlash: boolean } | null
 }
 export type DecModeWord = 'both' | 'north_only' | 'south_only' | 'off'
-export interface GuideSettingsDoc { dec_mode: DecModeWord; backlash_ms: number; backlash_adjust: boolean; min_move_px: { ra: number; dec: number }; aggression: number; advanced: { ra_hysteresis: number; dec_resist_switch: boolean; max_move_px: number }; effective_dec_mode: DecModeWord; backlash_in_use_ms: number; measured_backlash_ms: number | null; can_save: boolean }
+export type GuideAlgoWord = 'hysteresis' | 'resist_switch' | 'low_pass' | 'low_pass_2' | 'z_filter'
+export interface GuideAxisDoc { algorithm: GuideAlgoWord; hysteresis: number; aggression: number; slope_weight: number; aggressiveness: number; exp_factor: number; fast_switch: boolean }
+export interface GuideSettingsDoc { v: 2; dec_mode: DecModeWord; backlash_ms: number; backlash_adjust: boolean; min_move_px: { ra: number; dec: number }; ra: GuideAxisDoc; dec: GuideAxisDoc; max_ra_ms: number; max_dec_ms: number; max_move_px: number; effective_dec_mode: DecModeWord; backlash_in_use_ms: number; measured_backlash_ms: number | null; link_cap_ms: number; can_save: boolean }
 export interface AssistNumbers { frames: number; seconds: number; seeing_arcsec: number; hf_ra_arcsec: number; hf_dec_arcsec: number; ra_drift_arcsec_min: number; dec_drift_arcsec_min: number; dec_pull: 'north' | 'south'; ra_peak_arcsec: number; ra_rate_arcsec_s: number; polar_arcmin: number | null; dec_deg: number }
 export interface AssistTracePoint { leg: 'start' | 'clear' | 'north' | 'south' | 'return'; dec_arcsec: number }
 export interface AssistResult extends AssistNumbers {
