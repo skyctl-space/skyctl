@@ -11,9 +11,9 @@
 //!   (the outputs of PHD2 in the head are fed back, as they were) and, with PHD2's Identity algorithm (a pass-through, so it needs
 //!   no PHD2 output), against all 200 full-length digests.
 //! * A `Candidate` is an implementation of one algorithm. A candidate with `exact = true` must match PHD2 bit for bit: a broken
-//!   digest fails. Today only `legacy` (our `AxisCorrector`) exists besides the pass-through reference of Identity. `legacy` runs in
-//!   REPORT mode: it writes agreement numbers to `target/phd2/report.json` and asserts nothing. Stage 2 turns each algorithm's
-//!   candidate into an exact one as it lands.
+//!   digest fails. `ported` (the algorithms of `skyctl_tracking::phd2::algo`: Identity, Hysteresis, Resist Switch) is exact; the
+//!   frozen `legacy` law runs in REPORT mode: it writes agreement numbers to `target/phd2/report.json` and asserts nothing. Stage 3 adds the
+//!   other algorithms' exact candidates as they land.
 
 use std::collections::BTreeMap;
 use std::fmt::Write as _;
@@ -21,7 +21,16 @@ use std::io::Read;
 use std::path::{Path, PathBuf};
 
 use sha2::{Digest, Sha256};
-use skyctl_tracking::starguide::{AxisCorrector, AxisParams};
+use skyctl_tracking::phd2::algo::{AxisAlgorithm, Hysteresis, Identity, ResistSwitch};
+use skyctl_tracking::phd2::mutant::Mutant;
+
+/// The star guider's axis law before stage 2, frozen (test code shared with the closed-loop test and the replay): the report candidate `legacy`.
+#[path = "phd2/legacy_axis.rs"]
+#[allow(dead_code)]
+mod legacy_axis;
+/// The output-stage vectors through the ported output stage.
+#[path = "phd2/output_replay.rs"]
+mod output_replay;
 
 // ---------------------------------------------------------------------------------------------------------------------------
 // the files
@@ -268,30 +277,31 @@ impl Candidate for Scripted {
     }
 }
 
-/// Our `AxisCorrector` as it runs today (its 5 px cap included), with the PHD2 parameter names mapped onto it. For an algorithm it
-/// has no equivalent of (LowPass, LowPass2, ZFilter) it is what the guider does instead: the RA law with that axis's minimum move.
+/// The guider's axis law before stage 2 (its 5 px cap included), with the PHD2 parameter names mapped onto it. For an algorithm it has no
+/// equivalent of (LowPass, LowPass2, ZFilter) it is what the guider did instead: the RA law with that axis's minimum move.
 struct Legacy {
-    c: AxisCorrector,
+    c: legacy_axis::Legacy,
     dropped: Vec<String>,
 }
 impl Legacy {
     fn new(algo: &str) -> Legacy {
+        use legacy_axis::Params;
         let p = match algo {
-            "identity" => AxisParams { aggression: 1.0, hysteresis: 0.0, min_move_px: 0.0, ..AxisParams::ra() },
-            "resistswitch" => AxisParams::dec(),
-            _ => AxisParams::ra(),
+            "identity" => Params { aggression: 1.0, hysteresis: 0.0, min_move_px: 0.0, ..Params::ra() },
+            "resistswitch" => Params::dec(),
+            _ => Params::ra(),
         };
-        Legacy { c: AxisCorrector::new(p), dropped: vec![] }
+        Legacy { c: legacy_axis::Legacy::new(p), dropped: vec![] }
     }
 }
 impl Candidate for Legacy {
     fn set(&mut self, key: &str, v: f64) {
         match key {
-            "minMove" => self.c.params.min_move_px = v,
-            "hysteresis" => self.c.params.hysteresis = v,
-            "aggression" => self.c.params.aggression = v,
+            "minMove" => self.c.p.min_move_px = v,
+            "hysteresis" => self.c.p.hysteresis = v,
+            "aggression" => self.c.p.aggression = v,
             // PHD2's fast switch is a flag (on: a change of direction is allowed at once above 3 px); off never allows it
-            "fastSwitch" => self.c.params.fast_switch_px = if v != 0.0 { 3.0 } else { f64::INFINITY },
+            "fastSwitch" => self.c.p.fast_switch_px = if v != 0.0 { 3.0 } else { f64::INFINITY },
             other => {
                 if !self.dropped.iter().any(|d| d == other) {
                     self.dropped.push(other.to_string());
@@ -304,6 +314,44 @@ impl Candidate for Legacy {
     }
     fn step(&mut self, input: f64) -> f64 {
         self.c.correct(input)
+    }
+}
+
+/// The ported algorithm (`skyctl_tracking::phd2::algo`), driven as the harness drives PHD2's: parameters by name, `reset`, one `result` per input.
+/// `state` is the column of the vector: Hysteresis `m_lastMove` (`%.17g`), Resist Switch `m_currentSide`, Identity none.
+struct Ported {
+    a: Box<dyn AxisAlgorithm>,
+    kind: &'static str,
+}
+impl Ported {
+    fn new(algo: &str, mutant: Option<Mutant>) -> Ported {
+        let (a, kind): (Box<dyn AxisAlgorithm>, &'static str) = match algo {
+            "hysteresis" => (Box::new(Hysteresis::new()), "hysteresis"),
+            "resistswitch" => (Box::new(ResistSwitch::new()), "resistswitch"),
+            _ => (Box::new(Identity), "identity"),
+        };
+        let mut p = Ported { a, kind };
+        p.a.set_mutant(mutant);
+        p
+    }
+}
+impl Candidate for Ported {
+    fn set(&mut self, key: &str, v: f64) {
+        self.a.set_param(key, v);
+    }
+    fn reset(&mut self) {
+        self.a.reset();
+    }
+    fn step(&mut self, input: f64) -> f64 {
+        self.a.result(input)
+    }
+    fn state(&self) -> String {
+        let t = self.a.trace();
+        match self.kind {
+            "hysteresis" => g17(t.last_move.unwrap_or(0.0)),
+            "resistswitch" => t.side.unwrap_or(0).to_string(),
+            _ => String::new(),
+        }
     }
 }
 
@@ -329,6 +377,10 @@ fn candidates(algo: &str) -> Vec<Entry> {
     let mut v = vec![Entry { name: "legacy", exact: false, make: |a| Box::new(Legacy::new(a)) }];
     if algo == "identity" {
         v.push(Entry { name: "pass-through", exact: true, make: |_| Box::new(PassThrough) });
+    }
+    // the ported algorithms (stage 2): exact, or the digest fails
+    if matches!(algo, "identity" | "hysteresis" | "resistswitch") {
+        v.push(Entry { name: "ported", exact: true, make: |a| Box::new(Ported::new(a, None)) });
     }
     v
 }
@@ -618,6 +670,71 @@ fn every_exact_candidate_reproduces_the_boundary_vectors() {
         }
     }
     assert!(checked >= 5);
+}
+
+/// The output-stage vectors of PR 1.1b through the ported output stage: the camera-to-mount transform (1e-9), 200 seeded `MoveOffset` sequences
+/// with real algorithms, caps, Dec modes, failing pulses and guiding switched off, the rounding grid and the limit alert (the count, the direction,
+/// the 30 s rate limit, the 120 s grace).
+#[test]
+fn the_ported_output_stage_reproduces_the_output_vectors() {
+    let p = load_params();
+    let outputs = output_files();
+    let bad = output_replay::check_output_vectors(&outputs, &p.sets, None);
+    assert!(bad.is_empty(), "{} differences, the first ones:\n{}", bad.len(), bad.iter().take(12).cloned().collect::<Vec<_>>().join("\n"));
+}
+
+/// Did any vector notice the planted bug? The open-loop boundary vectors of the two algorithms, then the output vectors, then (only when nothing
+/// has yet) the first closed-loop scenarios.
+fn vectors_noticing(m: Mutant, p: &Params, files: &BTreeMap<String, String>, outputs: &BTreeMap<String, String>) -> usize {
+    let mut n = 0;
+    for (name, text) in files {
+        let algo = boundary_algo_of(name);
+        if !matches!(algo, "hysteresis" | "resistswitch") {
+            continue;
+        }
+        let mut c = Ported::new(algo, Some(m));
+        apply_set(&mut c, &p.sets[algo][0]);
+        let a = open_loop(&mut c, &parse_rows(text));
+        if a.bit_exact != a.steps {
+            n += 1;
+        }
+    }
+    n += output_replay::check_output_vectors(outputs, &p.sets, Some(m)).len();
+    if n == 0 {
+        let dg = digests(platform_zfilter_file());
+        for algo in ["hysteresis", "resistswitch"] {
+            for s in 0..p.scenarios {
+                let set = &p.sets[algo][s % 8];
+                let mut c = Ported::new(algo, Some(m));
+                apply_set(&mut c, set);
+                let mut h = Sha256::new();
+                closed_loop(algo, s, set, p.frames, p.reset_every, p.seed_base, &mut c, Some(&mut |t: &str| h.update(t.as_bytes())));
+                if hex(&h.finalize()) != dg[&format!("loop-{algo}-{s:03}")].0 {
+                    n += 1;
+                }
+            }
+        }
+    }
+    n
+}
+
+/// Plan section 5: the ten boundary mutants (`>` for `>=` at each threshold, `round` for `floor(x + 0.5)`, four alerts for five). Each one, planted
+/// in the port, must make at least one golden vector fail; without one the port passes everything.
+#[test]
+fn every_boundary_mutant_is_caught_by_at_least_one_vector() {
+    let p = load_params();
+    let files = boundary_files();
+    let outputs = output_files();
+    assert_eq!(Mutant::ALL.len(), 10);
+    let mut missed = vec![];
+    for m in Mutant::ALL {
+        let n = vectors_noticing(m, &p, &files, &outputs);
+        eprintln!("mutant {m:?}: {n} vector(s) fail");
+        if n == 0 {
+            missed.push(m);
+        }
+    }
+    assert!(missed.is_empty(), "no golden vector notices: {missed:?}");
 }
 
 /// REPORT MODE. Runs every candidate that is not exact and writes what it measured to `target/phd2/report.json`. Asserts nothing

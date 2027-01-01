@@ -16,7 +16,7 @@
 //! [[expect]]
 //! name = "..."
 //! axis = "ra"                 # ra | dec (omitted for the whole log)
-//! guider = "legacy"           # the law replayed (only legacy exists until stage 2)
+//! guider = "legacy"           # the law replayed: legacy (frozen, stage 1) or phd2 (the ported algorithms)
 //! agreement = { approx = 0.93, tol = 0.0005 }   # also: { min = 0.995 }, { max = .. }
 //! ```
 //! Other keys of an `[[expect]]`: `decision_agreement`, `value_agreement`, `pulse_agreement`, `replayable = bool`, `steps = n`,
@@ -25,6 +25,7 @@
 //! `problems = {..}` (the importer's problem count), `sections = n`.
 
 use crate::legacy::{self, Legacy};
+use crate::ported::Ported;
 use crate::replay::{replay_axis, replay_transform, rms_raw, AxisLaw, AxisReplay, Policy};
 use crate::transform;
 use skyctl_tracking::phd2::log::{Axis, ImportedLog};
@@ -37,6 +38,10 @@ const KEYS: &[&str] = &[
 
 fn make_legacy(k: &skyctl_tracking::phd2::log::AlgoKind) -> Option<Box<dyn AxisLaw>> {
     Legacy::from_kind(k).map(|l| Box::new(l) as Box<dyn AxisLaw>)
+}
+
+fn make_ported(k: &skyctl_tracking::phd2::log::AlgoKind) -> Option<Box<dyn AxisLaw>> {
+    Ported::from_kind(k).map(|l| Box::new(l) as Box<dyn AxisLaw>)
 }
 
 fn axis_of(s: &str) -> Option<Axis> {
@@ -119,12 +124,8 @@ pub fn check(doc: &Doc, log: &ImportedLog) -> Vec<String> {
     let pol = policy(doc);
     let ra = replay_axis(log, Axis::Ra, &make_legacy, pol);
     let dec = replay_axis(log, Axis::Dec, &make_legacy, pol);
-    let replay_of = |a: Axis| -> &AxisReplay {
-        match a {
-            Axis::Ra => &ra,
-            Axis::Dec => &dec,
-        }
-    };
+    let ra_p = replay_axis(log, Axis::Ra, &make_ported, pol);
+    let dec_p = replay_axis(log, Axis::Dec, &make_ported, pol);
     let Some(list) = doc.table.get("expect").and_then(|v| v.as_array()) else {
         return vec!["no [[expect]] entries".into()];
     };
@@ -143,12 +144,22 @@ pub fn check(doc: &Doc, log: &ImportedLog) -> Vec<String> {
         if t.get("name").is_none() {
             fail("no name".into());
         }
-        if let Some(g) = t.get("guider").and_then(|v| v.as_str()) {
-            if g != "legacy" {
-                fail(format!("guider `{g}` does not exist yet (only legacy until stage 2)"));
+        let ported = match t.get("guider").and_then(|v| v.as_str()) {
+            None | Some("legacy") => false,
+            Some("phd2") => true,
+            Some(g) => {
+                fail(format!("guider `{g}` is not legacy or phd2"));
                 continue;
             }
-        }
+        };
+        let replay_of = |a: Axis| -> &AxisReplay {
+            match (a, ported) {
+                (Axis::Ra, false) => &ra,
+                (Axis::Dec, false) => &dec,
+                (Axis::Ra, true) => &ra_p,
+                (Axis::Dec, true) => &dec_p,
+            }
+        };
         let axis = t.get("axis").and_then(|v| v.as_str()).and_then(axis_of);
         if t.get("axis").is_some() && axis.is_none() {
             fail("axis must be \"ra\" or \"dec\"".into());
@@ -289,4 +300,8 @@ pub fn check(doc: &Doc, log: &ImportedLog) -> Vec<String> {
 
 pub fn make_for_print() -> fn(&skyctl_tracking::phd2::log::AlgoKind) -> Option<Box<dyn AxisLaw>> {
     make_legacy
+}
+
+pub fn make_ported_for_print() -> fn(&skyctl_tracking::phd2::log::AlgoKind) -> Option<Box<dyn AxisLaw>> {
+    make_ported
 }

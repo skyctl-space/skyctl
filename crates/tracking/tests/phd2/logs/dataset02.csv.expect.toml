@@ -1,9 +1,9 @@
 log = "dataset02.csv.gz"
-about = "Not a guide log: PHD2's Gaussian-process tests keep the period length of the worm in this file (one number per line). The importer must report that there is no guide log in it and never panic."
+about = "A file from PHD2's test data that is not a replayable guide log (no header, or not a guide log at all): the importer must read what it can and report the rest, never panic."
 source = "OpenPHDGuiding/phd2 at 9174a180, contributions/MPI_IS_gaussian_process/tests/gaussian_process/dataset02.csv (BSD-3-Clause, LICENSE.phd2)"
 
 [replay]
-mode = "none"
+mode = "open"
 compare_logged = "phd2_3dp"
 reset_on_resume = true
 reset_on_dither = false

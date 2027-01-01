@@ -18,9 +18,16 @@
 use sha2::{Digest, Sha256};
 use skyctl_core::Vec2;
 use skyctl_tracking::simguide::{phd2_scenarios, Phd2Scenario, Rng, SimGuideCamera};
-use skyctl_tracking::starguide::{AxisCorrector, AxisParams, GuideParams, Settle, SettleTracker, StarGuide, StarTracker, TrackParams};
+use skyctl_tracking::phd2::algo::{AxisAlgorithm, Hysteresis, ResistSwitch};
+use skyctl_tracking::phd2::output::{Direction, MountCal, MoveOptions, MoveResult, Offset, OutputStage};
+use skyctl_tracking::starguide::{DecMode, GuideParams, Settle, SettleTracker, StarCalibration, StarGuide, StarTracker, TrackParams};
 use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
+
+/// The star guider's axis law before stage 2, frozen (test code shared with the golden runner and the replay).
+#[path = "phd2/legacy_axis.rs"]
+#[allow(dead_code)]
+mod legacy_axis;
 
 // ---------------------------------------------------------------------------------------------------------------------------------
 // The lockstep world
@@ -129,8 +136,8 @@ impl Law for Identity {
     fn reset(&mut self) {}
 }
 
-/// Today's guider (`legacy` until stage 5): our `AxisCorrector`, RA with hysteresis, Dec with the simplified Resist Switch.
-struct Legacy(AxisCorrector);
+/// The guider before stage 2 (`legacy`, frozen in `phd2/legacy_axis.rs`): RA with hysteresis, Dec with the simplified Resist Switch, a 5 px cap.
+struct Legacy(legacy_axis::Legacy);
 impl Law for Legacy {
     fn result(&mut self, e: f64) -> f64 {
         self.0.correct(e)
@@ -140,8 +147,28 @@ impl Law for Legacy {
     }
 }
 
+/// PHD2's algorithm of an axis as the lockstep world configures it (`world.cpp`): Hysteresis on RA, Resist Switch on Dec.
+fn phd2_algorithms() -> (Box<dyn AxisAlgorithm>, Box<dyn AxisAlgorithm>) {
+    let mut ra = Hysteresis::new();
+    ra.set_param("minMove", 0.15);
+    ra.set_param("hysteresis", 0.1);
+    ra.set_param("aggression", 0.7);
+    let mut dec = ResistSwitch::new();
+    dec.set_param("minMove", 0.15);
+    dec.set_param("aggression", 0.7);
+    dec.set_param("fastSwitch", 1.0);
+    (Box::new(ra), Box::new(dec))
+}
+
+/// How a world turns errors into pulses: one law per axis and the world's own (PHD2's) output stage, or the ported algorithms and the ported
+/// output stage (`skyctl_tracking::phd2::output`, the code the guider runs).
+enum Driver {
+    Laws(Box<dyn Law>, Box<dyn Law>),
+    Ported(Box<dyn AxisAlgorithm>, Box<dyn AxisAlgorithm>, OutputStage),
+}
+
 struct Axis {
-    law: Box<dyn Law>,
+    law: Option<Box<dyn Law>>,
     p: f64,
     q: f64,
     sign: f64,
@@ -150,23 +177,27 @@ struct Axis {
 }
 
 impl Axis {
-    fn new(law: Box<dyn Law>) -> Axis {
+    fn new(law: Option<Box<dyn Law>>) -> Axis {
         Axis { law, p: 0.0, q: 0.0, sign: 1.0, neg: 1.0, lash: 0.0 }
     }
-    /// One frame: returns (error, move, signed milliseconds). The output stage is PHD2's (`floor(|x| / rate + 0.5)`, capped per axis; the C++ world runs PHD2's own `Mount::MoveOffset` and `Scope::MoveAxis`); the pulse moves the
-    /// position through a dead band (`lash` pixels), a negative pulse counts `neg` times.
+    /// One frame through a law: returns (error, move, signed milliseconds). The output stage is PHD2's (`floor(|x| / rate + 0.5)`, capped per axis; the
+    /// C++ world runs PHD2's own `Mount::MoveOffset` and `Scope::MoveAxis`).
     fn frame(&mut self, e: f64, maxms: i64, stiction: i64) -> (f64, f64, i64) {
-        let out = self.law.result(e);
+        let out = self.law.as_mut().expect("a law").result(e);
         let mut ms = (out.abs() / RATE + 0.5).floor() as i64;
         if ms > maxms {
             ms = maxms;
         }
-        let s = if out > 0.0 { 1.0 } else { -1.0 };
         let signed = if out > 0.0 { ms } else { -ms };
-        // a mount that ignores a short pulse: PHD2's output stage still sent it, it moves nothing
-        if ms < stiction {
-            ms = 0;
-        }
+        self.apply(out > 0.0, ms, stiction);
+        (e, out, signed)
+    }
+
+    /// The pulse moves the position through a dead band (`lash` pixels); a negative pulse counts `neg` times; a mount that ignores a short pulse
+    /// (PHD2's output stage still sent it) moves nothing.
+    fn apply(&mut self, positive: bool, ms: i64, stiction: i64) {
+        let s = if positive { 1.0 } else { -1.0 };
+        let ms = if ms < stiction { 0 } else { ms };
         let px = ms as f64 * RATE * (if s > 0.0 { 1.0 } else { self.neg });
         self.q += -s * px * self.sign;
         let h = self.lash / 2.0;
@@ -175,13 +206,20 @@ impl Axis {
         } else if self.p - self.q > h {
             self.p = self.q + h;
         }
-        (e, out, signed)
     }
 }
 
 /// Runs a scenario text through the world with one law per axis; returns the trace text (the C++ world's format, doubles as raw bits).
-fn run_world(text: &str, ra: Box<dyn Law>, dec: Box<dyn Law>) -> String {
-    let (mut ra, mut dec) = (Axis::new(ra), Axis::new(dec));
+fn run_world(text: &str, driver: Driver) -> String {
+    let (laws, mut ported) = match driver {
+        Driver::Laws(a, b) => (Some((a, b)), None),
+        Driver::Ported(a, b, st) => (None, Some((a, b, st))),
+    };
+    let (la, lb) = match laws {
+        Some((a, b)) => (Some(a), Some(b)),
+        None => (None, None),
+    };
+    let (mut ra, mut dec) = (Axis::new(la), Axis::new(lb));
     let (mut maxms, mut stiction) = (2500i64, 0i64);
     let (mut out, mut t) = (String::new(), 0usize);
     for line in text.lines() {
@@ -200,13 +238,28 @@ fn run_world(text: &str, ra: Box<dyn Law>, dec: Box<dyn Law>) -> String {
                     "stiction" => stiction = v as i64,
                     "sign_ra" => ra.sign = v,
                     "sign_dec" => dec.sign = v,
-                    "maxms" => maxms = v as i64,
+                    "maxms" => {
+                        maxms = v as i64;
+                        if let Some((_, _, st)) = ported.as_mut() {
+                            st.max_ra_ms = maxms as i32;
+                            st.max_dec_ms = maxms as i32;
+                        }
+                    }
                     _ => panic!("unknown world key {k}"),
                 }
             }
         } else if line == "RESET" {
-            ra.law.reset();
-            dec.law.reset();
+            if let Some(l) = ra.law.as_mut() {
+                l.reset();
+            }
+            if let Some(l) = dec.law.as_mut() {
+                l.reset();
+            }
+            if let Some((a, b, st)) = ported.as_mut() {
+                a.reset();
+                b.reset();
+                st.reset_limits();
+            }
             out.push_str("RESET\n");
         } else if let Some(w) = line.strip_prefix("FLIP ") {
             if w == "ra" || w == "both" {
@@ -221,8 +274,21 @@ fn run_world(text: &str, ra: Box<dyn Law>, dec: Box<dyn Law>) -> String {
             t += 1;
         } else if let Some(v) = line.strip_prefix("F ") {
             let n: Vec<f64> = v.split_whitespace().map(|x| x.parse().unwrap()).collect();
-            let (ri, ro, rm) = ra.frame(n[0] + n[1] + ra.p, maxms, stiction);
-            let (di, dout, dm) = dec.frame(n[2] + n[3] + dec.p, maxms, stiction);
+            let (e_ra, e_dec) = (n[0] + n[1] + ra.p, n[2] + n[3] + dec.p);
+            let ((ri, ro, rm), (di, dout, dm)) = match ported.as_mut() {
+                None => (ra.frame(e_ra, maxms, stiction), dec.frame(e_dec, maxms, stiction)),
+                Some((a, b, st)) => {
+                    // the world's axes are the mount's: x is West (RA+), y is South; the error is the distance the star has to go
+                    let cal = MountCal { x_angle: 0.0, y_angle: std::f64::consts::FRAC_PI_2, x_rate: RATE, y_rate: RATE };
+                    let o = st.move_offset(&cal, Offset::Mount(e_ra, e_dec), MoveOptions::GUIDE_STEP, a.as_mut(), b.as_mut(), &mut |_, _| MoveResult::Ok);
+                    let step = o.step.expect("a step");
+                    let signed = |m: &skyctl_tracking::phd2::output::AxisMove, plus: Direction| if m.direction == plus { m.duration_ms as i64 } else { -(m.duration_ms as i64) };
+                    let (rm, dm) = (signed(&step.ra, Direction::West), signed(&step.dec, Direction::South));
+                    ra.apply(step.guide_distance.0 > 0.0, step.ra.duration_ms as i64, stiction);
+                    dec.apply(step.guide_distance.1 > 0.0, step.dec.duration_ms as i64, stiction);
+                    ((e_ra, step.guide_distance.0, rm), (e_dec, step.guide_distance.1, dm))
+                }
+            };
             let _ = writeln!(out, "{t},{:016x},{:016x},{rm},{:016x},{:016x},{dm}", ri.to_bits(), ro.to_bits(), di.to_bits(), dout.to_bits());
             t += 1;
         } else {
@@ -233,10 +299,29 @@ fn run_world(text: &str, ra: Box<dyn Law>, dec: Box<dyn Law>) -> String {
 }
 
 fn identity_trace(text: &str) -> String {
-    run_world(text, Box::new(Identity), Box::new(Identity))
+    run_world(text, Driver::Laws(Box::new(Identity), Box::new(Identity)))
 }
 fn legacy_trace(text: &str) -> String {
-    run_world(text, Box::new(Legacy(AxisCorrector::new(AxisParams::ra()))), Box::new(Legacy(AxisCorrector::new(AxisParams::dec()))))
+    run_world(text, Driver::Laws(Box::new(Legacy(legacy_axis::Legacy::new(legacy_axis::Params::ra()))), Box::new(Legacy(legacy_axis::Legacy::new(legacy_axis::Params::dec())))))
+}
+/// PHD2's Hysteresis (RA) and Resist Switch (Dec) as ported, with the ported output stage.
+fn ported_trace(text: &str) -> String {
+    let (a, b) = phd2_algorithms();
+    run_world(text, Driver::Ported(a, b, OutputStage::new(2500, 2500, DecMode::Both)))
+}
+
+/// The compact pulses file of the C++ world's trace (`phd2-ms/<scenario>.txt`): frame, RA ms, Dec ms.
+fn compact_of(cph: &str) -> String {
+    let mut compact = String::from("# PHD2's pulses in the lockstep world: frame,ra_ms,dec_ms (positive RA+ / Dec+ as the world's sign)\n");
+    for l in cph.lines().filter(|l| !l.starts_with("RESET") && !l.starts_with("FLIP")) {
+        let f: Vec<&str> = l.split(',').collect();
+        if f[1] == "DROP" {
+            let _ = writeln!(compact, "{},DROP", f[0]);
+        } else {
+            let _ = writeln!(compact, "{},{},{}", f[0], f[3], f[6]);
+        }
+    }
+    compact
 }
 
 fn sha(s: &str) -> String {
@@ -348,8 +433,8 @@ fn the_rust_world_is_the_cpp_world() {
     }
 }
 
-/// Today's guider in the world is pinned (a change of `AxisCorrector` or of the world shows here), and against PHD2's Hysteresis and Resist
-/// Switch it differs where its own rules differ from theirs.
+/// The frozen legacy guider in the world is pinned (a change of `phd2/legacy_axis.rs` or of the world shows here), and against PHD2's Hysteresis
+/// and Resist Switch it differs where its own rules differ from theirs.
 #[test]
 fn legacy_against_phd2_shows_the_expected_differences() {
     let exp = read_expected();
@@ -393,6 +478,19 @@ fn legacy_against_phd2_shows_the_expected_differences() {
     assert!(checked >= 12, "the PHD2 pulses of one scenario per kind are committed ({checked})");
 }
 
+/// The ported algorithms and the ported output stage, in the lockstep world, write PHD2's trace to the last bit: the whole trace of the C++
+/// world (the error, the algorithm's output as raw bits, the signed pulse) for seeds 1 to 4, the compact pulses file for seed 0. Sixty scenarios:
+/// every kind of disturbance, the flips, the lost frames, the mount that ignores a short pulse, the cap.
+#[test]
+fn the_ported_algorithms_are_phd2_in_the_world() {
+    let exp = read_expected();
+    for (name, kind, seed) in all_scenarios() {
+        let tr = ported_trace(&scenario_text(&kind, seed));
+        let got = if seed == 0 { sha(&compact_of(&tr)) } else { sha(&tr) };
+        assert_eq!(got, exp[&name].phd2, "{name}: the ported algorithms differ from PHD2's (first lines: {})", tr.lines().take(3).collect::<Vec<_>>().join(" | "));
+    }
+}
+
 /// Regenerates or checks everything against PHD2's own code: needs `tools/phd2-golden/build.sh` (or run `tools/phd2-golden/world.sh`).
 /// `PHD2_WORLD_UPDATE=1` rewrites `tests/phd2/world/expected.txt` and `phd2-ms/`.
 #[test]
@@ -420,11 +518,7 @@ fn world_against_cpp() {
         let rows_ph = ms_rows(&cph);
         let (nr, fr, nd, fd) = differences(&ms_rows(&lt), &rows_ph);
         // the compact PHD2 pulses file: t,ra_ms,dec_ms (or DROP), the first seed of each kind
-        let mut compact = String::from("# PHD2's pulses in the lockstep world: frame,ra_ms,dec_ms (positive RA+ / Dec+ as the world's sign)\n");
-        for l in cph.lines().filter(|l| !l.starts_with("RESET") && !l.starts_with("FLIP")) {
-            let f: Vec<&str> = l.split(',').collect();
-            if f[1] == "DROP" { let _ = writeln!(compact, "{},DROP", f[0]); } else { let _ = writeln!(compact, "{},{},{}", f[0], f[3], f[6]); }
-        }
+        let compact = compact_of(&cph);
         if seed == 0 {
             if update {
                 std::fs::write(dir.join("phd2-ms").join(format!("{name}.txt")), &compact).unwrap();
@@ -462,6 +556,39 @@ struct Metrics {
 /// Runs today's guider (`legacy`) on the image world: `start_s` seconds of start-up (not measured), then `measure_s` measured; a dither of 3 pixels
 /// at `dither_at` seconds into the measured part when `dither` is set. Errors are the model's truth (no seeing), in arc seconds along the axes.
 fn image_run(sc: &Phd2Scenario, seed: u64, measure_s: f64, dither: bool, guided: bool) -> Metrics {
+    image_run_with(sc, seed, measure_s, dither, guided, false)
+}
+
+/// The guider as it was before stage 2, frozen: the error along the axes by the matrix inverse, the legacy law per axis, a pulse of at least 20 ms and
+/// at most 2.5 s (no backlash compensation, it was off by default).
+struct LegacyGuide {
+    cal: StarCalibration,
+    ra: legacy_axis::Legacy,
+    dec: legacy_axis::Legacy,
+}
+
+impl LegacyGuide {
+    fn new(cal: StarCalibration) -> LegacyGuide {
+        LegacyGuide { cal, ra: legacy_axis::Legacy::new(legacy_axis::Params::ra()), dec: legacy_axis::Legacy::new(legacy_axis::Params::dec()) }
+    }
+    fn step(&mut self, offset: Vec2, dec_deg: f64) -> (f64, f64) {
+        let (ra_err, dec_err) = self.cal.to_axes(offset);
+        let ra_move = self.ra.correct(ra_err);
+        let dec_move = self.dec.correct(dec_err);
+        let to_ms = |mv: f64, rate: f64| {
+            let ms = -mv / rate * 1000.0;
+            if ms.abs() < 20.0 {
+                0.0
+            } else {
+                ms.clamp(-2500.0, 2500.0)
+            }
+        };
+        (to_ms(ra_move, self.cal.ra_rate_at(dec_deg).max(1e-6)), to_ms(dec_move, self.cal.dec_rate.max(1e-6)))
+    }
+}
+
+/// `legacy`: the frozen guider; otherwise the guider of the crate.
+fn image_run_with(sc: &Phd2Scenario, seed: u64, measure_s: f64, dither: bool, guided: bool, legacy: bool) -> Metrics {
     let cfg = sc.config(seed);
     let scale = cfg.scale();
     let dec = cfg.dec_deg;
@@ -472,6 +599,7 @@ fn image_run(sc: &Phd2Scenario, seed: u64, measure_s: f64, dither: bool, guided:
     let mut tracker = StarTracker::lock_on(cam.width(), cam.height(), &first, TrackParams::default()).expect("a star to lock on");
     let origin = cam.offset_at(cam.time() - exp / 2.0);
     let mut guide = StarGuide::new(cal, GuideParams::default());
+    let mut old = LegacyGuide::new(cal);
     let start_s = 60.0;
     let (mut sa, mut sd, mut n) = (0.0, 0.0, 0usize);
     let mut peak: f64 = 0.0;
@@ -505,15 +633,20 @@ fn image_run(sc: &Phd2Scenario, seed: u64, measure_s: f64, dither: bool, guided:
         match m.offset {
             Some(o) => {
                 if guided {
-                    let s = guide.step(o, dec);
-                    if s.ra_ms != 0.0 {
+                    let (ra_ms, dec_ms) = if legacy {
+                        old.step(o, dec)
+                    } else {
+                        let s = guide.step(o, dec);
+                        (s.ra_ms, s.dec_ms)
+                    };
+                    if ra_ms != 0.0 {
                         pulses += (cam.time() >= start_s) as usize;
                     }
-                    if s.dec_ms != 0.0 {
+                    if dec_ms != 0.0 {
                         pulses += (cam.time() >= start_s) as usize;
                     }
-                    cam.queue_pulse_ra(s.ra_ms);
-                    cam.queue_pulse_dec(s.dec_ms);
+                    cam.queue_pulse_ra(ra_ms);
+                    cam.queue_pulse_dec(dec_ms);
                 }
                 if dithered_at.is_some() && settle_s.is_none() {
                     if let Settle::Settled = settle.update(cam.time(), Some(o.len())) {
@@ -562,7 +695,33 @@ fn the_image_world_is_deterministic_and_the_guider_beats_an_unguided_mount() {
     assert!(a.total_rms < 6.0, "a sane result: {}", a.total_rms);
 }
 
-/// The stage-1 baseline: today's guider on every scenario of the table, 10 minutes after a 60 s start, seed 1 (and a dither at 60 % of the run).
+/// The scenario table of the image world for the legacy guider (the stage-1 baseline) and the guider of the crate side by side, 10 minutes after a
+/// 60 s start, seed 1, with a dither at 60 % of the run. The acceptance of stage 2: no scenario is worse than the baseline by more than 5 %, and the
+/// Dec-backlash and gust scenarios are better. `PHD2_BASELINE_OUT=<file>` writes the table.
+/// `cargo test --release -p skyctl-tracking --test phd2_closed_loop image_world -- --ignored --nocapture`
+#[test]
+#[ignore = "about a minute in release: the numbers for the PR body"]
+fn image_world_against_the_legacy_baseline() {
+    let mut table = String::from("| scenario | legacy total RMS \" | ported total RMS \" | change | legacy RA / Dec \" | ported RA / Dec \" | legacy pulses/min | ported pulses/min | ported settle s | unguided total RMS \" |\n|---|---|---|---|---|---|---|---|---|---|\n");
+    let mut worse = vec![];
+    for sc in phd2_scenarios() {
+        let (o, n) = (image_run_with(&sc, 1, 600.0, true, true, true), image_run_with(&sc, 1, 600.0, true, true, false));
+        let un = image_run(&sc, 1, 600.0, false, false);
+        let change = (n.total_rms / o.total_rms - 1.0) * 100.0;
+        if change > 5.0 {
+            worse.push(format!("{} {change:.1} %", sc.name));
+        }
+        let settle = n.settle_s.map(|s| format!("{s:.0}")).unwrap_or_else(|| "none".into());
+        let _ = writeln!(table, "| {} | {:.2} | {:.2} | {:+.1} % | {:.2} / {:.2} | {:.2} / {:.2} | {:.1} | {:.1} | {} | {:.2} |", sc.name, o.total_rms, n.total_rms, change, o.ra_rms, o.dec_rms, n.ra_rms, n.dec_rms, o.pulses_per_min, n.pulses_per_min, settle, un.total_rms);
+    }
+    println!("{table}");
+    if let Ok(p) = std::env::var("PHD2_BASELINE_OUT") {
+        std::fs::write(p, &table).unwrap();
+    }
+    assert!(worse.is_empty(), "worse than the legacy baseline by more than 5 %: {worse:?}");
+}
+
+/// The stage-1 baseline: the guider of the crate on every scenario of the table, 10 minutes after a 60 s start, seed 1 (and a dither at 60 % of the run).
 /// `cargo test --release -p skyctl-tracking --test phd2_closed_loop image_world_baseline -- --ignored --nocapture`
 #[test]
 #[ignore = "about a minute in release: the numbers for the PR body"]

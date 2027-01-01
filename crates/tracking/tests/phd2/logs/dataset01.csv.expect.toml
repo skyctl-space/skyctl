@@ -1,9 +1,9 @@
 log = "dataset01.csv.gz"
-about = "A guide table cut from the middle of a log: no header, so no algorithm, rates or angles, and nothing to replay. The importer must read its rows and events (backlash amount changes, a pause and a resume, dropped frames) and mark the section as headerless."
+about = "A file from PHD2's test data that is not a replayable guide log (no header, or not a guide log at all): the importer must read what it can and report the rest, never panic."
 source = "OpenPHDGuiding/phd2 at 9174a180, contributions/MPI_IS_gaussian_process/tests/gaussian_process/dataset01.csv (BSD-3-Clause, LICENSE.phd2)"
 
 [replay]
-mode = "none"
+mode = "open"
 compare_logged = "phd2_3dp"
 reset_on_resume = true
 reset_on_dither = false

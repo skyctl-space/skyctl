@@ -21,13 +21,17 @@ pub type Make<'a> = &'a dyn Fn(&AlgoKind) -> Option<Box<dyn AxisLaw>>;
 pub struct Policy {
     pub reset_on_resume: bool,
     pub reset_on_dither: bool,
+    /// The step after a `DITHER` event is PHD2's direct move of the mount, not a guide step (default; the stage 1 baseline replayed it).
+    pub dither_is_direct: bool,
+    /// Do not judge the steps right after a `Guiding parameter change` (see `replay_axis`).
+    pub skip_after_param_change: bool,
     /// Pixels: the log prints three decimals.
     pub tol: f64,
 }
 
 impl Default for Policy {
     fn default() -> Self {
-        Policy { reset_on_resume: true, reset_on_dither: false, tol: 0.0015 }
+        Policy { reset_on_resume: true, reset_on_dither: false, dither_is_direct: true, skip_after_param_change: true, tol: 0.0015 }
     }
 }
 
@@ -62,6 +66,12 @@ pub struct AxisReplay {
     /// Frames the log dropped (no guide call), and how many of them our replay would have pulsed on (always 0: it does not run them).
     pub drops: usize,
     pub drop_pulses: usize,
+    /// Step rows that were a dither's direct move (not run through the law, not compared).
+    pub direct_moves: usize,
+    /// Step rows of a lost frame that PHD2 did not run through its algorithms.
+    pub not_guided: usize,
+    /// Steps run through the law but not judged (the three after a change of a setting).
+    pub unjudged: usize,
 }
 
 impl AxisReplay {
@@ -123,7 +133,7 @@ fn kind_of(h: &skyctl_tracking::phd2::log::Header, axis: Axis) -> Option<AlgoKin
 }
 
 pub fn replay_axis(log: &ImportedLog, axis: Axis, make: Make, policy: Policy) -> AxisReplay {
-    let mut out = AxisReplay { axis, algo: String::new(), replayable: true, steps: Vec::new(), drops: 0, drop_pulses: 0 };
+    let mut out = AxisReplay { axis, algo: String::new(), replayable: true, steps: Vec::new(), drops: 0, drop_pulses: 0, direct_moves: 0, not_guided: 0, unjudged: 0 };
     let mut any = false;
     for sec in log.sections.iter().filter(|s| s.kind == SectionKind::Guiding) {
         let Some(kind) = kind_of(&sec.header, axis) else {
@@ -153,8 +163,32 @@ pub fn replay_axis(log: &ImportedLog, axis: Axis, make: Make, policy: Policy) ->
         };
         let mut since_change = 99usize;
         let mut prev_bad = false;
+        // PHD2 applies a dither as a direct move of the mount (no guide algorithm): the next step row is that move, its guide distance is the
+        // raw distance and the algorithms do not see it (so their memory is not touched). It is not an algorithm decision: not compared.
+        // Which row that is the log does not say: it is the first of the next few whose two guide distances equal their raw distances.
+        let mut dither_window = 0usize;
         for item in &sec.items {
             match item {
+                Item::Event(Event::Dither { .. }) if policy.dither_is_direct => {
+                    dither_window = 4;
+                }
+                // a row of a frame PHD2 lost and re-used (no star displacement, an error code): no guide call, the guide distance is the raw one
+                Item::Step(s) if s.error_code != 0 && s.dx == 0.0 && s.dy == 0.0 => {
+                    out.not_guided += 1;
+                }
+                Item::Step(s) if dither_window > 0 && {
+                    dither_window -= 1;
+                    let same = |a: f64, b: f64| (a - b).abs() < 1e-9;
+                    same(s.guide(Axis::Ra), s.raw(Axis::Ra)) && same(s.guide(Axis::Dec), s.raw(Axis::Dec)) && (s.raw(Axis::Ra).abs() >= 0.05 || s.raw(Axis::Dec).abs() >= 0.05)
+                } =>
+                {
+                    dither_window = 0;
+                    out.direct_moves += 1;
+                    // the lock position changed while guiding: PHD2 resets both algorithms (`Mount::NotifyGuidingDithered`), which the
+                    // log shows as taking effect after the frame that follows the event and before the direct move
+                    law.reset();
+                    prev_bad = false;
+                }
                 Item::Event(Event::Resume) if policy.reset_on_resume => {
                     law.reset();
                     prev_bad = false;
@@ -181,6 +215,14 @@ pub fn replay_axis(log: &ImportedLog, axis: Axis, make: Make, policy: Policy) ->
                         (Some(m), Some(r)) => (m as f64 - ms_logged as f64).abs() <= 1.0 + 0.001 / r,
                         _ => true,
                     };
+                    // The log says when a setting was changed in the window, not when PHD2's guide thread took it (a slider sends a burst, and
+                    // the frame being processed may have seen some of it): the three steps after a change are run but not judged.
+                    if since_change < 3 && policy.skip_after_param_change {
+                        out.unjudged += 1;
+                        since_change += 1;
+                        prev_bad = false;
+                        continue;
+                    }
                     let bad = !(decision_ok && value_ok);
                     let cause = if !bad {
                         None

@@ -199,7 +199,7 @@ impl Engine {
         let now = self.now();
         self.star.reset(now);
         let p = self.star_params();
-        self.star.guide = Some(StarGuide::new(cal, p));
+        self.star.guide = Some(self.new_star_guide(cal, p));
         self.star.phase = StarPhase::Selecting;
         self.event("guide_started", json!({ "source": "guide_camera", "dec_mode": crate::starsettings::word(p.dec_mode), "dec_backlash_ms": p.dec_backlash_ms }));
         self.refresh_star_status();
@@ -305,7 +305,7 @@ impl Engine {
         self.star.reset(now);
         self.star.cal = cal;
         self.star.pulses = pulses;
-        if let Some(c) = cal { let p = self.star_params(); self.star.guide = Some(StarGuide::new(c, p)); }
+        if let Some(c) = cal { let p = self.star_params(); self.star.guide = Some(self.new_star_guide(c, p)); }
         self.star.phase = StarPhase::Selecting;
         self.star_log_guiding_ends();
         self.event("guide_resumed", json!({ "why": "guide_camera_back" }));
@@ -458,8 +458,16 @@ impl Engine {
         if self.star.confirmed < CONFIRM_FRAMES || !believable { return; }
         if self.guide.pulse.running() || self.guide.pulse.settling(now) { return; }
         let dec_deg = self.mnt.pointing.map(|((_, d), _)| d).unwrap_or(cal.dec_deg);
-        let step = match self.star.guide.as_mut() { Some(g) => g.step(off, dec_deg), None => return };
+        let unix = super::unix_now() as i64;
+        let step = match self.star.guide.as_mut() { Some(g) => { g.set_clock(unix); g.step(off, dec_deg) }, None => return };
         self.star.last_step = Some(step);
+        // PHD2's "limit reached": five pulses in a row cut to the cap in one direction (past its 30 s rate limit and its two minutes of grace): a journal event
+        for (axis, alert, ms) in [("ra", step.trace.ra_limit_alert, step.trace.ra_requested_ms), ("dec", step.trace.dec_limit_alert, step.trace.dec_requested_ms)] {
+            if let Some(a) = alert {
+                let cap = self.star.guide.as_ref().map_or(0.0, |g| if axis == "ra" { g.params.max_ra_ms } else { g.params.max_dec_ms });
+                self.event("guide_limit_reached", json!({ "source": "guide_camera", "axis": axis, "cap_ms": cap, "asked_ms": ms, "kind": format!("{:?}", a.kind) }));
+            }
+        }
         if step.backlash_adjusted != 0 {
             let ms = self.star.guide.as_ref().map_or(0.0, |g| g.backlash_ms());
             self.event("guide_backlash_adjusted", json!({ "source": "guide_camera", "backlash_ms": ms, "raised": step.backlash_adjusted > 0 }));
@@ -545,10 +553,24 @@ impl Engine {
         s
     }
 
-    /// The guider's parameters: the stored corrections, with the Dec mode as it applies on the side of the pier the telescope is on now.
+    /// The guider's parameters: the stored corrections, with the Dec mode as it applies on the side of the pier the telescope is on now, and the
+    /// longest pulse of each axis for the link to the mount (decision D4 of the PHD2 parity plan, issue #540: over Bluetooth every command takes about
+    /// 60 ms and a pulse cannot be cut short, so a pulse is at most 400 ms; over USB, or with no link to speak of, it has its real length, at most 2.5 s).
     pub(super) fn star_params(&mut self) -> StarParams {
         let s = self.star_settings();
-        s.params(self.pier_side_now(), self.mnt.mount.dec_guide_follows_pier())
+        let mut p = s.params(self.pier_side_now(), self.mnt.mount.dec_guide_follows_pier());
+        let cap = max_pulse_for_link(self.mnt.mount.link().map(|l| l.kind));
+        p.max_ra_ms = cap;
+        p.max_dec_ms = cap;
+        p
+    }
+
+    /// A guider with the clock of the limit alert running and its two minutes of grace started (PHD2 defers the alert when guiding starts).
+    fn new_star_guide(&self, cal: StarCalibration, p: StarParams) -> StarGuide {
+        let mut g = StarGuide::new(cal, p);
+        g.set_clock(super::unix_now() as i64);
+        g.defer_limit_alert();
+        g
     }
 
     pub(super) fn pier_side_now(&self) -> Option<crate::calstore::Side> { self.mount_meridian().and_then(|v| crate::calstore::Side::from_hour_angle_checked(v.0)) }
@@ -586,6 +608,15 @@ impl Engine {
     }
 }
 
+/// The longest pulse of one axis for the star guider (milliseconds), by how the mount is connected: 400 over Bluetooth, the 2.5 s the ZWO mounts hold
+/// over USB, for a serial or network link and for the simulator alike.
+pub(super) fn max_pulse_for_link(kind: Option<&str>) -> f64 {
+    match kind {
+        Some("ble") => 400.0,
+        _ => 2500.0,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -601,6 +632,14 @@ mod tests {
     }
 
     #[test]
+    fn a_bluetooth_link_caps_the_star_guide_pulse_at_400_ms_and_any_other_keeps_the_real_length() {
+        assert_eq!(max_pulse_for_link(Some("ble")), 400.0);
+        for k in [Some("usb"), None] {
+            assert_eq!(max_pulse_for_link(k), 2500.0);
+        }
+    }
+
+    #[test]
     fn equal_or_tiny_pulses_make_one_part_or_none() {
         assert_eq!(plan_pulses(200.0, 200.0, 0.5).len(), 1);
         assert_eq!(plan_pulses(10.0, -10.0, 0.5).len(), 0);
@@ -612,7 +651,7 @@ mod tests {
 
     #[test]
     fn no_part_is_longer_than_the_chunk_the_mounts_hold() {
-        // the star guide's own limit is 2.5 s per axis (GuideParams::max_pulse_ms): a part never exceeds it
+        // the star guide's own limit is 2.5 s per axis (GuideParams::max_ra_ms, max_dec_ms): a part never exceeds it
         for (a, b) in [(2500.0, -2500.0), (2500.0, 100.0), (-60.0, 2400.0)] {
             assert!(plan_pulses(a, b, 0.5).iter().all(|s| s.dur <= Duration::from_millis(2500)));
         }

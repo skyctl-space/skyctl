@@ -8,11 +8,12 @@
 
 mod expect;
 mod legacy;
+mod ported;
 mod replay;
 mod transform;
 
 use libtest_mimic::{Arguments, Failed, Trial};
-use replay::{replay_axis, replay_transform, AxisLaw, Policy};
+use replay::{replay_axis, replay_transform, Policy};
 use skyctl_tracking::phd2::log::{self, Axis, ImportedLog};
 use std::io::Read;
 use std::path::{Path, PathBuf};
@@ -90,7 +91,7 @@ fn scaffold(name: &str, log: &ImportedLog, pol: Policy) -> String {
     let _ = writeln!(s, "log = \"{name}.gz\"");
     match &algos {
         Some(a) if first.map_or(false, |f| f.has_header) => {
-            let _ = writeln!(s, "about = \"One of PHD2's own guide logs: {a}. Each replayable axis is replayed open loop through the legacy guider and compared with what PHD2 logged; the numbers below are that baseline, the value stage 2 must beat.\"");
+            let _ = writeln!(s, "about = \"One of PHD2's own guide logs: {a}. Each replayable axis is replayed open loop through the legacy guider and compared with what PHD2 logged; the numbers below are the frozen legacy baseline, and the ported PHD2 algorithms (guider = phd2) must agree on 99.5 % of the steps at least. A dither's direct move, the row of a lost frame and the three steps after a change of a setting are not judged (see replay.rs).\"");
         }
         _ => {
             let _ = writeln!(s, "about = \"A file from PHD2's test data that is not a replayable guide log (no header, or not a guide log at all): the importer must read what it can and report the rest, never panic.\"");
@@ -107,6 +108,12 @@ fn scaffold(name: &str, log: &ImportedLog, pol: Policy) -> String {
             continue;
         }
         let _ = writeln!(s, "[[expect]]\nname = \"legacy baseline, {ax} ({})\"\naxis = \"{ax}\"\nguider = \"legacy\"\nsteps = {}\nagreement = {{ approx = {:.4}, tol = 0.0005 }}\ndecision_agreement = {{ approx = {:.4}, tol = 0.0005 }}\nvalue_agreement = {{ approx = {:.4}, tol = 0.0005 }}\npulse_agreement = {{ approx = {:.4}, tol = 0.0005 }}\n", r.algo, r.steps.len(), r.agreement(), r.decision_agreement(), r.value_agreement(), r.pulse_agreement());
+        let q = replay_axis(log, a, &expect::make_ported_for_print(), pol);
+        if std::env::var("PHD2_REPLAY_CAUSES").is_ok() {
+            eprintln!("{name} {ax}: {:?} worst {:.4}", q.by_cause(), q.max_abs_error());
+            for st in q.steps.iter().filter(|s| !s.agrees()).take(12) { eprintln!("   frame {} raw {:.3} logged {:.3} ours {:.3} {:?} {:?}", st.frame, st.raw, st.logged, st.ours, st.cause, st.trace); }
+        }
+        let _ = writeln!(s, "[[expect]]\nname = \"ported PHD2 algorithm, {ax} ({})\"\naxis = \"{ax}\"\nguider = \"phd2\"\nsteps = {}\nagreement = {{ approx = {:.4}, tol = 0.0005 }}\ndecision_agreement = {{ approx = {:.4}, tol = 0.0005 }}\nvalue_agreement = {{ approx = {:.4}, tol = 0.0005 }}\npulse_agreement = {{ approx = {:.4}, tol = 0.0005 }}\n", q.algo, q.steps.len(), q.agreement(), q.decision_agreement(), q.value_agreement(), q.pulse_agreement());
         let _ = writeln!(s, "[[expect]]\nname = \"no pulse on a lost frame, {ax}\"\naxis = \"{ax}\"\nno_pulse_when = \"lost\"\n");
         if let Some(v) = replay::rms_raw(log, a, 0, u32::MAX) {
             let _ = writeln!(s, "[[expect]]\nname = \"raw error of the whole log, {ax}\"\naxis = \"{ax}\"\nrms_raw_px = {{ approx = {v:.4}, tol = 0.0005 }}\n");
@@ -144,28 +151,6 @@ fn fixture_test(p: PathBuf) -> Result<(), Failed> {
     } else {
         Err(format!("{} expectation(s) failed in {}:\n  {}\nreport: {}", fails.len(), ex.display(), fails.join("\n  "), out_dir().join(format!("{name}.json")).display()).into())
     }
-}
-
-/// The frozen legacy law must be the guider's own until the guider is replaced (then delete this test and `legacy.rs` with it).
-fn legacy_copy_matches_the_guider() -> Result<(), Failed> {
-    use skyctl_tracking::starguide::{AxisCorrector, AxisParams};
-    let mut seed = 20270101u64;
-    let mut rnd = move || {
-        seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
-        ((seed >> 33) as f64 / (1u64 << 31) as f64) * 2.0 - 1.0
-    };
-    for resist in [false, true] {
-        let mut real = AxisCorrector::new(AxisParams { aggression: 0.8, hysteresis: if resist { 0.0 } else { 0.3 }, min_move_px: 0.2, max_move_px: 5.0, resist_switch: resist, fast_switch_px: 3.0 });
-        let mut copy = legacy::Legacy::new(legacy::Params { aggression: 0.8, hysteresis: if resist { 0.0 } else { 0.3 }, min_move_px: 0.2, max_move_px: 5.0, resist_switch: resist, fast_switch_px: 3.0 });
-        for i in 0..5000 {
-            let e = rnd() * 6.0;
-            let (a, b) = (real.correct(e), copy.result(e));
-            if a.to_bits() != b.to_bits() {
-                return Err(format!("step {i}: the guider says {a}, the frozen copy {b}").into());
-            }
-        }
-    }
-    Ok(())
 }
 
 fn eleven_fixtures_each_with_an_expect_file() -> Result<(), Failed> {
@@ -221,7 +206,6 @@ fn small_and_anonymous() -> Result<(), Failed> {
 fn main() {
     let args = Arguments::from_args();
     let mut trials: Vec<Trial> = fixtures().into_iter().map(|p| Trial::test(format!("phd2_logs::{}", stem(&p).trim_end_matches(".txt").trim_end_matches(".csv")), move || fixture_test(p))).collect();
-    trials.push(Trial::test("fixtures::legacy_copy_matches_the_guider", legacy_copy_matches_the_guider));
     trials.push(Trial::test("fixtures::eleven_logs_each_with_an_expect_file_and_the_licence", eleven_fixtures_each_with_an_expect_file));
     trials.push(Trial::test("fixtures::small_and_anonymous", small_and_anonymous));
     libtest_mimic::run(&args, trials).exit();
