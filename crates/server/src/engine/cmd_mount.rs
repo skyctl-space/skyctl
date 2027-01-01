@@ -310,7 +310,7 @@ impl Engine {
             | CalibrationLibrary | CalibrationCheck { .. } | DebugSnapshot | LastFrame(_) | SetLostFrames { .. } | SetKeepCalibrationFrames { .. } | SetFlipRotation { .. } | SetFlipAutofocus { .. } | SetRoi { .. }
             | SetBinning { .. } | SetReadMode { .. } | SetManualExposure { .. } | Expose | SaveLastExposure { .. } | SetSessionLog { .. } | CaptureProminence { .. }
             | CaptureDarks { .. } | CaptureDarkSeries { .. } | CaptureFlatDarks { .. } | SetDarkApplied { .. } | SetCoronagraph { .. } | SetProfile { .. } | SetColour { .. }
-            | SetFocus { .. } | Collimation(_) | RefreshCatalog { .. } | ExportCatalog { .. } | GetTags { .. } | SetTag { .. } | SetGuideParams { .. } | SetFlatApplied { .. }
+            | SetFocus { .. } | Collimation(_) | RefreshCatalog { .. } | ExportCatalog { .. } | GetTags { .. } | SetTag { .. } | SetGuideParams { .. } | SetGuideRealPulses { .. } | SetFlatApplied { .. }
             | CaptureSingle { .. } | CaptureLanes { .. } | CaptureBursts { .. } | SetBuffer { .. } | SetAfterBurst { .. } | SetDirectIo { .. } | AckNotices { .. } | PostNotice { .. }
             | SetStartup { .. } | CaptureFlats { .. } | CapturePause | CaptureResume | SetOptics { .. } | ListSetups | OpticsSampling { .. } | SaveSetup { .. }
             | DeleteSetup { .. } | SaveDrawing { .. } | ResetDrawing { .. } | ApplySetup { .. } => false,
@@ -547,8 +547,18 @@ impl Engine {
         let effective = self.effective_guide_params();
         if let GuideState::Guiding(g) = &mut self.guide.state { g.set_params(effective); }
         self.event("guide_params_set", json!({ "pause_while_recording": self.guide.pause_while_recording }));
-        crate::config::set(self.storage.config_file(), "guide", json!({ "window_s": window_s, "deadband_px": deadband_px, "gain": gain, "speed": speed, "fast_speed": fast_speed, "fast_above_px": fast_above_px, "pause_while_recording": self.guide.pause_while_recording }))?;
+        crate::config::set(self.storage.config_file(), "guide", json!({ "window_s": window_s, "deadband_px": deadband_px, "gain": gain, "speed": speed, "fast_speed": fast_speed, "fast_above_px": fast_above_px, "pause_while_recording": self.guide.pause_while_recording, "real_pulses": self.guide.params.real_pulses }))?;
         Ok(json!({}))
+    }
+    /// The setting "real-length pulses" (issue #540). Kept in the settings file with the other guide numbers; a running guider takes it at its next judgement.
+    pub(super) fn cmd_set_guide_real_pulses(&mut self, enabled: bool) -> Reply {
+        self.guide.params.real_pulses = enabled;
+        let effective = self.effective_guide_params();
+        if let GuideState::Guiding(g) = &mut self.guide.state { g.set_params(effective); }
+        let gp = self.guide.params;
+        self.event("guide_params_set", json!({ "pause_while_recording": self.guide.pause_while_recording, "real_pulses": enabled }));
+        crate::config::set(self.storage.config_file(), "guide", json!({ "window_s": gp.window.as_secs_f64(), "deadband_px": gp.deadband_px, "gain": gp.gain, "speed": gp.speed, "fast_speed": gp.fast_speed, "fast_above_px": gp.fast_above_px, "pause_while_recording": self.guide.pause_while_recording, "real_pulses": enabled }))?;
+        Ok(json!({ "real_pulses": enabled }))
     }
     pub(super) fn cmd_connect_mount(&mut self, driver: String, device: Option<String>) -> Reply {
         if self.mnt.connecting.is_some() {

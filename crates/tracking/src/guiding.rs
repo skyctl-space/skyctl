@@ -88,6 +88,9 @@ pub const MAX_GUIDE_PULSE: Duration = Duration::from_millis(400);
 /// a 400 ms cap and one judgement per 8 s correct under 20 px/min, less than the Sun drifts in a simulator (12 to 15 px/min) and the 112 px a mount
 /// fault left on 2026-12-15 could not be walked back. The pulse is still worked out from the calibrated rate (and `AGGRESSION`), so it never overshoots by design.
 pub const MAX_GUIDE_PULSE_FAR: Duration = Duration::from_millis(1500);
+/// The longest pulse with real-length pulses on (`GuideParams::real_length`), near the target and far from it.
+pub const REAL_PULSE_CAP: Duration = Duration::from_millis(2500);
+pub const REAL_PULSE_CAP_FAR: Duration = Duration::from_secs(5);
 /// The error, in dead bands, up to which the cap stays `MAX_GUIDE_PULSE`.
 pub const FAR_DEADBANDS: f64 = 3.0;
 /// The wait after a pulse while the error is beyond `FAR_DEADBANDS` dead bands (shorter than `GUIDE_SETTLE`).
@@ -186,6 +189,9 @@ pub struct GuideParams {
     /// Do not judge (hold, send nothing) while the robust spread of the window, per axis, is above this (px): thin cloud on an anchor.
     /// 0 is off.
     pub scatter_hold_px: f64,
+    /// The setting "real-length pulses" (issue #540): the engine applies `real_length()` on a USB link only; over Bluetooth the 0.4 s cap stays
+    /// (stuck pulses come with that link). Off by default. Read by the engine, not by the guider.
+    pub real_pulses: bool,
 }
 
 impl Default for GuideParams {
@@ -214,11 +220,23 @@ impl Default for GuideParams {
             adaptive_rate: true,
             robust: false,
             scatter_hold_px: 0.0,
+            real_pulses: false,
         }
     }
 }
 
 impl GuideParams {
+    /// Real-length pulses over a USB link (issue #540): a pulse is as long as the calibrated rate asks, up to `REAL_PULSE_CAP` (`REAL_PULSE_CAP_FAR`
+    /// when the error is far), sent as back-to-back commands of at most `MAX_PULSE_CHUNK` (the AM3 ends a command by itself after 3 s). The
+    /// judgement, the dead band, the gain and `AGGRESSION` are unchanged, so it still never corrects more than a share of the error per cycle.
+    /// The 2026-12-15 short-pulse limit was a Bluetooth finding; over USB there were no stuck pulses in about 1000 (issue #1276).
+    pub fn real_length(mut self) -> GuideParams {
+        self.pulse_cap = REAL_PULSE_CAP;
+        self.pulse_cap_far = REAL_PULSE_CAP_FAR;
+        self.max_pulse = self.max_pulse.max(REAL_PULSE_CAP_FAR);
+        self
+    }
+
     /// The guider as it was before 2026-12-15: pulses up to `max_pulse`, one dead band for both axes, the first divergence stops. For the tests that
     /// show what the new behaviour fixes.
     pub fn legacy(mut self) -> GuideParams {
@@ -254,6 +272,12 @@ impl GuideParams {
         self.ki = PLANET_KI;
         self.integral_limit_px = PLANET_INTEGRAL_LIMIT_PX;
         self.axis_deadband_px = [PLANET_RA_DEADBAND_PX, 0.0];
+        // Saturn, 2026-12-17 (issue #773): the Moon's numbers (25 s, 25 px, gain 0.3, fast above 80 px) were still saved and let a 1 px/s drift
+        // grow to 55 to 80 px. A planet's centre is measured to a pixel, so its own range ends here whatever was saved for the Moon.
+        self.window = self.window.min(PLANET_WINDOW_MAX);
+        self.deadband_px = self.deadband_px.min(PLANET_DEADBAND_MAX_PX);
+        self.gain = self.gain.max(PLANET_GAIN_MIN);
+        self.fast_above_px = self.fast_above_px.min(PLANET_FAST_ABOVE_MAX_PX);
         self
     }
 }
@@ -293,6 +317,12 @@ pub const MOON_SCATTER_HOLD_PX: f64 = 14.0;
 pub const PLANET_KI: f64 = 0.25;
 pub const PLANET_INTEGRAL_LIMIT_PX: f64 = 15.0;
 pub const PLANET_RA_DEADBAND_PX: f64 = 6.0;
+/// The planet profile's own limits on what was saved (issue #773): a longer window, a wider dead band, a lower gain or a higher fast threshold
+/// (the Moon's) is brought back to these. The Aggressiveness slider's planet range (`aggressiveness::Baseline::Planet`) ends at the same numbers.
+pub const PLANET_WINDOW_MAX: Duration = Duration::from_secs(10);
+pub const PLANET_DEADBAND_MAX_PX: f64 = 4.0;
+pub const PLANET_GAIN_MIN: f64 = AGGRESSION;
+pub const PLANET_FAST_ABOVE_MAX_PX: f64 = 25.0;
 
 /// Keeps the tracked position on `target` by correcting slow drift.
 pub struct Guider {
@@ -719,6 +749,11 @@ impl Guider {
     /// The mount's unguided drift in image pixels per second, once known (None: no feed-forward).
     pub fn set_drift(&mut self, drift: Option<Vec2>) {
         self.drift = drift;
+    }
+
+    /// The steady drift along the declination axis in image px per minute (`dec_drift_px_per_min`), from the drift the engine gave and the calibration.
+    pub fn dec_drift_px_per_min(&self) -> Option<f64> {
+        dec_drift_px_per_min(&self.cal, self.drift)
     }
 
     /// Time keeping only: ends or continues a running pulse. Call on frames that carry no measurement.
@@ -1148,6 +1183,46 @@ impl DriftModel {
         let med = |v: &mut Vec<f64>| { v.sort_by(|a, b| a.total_cmp(b)); v[v.len() / 2] };
         let d = Vec2::new(med(&mut sx), med(&mut sy));
         Some(if d.len() > 6.0 { d * (6.0 / d.len()) } else { d })
+    }
+}
+
+/// The steady drift along the declination axis, image px per minute (signed), from the learned drift and the calibration: what a polar alignment
+/// error looks like (issue #541). `None` without a learned drift.
+pub fn dec_drift_px_per_min(cal: &Calibration, drift: Option<Vec2>) -> Option<f64> {
+    let d = drift?;
+    let v = cal.img_to_axes.apply(d).y * 60.0;
+    v.is_finite().then_some(v)
+}
+
+/// Advice on polar alignment: the Dec drift stays above `POLAR_DRIFT_MIN_PX_PER_MIN` (pixels, converted from arcseconds by the caller when the scale
+/// is known) in one direction for `POLAR_ADVICE_AFTER` without a break. One reading never decides (the learned drift is itself a slope over
+/// minutes); the advice goes away only when the drift falls under 70 percent of the threshold, so it does not flicker.
+pub const POLAR_DRIFT_MIN_PX_PER_MIN: f64 = 3.0;
+/// The same threshold in arcseconds a minute (used when the image scale is known): about 8 arcmin of polar error at the pole.
+pub const POLAR_DRIFT_MIN_ARCSEC_PER_MIN: f64 = 2.0;
+pub const POLAR_ADVICE_AFTER: Duration = Duration::from_secs(300);
+
+#[derive(Default)]
+pub struct PolarWatch {
+    since: Option<(Instant, f64)>,
+    advising: bool,
+}
+
+impl PolarWatch {
+    pub fn clear(&mut self) {
+        *self = PolarWatch::default();
+    }
+
+    /// Feeds the current Dec drift (px/min, `None` when not known) and the threshold; says whether the advice is on.
+    pub fn observe(&mut self, now: Instant, dec_px_per_min: Option<f64>, threshold: f64) -> bool {
+        let Some(v) = dec_px_per_min else { self.clear(); return false };
+        let above = v.abs() >= threshold;
+        if self.advising && v.abs() >= threshold * 0.7 && self.since.is_some_and(|(_, s)| s == v.signum()) { return true; }
+        if !above || self.since.is_some_and(|(_, s)| s != v.signum()) { self.since = None; self.advising = false; }
+        if !above { return false; }
+        let (t0, _) = *self.since.get_or_insert((now, v.signum()));
+        self.advising = now.duration_since(t0) >= POLAR_ADVICE_AFTER;
+        self.advising
     }
 }
 
@@ -2829,6 +2904,47 @@ mod tests {
         }
     }
 
+    /// Issue #773: Saturn on the Moon's saved numbers (25 s window, 25 px dead band, gain 0.3, fast above 80 px, the 0.4 s cap) with a drift of 1 px/s
+    /// let the error grow to 55 to 80 px. The planet profile brings what was saved for the Moon back to its own range, and that holds the drift.
+    #[test]
+    fn a_planet_on_the_moons_saved_numbers_is_held_by_the_planet_range() {
+        let moon_saved = GuideParams { window: MOON_WINDOW, deadband_px: MOON_DEADBAND_PX, gain: MOON_GAIN, fast_above_px: MOON_FAST_ABOVE_PX, ..GuideParams::default() };
+        // what the engine used before: the integral term and the RA dead band of the planet profile on the Moon's numbers
+        let unclamped = GuideParams { ki: PLANET_KI, integral_limit_px: PLANET_INTEGRAL_LIMIT_PX, axis_deadband_px: [PLANET_RA_DEADBAND_PX, 0.0], ..moon_saved };
+        let clamped = moon_saved.planet();
+        assert_eq!((clamped.window, clamped.deadband_px, clamped.gain, clamped.fast_above_px), (PLANET_WINDOW_MAX, PLANET_DEADBAND_MAX_PX, PLANET_GAIN_MIN, PLANET_FAST_ABOVE_MAX_PX));
+        // a planet's own numbers inside the range are left as they are
+        let own = GuideParams { window: Duration::from_secs(8), deadband_px: 2.0, gain: 0.8, fast_above_px: 15.0, ..GuideParams::default() }.planet();
+        assert_eq!((own.window, own.deadband_px, own.gain, own.fast_above_px), (Duration::from_secs(8), 2.0, 0.8, 15.0));
+        let saturn = |params: GuideParams| -> (f64, f64, bool) {
+            // the Moon night's scale: 90 px/s at 1x sidereal, a steady drift of 1 px/s along Dec, seeing of 1 px, the drift model feeding the guider
+            let mut w = World::new(Vec2::default(), 1.7);
+            w.pps = 90.0;
+            let cal = calibrate(&mut w);
+            let (_, q) = axis_dirs();
+            w.drift = q * 1.0;
+            let mut g = Guider::new(w.pos, cal, params);
+            let (mut model, start, mut worst, mut tail, mut n, mut diverged) = (DriftModel::default(), w.elapsed(), 0f64, 0f64, 0usize, false);
+            while w.elapsed() - start < 900.0 {
+                let m = w.measured();
+                if let Some(c) = g.step(w.now, m) { w.issue_for(c, g.pulse_remaining(w.now)); }
+                model.observe(w.now, m, g.applied());
+                g.set_drift(model.drift());
+                w.tick();
+                diverged |= g.diverged();
+                if w.elapsed() - start > 300.0 { let e = (w.pos - g.target).len(); worst = worst.max(e); tail += e; n += 1; }
+            }
+            (tail / n as f64, worst, diverged)
+        };
+        let (before, after) = (saturn(unclamped), saturn(clamped));
+        eprintln!("moon numbers (mean, worst, diverged): {before:?}\nplanet range: {after:?}");
+        assert!(before.0 > 15.0 || before.2, "the scenario no longer shows the error growing: {before:?}");
+        assert!(after.0 < 13.0 && after.1 < 20.0 && !after.2, "planet range: mean {:.1} px, worst {:.1} px, diverged {}", after.0, after.1, after.2);
+        // the capped pulse of a 1 px/s drift leaves about 10 px on a planet; real-length pulses (USB) hold it closer still
+        let real = saturn(clamped.real_length());
+        assert!(real.0 < after.0 && real.0 < 6.0 && !real.2, "real-length: {real:?} against {after:?}");
+    }
+
     /// The divergence rule is the same for planets: a mount that moves the wrong way is stopped (the session stopped at 94 px, rightly).
     #[test]
     fn planet_tuning_still_stops_on_a_mount_that_moves_the_wrong_way() {
@@ -3775,6 +3891,150 @@ mod tests {
         assert!(backoffs <= 2, "{backoffs} back-offs");
         assert!(worst_late < 15.0, "worst true error {worst_late:.1} px late in the run");
     }
+    // ---- issue #540: real-length pulses over USB, capped pulses over Bluetooth
+
+    /// One guided run on a steady drift (px/s along the image's x and y mix), the drift model feeding the guider: (median error, 90th percentile,
+    /// worst, the share of corrections above 0.4 s, diverged) over the last 15 of `mins` minutes.
+    fn drift_run(params: GuideParams, drift: Vec2, mins: f64) -> (f64, f64, f64, f64, bool) {
+        let mut w = World::new(Vec2::default(), 1.0);
+        w.pps = 32.0;
+        let cal = calibrate(&mut w);
+        w.drift = drift;
+        let mut g = Guider::new(w.pos, cal, params);
+        let (mut model, start, mut errs) = (DriftModel::default(), w.elapsed(), Vec::new());
+        let (mut long, mut all, mut diverged) = (0usize, 0usize, false);
+        while w.elapsed() - start < mins * 60.0 {
+            let m = w.measured();
+            if let Some(c) = g.step(w.now, m) {
+                if c != GuideCommand::STOP {
+                    all += 1;
+                    if g.pulse_remaining(w.now).is_some_and(|d| d > Duration::from_millis(450)) { long += 1; }
+                }
+                w.issue_for(c, g.pulse_remaining(w.now));
+            }
+            model.observe(w.now, m, g.applied());
+            g.set_drift(model.drift());
+            w.tick();
+            diverged |= g.diverged();
+            if w.elapsed() - start > (mins - 15.0) * 60.0 { errs.push((w.pos - g.target).len()); }
+        }
+        errs.sort_by(|a, b| a.total_cmp(b));
+        (errs[errs.len() / 2], errs[errs.len() * 9 / 10], errs[errs.len() - 1], long as f64 / all.max(1) as f64, diverged)
+    }
+
+    fn sun_params() -> GuideParams { GuideParams { deadband_px: 3.0, gain: 1.0, speed: 0.5, fast_speed: 0.8, ..GuideParams::default() } }
+
+    /// Drifts of 2 to 4 px/s (the Moon night of 2026-12-17 learned 1.9 px/s; the capped 0.4 s pulse, one judgement in 8 s, moves the image at most
+    /// about 0.8 px/s by itself, the rest is the loop's speed raise): the capped guider sits further and further off and at 4 px/s stops on a
+    /// divergence; the real-length one holds a clearly smaller error, never diverges, and does use pulses above the cap.
+    #[test]
+    fn real_length_pulses_keep_up_with_a_drift_the_capped_pulse_cannot() {
+        let (p, q) = axis_dirs();
+        for d in [2.0, 3.0, 4.0] {
+            let drift = p * 0.3 + q * d;
+            let (capped, real) = (drift_run(sun_params(), drift, 25.0), drift_run(sun_params().real_length(), drift, 25.0));
+            eprintln!("drift {d} px/s: capped {capped:?}\n                real {real:?}");
+            assert!(!real.4, "drift {d}: real-length pulses stopped on a divergence");
+            assert!(real.0 < 0.75 * capped.0 && real.1 < 0.9 * capped.1, "drift {d}: median {:.1} px (p90 {:.1}) against {:.1} px ({:.1}) capped", real.0, real.1, capped.0, capped.1);
+            assert!(real.1 < 26.0 && real.2 < 30.0, "drift {d}: p90 {:.1} px, worst {:.1} px", real.1, real.2);
+            assert!(real.3 > 0.3, "drift {d}: few pulses were longer than the cap ({:.2})", real.3);
+        }
+    }
+
+    /// A drift the capped guider already holds is held as well (the 2026-12-29 USB day: median 18 px, cap reached 44 percent of the time), no worse.
+    #[test]
+    fn real_length_pulses_hold_a_small_drift_as_well_as_the_capped_ones() {
+        let (p, q) = axis_dirs();
+        let drift = p * 0.1 + q * 0.25;
+        let capped = drift_run(sun_params(), drift, 25.0);
+        let real = drift_run(sun_params().real_length(), drift, 25.0);
+        eprintln!("capped {capped:?}\nreal   {real:?}");
+        assert!(real.2 < 8.0 && !real.4, "worst {:.1} px, diverged {}", real.2, real.4);
+        assert!(real.0 <= capped.0 + 1.5, "median {:.1} px against {:.1} px capped", real.0, capped.0);
+    }
+
+    /// A mount that answers a long pulse 2.5 times too far (the Bluetooth finding) is not made worse by the setting when it is left off: the
+    /// default keeps the 0.4 s cap, and only `real_length()` (the engine applies it on USB alone) lengthens it.
+    #[test]
+    fn the_default_parameters_keep_the_short_cap() {
+        let d = GuideParams::default();
+        assert_eq!((d.pulse_cap, d.pulse_cap_far, d.real_pulses), (MAX_GUIDE_PULSE, MAX_GUIDE_PULSE_FAR, false));
+        let r = d.real_length();
+        assert!(r.pulse_cap > Duration::from_secs(2) && r.pulse_cap_far >= r.pulse_cap && r.max_pulse >= r.pulse_cap_far);
+        // a real-length correction longer than one command is sent as commands of at most 2.5 s, back to back: the mount ends each one itself at 3 s
+        let mut w = World::new(Vec2::default(), 0.0);
+        w.pps = 32.0;
+        let cal = calibrate(&mut w);
+        let (_, q) = axis_dirs();
+        let mut g = Guider::new(w.pos - q * 120.0, cal, sun_params().real_length());
+        let mut longest = Duration::ZERO;
+        let start = w.elapsed();
+        while w.elapsed() - start < 60.0 {
+            let m = w.measured();
+            if let Some(c) = g.step(w.now, m) {
+                if c != GuideCommand::STOP { longest = longest.max(g.pulse_remaining(w.now).unwrap_or_default()); }
+                w.issue_for(c, g.pulse_remaining(w.now));
+            }
+            w.tick();
+        }
+        assert!(longest <= MAX_PULSE_CHUNK, "a command of {longest:?} is longer than the re-issue interval");
+        assert!(longest > Duration::from_millis(500), "no long pulse was sent ({longest:?})");
+    }
+
+    // ---- issue #541: the steady Dec drift and the polar alignment advice
+
+    /// The Sun of 2026-12-15: about 7.4 px/min along Dec and almost nothing along RA. The guider learns it (`DriftModel`); the readout is that
+    /// number along the declination axis, and the advice comes only after it stays over the threshold for five minutes.
+    #[test]
+    fn a_steady_dec_drift_is_read_out_and_advised_on_only_after_five_minutes() {
+        let mut w = World::new(Vec2::default(), 1.0);
+        w.pps = 32.0;
+        let cal = calibrate(&mut w);
+        let (p, q) = axis_dirs();
+        w.drift = p * (0.3 / 60.0) + q * (7.4 / 60.0);
+        let mut g = Guider::new(w.pos, cal, sun_params());
+        let (mut model, mut watch, start) = (DriftModel::default(), PolarWatch::default(), w.elapsed());
+        let (mut first_reading, mut advice_at, mut readings) = (None, None, Vec::new());
+        while w.elapsed() - start < 900.0 {
+            let m = w.measured();
+            if let Some(c) = g.step(w.now, m) { w.issue_for(c, g.pulse_remaining(w.now)); }
+            model.observe(w.now, m, g.applied());
+            g.set_drift(model.drift());
+            let dec = dec_drift_px_per_min(&cal, model.drift());
+            if let Some(v) = dec { readings.push(v); first_reading.get_or_insert(w.elapsed() - start); }
+            if watch.observe(w.now, dec, POLAR_DRIFT_MIN_PX_PER_MIN) { advice_at.get_or_insert(w.elapsed() - start); }
+            w.tick();
+        }
+        let last = *readings.last().expect("no reading");
+        assert!((last.abs() - 7.4).abs() < 1.5, "the readout says {last:.1} px/min for a drift of 7.4 px/min");
+        assert!(first_reading.is_some_and(|t| t < 120.0), "first reading at {first_reading:?} s");
+        let at = advice_at.expect("no advice on a steady 7.4 px/min");
+        let t0 = first_reading.unwrap();
+        assert!(at >= t0 + POLAR_ADVICE_AFTER.as_secs_f64() - 1.0, "advice at {at:.0} s, five minutes after the first reading at {t0:.0} s were not over");
+    }
+
+    /// No advice for a small drift, for a brief one, or when the sign keeps changing (a wander is not a polar error), and it goes away when the drift does.
+    #[test]
+    fn no_polar_advice_for_a_small_brief_or_wandering_drift() {
+        let t0 = Instant::now();
+        let at = |s: u64| t0 + Duration::from_secs(s);
+        let th = POLAR_DRIFT_MIN_PX_PER_MIN;
+        let mut small = PolarWatch::default();
+        assert!((0..1200).step_by(10).all(|s| !small.observe(at(s), Some(th * 0.6), th)), "advice on a drift under the threshold");
+        let mut brief = PolarWatch::default();
+        assert!((0..290).step_by(10).all(|s| !brief.observe(at(s), Some(th * 3.0), th)), "advice before five minutes");
+        assert!(!brief.observe(at(300), Some(th * 0.2), th) && !brief.observe(at(310), Some(th * 3.0), th), "a break must start the count again");
+        assert!(!brief.observe(at(600), Some(th * 3.0), th) && brief.observe(at(610), Some(th * 3.0), th));
+        let mut wander = PolarWatch::default();
+        assert!((0..1200).step_by(10).all(|s| !wander.observe(at(s), Some(if (s / 100) % 2 == 0 { th * 3.0 } else { -th * 3.0 }), th)), "advice on a drift that changes sign");
+        // no reading (no drift learned yet) clears it; a drift that fades below 70 percent of the threshold ends it, one just under the threshold does not flicker it
+        let mut w = PolarWatch::default();
+        assert!((0..=300).step_by(10).map(|s| w.observe(at(s), Some(th * 2.0), th)).last().unwrap());
+        assert!(w.observe(at(400), Some(th * 0.9), th), "flickered off just under the threshold");
+        assert!(!w.observe(at(410), Some(th * 0.5), th));
+        assert!(!w.observe(at(420), None, th));
+    }
+
     // ---- the Moon with a Barlow, 2026-12-19/20: drift, a Dec axis with play, a limb that slides along the edge
 
     /// 3008 px frame, the optics predict 180 px for a 4 s move at 0.5x (90 px/s at 1x), 5.5 px/s of drift along Dec, 50 px of play on Dec
