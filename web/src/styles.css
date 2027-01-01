@@ -2729,3 +2729,14 @@ h3.grp { margin: .8rem 0 .3rem; font-size: .95rem; }
 
 /* at 320 px the labels are at the 12 px floor and a long word (Cámara, Caméra, Tampon) is a few pixels too wide for its cell: a little tighter, not smaller */
 @media (max-width: 340px) { .tabs button { letter-spacing: -.04em; padding-inline: 0; } .vitals .vl { letter-spacing: -.05em; } }
+
+/* Names on the picture (docs/project/live-overlay-design-2026-12-31.md): an SVG over the picture, ink and halo from the theme (red: #ff0000 on #060000) */
+.names-overlay { pointer-events: none; }
+.names-overlay text { fill: var(--fg); stroke: var(--bg); paint-order: stroke; stroke-linejoin: round; font-weight: 600; }
+.names-overlay .mk { fill: none; stroke: var(--fg); }
+.names-overlay .shmk { fill: var(--bg); stroke: var(--fg); }
+.names-overlay .fillmk { fill: var(--fg); stroke: var(--bg); stroke-width: 1; }
+.names-chips { position: absolute; left: .5rem; bottom: .5rem; z-index: 3; display: flex; flex-wrap: wrap; gap: .4rem; max-width: calc(100% - 1rem); }
+.names-chips .chip { background: var(--surface); }
+.names-chips .chip[aria-pressed='true'] { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+.names-chips select { min-height: 32px; background: var(--raised); border: 1px solid var(--line); border-radius: 6px; }

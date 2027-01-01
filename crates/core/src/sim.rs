@@ -108,6 +108,15 @@ impl State {
 #[derive(Clone, Debug)]
 pub struct SimSky(Arc<Mutex<State>>, u64);
 
+/// Where the simulated planet's moons are at a Unix time, in the planet's radii from its centre on the SCREEN (x right, y down; the simulated picture
+/// is north up with east on the left). Set once by the server (which has the ephemeris; this crate does not), read by the camera simulator's planet scene
+/// (`crate::sim::planet_moons_at`); until it is set, and in every test of the crates below the server, the scene draws its two fixed dots.
+pub type PlanetMoonsSource = fn(f64) -> Vec<(f64, f64)>;
+static PLANET_MOONS: std::sync::OnceLock<PlanetMoonsSource> = std::sync::OnceLock::new();
+pub fn set_planet_moons_source(f: PlanetMoonsSource) { let _ = PLANET_MOONS.set(f); }
+/// The simulated planet's moons at `unix`, or `None` when no source was set.
+pub fn planet_moons_at(unix: f64) -> Option<Vec<(f64, f64)>> { PLANET_MOONS.get().map(|f| f(unix)) }
+
 impl SimSky {
     /// A number no other simulated sky has: test hooks of the simulated mount are kept per sky, so tests that run side by side cannot take each other's.
     pub fn id(&self) -> u64 { self.1 }

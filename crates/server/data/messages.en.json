@@ -621,6 +621,7 @@
   "error.sky.bad_kind": "kind is one word of lower-case letters: dso, star, body, or a kind such as galaxy",
   "error.sky.bad_number": "{name} must be a number from {min} to {max}",
   "error.sky.bad_time": "t must be a time in Unix seconds within 100 years of now",
+  "error.overlay.bad_body": "body is a planet: mercury, venus, mars, jupiter, saturn, uranus or neptune",
   "error.sky.bad_id": "an object id starts with dso:, star:, body: or user:",
   "error.sky.no_such_object": "no such object",
   "error.sky.bad_parity": "parity is \"normal\" or \"mirrored\"",

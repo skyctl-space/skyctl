@@ -1,0 +1,166 @@
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { api, Status } from '../api'
+import { t } from '../i18n'
+
+/**
+ * Names on the picture (docs/project/live-overlay-design-2026-12-31.md): Jupiter's moons named over the live picture. A DISPLAY layer like the Sun outline:
+ * an SVG over the picture, never in the stream, a recording or a Snap, and nothing that acts reads it.
+ *
+ * The server sends each moon as an offset on the sky in the planet's radii (`GET /api/overlay`, asked every 5 s while the layer is on and never while it is
+ * off); the page places it on EVERY render from the tracker's disc (`status.sun`, the one model of the disc) and the orientation, so the names follow the
+ * disc between two answers. Text is 12 screen pixels at every zoom, with a halo.
+ */
+export interface OverlayMoon { name: string; state: 'clear' | 'transit' | 'behind' | 'eclipsed'; east_radii: number; north_radii: number; shadow: { east_radii: number; north_radii: number } | null }
+export interface OverlayEvent { kind: 'transit' | 'shadow'; moon: string; ends_unix: number }
+export interface OverlayChip { key: string; body?: string }
+export interface OverlayAnswer {
+  body: string | null
+  body_source: string | null
+  orientation: { north_deg: number; mirrored: boolean; source: string; known: boolean }
+  moons: OverlayMoon[]
+  events: OverlayEvent[]
+  chips: OverlayChip[]
+}
+
+const KEY_MIRRORED = 'skyctl.names.mirrored'
+const KEY_BODY = 'skyctl.names.body'
+export const PLANETS = ['jupiter', 'saturn', 'mars', 'venus', 'mercury', 'uranus', 'neptune']
+function bodyName(b: string): string {
+  switch (b) {
+    case 'saturn': return t('overlay.body_saturn')
+    case 'mars': return t('overlay.body_mars')
+    case 'venus': return t('overlay.body_venus')
+    case 'mercury': return t('overlay.body_mercury')
+    case 'uranus': return t('overlay.body_uranus')
+    case 'neptune': return t('overlay.body_neptune')
+    default: return t('overlay.body_jupiter')
+  }
+}
+
+/** What the person chose on the chips: the mirror switch and the planet (when the server could not tell), kept in this browser. */
+function useStored(key: string, init: string): [string, (v: string) => void] {
+  const [v, setV] = useState(() => { try { return localStorage.getItem(key) ?? init } catch { return init } })
+  return [v, (n: string) => { setV(n); try { localStorage.setItem(key, n) } catch { /* private mode */ } }]
+}
+
+export function useNames(status: Status | null, on: boolean) {
+  const [mirrored, setMirrored] = useStored(KEY_MIRRORED, '0')
+  const [pick, setPick] = useStored(KEY_BODY, '')
+  const [ans, setAns] = useState<OverlayAnswer | null>(null)
+  const live = on && status?.profile === 'planet'
+  useEffect(() => {
+    if (!live) { setAns(null); return }
+    let alive = true
+    const q = new URLSearchParams()
+    if (mirrored === '1') q.set('mirrored', '1')
+    if (pick) q.set('body', pick)
+    const ask = () => api<OverlayAnswer>('GET', `/overlay${q.size ? `?${q}` : ''}`).then((a) => { if (alive) setAns(a) }).catch(() => { if (alive) setAns(null) })
+    ask()
+    const id = window.setInterval(ask, 5000)
+    return () => { alive = false; window.clearInterval(id) }
+  }, [live, mirrored, pick])
+  return { ans: live ? ans : null, mirrored: mirrored === '1', setMirrored: (m: boolean) => setMirrored(m ? '1' : '0'), pick, setPick }
+}
+
+/** A sky offset (east, north) in disc radii to a pixel step (y down), for north at `northDeg` clockwise from the top: the maths of `skyctl_sky::overlay`. */
+export function toScreen(northDeg: number, mirrored: boolean, east: number, north: number): [number, number] {
+  const pa = Math.atan2(east, north)
+  const len = Math.hypot(east, north)
+  const phi = (northDeg * Math.PI) / 180 + (mirrored ? pa : -pa)
+  return [len * Math.sin(phi), -len * Math.cos(phi)]
+}
+
+export function NamesSvg({ status, ans, W, H }: { status: Status | null; ans: OverlayAnswer | null; W: number; H: number }) {
+  const ref = useRef<SVGSVGElement>(null)
+  const [k, setK] = useState(W / 560) // frame pixels per screen pixel
+  useLayoutEffect(() => {
+    const w = ref.current?.getBoundingClientRect().width
+    if (w && Math.abs(W / w - k) > 1e-3) setK(W / w)
+  })
+  const disc = status?.sun
+  if (!ans || !disc || !ans.moons.length) return null
+  const o = ans.orientation
+  const r = disc.radius
+  const at = (e: number, n: number): [number, number] => { const [dx, dy] = toScreen(o.north_deg, o.mirrored, e, n); return [disc.pos.x + dx * r, disc.pos.y + dy * r] }
+  const inside = (p: [number, number]) => p[0] >= 0 && p[0] <= W && p[1] >= 0 && p[1] <= H
+  const dim = o.known ? 1 : 0.55 // before north is known the moons are drawn dimmed: "north assumed"
+  // names never overlap: two moons close together get their names stacked, the lower one pushed down a line
+  const labelY = new Map<string, number>()
+  const placed: [number, number][] = []
+  for (const m of [...ans.moons].sort((a, b) => at(a.east_radii, a.north_radii)[1] - at(b.east_radii, b.north_radii)[1])) {
+    const p = at(m.east_radii, m.north_radii)
+    let y = p[1] + 17 * k
+    while (placed.some(([x0, y0]) => Math.abs(x0 - p[0]) < 100 * k && Math.abs(y0 - y) < 15 * k)) y += 15 * k
+    placed.push([p[0], y]); labelY.set(m.name, y)
+  }
+  return (
+    <svg ref={ref} viewBox={`0 0 ${W} ${H}`} preserveAspectRatio={t('liveview.xmidymid_meet')} className="names-overlay" data-testid="names-overlay" data-north-known={o.known ? '1' : '0'} aria-hidden="true">
+      {ans.moons.map((m) => {
+        const p = at(m.east_radii, m.north_radii)
+        const hidden = m.state === 'behind' || m.state === 'eclipsed'
+        const sh = m.shadow ? at(m.shadow.east_radii, m.shadow.north_radii) : null
+        const label = m.state === 'transit' ? t('overlay.moon_transit', { name: m.name }) : m.state === 'behind' ? t('overlay.moon_behind', { name: m.name }) : m.state === 'eclipsed' ? t('overlay.moon_eclipsed', { name: m.name }) : m.name
+        const op = dim * (hidden ? 0.6 : 1)
+        if (!inside(p)) {
+          // an arrow on the picture's edge toward a moon that is out of the frame, with its distance in radii
+          const dx = p[0] - disc.pos.x, dy = p[1] - disc.pos.y, len = Math.hypot(dx, dy) || 1
+          const m0 = 24 * k
+          const s = Math.min(dx > 0 ? (W - m0 - disc.pos.x) / dx : dx < 0 ? (m0 - disc.pos.x) / dx : Infinity, dy > 0 ? (H - m0 - disc.pos.y) / dy : dy < 0 ? (m0 - disc.pos.y) / dy : Infinity)
+          const ax = disc.pos.x + dx * s, ay = disc.pos.y + dy * s, ux = dx / len, uy = dy / len
+          const radii = Math.round(Math.hypot(m.east_radii, m.north_radii))
+          return (
+            <g key={m.name} data-testid={`name-${m.name}`} data-state="outside" opacity={op}>
+              <path className="fillmk" d={`M${ax + ux * 10 * k} ${ay + uy * 10 * k}L${ax - uy * 6 * k} ${ay + ux * 6 * k}L${ax + uy * 6 * k} ${ay - ux * 6 * k}Z`} />
+              <text x={ax - ux * 16 * k} y={ay - uy * 16 * k + 4 * k} fontSize={12 * k} strokeWidth={3 * k} textAnchor={ux > 0.3 ? 'end' : ux < -0.3 ? 'start' : 'middle'}>{t('overlay.moon_outside', { name: m.name, radii })}</text>
+            </g>
+          )
+        }
+        const left = p[0] < disc.pos.x
+        return (
+          <g key={m.name} data-testid={`name-${m.name}`} data-state={m.state} data-x={p[0].toFixed(1)} data-y={p[1].toFixed(1)} opacity={op}>
+            {sh && inside(sh) && (
+              <g data-testid={`shadow-${m.name}`}>
+                <circle className="shmk" cx={sh[0]} cy={sh[1]} r={3 * k} strokeWidth={k} />
+                <text x={sh[0]} y={sh[1] - 8 * k} fontSize={12 * k} strokeWidth={3 * k} textAnchor="middle">{t('overlay.moon_shadow', { name: m.name })}</text>
+              </g>
+            )}
+            <circle className="mk" cx={p[0]} cy={p[1]} r={6 * k} strokeWidth={1.2 * k} strokeDasharray={hidden ? `${2 * k} ${2 * k}` : undefined} />
+            {m.state === 'transit' && <path className="mk" d={`M${p[0]} ${p[1]}L${p[0] + (left ? -1 : 1) * 14 * k} ${labelY.get(m.name)! - 4 * k}`} strokeWidth={k} />}
+            <text x={p[0] + (left ? -9 : 9) * k} y={labelY.get(m.name) ?? p[1] + 17 * k} fontSize={12 * k} strokeWidth={3 * k} textAnchor={left ? 'end' : 'start'}>{label}</text>
+          </g>
+        )
+      })}
+    </svg>
+  )
+}
+
+const hhmm = (unix: number) => new Date(unix * 1000).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+
+/** The chips on the picture: only what needs saying (ADR 0022). When all is well there are none: the names are the state. */
+export function NamesChips({ ans, mirrored, setMirrored, pick, setPick }: { ans: OverlayAnswer | null; mirrored: boolean; setMirrored: (m: boolean) => void; pick: string; setPick: (b: string) => void }) {
+  if (!ans) return null
+  const chips = new Set(ans.chips.map((c) => c.key))
+  const ev = ans.events[0]
+  if (!chips.size && !ev) return null
+  const pickId = 'names-body'
+  return (
+    <div className="names-chips" data-testid="names-chips">
+      {chips.has('pick_body') && (
+        <label className="chip warn" data-testid="names-pick"><i />{t('overlay.chip_pick_body')}
+          <select id={pickId} value={pick} onChange={(e) => setPick(e.target.value)} aria-label={t('overlay.chip_pick_body')}>
+            <option value="">{t('overlay.choose')}</option>
+            {PLANETS.map((b) => <option key={b} value={b}>{bodyName(b)}</option>)}
+          </select>
+        </label>
+      )}
+      {chips.has('north_assumed') && (
+        <>
+          <span className="chip warn" data-testid="names-north"><i />{t('overlay.chip_north_assumed')}</span>
+          <button type="button" className="chip" aria-pressed={mirrored} data-testid="names-mirrored" onClick={() => setMirrored(!mirrored)}>{t('overlay.mirrored')}</button>
+        </>
+      )}
+      {chips.has('no_names_yet') && <span className="chip off" data-testid="names-none"><i />{t('overlay.chip_no_names_yet', { body: bodyName(ans.chips.find((c) => c.key === 'no_names_yet')?.body ?? 'jupiter') })}</span>}
+      {ev && <span className="chip info" data-testid="names-event"><i />{t(ev.kind === 'shadow' ? 'overlay.event_shadow' : 'overlay.event_transit', { name: ev.moon, time: hhmm(ev.ends_unix) })}</span>}
+    </div>
+  )
+}

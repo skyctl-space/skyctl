@@ -1,0 +1,110 @@
+import { expect, Page, test } from '@playwright/test'
+import { resetSimulators, stopCapture, tool } from './reset'
+
+// Names on the picture (docs/project/live-overlay-design-2026-12-31.md), Jupiter's moons on the simulated planet scene. The simulator draws the moons where the
+// ephemeris puts them (north up, east on the left), the server says where each one is on the sky, and the page places the names from the tracker's disc.
+const put = (page: Page, path: string, body: unknown) => page.request.put(`/api${path}`, { data: body })
+type St = { sun: { pos: { x: number; y: number }; radius: number } | null; profile: string }
+const status = async (page: Page) => (await (await page.request.get('/api/status')).json()) as St
+type Moon = { name: string; state: string; east_radii: number; north_radii: number }
+
+async function toPlanet(page: Page) {
+  await put(page, '/profile', { id: 'planet' })
+  await put(page, '/camera/control', { id: 'sim_scene', value: 3 })
+  await expect.poll(async () => (await status(page)).sun != null, { timeout: 20_000 }).toBe(true)
+}
+async function openDisplay(page: Page) {
+  await (await tool(page, page.getByTestId('display-open'))).click()
+  const card = page.getByTestId('display-card')
+  await expect(card).toBeVisible()
+  return card
+}
+
+test.beforeEach(async ({ page }) => {
+  await resetSimulators(page)
+  await put(page, '/ui', { key: 'display', value: null })
+  await put(page, '/ui', { key: 'ui.tab', value: 'camera' })
+  await page.evaluate(() => { try { localStorage.clear() } catch { /* no page yet */ } }).catch(() => {})
+})
+test.afterEach(async ({ page }) => {
+  await put(page, '/ui', { key: 'display', value: null })
+  await put(page, '/camera/control', { id: 'sim_scene', value: 0 })
+  await put(page, '/profile', { id: 'sun_ha' })
+  await stopCapture(page)
+})
+
+test('off the Moon and planet profiles the row is greyed with its reason, and the API still answers', async ({ page }) => {
+  await page.goto('/')
+  const card = await openDisplay(page)
+  const row = card.getByRole('switch', { name: 'Names on the picture' })
+  await expect(row).toBeDisabled()
+  await expect(card.getByText(/pick the Moon or Planet profile/)).toBeVisible()
+  expect(await row.getAttribute('aria-describedby')).toBe('why-names')
+  const r = await page.request.get('/api/overlay')
+  expect(r.ok()).toBe(true)
+  expect((await r.json()).chips[0].key).toBe('not_planet')
+})
+
+test('Jupiter: the names are placed from the tracker disc, north is assumed until known, and nothing is asked while the layer is off', async ({ page }, info) => {
+  await toPlanet(page)
+  const asked: string[] = []
+  page.on('request', (r) => { if (r.url().includes('/api/overlay')) asked.push(r.url()) })
+  await page.goto('/')
+  await page.waitForTimeout(1500) // nothing to wait for: the layer is off, so the page must not ask (below)
+  expect(asked).toEqual([])
+  const card = await openDisplay(page)
+  const row = card.getByRole('switch', { name: 'Names on the picture' })
+  await expect(row).toBeEnabled()
+  await row.check()
+  await expect(card.getByRole('radio', { name: 'Few' })).toBeVisible()
+  if (info.project.name === 'desktop') await expect(card.getByText(/never in the recording/)).toBeVisible() // a phone's card leaves its hints out
+  await card.getByRole('button', { name: 'Close' }).click()
+  // no Go to and the mount does not point at a planet: the chip asks which one
+  const pick = page.getByTestId('names-pick').locator('select')
+  await expect(pick).toBeVisible()
+  await pick.selectOption('jupiter')
+  await expect(page.getByTestId('names-overlay')).toBeVisible()
+  await expect(page.getByTestId('names-north')).toHaveText('North assumed')
+  await expect(page.getByTestId('names-overlay')).toHaveAttribute('data-north-known', '0')
+  // where each visible moon lands: the page's place against the server's offsets and the tracker's disc (north up, east left)
+  const placed = async (mirrored: boolean) => {
+    const ans = await (await page.request.get(`/api/overlay?body=jupiter${mirrored ? '&mirrored=1' : ''}`)).json()
+    const sun = (await status(page)).sun!
+    for (const m of ans.moons as Moon[]) {
+      const g = page.getByTestId(`name-${m.name}`)
+      if (!(await g.count())) continue // out of the frame: an arrow, checked below
+      const [x, y] = [Number(await g.getAttribute('data-x')), Number(await g.getAttribute('data-y'))]
+      const sx = mirrored ? m.east_radii : -m.east_radii
+      expect(Math.abs(x - (sun.pos.x + sx * sun.radius)), `${m.name} x`).toBeLessThan(6)
+      expect(Math.abs(y - (sun.pos.y - m.north_radii * sun.radius)), `${m.name} y`).toBeLessThan(6)
+    }
+    return ans.moons as Moon[]
+  }
+  const moons = await placed(false)
+  expect(moons.map((m) => m.name)).toEqual(['Io', 'Europa', 'Ganymede', 'Callisto'])
+  // each name is 12 screen pixels at least, whatever the zoom and the picture's size
+  const px = await page.getByTestId('names-overlay').evaluate((svg) => { const t = svg.querySelector('text')!; const k = svg.getBoundingClientRect().width / Number(svg.getAttribute('viewBox')!.split(' ')[2]); return parseFloat(t.getAttribute('font-size')!) * k })
+  expect(px).toBeGreaterThan(11.5)
+  // the Mirrored switch turns every name to the other side of the disc
+  await page.getByTestId('names-mirrored').click()
+  await expect(page.getByTestId('names-mirrored')).toHaveAttribute('aria-pressed', 'true')
+  await expect.poll(async () => { try { await placed(true); return true } catch { return false } }, { timeout: 15_000 }).toBe(true)
+  // it asks every 5 s and not more, and the answer is never in the picture's stream (an SVG in the page, not pixels)
+  expect(asked.length).toBeGreaterThan(0)
+  expect(asked.length).toBeLessThan(8)
+  expect(await page.locator('.zoomed img').evaluate((i) => i.tagName)).toBe('IMG')
+  // switched off again: the names and the chips go, and it stops asking
+  const card2 = await openDisplay(page)
+  await card2.getByRole('switch', { name: 'Names on the picture' }).uncheck()
+  await expect(page.getByTestId('names-overlay')).toHaveCount(0)
+  await expect(page.getByTestId('names-chips')).toHaveCount(0)
+})
+
+test('the server names the body from the last Go to, and a moon that is crossing the disc gets its end time', async ({ page }) => {
+  await toPlanet(page)
+  const r = await (await page.request.get('/api/overlay?body=jupiter')).json()
+  expect(r.body_source).toBe('person')
+  expect(r.moons).toHaveLength(4)
+  expect(r.orientation.known).toBe(false)
+  for (const e of r.events as { ends_unix: number }[]) expect(e.ends_unix * 1000).toBeGreaterThan(Date.now() - 1000)
+})

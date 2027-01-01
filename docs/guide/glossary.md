@@ -181,6 +181,9 @@ The words the app uses, in the same wording as the **i** bubbles in the app (the
 **Meridian flip of a night target**
 :   Past its meridian a German equatorial mount has to turn over. The plan pauses between frames at the minutes you set, goes to the same target again (the mount turns over), waits for it to settle, centres it with a solve and carries on. If the mount was already past that point when the plan started, no flip is made, because which side of the pier it is on cannot be told.
 
+**Names on the picture**
+:   Writes the names of a planet's moons over the live picture, placed from where the telescope points and how the picture lies on the sky. It is drawn on the screen only: never in a recording, a snapshot or the stream.
+
 **Off-axis guider**
 :   A small prism in front of the main camera that sends a sliver of the same telescope’s light to a guide camera. It shares the main telescope’s focal length, so the guide camera’s focal length is the main telescope’s: use Same as the main telescope.
 
