@@ -1,0 +1,29 @@
+# case,issue,details
+ra-steps-3,1,Actual RA calibration steps = 3, Dec calibration steps = 10
+ra-steps-4,0,
+ra-steps-5,0,
+dec-steps-0,0,
+dec-steps-1,1,Actual RA calibration steps = 10, Dec calibration steps = 1
+dec-steps-3,1,Actual RA calibration steps = 10, Dec calibration steps = 3
+dec-steps-4,0,
+ortho-12.25,0,
+ortho-12.50,0,
+ortho-12.75,2,Non-orthogonality = 12.750
+ortho-0.00,0,
+ortho--12.75,2,Non-orthogonality = 12.750
+rate-ratio-0.99,0,
+rate-ratio-1.19,0,
+rate-ratio-1.20,0,
+rate-ratio-1.21,3,Expected ratio at dec=0.0 is 1.000, actual is 1.210
+rate-ratio-1.30,3,Expected ratio at dec=0.0 is 1.000, actual is 1.300
+dec-0.0,3,Expected ratio at dec=0.0 is 1.000, actual is 1.600
+dec-59.9,3,Expected ratio at dec=59.9 is 0.502, actual is 0.802
+dec-60.0,3,Expected ratio at dec=60.0 is 0.500, actual is 0.800
+dec-60.1,0,
+dec-unknown,0,
+vs-previous-0.79,4,Current/previous Dec rate ratio is 0.790
+vs-previous-0.81,0,
+vs-previous-1.19,0,
+vs-previous-1.21,4,Current/previous Dec rate ratio is 1.210
+vs-previous-other-scale,0,
+vs-previous-other-angle,0,

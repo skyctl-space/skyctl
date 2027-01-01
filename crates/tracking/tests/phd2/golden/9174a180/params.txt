@@ -1,0 +1,55 @@
+# Seeds and parameter sets of the closed-loop vectors (tools/phd2-golden/harness.cpp, PHD2 commit 9174a180).
+# Scenario s of an algorithm uses seed seed_base + s and parameter set s % 8.
+seed_base 0x5EED0000
+scenarios 200
+frames 5000
+reset_every 400
+boundary_set 0
+set hysteresis 0 minMove=0.2 hysteresis=0.1 aggression=0.7
+set hysteresis 1 minMove=0.15 hysteresis=0 aggression=1
+set hysteresis 2 minMove=0.3 hysteresis=0.5 aggression=0.7
+set hysteresis 3 minMove=0.1 hysteresis=0.2 aggression=1.2
+set hysteresis 4 minMove=0.5 hysteresis=0.9 aggression=2
+set hysteresis 5 minMove=0 hysteresis=0.1 aggression=0.7
+set hysteresis 6 minMove=0.2 hysteresis=0.99 aggression=0.5
+set hysteresis 7 minMove=1 hysteresis=0.3 aggression=0.9
+set resistswitch 0 minMove=0.2 aggression=1 fastSwitch=1
+set resistswitch 1 minMove=0.15 aggression=0.7 fastSwitch=1
+set resistswitch 2 minMove=0.3 aggression=1 fastSwitch=0
+set resistswitch 3 minMove=0.1 aggression=0.5 fastSwitch=1
+set resistswitch 4 minMove=0.5 aggression=1 fastSwitch=1
+set resistswitch 5 minMove=0 aggression=1 fastSwitch=1
+set resistswitch 6 minMove=0.2 aggression=0.3 fastSwitch=0
+set resistswitch 7 minMove=1 aggression=0.9 fastSwitch=1
+set lowpass 0 minMove=0.2 slopeWeight=5
+set lowpass 1 minMove=0.15 slopeWeight=1
+set lowpass 2 minMove=0.3 slopeWeight=10
+set lowpass 3 minMove=0.1 slopeWeight=3
+set lowpass 4 minMove=0.5 slopeWeight=8
+set lowpass 5 minMove=0 slopeWeight=5
+set lowpass 6 minMove=0.2 slopeWeight=15
+set lowpass 7 minMove=1 slopeWeight=2
+set lowpass2 0 minMove=0.2 aggressiveness=80
+set lowpass2 1 minMove=0.15 aggressiveness=50
+set lowpass2 2 minMove=0.3 aggressiveness=100
+set lowpass2 3 minMove=0.1 aggressiveness=20
+set lowpass2 4 minMove=0.5 aggressiveness=80
+set lowpass2 5 minMove=0 aggressiveness=80
+set lowpass2 6 minMove=0.2 aggressiveness=120
+set lowpass2 7 minMove=1 aggressiveness=60
+set zfilter 0 minMove=0.1 expFactor=2
+set zfilter 1 minMove=0.2 expFactor=1
+set zfilter 2 minMove=0.15 expFactor=3
+set zfilter 3 minMove=0.1 expFactor=5
+set zfilter 4 minMove=0.3 expFactor=1.5
+set zfilter 5 minMove=0 expFactor=2
+set zfilter 6 minMove=0.1 expFactor=10
+set zfilter 7 minMove=0.5 expFactor=2.5
+set identity 0 
+set identity 1 
+set identity 2 
+set identity 3 
+set identity 4 
+set identity 5 
+set identity 6 
+set identity 7 
