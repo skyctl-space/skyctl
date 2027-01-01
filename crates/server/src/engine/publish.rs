@@ -241,7 +241,10 @@ impl Engine {
     /// Status fragment: the clock, the site and where the Sun, the target and the bodies are.
     fn publish_sky(&mut self) {
         self.out.status.clock = ClockStatus { ntp_synchronized: self.site_time.ntp_sync };
-        self.out.status.site = self.site_time.site.map(|s| SiteStatus { latitude: s.latitude, longitude: s.longitude });
+        self.out.status.site = self.site_time.site.map(|s| {
+            let now = skyctl_core::clock::sky_now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs_f64()).unwrap_or(0.0);
+            SiteStatus { latitude: s.latitude, longitude: s.longitude, magnetic_declination_deg: skyctl_sky::magnetic::declination_deg(s.latitude, s.longitude, now).map(|d| skyctl_sky::magnetic::Declination::new(d).deg) }
+        });
         self.out.status.sky_sun = self.site_time.site.map(|s| {
             let now = skyctl_core::clock::sky_now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs_f64()).unwrap_or(0.0);
             let (ra, dec) = skyctl_tracking::solar::sun_equatorial(now);

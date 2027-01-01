@@ -149,6 +149,7 @@ impl Engine {
             self.cal.lane_darks.clear();
             self.out.status.calibration.lanes.clear();
             self.cal.camera = Some(ident);
+            self.hint_new_camera(&name);
         }
         self.cal.flat_filter = None; // judged again for the filter the wheel is on, once the saved flat is in
         let cfg = crate::config::read(self.storage.config_file());
@@ -184,6 +185,25 @@ impl Engine {
         }
         if migrated {
             self.save_flat_choice();
+        }
+    }
+
+    /// A camera this box has not met before, while another camera has already been used: its darks and flats are filed under the active optical setup,
+    /// so they would mix with the other camera's. One notice, once per camera, says so and suggests a setup of its own (issue #1336). The first camera
+    /// of a box, and a box with no active setup, get nothing (no reason to make one). The names are kept in the settings file only.
+    fn hint_new_camera(&mut self, name: &str) {
+        let cfg = crate::config::read(self.storage.config_file());
+        let mut seen: Vec<String> = cfg.get("cameras_seen").and_then(|v| v.as_array()).map(|a| a.iter().filter_map(|v| v.as_str().map(String::from)).collect()).unwrap_or_default();
+        if seen.iter().any(|n| n == name) { return; }
+        let others = !seen.is_empty();
+        seen.push(name.to_string());
+        if seen.len() > 50 { seen.remove(0); }
+        let _ = crate::config::set(self.storage.config_file(), "cameras_seen", json!(seen));
+        let Some(setup) = self.cam.setups.active.clone() else { return };
+        if others {
+            // the model only: the serial number's last characters stay out of the text
+            let model = name.split(" (...").next().unwrap_or(name).trim().to_string();
+            self.notice_key("info", "notice.new_camera_make_a_setup", &[("camera", model), ("setup", setup)]);
         }
     }
 
@@ -358,6 +378,7 @@ impl Engine {
                     s.flat_dark_name = None;
                 }
                 self.save_flat_choice();
+                self.notice_key("info", "notice.the_flat_is_applied_to_the_live_view", &[]);
                 self.refresh_flat_dark(); // a flat dark of the same settings may already be in the library
             }
             Err(e) => self.out.status.error = Some(crate::msg::keyed("error.master_flat_unusable", &[("e", e.to_string())])),

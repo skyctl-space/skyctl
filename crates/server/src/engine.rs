@@ -70,6 +70,7 @@ mod power;
 mod plan;
 mod flip;
 mod goto;
+mod hand_search;
 mod polar;
 pub mod goto_point;
 mod pointing;
@@ -169,6 +170,8 @@ pub struct Engine {
     star_log: Option<star_log::StarLog>,
     goto: GotoUnit,
     polar: polar::PolarUnit,
+    /// The search for a target by hand, while one runs (issue #1333).
+    hand_search: Option<hand_search::HandSearch>,
     park: ParkUnit,
     flip: FlipUnit,
     sun: SunUnit,
@@ -224,6 +227,7 @@ impl Engine {
             self.step_after_restart();
             self.step_camera_away();
             self.step_goto();
+            self.step_hand_search();
             self.step_polar();
             self.step_park();
             self.step_solve();
@@ -536,6 +540,7 @@ impl Engine {
         // a command that moves, stops, points, connects or asks the mount (from a request or from the engine itself) finds a parked sync finished first
         if Self::touches_mount(&cmd) { self.settle_sync_readback(); }
         if let Some(busy) = self.polar_busy(&cmd) { return Err(busy); } // a polar turn owns the mount
+        if let Some(busy) = self.hand_search_busy(&cmd) { return Err(busy); } // so does a search by hand
         match cmd {
             Command::ListCameras => self.cmd_list_cameras(),
             Command::GuideCameraList => self.cmd_guide_camera_list(),
@@ -790,6 +795,11 @@ impl Engine {
             Command::DeleteSetup { name } => self.cmd_delete_setup(name),
             Command::SaveDrawing { name, text } => self.cmd_save_drawing(name, text),
             Command::ResetDrawing { name } => self.cmd_reset_drawing(name),
+            Command::HandSearchStart { max_looks, radius_deg, allow_unsynced_clock } => self.cmd_hand_search_start(max_looks, radius_deg, allow_unsynced_clock),
+            Command::HandSearchStop => self.cmd_hand_search_stop(),
+            Command::SetGuideOffset { name, body } => self.cmd_set_guide_offset(name, body),
+            Command::ClearGuideOffset { name } => self.cmd_clear_guide_offset(name),
+            Command::CorrectGuideSolve { name, ra_hours, dec_deg, side } => self.cmd_correct_guide_solve(name, ra_hours, dec_deg, side),
             Command::ApplySetup { name } => self.apply_setup(&name),
             Command::CapturePause => self.cmd_capture_pause(),
             Command::CaptureResume => self.cmd_capture_resume(),

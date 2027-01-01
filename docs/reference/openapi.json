@@ -3781,6 +3781,42 @@
         ],
         "type": "object"
       },
+      "HandSearchStatus": {
+        "description": "The search for a target by hand (issue #1333): `searching`, then `found`, `not_found`, `stopped` or `failed`. Kept after it ends until the next search.",
+        "properties": {
+          "east_arcmin": {
+            "description": "Where that look is from where the search started, arcminutes, east and north positive.",
+            "format": "double",
+            "type": "number"
+          },
+          "look": {
+            "description": "The look being made (or the one that found it), of `looks`.",
+            "format": "uint32",
+            "minimum": 0.0,
+            "type": "integer"
+          },
+          "looks": {
+            "format": "uint32",
+            "minimum": 0.0,
+            "type": "integer"
+          },
+          "north_arcmin": {
+            "format": "double",
+            "type": "number"
+          },
+          "state": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "east_arcmin",
+          "look",
+          "looks",
+          "north_arcmin",
+          "state"
+        ],
+        "type": "object"
+      },
       "HistoryPoint": {
         "properties": {
           "pct": {
@@ -7111,6 +7147,14 @@
           "longitude": {
             "format": "double",
             "type": "number"
+          },
+          "magnetic_declination_deg": {
+            "description": "The magnetic declination here and now from the World Magnetic Model (degrees, magnetic north east of true north positive), rounded to a tenth; computed on the box from the site, nothing is sent out. Information for a rough polar alignment with a compass; `null` outside the model's years. Never drives the mount.",
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
           }
         },
         "required": [
@@ -8391,6 +8435,17 @@
               }
             ],
             "description": "The last hand run: a \"Start N frames\" recording that was given a run id so its frames are in Image history (`handrun.rs`). Omitted when none."
+          },
+          "hand_search": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/HandSearchStatus"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The search for a target by hand, while it runs and after it ends (`null` before the first)."
           },
           "last_flip": {
             "description": "The last recorded flip (pre-flip pointing and Sun position; after a flip also its duration and result)."
@@ -17592,6 +17647,94 @@
         "x-skyctl-role": "device"
       }
     },
+    "/api/mount/hand-search/start": {
+      "post": {
+        "description": "Body `{max_looks?: 49 (1 to 121), radius_deg?: 3 (at most 3), allow_unsynced_clock?: false}`. For a target that is not in the picture at a long focal length, where the field is smaller than the mount's pointing error. The computer moves the mount a step at a time (the cell is 70 percent of the picture's short side, so the looks overlap), waits for it to arrive and settle, takes the next picture (an exposure in Still mode) and looks for a blob of several connected pixels well above the background in the full-resolution frame; it stops there, the mount tracking. Every step is a Go to to a coordinate under ADR 0070: the Sun guard, the horizon, the limits of the optical setup, the clock and the mount's state are judged for each one, a step they refuse is skipped and four in a row end the search; no learned pointing offset is added. It refuses to start during a recording, a Go to, a flip, a polar run, a solve or with the mount parked, and a recording cannot start while it runs. It ends by itself after its looks, ten minutes, a closed camera or a recording; `POST /api/mount/stop` or `/api/mount/hand-search/stop` ends it at once. Answers `{looks, field_deg}`; progress and the result are `status.hand_search` (`state`: searching, found, not_found, stopped, failed) and a notice.",
+        "operationId": "post_api_mount_hand_search_start",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          },
+          "description": "A JSON object; the description of the operation says which fields it takes.",
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "JSON; the description says what it holds."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Refused: the reason is in `error`."
+          }
+        },
+        "summary": "Searches for a target by hand: a square spiral of small Go tos around where the mount points, a frame at each, stopping at the first with a target in it.",
+        "tags": [
+          "moves"
+        ],
+        "x-safety": "moves",
+        "x-skyctl-public": false,
+        "x-skyctl-role": "device"
+      }
+    },
+    "/api/mount/hand-search/stop": {
+      "post": {
+        "description": "Ends a running search at once and stops the mount where it is. Answers `{stopped}`: false when no search ran.",
+        "operationId": "post_api_mount_hand_search_stop",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          },
+          "description": "A JSON object; the description of the operation says which fields it takes.",
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "JSON; the description says what it holds."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Refused: the reason is in `error`."
+          }
+        },
+        "summary": "Ends the search for a target by hand and stops the mount.",
+        "tags": [
+          "session"
+        ],
+        "x-safety": "session",
+        "x-skyctl-public": false,
+        "x-skyctl-role": "device"
+      }
+    },
     "/api/mount/home": {
       "post": {
         "description": "Mount: home. Body: `{\"confirm\":true}`: Send home, to the zero position the mount already has. While `status.mount.power_on_doubt` is set (a Sky-Watcher whose link was lost: it may have been switched on again away from home) it is refused unless the body also has `\"switched_on_at_home\":true`, the owner's word that the mount was switched on at home",
@@ -19168,6 +19311,155 @@
           "settings"
         ],
         "x-safety": "settings",
+        "x-skyctl-public": false,
+        "x-skyctl-role": "device"
+      }
+    },
+    "/api/optics/setups/{name}/guide-offset": {
+      "delete": {
+        "description": "Removes the setup's guide camera offset. 404 for an unknown setup.",
+        "operationId": "delete_api_optics_setups_name_guide_offset",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "JSON; the description says what it holds."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Refused: the reason is in `error`."
+          }
+        },
+        "summary": "Forgets the guide camera offset of an optical setup.",
+        "tags": [
+          "settings"
+        ],
+        "x-safety": "settings",
+        "x-skyctl-public": false,
+        "x-skyctl-role": "device"
+      },
+      "put": {
+        "description": "Body `{east_arcmin, north_arcmin, side?}` (where the main camera's centre is from the guide frame's centre, arcminutes, east and north positive, at most 300 each) or `{guide: {ra_hours, dec_deg}, main: {ra_hours, dec_deg}, side?}` (two positions of the same equinox: the plate solve of the guide camera's frame and where the main camera looks, a star centred in it): the server measures the difference. `side` is the pier side (east or west) it was measured on: used on the other side it is turned by 180 degrees. Answers `{name, guide_offset}`; 404 for an unknown setup, 400 for numbers out of range. Moves and starts nothing.",
+        "operationId": "put_api_optics_setups_name_guide_offset",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          },
+          "description": "A JSON object; the description of the operation says which fields it takes.",
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "JSON; the description says what it holds."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Refused: the reason is in `error`."
+          }
+        },
+        "summary": "Keeps the offset between the guide camera and the main camera of an optical setup.",
+        "tags": [
+          "settings"
+        ],
+        "x-safety": "settings",
+        "x-skyctl-public": false,
+        "x-skyctl-role": "device"
+      }
+    },
+    "/api/optics/setups/{name}/guide-offset/correct": {
+      "post": {
+        "description": "Body `{ra_hours, dec_deg, side?}`: the plate solve of the guide camera's frame (centre, the same equinox as the offset was measured in). Answers `{name, ra_hours, dec_deg, offset_arcmin: {east, north}}`: the place the main camera looks at, the setup's offset applied (turned by 180 degrees for the other pier side). Changes and moves nothing; 400 when the setup has no offset yet.",
+        "operationId": "post_api_optics_setups_name_guide_offset_correct",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          },
+          "description": "A JSON object; the description of the operation says which fields it takes.",
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "JSON; the description says what it holds."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Refused: the reason is in `error`."
+          }
+        },
+        "summary": "Where the main camera looks when the guide camera's frame is centred at a position.",
+        "tags": [
+          "read"
+        ],
+        "x-safety": "read",
         "x-skyctl-public": false,
         "x-skyctl-role": "device"
       }

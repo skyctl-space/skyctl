@@ -7,6 +7,7 @@ import { SessionLog } from '../components/SessionLog'
 import { Diagnostics } from '../components/Diagnostics'
 import { About } from '../components/About'
 import { t } from '../i18n'
+import { MagneticNote } from '../components/MagneticNote'
 import { reconnectingText } from '../startupText'
 import { LanguageSetting } from '../i18n/LanguageSwitch'
 import type { Ctx } from './registry'
@@ -32,6 +33,7 @@ export function SiteSettings({ status }: { status: Status | null }) {
         <button type="button" className="grow" disabled={busy || isNaN(parseFloat(lat)) || isNaN(parseFloat(lon))} onClick={save}>{t('moretab.save')}</button>
       </div>
       {saved && <p className="hint-text" role="status">{t('moretab.saved')}</p>}
+      <MagneticNote status={status} />
       {!secure && <p className="hint-text gate-why" id="why-no-location" role="note">{needsSecurePage()}</p>}
       <div className="hint-text">{t('moretab.clock_site', { state: ntp === true ? t('moretab.synchronised_to_a_time_server') : ntp === false ? t('moretab.not_synchronised_the_sun_position') : t('moretab.clock_unknown') })}</div>
       <ErrorLine error={err} />

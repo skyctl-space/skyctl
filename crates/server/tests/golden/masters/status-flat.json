@@ -186,7 +186,26 @@
   },
   "last_flip": null,
   "mount": null,
-  "notices": [],
+  "notices": [
+    {
+      "acked": false,
+      "at": "<clock>",
+      "id": "int",
+      "key": "notice.the_dark_is_applied_to_the_live_view",
+      "level": "info",
+      "params": {},
+      "text": "The new dark is subtracted from the live view. Recordings stay raw."
+    },
+    {
+      "acked": false,
+      "at": "<clock>",
+      "id": "int",
+      "key": "notice.the_flat_is_applied_to_the_live_view",
+      "level": "info",
+      "params": {},
+      "text": "The new flat is applied to the live view. Recordings stay raw."
+    }
+  ],
   "occluder": null,
   "optics": {
     "binning": 1,

@@ -204,6 +204,11 @@ impl Engine {
         Ok(json!({ "speed_x": c.plan.speed_x, "planned_deg": c.plan.planned_deg, "expected_s": c.plan.expected_s, "time_cap_s": c.plan.time_cap_s, "stop_short_deg": c.plan.stop_short_deg }))
     }
 
+    /// A polar alignment run or turn is active (the mount and the camera are its).
+    pub(super) fn polar_active(&self) -> bool {
+        self.polar.turn.is_some() || self.polar.run.as_ref().is_some_and(|r| r.phase.is_active())
+    }
+
     /// While a turn runs, nothing else may take the mount: everything that moves it, points it, connects or disconnects it is refused with a reason, and so
     /// is the start of a recording. What stops things (Stop motion, the capture's stop, stopping the guider) and what only reads goes through.
     pub(super) fn polar_busy(&self, cmd: &Command) -> Option<String> {

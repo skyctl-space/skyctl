@@ -184,6 +184,8 @@ pub(super) const ROWS: &[Row] = &[
 /// Kinds that are never a sentence (debugging detail: the page shows them only with the event names).
 #[cfg(test)]
 pub(super) const QUIET: &[&str] = &[
+    // the search for a target by hand (#1333) says its result in a notice and `status.hand_search`; a guide camera offset (#1334) is a setting the form shows
+    "hand_search", "optics_guide_offset_set", "optics_guide_offset_cleared",
     // a copy or move between drives (ADR 0096): the status bar and the Files job line say it; the events carry the detail
     "transfer_planned", "transfer_started", "transfer_paused", "transfer_resumed", "transfer_interrupted", "transfer_file_mismatch", "transfer_unit_moved", "transfer_cancelled", "transfer_failed",
     // focus after a flip: its sweep is told by `autofocus_start` and `autofocus_end`, and the status bar says what it did

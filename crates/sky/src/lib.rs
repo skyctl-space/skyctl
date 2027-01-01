@@ -14,6 +14,7 @@ pub mod framing;
 pub mod galilean;
 pub mod horizon;
 pub mod look;
+pub mod magnetic;
 pub mod moonterm;
 pub mod mosaic;
 pub mod nutation;

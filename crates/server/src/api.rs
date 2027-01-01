@@ -406,6 +406,8 @@ pub fn router(state: AppState, web_dir: PathBuf) -> Router {
         .route("/api/polar/measure", post(crate::polar::measure_route))
         .route("/api/polar/adjust", post(crate::polar::adjust_route))
         .route("/api/polar/check", post(crate::polar::check_route))
+        .route("/api/mount/hand-search/start", post(hand_search_start))
+        .route("/api/mount/hand-search/stop", post(hand_search_stop))
         .route("/api/polar/start", post(polar_start))
         .route("/api/polar/continue", post(polar_continue))
         .route("/api/polar/return", post(polar_return))
@@ -453,6 +455,8 @@ pub fn router(state: AppState, web_dir: PathBuf) -> Router {
         .route("/api/optics/drawing/check", post(drawing_check))
         .route("/api/optics/setups/:name", put(setup_put).delete(setup_delete))
         .route("/api/optics/setups/:name/apply", post(setup_apply))
+        .route("/api/optics/setups/:name/guide-offset", put(guide_offset_put).delete(guide_offset_delete))
+        .route("/api/optics/setups/:name/guide-offset/correct", post(guide_offset_correct))
         .route("/api/optics/setups/:name/drawing", put(drawing_put).delete(drawing_delete))
         .route("/api/startup", put(startup_put))
         .route("/api/ui", get(ui_get).put(ui_put))
@@ -1596,6 +1600,16 @@ fn polar_margin() -> f64 { 5.0 }
 fn polar_dir(s: &str) -> Option<skyctl_sky::polar::Direction> {
     match s { "west" => Some(skyctl_sky::polar::Direction::West), "east" => Some(skyctl_sky::polar::Direction::East), _ => None }
 }
+#[derive(Deserialize, Default)]
+struct HandSearchBody { #[serde(default)] max_looks: Option<usize>, #[serde(default)] radius_deg: Option<f64>, #[serde(default)] allow_unsynced_clock: bool }
+/// Starts the search for a target by hand: a spiral of Go tos around where the mount points (issue #1333). Moves the mount.
+async fn hand_search_start(s: State<AppState>, body: axum::body::Bytes) -> Res {
+    let b: HandSearchBody = if body.iter().all(|c| c.is_ascii_whitespace()) { HandSearchBody::default() } else {
+        match serde_json::from_slice(&body) { Ok(b) => b, Err(e) => return (StatusCode::BAD_REQUEST, Json(json!({ "error": format!("not valid JSON: {e}") }))).into_response() }
+    };
+    run(s, Command::HandSearchStart { max_looks: b.max_looks, radius_deg: b.radius_deg, allow_unsynced_clock: b.allow_unsynced_clock }).await
+}
+async fn hand_search_stop(s: State<AppState>) -> Res { run(s, Command::HandSearchStop).await }
 async fn polar_start(s: State<AppState>, Json(b): Json<PolarStartBody>) -> Res {
     let bad = |key: &str| (StatusCode::BAD_REQUEST, Json(error_body(&crate::msg::keyed(key, &[])))).into_response();
     let Some(direction) = polar_dir(&b.direction) else { return bad("polar.check.bad_direction") };
@@ -2187,6 +2201,14 @@ async fn drawing_check(Json(b): Json<DrawingText>) -> Json<Value> {
 #[derive(Deserialize)]
 struct DrawingText { text: String }
 async fn drawing_delete(s: State<AppState>, axum::extract::Path(name): axum::extract::Path<String>) -> Response { run_setup(s, Command::ResetDrawing { name }).await.into_response() }
+/// The offset between the guide camera and the main camera of a setup (issue #1334): stored, or measured from two positions. Moves nothing.
+async fn guide_offset_put(s: State<AppState>, axum::extract::Path(name): axum::extract::Path<String>, Json(body): Json<Value>) -> Res { run_setup(s, Command::SetGuideOffset { name, body }).await }
+async fn guide_offset_delete(s: State<AppState>, axum::extract::Path(name): axum::extract::Path<String>) -> Res { run_setup(s, Command::ClearGuideOffset { name }).await }
+#[derive(Deserialize)]
+struct GuideCorrectBody { ra_hours: f64, dec_deg: f64, #[serde(default)] side: Option<String> }
+async fn guide_offset_correct(s: State<AppState>, axum::extract::Path(name): axum::extract::Path<String>, Json(b): Json<GuideCorrectBody>) -> Res {
+    run_setup(s, Command::CorrectGuideSolve { name, ra_hours: b.ra_hours, dec_deg: b.dec_deg, side: b.side }).await
+}
 /// Makes a setup the current optics and profile and re-selects its flat and dark. Moves nothing, starts nothing.
 async fn setup_apply(s: State<AppState>, axum::extract::Path(name): axum::extract::Path<String>) -> Res { run_setup(s, Command::ApplySetup { name }).await }
 
