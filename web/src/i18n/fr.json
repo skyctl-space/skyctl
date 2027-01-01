@@ -9064,7 +9064,7 @@
   "fleet.beta": "Bêta",
   "fleet.beta_meaning": "Bêta : fonctionne sur les simulateurs, à l’essai sur de vrais ordinateurs.",
   "glossary.beta.term": "Bêta",
-  "glossary.beta.short": "Fonctionne sur les simulateurs, à l’essai sur de vrais ordinateurs. Plusieurs télescopes sur une page et l’écran Deep sky sont en bêta : utilisez-les et dites-nous ce que vous constatez.",
+  "glossary.beta.short": "Fonctionne sur les simulateurs, à l’essai sur de vrais ordinateurs. Plusieurs télescopes sur une page et l’écran Deep sky sont en bêta : utilisez-les et dites-nous ce que vous constatez.",
   "fleet.settings_title": "Plusieurs télescopes",
   "fleet.settings_hint": "Voyez d’autres ordinateurs SkyCtl depuis cette page et lancez leurs nuits. Il faut un code fait sur l’autre ordinateur (Réglages, Sécurité)."
 }
