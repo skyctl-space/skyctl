@@ -1208,6 +1208,26 @@ mod tests {
     }
 
     #[test]
+    fn a_truncated_list_file_is_quarantined_and_the_backup_is_used() {
+        let d = tmp("trunclist");
+        let s = SkyStore::open(&d).unlimited();
+        let l = s.create_list(&list("night", &["dso:M 1"])).unwrap();
+        s.update_list(&l.id, &list("night", &["dso:M 1", "dso:M 2"]), Some(1)).unwrap();
+        drop(s);
+        // the second save copied the first state to `.bak`; a power cut left the main file short
+        let path = d.join("lists").join(format!("{}.json", l.id));
+        let whole = std::fs::read(&path).unwrap();
+        std::fs::write(&path, &whole[..whole.len() / 2]).unwrap();
+        let s = SkyStore::open(&d);
+        let got = s.list(&l.id).expect("the list comes back from its .bak");
+        assert_eq!(got.items.len(), 1, "the .bak holds the state before the last save");
+        assert!(s.damaged().iter().any(|x| x.reason == "from_backup"), "{:?}", s.damaged());
+        // and the box goes on
+        assert!(s.create_object(&obj("again"), Some(0)).is_ok());
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
     fn a_newer_version_is_left_alone_and_read_only() {
         let d = tmp("newer");
         let s = SkyStore::open(&d).unlimited();

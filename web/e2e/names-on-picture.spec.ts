@@ -80,6 +80,8 @@ test('Jupiter: the names are placed from the tracker disc, north is assumed unti
     }
     return ans.moons as Moon[]
   }
+  // the tracker's disc moves a little between the two reads (the status and the layer are not the same instant): poll until they agree
+  await expect.poll(async () => { try { await placed(false); return true } catch { return false } }, { timeout: 15_000 }).toBe(true)
   const moons = await placed(false)
   expect(moons.map((m) => m.name)).toEqual(['Io', 'Europa', 'Ganymede', 'Callisto'])
   // each name is 12 screen pixels at least, whatever the zoom and the picture's size
