@@ -76,8 +76,14 @@ pub async fn overlay(State(st): State<AppState>, Query(q): Query<HashMap<String,
     let (profile, angle, pointing, planets, cal) = {
         let s = st.engine.status.borrow();
         let planets: Vec<(Body, f64, f64)> = s.sky_targets.iter().filter_map(|x| Body::from_id(x.id).filter(|b| *b != Body::Moon).map(|b| (b, x.ra_hours, x.dec_deg))).collect();
-        (s.profile, crate::skyapi::angle_of(&s), s.mount.as_ref().and_then(|m| m.pointing.as_ref()).map(|p| (p.ra_hours, p.dec_deg)), planets, s.picture_orientation.clone())
+        (s.profile, crate::skyapi::angle_of(&s), s.mount.as_ref().and_then(|m| m.pointing.as_ref()).map(|p| (p.ra_hours, p.dec_deg)), planets, s.picture_axes.clone())
     };
+    // the engine says only where east and north point on the picture; the angle and the parity are the sky's maths, done here
+    struct CalView { top_pa_deg: f64, mirrored: bool, north_deg: f64, side: Option<&'static str>, unchecked: bool }
+    let cal = cal.and_then(|a| {
+        let o = Orientation::from_axes(a.east, a.north)?;
+        Some(CalView { top_pa_deg: o.top_pa_deg, mirrored: o.mirrored, north_deg: o.north_deg(), side: a.side, unchecked: a.unchecked })
+    });
     let mut chips: Vec<Value> = Vec::new();
     // Where north is, best source first (design 2.2): the guiding calibration of the side of the pier (angle AND parity, it follows a flip), the
     // rotator's sky angle, the last plate solve, then the person's one-time answer (`top_pa_deg`, `mirrored`). The rotator and the solve say nothing

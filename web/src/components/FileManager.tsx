@@ -128,15 +128,19 @@ function useListing(path: string, refreshKey: unknown, enabled = true, device: s
   // how old what is shown is, in seconds: the server's own age when it answers from its last list, the time since the last answer when it does not answer
   const [behind, setBehind] = useState(0)
   const lastOk = useRef({ at: 0, path: '', serverAge: 0 })
+  const latest = useRef(0) // only the newest request may set the list: an answer for a folder the person has already left arrives late and must not draw over the one they are in
   const load = useCallback(() => {
     if (!enabled) { setLoading(false); return Promise.resolve() }
+    const mine = ++latest.current
     setLoading(true)
     return api<Listing>('GET', `/files/list?path=${encodeURIComponent(path)}${device ? `&device=${encodeURIComponent(device)}` : ''}`)
       .then((d) => {
+        if (mine !== latest.current) return
         lastOk.current = { at: Date.now(), path, serverAge: d.stale ? (d.age_s ?? 0) : 0 }
         setData(d); setError(null); setGone(false); setSlow(false); setBehind(Math.round(lastOk.current.serverAge))
       })
       .catch((e) => {
+        if (mine !== latest.current) return
         // a drive that is late or silent (a recording saturates it) keeps the last list on the screen with its age, or says it is busy and asks again
         const status = (e as { status?: number }).status
         if (status === undefined || status === 503) {
@@ -146,7 +150,7 @@ function useListing(path: string, refreshKey: unknown, enabled = true, device: s
         }
         setData(null); setSlow(false); setGone(status === 404); setError(e instanceof Error ? e.message : String(e))
       })
-      .finally(() => setLoading(false))
+      .finally(() => { if (mine === latest.current) setLoading(false) })
   }, [path, enabled, device])
   useEffect(() => { load() }, [load, refreshKey])
   // totals still being counted, or a list that is the last one read: ask again in a moment

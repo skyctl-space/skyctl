@@ -5256,16 +5256,38 @@
         ],
         "type": "object"
       },
-      "PictureOrientation": {
-        "description": "The picture's orientation from the guiding calibration (`Status::picture_orientation`).",
+      "PictureAxes": {
+        "description": "The picture's axes from the guiding calibration (`Status::picture_axes`): where sky east and north point on the picture, as unit vectors in frame pixels (x right, y down). The engine only says what it owns; the overlay route turns them into an angle and a parity.",
         "properties": {
-          "mirrored": {
-            "type": "boolean"
+          "east": {
+            "items": [
+              {
+                "format": "double",
+                "type": "number"
+              },
+              {
+                "format": "double",
+                "type": "number"
+              }
+            ],
+            "maxItems": 2,
+            "minItems": 2,
+            "type": "array"
           },
-          "north_deg": {
-            "description": "The screen angle of sky north, degrees clockwise from the top.",
-            "format": "double",
-            "type": "number"
+          "north": {
+            "items": [
+              {
+                "format": "double",
+                "type": "number"
+              },
+              {
+                "format": "double",
+                "type": "number"
+              }
+            ],
+            "maxItems": 2,
+            "minItems": 2,
+            "type": "array"
           },
           "side": {
             "description": "The side of the pier the calibration holds for (`east` or `west`), when known.",
@@ -5274,20 +5296,14 @@
               "null"
             ]
           },
-          "top_pa_deg": {
-            "description": "The position angle of the picture's top edge (the convention of `/api/sky/framing` and the rotator), and the parity.",
-            "format": "double",
-            "type": "number"
-          },
           "unchecked": {
             "description": "The calibration was restored and something may have moved since (the camera turned, a restart): the overlay says so.",
             "type": "boolean"
           }
         },
         "required": [
-          "mirrored",
-          "north_deg",
-          "top_pa_deg",
+          "east",
+          "north",
           "unchecked"
         ],
         "type": "object"
@@ -8435,10 +8451,10 @@
             ],
             "description": "Windows only: a phone or tablet cannot reach the computer as things are (the network is Public, or the firewall keeps them out). Set by the HTTP side."
           },
-          "picture_orientation": {
+          "picture_axes": {
             "anyOf": [
               {
-                "$ref": "#/components/schemas/PictureOrientation"
+                "$ref": "#/components/schemas/PictureAxes"
               },
               {
                 "type": "null"
@@ -9359,7 +9375,7 @@
   "info": {
     "description": "The recorder, mount, tracker and guider of a SkyCtl Pi. JSON over HTTP; errors are 400 {\"error\": \"...\"}. The web page uses only this API. This is an access-controlled LAN service, not an internet service: set a password (on a plain http page it is not encrypted: use a network you trust) before giving anything outside your network access to it. Every operation carries a safety tag (`x-safety`, the first of its `tags`): an agent may call `read`, `debug` and `test` (simulators only) freely and must ask the owner first for `settings`, `session`, `security`, `moves` and `destructive`. Every operation also names the lowest role that may call it (`x-skyctl-role`: `device` or `admin`) and whether it needs no credential (`x-skyctl-public`). The state an agent reads most is `GET /api/status` (schema `Status`).",
     "title": "SkyCtl API",
-    "version": "1.0.0-beta8"
+    "version": "1.0.0-beta9"
   },
   "openapi": "3.1.0",
   "paths": {

@@ -177,8 +177,14 @@ test('the screen follows the box mode, changed in Settings, Box after a question
 test('the Display and Layouts settings are on the deep-sky screen', async ({ page }) => {
   await openSettings(page, 'layouts')
   await expect(page.getByRole('button', { name: 'Reset all layouts' })).toBeVisible()
+  // the size of the controls is one setting for both products (Settings, Display): Gloves is the deep-sky density `gloves`, Standard `touch`, Compact `fine`
   await openSettings(page, 'display')
-  await expect(page.getByRole('switch', { name: /Gloves/ })).toBeVisible()
+  await page.getByRole('radio', { name: 'Compact' }).click()
+  await expect(page.locator('html')).toHaveAttribute('data-density', 'fine')
+  await page.getByRole('radio', { name: 'Standard' }).click()
+  await expect(page.locator('html')).toHaveAttribute('data-density', 'touch')
+  await page.getByRole('radio', { name: 'Gloves' }).click()
+  await expect(page.locator('html')).toHaveAttribute('data-density', 'gloves')
 })
 
 test('the first-run setup offers Deep sky and the box keeps it, without leaving the wizard', async ({ page }) => {

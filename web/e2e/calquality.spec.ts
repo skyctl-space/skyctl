@@ -3,7 +3,7 @@ import { resetSimulators } from './reset'
 
 // The Calibrate step says how far apart the two axes came out, with a tone icon and a word (not the colour alone) and an i. The simulator's mount is
 // a clean one: its axes are at about 90 degrees. The tones themselves are tested without a browser in web/unit/calquality-unit.test.ts.
-test('a finished calibration shows the angle between the axes, in words, with its explanation', async ({ page }) => {
+test('a finished calibration shows the angle between the axes, in words, with its explanation @one-viewport', async ({ page }) => {
   test.setTimeout(150_000)
   await resetSimulators(page)
   await page.request.post('/api/mount/tracking', { data: { enabled: true } })

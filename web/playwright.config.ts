@@ -1,5 +1,6 @@
 import { SKYVIEW_VERSION } from './e2e/skyview-version'
 import { defineConfig, devices } from '@playwright/test'
+import { SIZE_KEY } from './e2e/gloves'
 
 // Runs against the real server binary with the simulated camera and mount (never touches hardware).
 //   npm run build && cargo build --release -p skyctl-server && npx playwright test
@@ -36,6 +37,13 @@ const webkit = process.env.SKYCTL_WEBKIT === '1'
 // a different time zone for the browser and for the servers than the machine's (the nightly run: SKYCTL_TZ=Pacific/Auckland for the servers, SKYCTL_BROWSER_TZ=America/Los_Angeles for the pages)
 if (process.env.SKYCTL_TZ) process.env.TZ = process.env.SKYCTL_TZ // the web servers below inherit it
 const browserTz = process.env.SKYCTL_BROWSER_TZ
+// the solar suite is Gloves, the size the solar screen always had (e2e/gloves.ts): every server of this file has it stored for its origin. The deep-sky projects
+// are Automatic: deep sky's Gloves is its 56 px density, which those tests never had
+const glovesAll = { cookies: [], origins: Array.from({ length: 40 }, (_, i) => ({ origin: `http://127.0.0.1:${Number(port) + i}`, localStorage: [{ name: SIZE_KEY, value: 'gloves' }] })) }
+// A long behavioural flow (five seconds or more; it asserts what happens, not how it is laid out) carries `@one-viewport` in its title and runs on ONE viewport
+// per app: the phone for the solar app and the computer page (the phone is the solar app's own viewport), the desktop for deep sky. Layout and fixed-screen
+// checks have no tag and run on both. The second project of each pair skips the tagged tests.
+const oneViewport = { grepInvert: /@one-viewport/ }
 export default defineConfig({
   testDir: './e2e',
   globalSetup: './e2e/global-setup.ts',
@@ -45,26 +53,26 @@ export default defineConfig({
   // needed a retry in the job summary: a flake is reported, not hidden (see docs/project/development.md, "Flaky tests: the rules")
   retries: process.env.CI ? 1 : 0,
   reporter: process.env.CI ? [['list'], ['json', { outputFile: 'test-results/report.json' }]] : [['list']],
-  use: { baseURL: external ?? `http://127.0.0.1:${port}`, trace: 'retain-on-failure',
+  use: { baseURL: external ?? `http://127.0.0.1:${port}`, trace: 'retain-on-failure', storageState: glovesAll,
     // the tests match English text: the browser says it speaks English (the page's language setting then follows it), whatever the machine's own language is
     locale: 'en-US', ...(browserTz ? { timezoneId: browserTz } : {}) },
   projects: [
     ...(webkit ? [{ name: 'webkit', use: { ...devices['iPhone 14'] }, grep: /@webkit/, testIgnore: /poweroutputs\.spec|computer\.spec|fleet\.spec|security\.spec|remote\.spec|wifi\.spec|deepsky(-panels-[a-z]+)?\.spec/ }] : []),
     { name: 'phone', use: { ...devices['Pixel 7'] }, testIgnore: /poweroutputs\.spec|computer\.spec|fleet\.spec|security\.spec|remote\.spec|wifi\.spec|deepsky(-panels-[a-z]+)?\.spec/ },
-    { name: 'desktop', use: { viewport: { width: 1280, height: 800 } }, testIgnore: /poweroutputs\.spec|computer\.spec|fleet\.spec|security\.spec|remote\.spec|wifi\.spec|deepsky(-panels-[a-z]+)?\.spec/ },
-    { name: 'deepsky-phone', use: { ...devices['Pixel 7'], baseURL: `http://127.0.0.1:${deepSkyPort}` }, testMatch: /deepsky(-panels-[a-z]+)?\.spec/ },
-    { name: 'deepsky-desktop', use: { viewport: { width: 1280, height: 800 }, baseURL: `http://127.0.0.1:${deepSkyPort}` }, testMatch: /deepsky(-panels-[a-z]+)?\.spec/ },
-    { name: 'deepsky-fleet', use: { viewport: { width: 1280, height: 800 } }, testMatch: /fleet\.spec/ },
+    { name: 'desktop', use: { viewport: { width: 1280, height: 800 } }, testIgnore: /poweroutputs\.spec|computer\.spec|fleet\.spec|security\.spec|remote\.spec|wifi\.spec|deepsky(-panels-[a-z]+)?\.spec/, ...oneViewport },
+    { name: 'deepsky-phone', use: { storageState: { cookies: [], origins: [] }, ...devices['Pixel 7'], baseURL: `http://127.0.0.1:${deepSkyPort}` }, testMatch: /deepsky(-panels-[a-z]+)?\.spec/, ...oneViewport },
+    { name: 'deepsky-desktop', use: { storageState: { cookies: [], origins: [] }, viewport: { width: 1280, height: 800 }, baseURL: `http://127.0.0.1:${deepSkyPort}` }, testMatch: /deepsky(-panels-[a-z]+)?\.spec/ },
+    { name: 'deepsky-fleet', use: { storageState: { cookies: [], origins: [] }, viewport: { width: 1280, height: 800 } }, testMatch: /fleet\.spec/ },
     { name: 'secured-phone', use: { ...devices['Pixel 7'], baseURL: `http://127.0.0.1:${securedPorts.phone}` }, testMatch: /security\.spec/ },
-    { name: 'secured-desktop', use: { viewport: { width: 1280, height: 800 }, baseURL: `http://127.0.0.1:${securedPorts.desktop}` }, testMatch: /security\.spec/ },
+    { name: 'secured-desktop', use: { viewport: { width: 1280, height: 800 }, baseURL: `http://127.0.0.1:${securedPorts.desktop}` }, testMatch: /security\.spec/ , ...oneViewport },
     { name: 'wifi-phone', use: { ...devices['Pixel 7'], baseURL: `http://127.0.0.1:${wifiPorts.phone}` }, testMatch: /wifi\.spec/ },
-    { name: 'wifi-desktop', use: { viewport: { width: 1280, height: 800 }, baseURL: `http://127.0.0.1:${wifiPorts.desktop}` }, testMatch: /wifi\.spec/ },
+    { name: 'wifi-desktop', use: { viewport: { width: 1280, height: 800 }, baseURL: `http://127.0.0.1:${wifiPorts.desktop}` }, testMatch: /wifi\.spec/ , ...oneViewport },
     { name: 'outputs-phone', use: { ...devices['Pixel 7'], baseURL: `http://127.0.0.1:${outputPorts.phone}` }, testMatch: /poweroutputs\.spec/ },
-    { name: 'outputs-desktop', use: { viewport: { width: 1280, height: 800 }, baseURL: `http://127.0.0.1:${outputPorts.desktop}` }, testMatch: /poweroutputs\.spec/ },
+    { name: 'outputs-desktop', use: { viewport: { width: 1280, height: 800 }, baseURL: `http://127.0.0.1:${outputPorts.desktop}` }, testMatch: /poweroutputs\.spec/ , ...oneViewport },
     { name: 'computer-phone', use: { ...devices['Pixel 7'], baseURL: `http://127.0.0.1:${computerPorts.phone}` }, testMatch: /computer\.spec/ },
-    { name: 'computer-desktop', use: { viewport: { width: 1280, height: 800 }, baseURL: `http://127.0.0.1:${computerPorts.desktop}` }, testMatch: /computer\.spec/ },
+    { name: 'computer-desktop', use: { viewport: { width: 1280, height: 800 }, baseURL: `http://127.0.0.1:${computerPorts.desktop}` }, testMatch: /computer\.spec/ , ...oneViewport },
     { name: 'remote-phone', use: { ...devices['Pixel 7'], baseURL: `http://127.0.0.1:${remotePorts.phone}` }, testMatch: /remote\.spec/ },
-    { name: 'remote-desktop', use: { viewport: { width: 1280, height: 800 }, baseURL: `http://127.0.0.1:${remotePorts.desktop}` }, testMatch: /remote\.spec/ },
+    { name: 'remote-desktop', use: { viewport: { width: 1280, height: 800 }, baseURL: `http://127.0.0.1:${remotePorts.desktop}` }, testMatch: /remote\.spec/ , ...oneViewport },
   ],
   webServer: external ? undefined : [
     {

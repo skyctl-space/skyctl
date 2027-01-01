@@ -16,7 +16,7 @@ Numbers are from main at the end of December 2026: test counts from the source, 
 | 3c | API description (`openapi` test) | every route in `api-routes.json` has its safety tag and `docs/reference/openapi.json` is current | 1 test | seconds | as 3 |
 | 4 | Eclipse and sequencer simulations (`#[ignore]`, release build) | tracking and guiding through a whole simulated eclipse (solar, lunar, annular, beads) and the sequencer's long runs (calibration, autofocus, cloud hold, sky flats) against known true positions | 3 jobs | 12 to 18 min each | nightly, release tags, `ci:full`, a pull request that changes tracking, guiding, the simulators or the sun model; **not** on a push to main |
 | 5 | Smoke test (`scripts/smoke.sh`) | the release binary end to end through HTTP: calibration, guiding, single, sequence, flats, the stacker, that a release build ignores crash points | 18 steps | 1.5 min | every app pull request, main, nightly; also with the installed binary in the install tests; on the macOS runner at releases |
-| 6 | Browser tests (Playwright, `web/e2e/`) | the page against a real server on the simulators: every tab, sheet and card, the fixed-screen rules, the tour, translations, the red theme, the CSP, fleet, security, Wi-Fi, remote access, 12 V outputs, the computer page | 173 spec files, about 1,300 test definitions, 2,729 runs over 16 projects (phone and desktop of: solar, deep sky, security, Wi-Fi, remote, outputs, computer; plus fleet) | full suite: 4 shards of 17.5 to 24.5 min, about 74 runner-minutes; fast gate: 3 solar shards on the phone plus 1 deep-sky shard on the desktop, 5 to 15 min each | fast gate by area (below), full suite on main, nightly, merge queue, `ci:full` |
+| 6 | Browser tests (Playwright, `web/e2e/`) | the page against a real server on the simulators: every tab, sheet and card, the fixed-screen rules, the tour, translations, the red theme, the CSP, fleet, security, Wi-Fi, remote access, 12 V outputs, the computer page | 173 spec files, about 1,300 test definitions, 2,729 runs over 16 projects (phone and desktop of: solar, deep sky, security, Wi-Fi, remote, outputs, computer; plus fleet) | full suite: 5 shards of 13.7 to 15.2 min, about 73 runner-minutes (measured 2026-12-31 after PR C; before: 4 shards of 19.0 to 25.5 min, 87 runner-minutes, runs 53055599702 and 53063798615); fast gate: 3 solar shards on the phone plus 1 deep-sky shard on the desktop, 5 to 15 min each | fast gate by area (below), full suite on main, nightly, merge queue, `ci:full` |
 | 7 | Docs and script checks (the job *Docs, translations and script checks*) | the i18n catalogue, no HTML sinks (ADR 0070), time formats, the red theme's contrast, the old name (ADR 0059), the generated guide pages, the release notes' form, the CI scope rules, the workflows parse, the package scripts (postinst, Wi-Fi, remote, update helper units and polkit rules), the MCP server against a mock box, the diagnostic collector, the version forms, the refactor tools | about 25 steps | under 1 min | always, documents-only changes included |
 | 8 | Licence check (`scripts/check-licences.mjs`) | every crate, npm package and bundled data file has an allowed licence | 1 job | 20 s | full suite |
 | 9 | Packages (arm64 and amd64 `.deb`, the driver and colour packages) | the package builds, holds no vendor library, depends on its driver packages, ships compressed pages | 2 jobs | 4 to 6 min | full suite |
@@ -38,7 +38,7 @@ Sibling repositories have their own CI: the sky map component (`skyview`: fmt, c
 | Docs and script checks | yes | yes | yes | yes | |
 | Rust unit tests (1, 2 QHY/SVBONY, 3) | when Rust changed; slow scenarios only on the simulation paths | all | all | covered by main's run or all | `cargo test --workspace` |
 | App build, smoke | when the app can change | yes | yes | as above | `scripts/smoke.sh` |
-| Browser tests | areas touched, one viewport, plus the changed spec files on every project | 4 shards, every project | same | as above | `npx playwright test`, `scripts/local-playwright.sh` |
+| Browser tests | areas touched, one viewport, plus the changed spec files on every project | 5 shards placed by duration, every project | same | as above | `npx playwright test`, `scripts/local-playwright.sh` |
 | Eclipse simulations | simulation paths only | no | yes | yes | `cargo test --release -p skyctl-server -- --ignored eclipse_` |
 | Update helper, real apt | update paths only | yes | yes | as above | `scripts/test-update-apt.sh` |
 | Licences, packages, install tests | no | yes | yes | as above | `scripts/build-deb.sh` (installs: not locally) |
@@ -137,10 +137,24 @@ Confirmed by reading the code or the CI history; not yet issues.
 * **The error was -26.7 arcminutes, not -30.** The simulated solver's noise (2 arcseconds) came from ONE random sequence shared by the whole process, so the numbers a run met depended on how many solves other engines (the other polar tests, running at once) had made before. With three pictures only 16 degrees apart the axis is about 70 times as sensitive to a picture's error as with 60 degrees, so 2 arcseconds is up to 3 arcminutes of axis. It was never load as such but the order and speed of the neighbours. The sequence is now per thread (an engine has its own), so a run always meets the same noise; the 1.5 arcminute tolerance stays (the result is -29.95 every time). Reproduced with 120 busy processes next to `cargo test polar_run`: failed 3 of 3 before, passes now.
 * **"Live updates are on" was false.** The run's idle stop (`idle_stop_s = 15`) is wall-clock time; on a loaded machine the steps between the first live picture and the screws took longer, and the loop stopped by itself. It is now `15 * test_slack()`.
 
+### The Files list drew a late answer over the folder the person was in (found 2026-12-31, fixed in PR C)
+
+The job *Browser tests of the specs this pull request changes* of PR C ran 18 spec files on one server and failed 10 runs in `ui.spec.ts` (the Files tests), twice. Two causes, both old, both hidden until that combination met: (1) `FileManager.tsx` `useListing` let every answer set the list, so a list request for the top folder that was in flight when the person opened a day arrived later and drew the top over the day (the crumb said the day, the rows were the top's): only the newest request may set the list now; a real person who opens a folder quickly while a recording ends could see it. (2) The tests took "the first day row" of the top, but `collimation.spec.ts` leaves a `collimation` folder there, which counts as a day and sorts first: the tests skip it now and the collimation spec removes its folder. Neither showed in the full suite because the shards never put those two specs in one run, which is also why a test that leaves files behind is a bug.
+
 ### What the new lanes found on their first local run (PR D)
 
 * **WebKit, the Sky sheet:** `sky-sheet.spec.ts` "the way in is a quiet row ..." fails on an iPhone 14 viewport in WebKit: the sheet's bottom edge is 620 px, the status bar's top 611.4 px (9 px of overlap); Chromium passes. It is not tagged `@webkit` until the sheet's height is fixed for Safari (issue #1404); the other four tests tagged and the new socket test pass.
 * **WebKit, the status chip:** the "Online" chip of the page is not drawn while the connection is good (CSS), so a test looks at its class, not its visibility.
+
+### The first run of the nightly lanes on CI (2026-12-31, run 53075271669 on main)
+
+Passed at once: *Unit tests in another time zone* (five parts, `TZ=Pacific/Auckland`), *Browser tests in other time zones*, *Browser tests in WebKit, iPhone*, *A night of power cuts, on a sim-faults build*. Failed: *Scenario scripts on the simulators*, five of 40 scripts, the first time they ran anywhere but by hand. None was a product bug; four were the scripts having gone out of date, one depends on the clock:
+
+* `stacker.sh`: `stat -f %m` is the file's modified time on macOS but the file SYSTEM's status on Linux (and exits 0), so "a second run does no work" compared two unrelated numbers; GNU `stat -c` goes first now.
+* `lanes-stop.sh`: its last line, `grep -c "tracking lost"`, exits 1 when the count is 0, which is the good answer; it no longer decides the exit status.
+* `fleet.sh`: the policy now lists the page's own socket after the peer (`connect-src 'self' <peer> ws://...;`), the script looked for `<peer>;`.
+* `flip-focus.sh`: the flip's autofocus span is what the focuser learned (100 steps on the simulator) since 2026-12-27, so a start 150 steps off was past its edge and the autofocus kept the position; the script asks for a span of 300 now.
+* `autoflip-moon.sh` (issue #1424): it places the site so that the Moon crosses the meridian in 0.6 minutes from the real clock and at the time of the run the Moon ended at -1 minute; it is listed as KNOWN in `scripts/sim/nightly.sh` (it runs, is printed, does not fail the run) until the scenario can fix its own sky.
 
 ## Cost: where the time goes
 
@@ -159,12 +173,12 @@ The owner accepted every recommendation of the review. Each item says where it s
 | 1 | done (#1385, `workflow_dispatch`) |
 | 2 | in progress (PR B) |
 | 3 | in progress (PR B) |
-| 4 | in progress (PR C) |
-| 5 | in progress (PR C) |
+| 4 | done (PR C): `@one-viewport` on 36 tests (about 11 runner-minutes) |
+| 5 | done (PR C): five shards placed by duration, `scripts/ci-browser-shards.py` |
 | 6 | done (PR D): `webkit` project (`SKYCTL_WEBKIT=1`), five tests tagged `@webkit` (shell, recording bar, pad, Sky sheet, the socket), the nightly job *Browser tests in WebKit* |
 | 7 | done (PR D): nightly *Unit tests in another time zone* (`TZ=Pacific/Auckland`) and *Browser tests in other time zones* (servers Auckland, pages Los Angeles, shard 1 of 4) |
-| 8 | in progress (PR A) |
-| 9 | in progress (PR C) |
+| 8 | done (PR A) |
+| 9 | done (PR C): `skyctl-stack`, `rustfft`, `realfft` at `opt-level = 3`: `tests/live.rs` 147 s to 11 s on a laptop |
 | 10 | done (PR D): Vitest, `web/unit/`, the docs job |
 | 11 | done (PR A wrote the power-cut script; PR D: the nightly jobs *Scenario scripts* (`scripts/sim/nightly.sh`) and *A night of power cuts*) |
 

@@ -329,6 +329,7 @@ test('strict red in the guided tour and the first-run wizard', async ({ page }) 
     await expect(wiz).toBeVisible()
     await expectRed(page, 'the wizard welcome', 'wizard')
     await page.getByRole('button', { name: 'Start setup' }).click()
+    await page.getByRole('button', { name: 'Next', exact: true }).click()
     await expectRed(page, 'the wizard name step')
   } finally { await page.request.post('/api/debug/sim-box-setup', { data: { step: 'done' } }) }
 })

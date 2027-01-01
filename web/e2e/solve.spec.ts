@@ -219,7 +219,7 @@ test.describe('Long exposure', () => {
     await page.request.put('/api/ui', { data: { key: 'ui.tab', value: 'camera' } })
   })
 
-  test('the long exposure mode sets a long exposure and the stretch, shows progress on the picture, and video puts both back', async ({ page }) => {
+  test('the long exposure mode sets a long exposure and the stretch, shows progress on the picture, and video puts both back @one-viewport', async ({ page }) => {
     test.setTimeout(60_000)
     await page.goto('/')
     await page.evaluate(() => localStorage.removeItem('rf.exposureMode'))

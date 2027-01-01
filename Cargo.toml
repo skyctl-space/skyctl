@@ -3,7 +3,7 @@ resolver = "2"
 members = ["crates/*"]
 
 [workspace.package]
-version = "1.0.0-beta8"
+version = "1.0.0-beta9"
 edition = "2021"
 license = "MIT"
 
@@ -41,4 +41,12 @@ opt-level = 3
 [profile.dev.package.argon2]
 opt-level = 3
 [profile.dev.package.blake2]
+opt-level = 3
+
+# the stacker's tests (tests/live.rs: 147 s unoptimised on a laptop, 146 s in CI) and the FFT they run on; the test profile inherits dev
+[profile.dev.package.skyctl-stack]
+opt-level = 3
+[profile.dev.package.rustfft]
+opt-level = 3
+[profile.dev.package.realfft]
 opt-level = 3

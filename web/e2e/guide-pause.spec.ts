@@ -54,7 +54,7 @@ test.describe('Pause corrections while recording', () => {
     await page.request.put('/api/profile', { data: { id: 'sun_ha' } })
   })
 
-  test('is off by default, is saved with the guiding settings and survives a reload', async ({ page }) => {
+  test('is off by default, is saved with the guiding settings and survives a reload @one-viewport', async ({ page }) => {
     const sect = await openSettings(page)
     const box = sect.getByRole('checkbox', { name: 'Pause corrections while recording' })
     await expect(box).not.toBeChecked()
@@ -67,7 +67,7 @@ test.describe('Pause corrections while recording', () => {
     await expect(again.getByRole('checkbox', { name: 'Pause corrections while recording' })).toBeChecked()
   })
 
-  test('an older client that does not send the field leaves the setting alone', async ({ page }) => {
+  test('an older client that does not send the field leaves the setting alone @one-viewport', async ({ page }) => {
     const gp = await params(page)
     await page.request.put('/api/guiding/params', { data: { ...gp, pause_while_recording: true } })
     const { pause_while_recording: _drop, ...without } = gp
@@ -75,7 +75,7 @@ test.describe('Pause corrections while recording', () => {
     expect((await params(page)).pause_while_recording).toBe(true)
   })
 
-  test('is greyed with its reason for a planet, never hidden', async ({ page }) => {
+  test('is greyed with its reason for a planet, never hidden @one-viewport', async ({ page }) => {
     await page.request.put('/api/profile', { data: { id: 'planet' } })
     const sect = await openSettings(page)
     const box = sect.getByRole('checkbox', { name: 'Pause corrections while recording' })

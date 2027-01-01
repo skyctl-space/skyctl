@@ -1059,14 +1059,12 @@ pub struct FlipTargetStatus {
     pub rate: skyctl_core::TrackingRate,
 }
 
-/// The picture's orientation from the guiding calibration (`Status::picture_orientation`).
+/// The picture's axes from the guiding calibration (`Status::picture_axes`): where sky east and north point on the picture, as unit vectors in
+/// frame pixels (x right, y down). The engine only says what it owns; the overlay route turns them into an angle and a parity.
 #[derive(Clone, Serialize, schemars::JsonSchema)]
-pub struct PictureOrientation {
-    /// The position angle of the picture's top edge (the convention of `/api/sky/framing` and the rotator), and the parity.
-    pub top_pa_deg: f64,
-    pub mirrored: bool,
-    /// The screen angle of sky north, degrees clockwise from the top.
-    pub north_deg: f64,
+pub struct PictureAxes {
+    pub east: (f64, f64),
+    pub north: (f64, f64),
     /// The side of the pier the calibration holds for (`east` or `west`), when known.
     pub side: Option<&'static str>,
     /// The calibration was restored and something may have moved since (the camera turned, a restart): the overlay says so.
@@ -1480,7 +1478,7 @@ pub struct Status {
     /// Where sky north lies on the picture and whether the picture is mirrored, from the guiding calibration in use (the live overlay's best source, see
     /// `pointing::picture_axes`). Absent without a calibration, or when the mount does not say what its guide axes do on the sky. Display only: nothing reads it back.
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub picture_orientation: Option<PictureOrientation>,
+    pub picture_axes: Option<PictureAxes>,
     pub clock: ClockStatus,
     pub goto: Option<GotoStatus>,
     pub solver: SolverStatus,
@@ -1668,7 +1666,7 @@ impl Default for Status {
             target: None,
             flip_target: None,
             sky_targets: Vec::new(),
-            picture_orientation: None,
+            picture_axes: None,
             clock: ClockStatus::default(),
             goto: None,
             solver: SolverStatus { program: false, settings: Default::default(), plan: crate::solverdata::plan(13.9, 0), installed: vec![], field_arcmin: None, ready: false, reason: None, download: Default::default(), dir: String::new() },

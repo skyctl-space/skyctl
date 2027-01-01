@@ -1,18 +1,12 @@
 import { ReactNode, useState } from 'react'
 import { registerGroup, registerSection } from '../boxsettings/registry'
-import { Segmented, Switch } from '../components/ui'
+import { Segmented } from '../components/ui'
 import { t } from '../i18n'
 import { useDeviceSetting } from '../shell/device'
 import { PRESETS, useLayout } from '../shell/layout'
 import { useScreen } from '../shell/sizeClass'
 
 export const GLOVES_KEY = 'gloves'
-
-/** The Display section (device scope): the gloves density. The Night watch preset picks it too. */
-function Display() {
-  const [gloves, setGloves] = useDeviceSetting(GLOVES_KEY, false)
-  return <Switch checked={gloves} onChange={setGloves} label={t('shell.gloves')} />
-}
 
 /** The Layouts section (device scope): the preset of this screen size and Reset all. */
 function Layouts() {
@@ -41,7 +35,7 @@ export function registerDeepSkySettings() {
   registerGroup({ id: 'deepsky', title: () => t('shell.kind_deepsky'), order: 25 })
   const section = (id: string, key: string, order: number, scope: 'box' | 'device', render: () => ReactNode, summary: string) =>
     registerSection({ id, title: () => t(`deepsky.set_${key}`), icon: 'sliders', group: 'deepsky', order, scope, safeDuringRecording: true, summary: () => ({ text: t(summary) }), render })
-  section('display', 'display', 5, 'device', () => <Display />, 'shell.summary_layouts')
+  // the size of the controls is Settings > Display for both products (size.ts); the Night watch preset below still picks Gloves
   section('layouts', 'layouts', 10, 'device', () => <Layouts />, 'shell.summary_layouts')
   // Boxes, Notifications (it is Alerts), Safety policy and Sequencer defaults are not registered until they have a page (owner's decision of 2026-12-21)
 }

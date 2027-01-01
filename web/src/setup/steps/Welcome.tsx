@@ -24,7 +24,7 @@ export function Welcome({ box, go, onClose }: StepProps) {
         <div className="btnrow">
           <button type="button" className="quiet" data-tour="setup-skip" onClick={onClose}>{t('tour.not_now')}</button>
           <span className="grow" />
-          <button type="button" className="primary" data-tour="setup-next" onClick={() => go('name')}>{t('setup.start')}</button>
+          <button type="button" className="primary" data-tour="setup-next" onClick={() => go('size')}>{t('setup.start')}</button>
         </div>
       </div>
     </>

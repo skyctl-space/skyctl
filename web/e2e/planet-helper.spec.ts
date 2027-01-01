@@ -70,7 +70,7 @@ test('the card opens from the button, floats over the picture, and nothing chang
   expect(await control(page, 'exposure_us')).toBe(2000)
 })
 
-test('measure with the key, a thin bar while it runs, the result with four reasons, Apply, then Undo', async ({ page }) => {
+test('measure with the key, a thin bar while it runs, the result with four reasons, Apply, then Undo @one-viewport', async ({ page }) => {
   test.setTimeout(150_000)
   await toPlanet(page)
   const [e0, g0] = [await control(page, 'exposure_us'), await control(page, 'gain')]

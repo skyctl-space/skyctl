@@ -27,9 +27,10 @@ N=$(ls $T/data/stacks/*/*/stack_*.fits 2>/dev/null | wc -l | tr -d ' ')
 ok "stacked all the finished recordings once idle ($N)" "$([ "$N" -ge 3 ] && echo 1)"
 ok "the manifest lists them" "$([ "$(js $T/data/stacks/manifest.json 'len(d)')" -ge 3 ] && echo 1)"
 ok "status says idle with nothing left" "$([ "$(js $T/cfg/stack-status.json "d['state']+'|'+str(d['pending'])")" = "idle|0" ] && echo 1)"
-M1=$(stat -f %m $T/data/stacks/manifest.json 2>/dev/null || stat -c %Y $T/data/stacks/manifest.json); sleep 1.2
+mtime(){ stat -c %Y "$1" 2>/dev/null || stat -f %m "$1"; } # GNU first: on Linux `stat -f` is the file system, not the file
+M1=$(mtime $T/data/stacks/manifest.json); sleep 1.2
 "$S" watch --once --state-dir "$T/cfg" >"$T/w3" 2>&1
-ok "a second run does no work" "$([ "$M1" = "$(stat -f %m $T/data/stacks/manifest.json 2>/dev/null || stat -c %Y $T/data/stacks/manifest.json)" ] && echo 1)"
+ok "a second run does no work" "$([ "$M1" = "$(mtime $T/data/stacks/manifest.json)" ] && echo 1)"
 TL=$(cat $T/cfg/logs/*/stack.jsonl 2>/dev/null)
 ok "telemetry: a start event with the environment" "$(echo "$TL" | grep -q '"kind":"start"' && echo "$TL" | grep -q '"cpus_allowed"' && echo 1)"
 ok "telemetry: the pause is logged with the recorder's state" "$(echo "$TL" | grep '"kind":"state"' | grep -q '"state":"paused"' && echo 1)"
