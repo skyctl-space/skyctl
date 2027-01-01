@@ -1469,6 +1469,13 @@
  },
  {
   "method": "GET",
+  "path": "/api/overlay",
+  "tag": "read",
+  "summary": "TEST BUILD, off by default: Jupiter's four moons placed on the live picture (the live overlay spike).",
+  "description": "Answers `404` `error.overlay.off` unless the server was started with `SKYCTL_DEV_OVERLAY=1` (a spike for the design note docs/project/live-overlay-design-2026-12-31.md; not a feature). Query `t` (Unix seconds, default now), `top_pa_deg` (the position angle of the picture's top edge, degrees) and `mirrored` (`1`), else the rotator's sky angle, the last plate solve or north up (`orientation.source` `query`, `rotator`, `solve`, `assumed`). `{t, body, profile, disc {x, y, r, source} or null, frame [w, h] or null, orientation {top_pa_deg, mirrored, north_deg, source}, pole_pa_deg, phase_angle_deg, moons [{name, state: clear|transit|behind|eclipsed, east_radii, north_radii, toward_viewer, px [x, y] or null, shadow {east_radii, north_radii, px} or null, arrow {px, dir_deg} or null}], theory, cost_us}`. The disc is the tracker's model (`status.sun`); without it nothing is placed in pixels. Meeus chapter 44 (low accuracy). Display only: no side effect."
+ },
+ {
+  "method": "GET",
   "path": "/api/sky/darkness",
   "tag": "read",
   "summary": "The site's sky darkness (not set, city, suburb, rural, dark, or a meter reading) and the levels.",

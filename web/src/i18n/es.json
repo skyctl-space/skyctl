@@ -9074,5 +9074,9 @@
   "glossary.beta.term": "Beta",
   "glossary.beta.short": "Funciona en los simuladores y se está probando en equipos reales. Varios telescopios en una página es Beta: úselo y cuéntenos lo que encuentre.",
   "fleet.settings_title": "Varios telescopios",
-  "fleet.settings_hint": "Vea otros equipos SkyCtl desde esta página y ejecute sus noches. Necesita un código hecho en el otro equipo (Ajustes, Seguridad)."
+  "fleet.settings_hint": "Vea otros equipos SkyCtl desde esta página y ejecute sus noches. Necesita un código hecho en el otro equipo (Ajustes, Seguridad).",
+  "overlay.moon_transit": "{name} (delante del disco)",
+  "overlay.moon_behind": "{name} (detrás del disco)",
+  "overlay.moon_eclipsed": "{name} (en la sombra de Júpiter)",
+  "overlay.dev_note": "Superposición de prueba: posiciones calculadas, orientación {source}"
 }

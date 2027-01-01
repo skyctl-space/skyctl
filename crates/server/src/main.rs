@@ -122,6 +122,7 @@ mod skyimport;
 mod skystoreapi;
 mod skytonight;
 mod skycoming;
+mod overlayapi;
 mod skynights;
 mod gotoapi;
 mod night;

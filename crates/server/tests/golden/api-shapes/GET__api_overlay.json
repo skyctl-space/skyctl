@@ -1,0 +1,11 @@
+{
+  "content_type": "application/json",
+  "request": "GET /api/overlay",
+  "route": "GET /api/overlay",
+  "shape": {
+    "error": "string",
+    "key": "string",
+    "params": {}
+  },
+  "status": 404
+}
