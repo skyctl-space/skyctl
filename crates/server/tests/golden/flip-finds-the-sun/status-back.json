@@ -264,6 +264,7 @@
       "position": null,
       "unavailable": null
     },
+    "pier_pose": "int",
     "pointing": {
       "altitude_deg": "float",
       "azimuth_deg": "float",

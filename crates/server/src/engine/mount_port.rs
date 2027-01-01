@@ -100,5 +100,6 @@ impl MountReader<'_> {
     pub(super) fn can_sync(&self) -> bool { self.m.can_sync() }
     pub(super) fn can_set_site_time(&self) -> bool { self.m.can_set_site_time() }
     pub(super) fn guide_refused(&self) -> bool { self.m.guide_refused() }
+    pub(super) fn pier_pose(&self) -> Option<i8> { self.m.pier_pose() }
     pub(super) fn tracking_rate_on_hand_control(&self) -> bool { self.m.tracking_rate_on_hand_control() }
 }

@@ -1,0 +1,50 @@
+PHD2 (Open PHD Guiding), BSD-3-Clause
+https://github.com/OpenPHDGuiding/phd2 , commit 9174a18034f2423a5365bffea421b282a08f280c
+
+SkyCtl's star guider is (or, as code is ported, will be) a port of parts of PHD2, and its tests
+use PHD2's guide logs and PHD2's numbers. The licence of that project follows, as published in
+its LICENSE.txt, and then the holders named in the source files we follow.
+
+Holders named in the files we port or compile (2006-2020):
+  Copyright (c) 2006-2010 Craig Stark
+  Copyright (c) 2012 Bret McKee
+  Copyright (c) 2013-2019 Open PHD Guiding development team
+  Copyright (c) 2013-2020 Bruce Waddington
+  Copyright (c) 2014-2017 Max Planck Society (the guide logs and the Gaussian-process tests)
+  Copyright (c) 2018 Ken Self
+The ZFilter design in PHD2 (zfilterfactory.cpp) is based on mkfilter by A. J. Fisher, University
+of York, September 1992; SkyCtl does not use mkfilter's code (it derives the filter coefficients
+itself from the textbook formulas).
+
+SkyCtl is not affiliated with or endorsed by the PHD2 project.
+
+----------------------------------------------------------------------------------------------
+
+Copyright (c) 2013-2019, Open PHD Guiding development team
+Copyright (c) 2014-2015, Max Planck Society
+All rights reserved.
+
+Redistribution and use in source and binary forms, with or without modification, 
+are permitted provided that the following conditions are met:
+
+1. Redistributions of source code must retain the above copyright notice, 
+   this list of conditions and the following disclaimer.
+
+2. Redistributions in binary form must reproduce the above copyright notice, 
+   this list of conditions and the following disclaimer in the documentation 
+   and/or other materials provided with the distribution.
+
+3. Neither the name of the copyright holder nor the names of its contributors 
+   may be used to endorse or promote products derived from this software without 
+   specific prior written permission.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS" AND 
+ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED 
+WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE DISCLAIMED. 
+IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, 
+INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, 
+BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, 
+DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF 
+LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE 
+OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED 
+OF THE POSSIBILITY OF SUCH DAMAGE.

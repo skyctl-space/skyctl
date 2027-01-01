@@ -755,6 +755,13 @@ impl<P: Port> Mount for SkyWatcher<P> {
 
     fn can_sync(&self) -> bool { true }
 
+    /// The sign of the declination axis' counts as last read: the telescope on one side of the pier or the other (`counts_for` keeps the counterweight down).
+    /// None at the pole, as `goto_preview` treats it, or before the counts were read.
+    fn pier_pose(&self) -> Option<i8> {
+        let c = self.seen[1]?;
+        ((c as f64 * self.deg_per_count(2)).abs() >= POLE_DEG).then(|| c.signum() as i8)
+    }
+
     /// Home is the counts the mount started from: a Go to zero on both axes.
     fn go_home(&mut self) -> Result<()> {
         let now = (self.counts(1)?, self.counts(2)?);
@@ -1127,6 +1134,28 @@ mod tests {
         let near = m.goto_preview((lst - 0.2).rem_euclid(24.0), 30.0).unwrap();
         assert!(!near.flip && near.ra_axis_deg < 1.0, "{near:?}");
         assert_eq!(m.port.written, "");
+    }
+
+    /// The pose the night flip compares before and after a Go to: the side of the declination counts, none at the pole and none before the counts are read.
+    #[test]
+    fn the_pose_is_the_side_of_the_declination_counts_and_none_at_the_pole_or_unread() {
+        let deg: f64 = 360.0 / 9_024_000.0;
+        let mut m = mount(&format!("={}\r={}\r", enc_pos(0), enc_pos(0)));
+        site(&mut m);
+        assert_eq!(m.pier_pose(), None, "nothing was read yet");
+        m.counts(1).unwrap();
+        m.counts(2).unwrap();
+        assert_eq!(m.pier_pose(), None, "at the pole (home) the telescope is on neither side");
+        let mut m = mount(&format!("={}\r={}\r", enc_pos((92.7 / deg).round() as i64), enc_pos((-60.0 / deg).round() as i64)));
+        site(&mut m);
+        m.counts(1).unwrap();
+        m.counts(2).unwrap();
+        let before = m.pier_pose();
+        let mut n = mount(&format!("={}\r={}\r", enc_pos((-87.3 / deg).round() as i64), enc_pos((60.0 / deg).round() as i64)));
+        site(&mut n);
+        n.counts(1).unwrap();
+        n.counts(2).unwrap();
+        assert!(before.is_some() && n.pier_pose().is_some() && before != n.pier_pose(), "{before:?} against {:?}", n.pier_pose());
     }
 
     #[test]

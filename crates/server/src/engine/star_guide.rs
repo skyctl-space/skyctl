@@ -186,6 +186,16 @@ impl Engine {
         if !self.mnt.tracking { return Err(crate::msg::keyed("error.enable_the_mount_s_sky_tracking", &[])); }
         if !matches!(self.guide.state, GuideState::Off) { return Err(crate::msg::keyed("error.already_calibrating_guiding", &[])); }
         let cal = self.star.cal.ok_or_else(|| crate::msg::keyed("error.guide.calibrate_first", &[]))?;
+        // a calibration made on the other side of the pier is never used as it is (ADR 0037): judged as the restore judges it, by where the mount was last sent
+        // and, at rest, by its hour angle; within three minutes of the meridian nothing can be said, and the guider's divergence rule watches
+        match (self.star.cal_info.and_then(|i| i.side), self.star_side_now()) {
+            (Some(made), Some(now_side)) if made != now_side => {
+                self.event("guide_start_refused", json!({ "source": "guide_camera", "why": "calibration_other_side", "made": made.word(), "now": now_side.word() }));
+                return Err(crate::msg::keyed("error.guide.calibration_other_side", &[]));
+            }
+            (Some(_), None) => self.event("guide_side_unknown", json!({ "source": "guide_camera" })),
+            _ => {}
+        }
         let now = self.now();
         self.star.reset(now);
         let p = self.star_params();
@@ -195,6 +205,39 @@ impl Engine {
         self.refresh_star_status();
         self.publish();
         Ok(json!({}))
+    }
+
+    /// The side of the pier the mount is on, as the restore of a saved calibration judges it (`calstore::judge_side`): where it was last sent, else its hour angle.
+    /// `None` when it cannot be told (near the meridian, at home, parked, slewing, position unknown).
+    pub(super) fn star_side_now(&self) -> Option<crate::calstore::Side> {
+        if self.alt_az() || !self.mount_side_can_be_judged() { return None; }
+        let slewing = self.out.status.mount.as_ref().is_some_and(|m| m.slewing == Some(true));
+        match crate::calstore::judge_side(self.mnt.sync_ha_ref, self.mount_meridian().map(|v| v.0), slewing) {
+            crate::calstore::Judged::Side(s) => s,
+            crate::calstore::Judged::Wait => None,
+        }
+    }
+
+    /// A checked night flip turned the mount over: the loaded calibration is turned over (the Dec direction stays on a mount whose command follows the pier),
+    /// kept for the side the mount is on now and saved so, as the solar flip does (ADR 0037). Nothing to turn when none is loaded.
+    pub(super) fn cmd_star_guide_flipped(&mut self) -> Reply {
+        if self.star.active() { return Err(crate::msg::keyed("error.guide.already_running", &[])); }
+        let Some(cal) = self.star.cal else { return Ok(json!({ "turned": false })) };
+        let turned = crate::star_calstore::turned_over(&cal, self.mnt.mount.dec_guide_follows_pier());
+        let old = self.star.cal_info;
+        // the side it holds now: the judged one, else the opposite of the side it was made for
+        let side = self.star_side_now().or_else(|| old.and_then(|i| i.side).map(|s| match s { crate::calstore::Side::East => crate::calstore::Side::West, crate::calstore::Side::West => crate::calstore::Side::East }));
+        self.star.cal = Some(turned);
+        self.star.cal_info = Some(CalInfo { at: old.map_or_else(|| chrono::Utc::now().timestamp(), |i| i.at), side, restored: old.is_some_and(|i| i.restored), turned_over: true, backlash_ms: old.and_then(|i| i.backlash_ms) });
+        if let Some(ctx) = self.star_cal_context() {
+            let at = self.star.cal_info.map_or(0, |i| i.at);
+            if let Err(e) = crate::star_calstore::save(self.storage.config_file(), "guide_camera", &ctx, &turned, at, side, old.and_then(|i| i.backlash_ms)) { log::warn!("the turned-over star guiding calibration was not saved: {e}"); }
+            self.star.cal_ctx = Some(ctx);
+        }
+        self.event("guide_calibration_turned", json!({ "source": "guide_camera", "side": side.map(|s| s.word()) }));
+        self.refresh_star_status();
+        self.publish();
+        Ok(json!({ "turned": true }))
     }
 
     pub(super) fn cmd_star_guide_stop(&mut self) -> Reply {

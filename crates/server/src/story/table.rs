@@ -136,6 +136,8 @@ pub(super) const ROWS: &[Row] = &[
     r("guide_calibration_failed", None, "story.guide_calibration_failed", Lane::Guiding, true, &[P("why", "reason", F::Text)]),
     r("guide_calibration_restored", None, "story.guide_calibration_restored", Lane::Guiding, false, &[]),
     r("guide_calibration_not_restored", None, "story.guide_calibration_not_restored", Lane::Guiding, true, &[]),
+    r("guide_calibration_turned", None, "story.guide_calibration_turned", Lane::Guiding, false, &[]),
+    r("guide_start_refused", None, "story.guide_start_refused", Lane::Guiding, true, &[]),
     r("calibration_started", None, "story.calibration_started", Lane::Guiding, false, &[]),
     r("calibration_done", None, "story.calibration_done", Lane::Guiding, false, &[]),
     r("calibration_failed", None, "story.calibration_failed", Lane::Guiding, true, &[P("why", "why", F::Text)]),
@@ -186,6 +188,8 @@ pub(super) const ROWS: &[Row] = &[
 pub(super) const QUIET: &[&str] = &[
     // the search for a target by hand (#1333) says its result in a notice and `status.hand_search`; a guide camera offset (#1334) is a setting the form shows
     "hand_search", "optics_guide_offset_set", "optics_guide_offset_cleared",
+    // a guider whose side of the pier cannot be judged near the meridian starts anyway: the divergence rule watches, and the events carry the detail
+    "guide_side_unknown",
     // a copy or move between drives (ADR 0096): the status bar and the Files job line say it; the events carry the detail
     "transfer_planned", "transfer_started", "transfer_paused", "transfer_resumed", "transfer_interrupted", "transfer_file_mismatch", "transfer_unit_moved", "transfer_cancelled", "transfer_failed",
     // focus after a flip: its sweep is told by `autofocus_start` and `autofocus_end`, and the status bar says what it did
