@@ -257,6 +257,11 @@ impl Access {
     }
 
     pub fn with_remote(state_dir: &std::path::Path, journal: Arc<crate::journal::Journal>, remote: Arc<crate::remote::Remote>) -> Arc<Access> {
+        Access::with_hosts(state_dir, journal, remote, &std::env::var("SKYCTL_ALLOWED_HOSTS").unwrap_or_default())
+    }
+
+    /// `extra` is the owner's list of host names (`SKYCTL_ALLOWED_HOSTS`, comma separated). A test passes it here: the process's environment is shared by tests that run at once.
+    pub fn with_hosts(state_dir: &std::path::Path, journal: Arc<crate::journal::Journal>, remote: Arc<crate::remote::Remote>, extra: &str) -> Arc<Access> {
         let acc = Arc::new(Access {
             store: Store::open(state_dir),
             limiter: Limiter::default(),
@@ -268,7 +273,7 @@ impl Access {
             gate: Arc::new(tokio::sync::Semaphore::new(ARGON_AT_ONCE)),
             waiting: Arc::new(AtomicUsize::new(0)),
             routes: crate::openapi::route_table().into_iter().map(compile).collect(),
-            extra_hosts: std::env::var("SKYCTL_ALLOWED_HOSTS").unwrap_or_default().split(',').map(|h| h.trim().trim_end_matches('.').to_ascii_lowercase()).filter(|h| !h.is_empty()).collect(),
+            extra_hosts: extra.split(',').map(|h| h.trim().trim_end_matches('.').to_ascii_lowercase()).filter(|h| !h.is_empty()).collect(),
             secure_host: std::sync::RwLock::new(None),
             starts: Default::default(),
             writes: Default::default(),

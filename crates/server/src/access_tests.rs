@@ -665,9 +665,8 @@ async fn a_page_of_another_origin_cannot_use_a_cookie_and_the_hosts_are_the_boxs
 #[test]
 fn the_host_list_takes_what_the_owner_adds() {
     let d = tmp("hosts");
-    std::env::set_var("SKYCTL_ALLOWED_HOSTS", "pi.lan, Sun.Example.com.");
-    let acc = Access::new(&d, Arc::new(crate::journal::Journal::default()));
-    std::env::remove_var("SKYCTL_ALLOWED_HOSTS");
+    // the list is a parameter, not the environment: tests run at once and share the process's variables
+    let acc = Access::with_hosts(&d, Arc::new(crate::journal::Journal::default()), crate::remote::Remote::from_env(), "pi.lan, Sun.Example.com.");
     assert!(acc.host_allowed("pi.lan", false) && acc.host_allowed("sun.example.com", false));
     assert!(!acc.host_allowed("evil.lan", false) && !acc.host_allowed("", false));
     assert!(acc.origin_allowed("http://pi.lan:8080", Some("pi.lan:8080"), false, true) && !acc.origin_allowed("http://evil.lan:8080", Some("pi.lan:8080"), false, true) && !acc.origin_allowed("null", Some("pi.lan"), false, true) && !acc.origin_allowed("http://pi.lan@evil.com", Some("pi.lan"), false, true));
