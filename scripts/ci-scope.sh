@@ -14,7 +14,7 @@
 #   update     the update helper's test against real apt (a container, about 11 minutes) runs on a pull request: the helper, the update code in the server, the
 #              packaging and the two scripts that test them. Main and the nightly run always run it.
 #   areas      which browser tests the fast gate of a pull request runs: empty (none but the specs the pull request changes), `deepsky`, `sky deepsky`,
-#              or `all`. Anything shared (the shell, drawing, the server, anything not listed) is `all`; scripts/check-ci-areas.py proves the list of
+#              or `all` (all: the solar app on the phone, with the computer page, a small desktop set of it, and deep sky). Anything shared (the shell, drawing, the server, anything not listed) is `all`; scripts/check-ci-areas.py proves the list of
 #              deep-sky files that the solar screen also imports
 #
 # The fast gate of a pull request builds no package, installs none and runs no licence check, whatever `packaging` and `licences` say; the full suite (a merge
