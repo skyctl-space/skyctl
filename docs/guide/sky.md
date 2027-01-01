@@ -18,6 +18,8 @@ The card shows the name, what it is, its size and magnitude, and one line that s
 
 **Dark nebulae and emission regions** (the LDN and RCW lists) have a size and no magnitude, so the card shows the size instead; a Lynds dark nebula also shows its **opacity**, from 1 (the lightest) to 6 (the darkest). Their size is the catalogue's, which is rough: an LDN is drawn as a circle, since the catalogue gives an area and no shape. The Double Cluster is Caldwell 14: a search for **C 14** finds it first and then NGC 869 and NGC 884, which carry that number as a cross-reference. **Tonight** lists it once, as C 14. Objects with no magnitude come after those that have one in their block of dark hours and are ranked by how high they get, then by their size, never by brightness; a magnitude limit on the Tonight list leaves them out, since they have none to compare.
 
+**Where to look.** Under the name the card says in words where the object is, with a small dial (north up, an arrow for the direction) and the degrees under the sentence: "East-south-east, about three fists up" (one fist held at arm's length is about 10 degrees). Low objects say "low: under one fist" and that trees and roofs may hide them, an object almost straight up says "Nearly overhead", and one that is down says when and where it rises. It follows the map's time: move the time strip and the sentence says "At 23:40 on the map's time" for that moment; otherwise it is now. The compass word is one of 16 points.
+
 ## Framing
 
 Under the object's facts the card has a **Framing** block: the field of view your optics give (in degrees), the sampling in arcseconds per pixel, how long the object is as a percentage of the frame's short side, and a small drawing of the frame with the object inside it at its size and angle, with arrows for north (N) and east (E). The verdict is one of: fits, too big for this frame, or small in this frame (under a tenth of the short side). The frame is drawn at the rotator's sky angle if you have a rotator, else at the angle of the last plate solve, else with north up; the angle is counted from north towards east, the same number the rotator and the plate solve use. Without a connected camera, a focal length or a pixel size the block stays and says which one is missing. It moves nothing.
@@ -77,6 +79,8 @@ On a page whose address starts with `http://` (not `https://`) and is not the co
 * Until then, slow mode is the way the map stays usable on a plain address.
 
 **Settings, Sky, Slow mode** has **Automatic** (the default: follow the timing), **Always** (slow mode on, with the note) and **Never** (the map draws everything, slow or not). It is a setting of this phone or computer, not of the computer that runs SkyCtl.
+
+On any device the map also watches its own frames. When many in a row take too long it draws less finely (a lower resolution, and the finest sky pictures wait) and, once, a small note at the top of the map says **Drawn less finely to keep up on this device**, with **Why** and a close button. It never changes what is drawn (objects, labels, layers) and it steps back up by itself after a few quiet seconds. The same three choices cover it: Automatic lets it happen, Always starts at the lower detail, Never turns it off. The note does not appear together with slow mode's own note.
 
 ## My lists and my own objects
 

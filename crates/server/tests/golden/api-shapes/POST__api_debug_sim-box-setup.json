@@ -5,6 +5,7 @@
   "shape": {
     "addresses": [],
     "box_id": "string",
+    "deepsky_beta_ack": "bool",
     "hostname": "string",
     "mode": "string",
     "name": "string",

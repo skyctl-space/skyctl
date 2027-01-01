@@ -109,7 +109,7 @@ Judged from the test inventories (no line coverage is measured). *Good*: the beh
 | Updates and rollback | good on Linux | `updates/`, the real-apt job, `updates.spec.ts`, desktop shell logic tests | the desktop updater end to end |
 | Settings, security, access, Wi-Fi, remote | good | `crates/access`, `access_tests`, `wifi`, own Playwright projects with their own servers | |
 | i18n | good | `check-i18n.mjs`, `i18n-unit`, French and Spanish specs | |
-| Web pure logic | thin as a layer | a few `*-unit.spec.ts` and `sky-map-logic.spec.ts` run inside Playwright | there is no node-level unit runner; 134 `.ts` modules under `web/src` |
+| Web pure logic | thin, but now a layer | Vitest (`npm run test:unit`, `web/unit/*.test.ts`, in the docs job): `calquality-unit`, `i18n-unit`, `sky-map-logic` | 134 `.ts` modules under `web/src`; most pure logic has no test yet |
 | Desktop app (Tauri) | thin | 16 shell-logic tests, the install-and-record checks of the two app workflows | the page in WebKit (the Mac window), the Windows WebView2 |
 | Windows server | thin | type-check, a start check, the crates and the platform components | the engine, scenarios and API tests never run on Windows |
 | Safari and iPad | none | | see "Platforms" |
@@ -119,15 +119,15 @@ Judged from the test inventories (no line coverage is measured). *Good*: the beh
 Confirmed by reading the code or the CI history; not yet issues.
 
 1. **No CI run by hand.** `ci.yml` has no `workflow_dispatch` trigger, although its comment says "the nightly run (or a run by hand)". A branch without a pull request cannot get the full suite; a pull request gets it with the label `ci:full`.
-2. **The fast gate does not run the `computer-*` projects.** The solar shards list `phone`, `secured-phone`, `wifi-phone`, `outputs-phone` and `remote-phone` (`ci.yml`, job *Which checks are needed*), not `computer-phone`. `computer.spec.ts` failed on main twice on 2026-12-30 after green pull requests.
+2. **(Fixed in PR B.) The fast gate did not run the `computer-*` projects.** The solar shards list `phone`, `secured-phone`, `wifi-phone`, `outputs-phone` and `remote-phone` (`ci.yml`, job *Which checks are needed*), not `computer-phone`. `computer.spec.ts` failed on main twice on 2026-12-30 after green pull requests.
 3. **Most red runs on main are browser tests the fast gate does not run.** Of 16 failed runs on main and nightly between 2026-12-25 and 2026-12-31, 15 failed in browser shards and one in the unit tests. Most of the browser failures were on the desktop viewport or in a project the fast gate leaves out: `theme-red.spec.ts:169` desktop (3 runs), `flip-timeline.spec.ts:246` desktop (3, and a retry on 2026-12-31), `computer.spec.ts:168` (2), `polar-run.deepsky.spec.ts:180` deep sky (2); the others were `notice-tone.spec.ts` (3, both viewports), `ui.spec.ts` on the phone (2), `fleet.spec.ts` (1) and `updates.spec.ts` (1).
-4. **Driver tests behind features no Linux job turns on.** The unit job runs `--workspace` with default features and adds only `qhy` and `svbony`. The tests of `asi` (`crates/camera/src/asi.rs`), `toupcam` (`toupcam.rs`, `tests/toupcam_fake_library.rs`), `eaf` (`crates/focuser/src/eaf.rs`), `efw` and `playerone-wheel` (`crates/filterwheel`), `caa` (`crates/rotator/src/caa.rs`) run only on the Windows runner (nightly, not blocking) and on macOS at releases; the BlueZ test (`crates/mount/src/ble/bluez.rs`, feature `ble` on Linux) runs nowhere.
+4. **(Fixed in PR B, except `ble`.) Driver tests behind features no Linux job turned on.** The unit job runs `--workspace` with default features and adds only `qhy` and `svbony`. The tests of `asi` (`crates/camera/src/asi.rs`), `toupcam` (`toupcam.rs`, `tests/toupcam_fake_library.rs`), `eaf` (`crates/focuser/src/eaf.rs`), `efw` and `playerone-wheel` (`crates/filterwheel`), `caa` (`crates/rotator/src/caa.rs`) run only on the Windows runner (nightly, not blocking) and on macOS at releases; the BlueZ test (`crates/mount/src/ble/bluez.rs`, feature `ble` on Linux) runs nowhere.
 5. **(Fixed in PR A.) The remote view did not scrub Windows paths.** `crates/server/src/remoteview.rs:28` cuts a string at `/media/`, `/home/`, `/Users/` and the like; a Windows path (`C:\Users\<name>\...`) has none of them, so a managing computer would see the folder and the account name of a Windows box. No test covers a Windows path there.
 6. **(Fixed in PR A.) A browser test could leave "power off when done" on.** `i18n-es.spec.ts:96`/`106`, `i18n-fr.spec.ts:117`/`124` and `poweroff.spec.ts:64`/`68` switch it on and off inside the test body, not in `afterEach`, and `resetSimulators` (`web/e2e/reset.ts:14`) does not switch it off. A failure between the two lines arms it for every later test on that server.
 7. **(Fixed in PR A.) A process-wide environment variable in a parallel test.** `access_tests.rs:668` sets `SKYCTL_ALLOWED_HOSTS` and removes it two lines later; any other test that builds an `Access` in that window reads it. Low risk today (it only widens the allowed hosts), but it is the kind of hidden order dependency the rules forbid.
-8. **The time zone is never varied.** File and folder names are local time ([ADR 0031](../adr/0031-name-files-in-local-time.md)) and the night planner works in the box's time, but CI runs at UTC and the browser projects set a locale and no `timezoneId`. A difference between the box's and the browser's zone, or a DST change, is only met on contributors' machines.
-9. **No WebKit.** Safari on the iPhone and iPad and the Mac app's window are WebKit; every browser test is Chromium. Safari-only behaviour (the JIT on plain HTTP, scrolling, `dvh`, the WebSocket) is untested.
-10. **(Script written in PR A; no job runs it yet, PR D.) The power-cut script was missing.** `docs/project/deep-sky/persistent-run-testing.md` and `unattended-nights.md` describe `scripts/sim/power-cut-night.sh` on a `sim-faults` build; the script is not in the repository and no job builds with `sim-faults`. The crash points are exercised under `cfg(test)` only.
+8. **(Fixed in PR D.) The time zone was never varied.** File and folder names are local time ([ADR 0031](../adr/0031-name-files-in-local-time.md)) and the night planner works in the box's time, but CI runs at UTC and the browser projects set a locale and no `timezoneId`. A difference between the box's and the browser's zone, or a DST change, is only met on contributors' machines.
+9. **(Fixed in PR D, nightly.) No WebKit.** Safari on the iPhone and iPad and the Mac app's window are WebKit; every browser test is Chromium. Safari-only behaviour (the JIT on plain HTTP, scrolling, `dvh`, the WebSocket) is untested.
+10. **(Script written in PR A, run nightly by PR D.) The power-cut script was missing.** `docs/project/deep-sky/persistent-run-testing.md` and `unattended-nights.md` describe `scripts/sim/power-cut-night.sh` on a `sim-faults` build; the script is not in the repository and no job builds with `sim-faults`. The crash points are exercised under `cfg(test)` only.
 11. **`scripts/test-apt-pool-redirects.sh` runs nowhere.** `apt-repo.yml` calls `apt-pool-redirects.py selftest` directly, so the check is not lost, but the wrapper is dead.
 
 ### The load-sensitive polar test (found 2026-12-31, fixed in PR A)
@@ -137,13 +137,18 @@ Confirmed by reading the code or the CI history; not yet issues.
 * **The error was -26.7 arcminutes, not -30.** The simulated solver's noise (2 arcseconds) came from ONE random sequence shared by the whole process, so the numbers a run met depended on how many solves other engines (the other polar tests, running at once) had made before. With three pictures only 16 degrees apart the axis is about 70 times as sensitive to a picture's error as with 60 degrees, so 2 arcseconds is up to 3 arcminutes of axis. It was never load as such but the order and speed of the neighbours. The sequence is now per thread (an engine has its own), so a run always meets the same noise; the 1.5 arcminute tolerance stays (the result is -29.95 every time). Reproduced with 120 busy processes next to `cargo test polar_run`: failed 3 of 3 before, passes now.
 * **"Live updates are on" was false.** The run's idle stop (`idle_stop_s = 15`) is wall-clock time; on a loaded machine the steps between the first live picture and the screws took longer, and the loop stopped by itself. It is now `15 * test_slack()`.
 
+### What the new lanes found on their first local run (PR D)
+
+* **WebKit, the Sky sheet:** `sky-sheet.spec.ts` "the way in is a quiet row ..." fails on an iPhone 14 viewport in WebKit: the sheet's bottom edge is 620 px, the status bar's top 611.4 px (9 px of overlap); Chromium passes. It is not tagged `@webkit` until the sheet's height is fixed for Safari (issue #1404); the other four tests tagged and the new socket test pass.
+* **WebKit, the status chip:** the "Online" chip of the page is not drawn while the connection is good (CSS), so a test looks at its class, not its visibility.
+
 ## Cost: where the time goes
 
 * **The browser suite is the critical path.** A full run is the app build (about 4.5 min) plus the slowest browser shard (17.5 to 24.5 min); the shards are unbalanced by 7 minutes. About 74 runner-minutes in all: phone 27, desktop 24, deep sky desktop 15, everything else under 6.
 * **Most browser tests are short; a few long ones cost the most.** 1,635 of 2,123 timed runs take under 2 s. The longest are flows that play in real time on the simulators: the guiding card (59 s), collimation (50 s, both viewports), the planet helper (40 s, both), eclipse (34 s, both), warm-up (31 s, both). 49 tests of 5 s or more run on both the phone and the desktop; their second copy is about 10.5 runner-minutes.
 * **The server's unit tests are bound by the wall clock.** Each part spends about 1.5 min compiling and 13 min testing, most of it in the 147 engine tests that take `real_time_turn()` (at most two at once). The slowest 20 are 2 to 5 minutes each.
 * **The stacker's tests run unoptimised.** `crates/stack/tests/live.rs` takes 146 s in the debug profile; `skyctl-tracking` and `argon2` already have `opt-level = 3` in `[profile.dev.package.*]` for this reason.
-* **Pure logic in the browser.** `calquality-unit`, `i18n-unit` and `sky-map-logic` need no page but run under Playwright on two projects, behind a built server.
+* **Pure logic in the browser (fixed in PR D).** `calquality-unit`, `i18n-unit` and `sky-map-logic` needed no page but ran under Playwright on two projects, behind a built server; they are Vitest tests now, in the docs job, in under a second.
 
 ## Decided 2026-12-31 (owner)
 
@@ -156,12 +161,12 @@ The owner accepted every recommendation of the review. Each item says where it s
 | 3 | in progress (PR B) |
 | 4 | in progress (PR C) |
 | 5 | in progress (PR C) |
-| 6 | in progress (PR D) |
-| 7 | in progress (PR D) |
+| 6 | done (PR D): `webkit` project (`SKYCTL_WEBKIT=1`), five tests tagged `@webkit` (shell, recording bar, pad, Sky sheet, the socket), the nightly job *Browser tests in WebKit* |
+| 7 | done (PR D): nightly *Unit tests in another time zone* (`TZ=Pacific/Auckland`) and *Browser tests in other time zones* (servers Auckland, pages Los Angeles, shard 1 of 4) |
 | 8 | in progress (PR A) |
 | 9 | in progress (PR C) |
-| 10 | in progress (PR D) |
-| 11 | in progress (PR A: the power-cut script; PR D: nightly) |
+| 10 | done (PR D): Vitest, `web/unit/`, the docs job |
+| 11 | done (PR A wrote the power-cut script; PR D: the nightly jobs *Scenario scripts* (`scripts/sim/nightly.sh`) and *A night of power cuts*) |
 
 Ranked by value for effort.
 

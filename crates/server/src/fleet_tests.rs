@@ -398,12 +398,13 @@ async fn the_home_box_remembers_which_boxes_were_added() {
 
 /// Every route a Manage key reaches, beyond what a watch key does. A route added here is a route another box's page can call on this one: that is
 /// a security decision, which is why the list is written twice.
-const MANAGE_ROUTES: [&str; 37] = [
+const MANAGE_ROUTES: [&str; 42] = [
     "GET /api/ws", "POST /api/auth/ws-ticket",
     "GET /api/plans", "POST /api/plans", "GET /api/plans/:id", "PUT /api/plans/:id", "DELETE /api/plans/:id", "PUT /api/plans/active",
     "POST /api/plans/:id/targets", "GET /api/plans/:id/check", "GET /api/plans/:id/progress", "GET /api/plans/:id/export", "POST /api/plans/import",
     "GET /api/sky/objects", "GET /api/sky/objects/:id", "GET /api/sky/visibility", "GET /api/sky/setup", "GET /api/sky/framing",
-    "GET /api/sky/month", "GET /api/sky/night", "GET /api/sky/tonight", "GET /api/sky/lists", "GET /api/sky/lists/:uuid",
+    "GET /api/sky/month", "GET /api/sky/night", "GET /api/sky/tonight", "GET /api/sky/events", "GET /api/sky/moon", "GET /api/sky/darkness", "GET /api/sky/lists", "GET /api/sky/lists/:uuid",
+    "GET /api/horizon", "POST /api/sky/user-objects/copy",
     "POST /api/run", "POST /api/run/:id/resume", "POST /api/run/:id/wait", "POST /api/run/:id/pause", "POST /api/run/:id/skip",
     "POST /api/run/:id/end", "POST /api/run/:id/edit", "POST /api/run/:id/undo", "GET /api/run/:id/frames", "POST /api/run/:id/frames/keep",
     "GET /api/run/:id/frames/:n/thumb.jpg", "POST /api/mount/stop", "POST /api/night/plan/stop", "DELETE /api/fleet/key",
@@ -601,6 +602,58 @@ fn every_write_a_manage_key_can_make_is_limited_or_listed() {
     }
     for r in UNLIMITED_MANAGE {
         assert!(MANAGE_ROUTES.contains(&r), "{r} is not a Manage route");
+    }
+}
+
+/// A custom object goes along with a target added to another computer's night (issue 1368): cleaned like an import, one object however often it is asked,
+/// a different place is a different object, the same limits, written down; and the horizon a Manage key reads has no place in it.
+#[tokio::test]
+async fn a_manage_key_copies_a_custom_object_along_and_reads_a_horizon_that_names_no_place() {
+    let t = fleet_box("fleet-manage-copy");
+    let admin = t.set_password(PW).await;
+    let key = manage_key(&t, &admin, HOME).await;
+    let auth = bearer(&key);
+    let h = [("authorization", auth.as_str()), ("origin", HOME)];
+    let id = "user:6f1c2a52-0e9d-4a6b-9a4d-5b0b6f1c2e01";
+    let body = json!({ "id": id, "name": "Rim\u{202e}field\u{0}", "ra_deg": 10.5, "dec_deg": 42.0, "kind": "galaxy", "note": "a\u{0}note", "allow_near_sun": true });
+    let r = t.send("POST", "/api/sky/user-objects/copy", &h, Some(body.clone())).await;
+    assert_eq!(r.status, StatusCode::CREATED, "{}", r.text);
+    assert_eq!((r.json["object"]["id"].as_str(), r.json["created"].as_bool(), r.json["dropped"].as_u64()), (Some(id), Some(true), Some(1)), "{}", r.text);
+    let name = r.json["object"]["name"].as_str().unwrap();
+    assert!(name.starts_with("Rim") && !name.contains('\u{202e}') && !name.contains('\u{0}'), "{name:?}");
+    assert!(!r.json["object"]["note"].as_str().unwrap().contains('\u{0}'));
+    assert_eq!(r.json["object"]["origin"], json!("import"));
+    // asking again is the same object, and writes nothing
+    let rev = r.json["rev"].clone();
+    let again = t.send("POST", "/api/sky/user-objects/copy", &h, Some(body.clone())).await;
+    assert_eq!((again.status, again.json["created"].as_bool(), again.json["rev"].clone()), (StatusCode::OK, Some(false), rev), "{}", again.text);
+    // the same id at another place is another object
+    let mut moved = body.clone();
+    moved["ra_deg"] = json!(200.0);
+    let other = t.send("POST", "/api/sky/user-objects/copy", &h, Some(moved)).await;
+    assert_eq!((other.status, other.json["created"].as_bool()), (StatusCode::CREATED, Some(true)), "{}", other.text);
+    assert_ne!(other.json["object"]["id"].as_str(), Some(id));
+    // the limits of an object made here hold
+    for bad in [json!({ "name": "x", "ra_deg": 400.0, "dec_deg": 0.0 }), json!({ "name": "  ", "ra_deg": 1.0, "dec_deg": 0.0 }), json!({ "name": "x", "ra_deg": 1.0, "dec_deg": 0.0, "kind": "starship" }), json!({ "id": "nonsense", "name": "x", "ra_deg": 1.0, "dec_deg": 0.0 })] {
+        let r = t.send("POST", "/api/sky/user-objects/copy", &h, Some(bad.clone())).await;
+        assert_eq!(r.status, StatusCode::BAD_REQUEST, "{bad}: {}", r.text);
+    }
+    let list = t.browser(&admin, "GET", "/api/sky/user-objects", None).await;
+    assert_eq!(list.json["objects"].as_array().map(Vec::len), Some(2), "{}", list.text);
+    // every copy that asked is written down
+    let events = t.h.journal.since(0, 400).events;
+    assert!(events.iter().filter(|e| e["event"] == "remote_write" && e["action"] == "object_copy").count() >= 3, "{events:?}");
+    // the horizon: altitudes by azimuth only
+    let put = t.browser(&admin, "PUT", "/api/horizon", Some(json!({ "points": [{ "az_deg": 0, "alt_deg": 10 }, { "az_deg": 180, "alt_deg": 25, "name": "roof" }] }))).await;
+    assert!(put.status.is_success(), "{}", put.text);
+    let r = t.send("GET", "/api/horizon", &h, None).await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.text);
+    assert_eq!(r.json["points"].as_array().map(Vec::len), Some(2));
+    let text = r.text.to_lowercase();
+    assert!(!text.contains("lat") && !text.contains("lon"), "{text}");
+    // and a Manage key still cannot reach the rest of the objects
+    for (m, p) in [("GET", "/api/sky/user-objects"), ("PUT", "/api/sky/user-objects/6f1c2a52-0e9d-4a6b-9a4d-5b0b6f1c2e01"), ("DELETE", "/api/sky/user-objects/6f1c2a52-0e9d-4a6b-9a4d-5b0b6f1c2e01")] {
+        assert_eq!(t.send(m, p, &h, Some(json!({}))).await.status, StatusCode::FORBIDDEN, "{m} {p}");
     }
 }
 

@@ -19,8 +19,8 @@ export function AddElsewhere({ id, name, others }: { id: string; name: string; o
     return () => window.clearTimeout(h)
   }, [done])
   if (!others.length) return null
-  // a custom object is kept on one box; a planet is not a deep-sky target
-  const why = id.startsWith('body:') ? t('plan.why.body_target') : id.startsWith('user:') ? t('fleet.add_why_custom') : null
+  // a planet is not a deep-sky target; an object of your own is copied along to the other computer
+  const why = id.startsWith('body:') ? t('plan.why.body_target') : null
   const fail = (e: unknown) => setError((e as Error).message)
   const add = (b: Box) => {
     const scope = scopeOf(b)

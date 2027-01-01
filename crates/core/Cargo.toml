@@ -5,11 +5,17 @@ version.workspace = true
 edition.workspace = true
 license.workspace = true
 
+[features]
+# Everything that talks to the machine (the serial port, dlopen of the vendor libraries, the macOS USB helper).
+# Every driver crate and the server turn it on; the sky maths (skyctl-sky, skyctl-tracking) do not, so they
+# build for WebAssembly (README of crates/sky, "Dependencies").
+native = ["dep:serialport", "dep:libc"]
+
 [dependencies]
 serde.workspace = true
 schemars.workspace = true
 thiserror.workspace = true
 # the one place a serial port is opened for the engine (ADR 0052); no libudev, as in the driver crates
-serialport = { version = "4", default-features = false }
-libc = "0.2"
+serialport = { version = "4", default-features = false, optional = true }
+libc = { version = "0.2", optional = true }
 log.workspace = true

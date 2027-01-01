@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test'
+import { expect, test } from 'vitest'
 import { bodiesFrom, boxNow, centreAltAz, centreFor, fieldRect, julianDay, layerChanges, lstDeg, mountPoint, offeredLayers, readLayerChoice, skyTheme, suggestion } from '../src/sky/mapLogic'
 
 // The pure part of the map's wrapper, without a browser.

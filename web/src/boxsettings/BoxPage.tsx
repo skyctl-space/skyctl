@@ -9,6 +9,7 @@ import { openWizard } from '../setup/state'
 import type { BoxInfo } from '../setup/types'
 import { closeSettings } from './route'
 import { BetaBadge } from '../fleet/Beta'
+import { betaAsked, DeepSkyBetaAsk } from './DeepSkyBetaAsk'
 import { goTo } from '../shell/route'
 import type { Ctx } from './registry'
 import { onDesktop, onMac } from '../platform'
@@ -76,9 +77,9 @@ export function BoxPage({ c }: { c: Ctx }) {
   const hostName = hostFromName(host)
 
   const mode = status?.box?.mode ?? box?.mode ?? 'solar'
-  const offered = !!status?.deepsky
-  const unavailable = status?.box?.unavailable_mode
-  const saveMode = (m: string) => change.run(async () => { setBox(await api<BoxInfo>('PUT', '/box', { mode: m })); setPending(null) })
+  // the first switch to Deep sky on this computer is asked once (Beta); later ones, and a computer that is already on Deep sky, are not
+  const askBeta = pending === 'deepsky' && !betaAsked(status) && mode !== 'deepsky'
+  const saveMode = (m: string) => change.run(async () => { setBox(await api<BoxInfo>('PUT', '/box', m === 'deepsky' ? { mode: m, deepsky_beta_ack: true } : { mode: m })); setPending(null) })
 
   return (
     <div data-testid="box-page">
@@ -97,10 +98,11 @@ export function BoxPage({ c }: { c: Ctx }) {
       <h2 className="subhead">{t('settings.box_mode')}</h2>
       <Segmented value={mode} onChange={(m) => setPending(m === mode ? null : m)} label={t('settings.box_mode')}
         options={[
-          { id: 'solar', label: t('settings.mode_solar'), off: offered && recording ? t('settings.box_recording') : undefined },
-          { id: 'deepsky', label: t('setup.mode_deepsky'), off: !offered ? t('setup.mode_deepsky_off') : recording ? t('settings.box_recording') : undefined },
+          { id: 'solar', label: t('settings.mode_solar'), off: recording ? t('settings.box_recording') : undefined },
+          { id: 'deepsky', label: t('setup.mode_deepsky'), badge: <BetaBadge />, off: recording ? t('settings.box_recording') : undefined },
         ]} />
-      {pending && (
+      {pending && askBeta && <DeepSkyBetaAsk busy={change.busy || recording} onOk={() => saveMode('deepsky')} onCancel={() => setPending(null)} />}
+      {pending && !askBeta && (
         <div className="confirm" role="alertdialog" aria-label={t('settings.box_mode')}>
           <p>{t(pending === 'deepsky' ? 'settings.box_mode_to_deepsky' : 'settings.box_mode_to_solar')}</p>
           <div className="btnrow end">
@@ -110,13 +112,7 @@ export function BoxPage({ c }: { c: Ctx }) {
         </div>
       )}
       <ErrorLine error={change.err} />
-      {unavailable && (
-        <>
-          <p className="hint-text gate-why" role="note">{t('messages.mode_unavailable_detail')}</p>
-          <button type="button" data-testid="box-mode-keep-solar" disabled={change.busy || recording} onClick={() => saveMode('solar')}>{t('settings.box_mode_keep_solar')}</button>
-        </>
-      )}
-      <p className="hint-text">{t(offered ? 'settings.box_mode_hint_offered' : 'settings.box_mode_hint')}</p>
+      <p className="hint-text">{t('settings.box_mode_hint_offered')}</p>
 
       <h2 className="subhead">{t('settings.box_reach')}</h2>
       <Reach addresses={box?.addresses ?? []} boxId={undefined} desktop={desktop} mac={mac} blocked={status?.phone_blocked} />

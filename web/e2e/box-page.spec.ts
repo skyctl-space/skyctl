@@ -36,12 +36,12 @@ test('the name is edited, discarded and saved; the list row and the box agree @q
   await expect.poll(async () => (await boxState(page)).name).toBe(before)
 })
 
-test('the mode shows Deep sky greyed with its reason; the box number and the version are there; the setup can be run again', async ({ page }) => {
+test('the mode shows Deep sky, labelled Beta, with solar the default; the box number and the version are there; the setup can be run again', async ({ page }) => {
   await page.goto('/#settings/box')
   const pg = page.getByTestId('box-page')
   const deep = pg.getByRole('radio', { name: 'Deep sky' })
-  await expect(deep).toBeDisabled()
-  await expect(page.locator(`[id="${await deep.getAttribute('aria-describedby')}"]`)).toContainText('Not supported yet')
+  await expect(deep).toBeEnabled()
+  await expect(deep.getByTestId('beta-badge')).toBeVisible()
   await expect(pg.getByRole('radio', { name: 'Solar and planetary' })).toBeChecked()
   await expect(page.getByTestId('box-id')).toHaveText((await boxState(page)).box_id)
   await expect(pg).toContainText('By name')

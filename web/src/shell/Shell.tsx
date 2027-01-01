@@ -45,6 +45,8 @@ export interface ShellProps {
   without?: string[]
   /** Rail items that stay on another page: greyed, with where under the name. They still open, and say so. */
   off?: Partial<Record<string, string>>
+  /** a badge after the name in the top bar's left side (the deep-sky screen is Beta) */
+  badge?: ReactNode
   /** Chips of the top bar's right side. */
   extra?: ReactNode
 }
@@ -92,6 +94,7 @@ export function Shell(p: ShellProps) {
       <div className="tb-left">
         <img className="mark" src={p.logo} alt={t('app.mark')} width="26" height="26" />
         {!phone && <h1>Sky<span>Ctl</span></h1>}
+        {p.badge}
         {(p.rigMenu ?? ((r: ReactNode) => r))(<div className="tb-rig" data-testid="rig" data-tour="rig"><b title={rigName}>{rigName}</b><small title={under}>{under}</small></div>)}
       </div>
       <NightClock serverMs={status?.server_time_unix_ms} connected={connected} band={!phone} />

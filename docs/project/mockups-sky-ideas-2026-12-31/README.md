@@ -83,7 +83,7 @@ A tap sets the night (deep sky ranks for it) or the map's date and time, and a c
 - two planets within 1 degree;
 - oppositions, Mars to Neptune;
 - greatest elongations of Mercury and Venus;
-- the peaks of eight major meteor showers (Quadrantids, Lyrids, Eta Aquariids, Southern Delta Aquariids, Perseids, Orionids, Leonids, Geminids), from a small static table of our own: peak dates by solar longitude from the IAU Meteor Data Center's list of established showers, and rates as published facts;
+- the peaks of eight major meteor showers (Quadrantids, Lyrids, Eta Aquariids, Southern Delta Aquariids, Perseids, Orionids, Leonids, Geminids), from a small static table of our own: peak dates by solar longitude and rates as published facts from the International Meteor Organization's calendar (owner's decision of 2026-12-31: the IAU Meteor Data Center's pages could not be fetched, so the IMO calendar is the source; NOTICE.md credits it);
 - lunar and solar eclipses, dates only. Each links to the eclipse work of #141 and duplicates nothing there.
 
 **Out of scope:** equinoxes and solstices, perigee Moons, occultations, comets, satellites.

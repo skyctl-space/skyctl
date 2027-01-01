@@ -32,6 +32,7 @@ const HOME: RegExp[] = [/^\/api\/auth\//, /^\/api\/fleet\//, /^\/api\/boxes\/nea
 const PEER: [string, RegExp][] = [
   ['GET|POST', /^\/api\/plans$/], ['GET|PUT|DELETE', /^\/api\/plans\/[^/]+$/], ['POST', /^\/api\/plans\/[^/]+\/targets$/],
   ['GET', /^\/api\/plans\/[^/]+\/(check|progress|export)$/], ['POST', /^\/api\/plans\/import$/],
+  ['GET', /^\/api\/horizon$/],
   ['GET', /^\/api\/sky\/(objects(\/[^/]+)?|visibility|setup|framing|month|night|tonight|lists(\/[^/]+)?)$/],
   ['POST', /^\/api\/run$/], ['POST', /^\/api\/run\/[^/]+\/(resume|wait|pause|skip|end|edit|undo|frames\/keep)$/],
   ['GET', /^\/api\/run\/[^/]+\/frames(\/[^/]+\/thumb\.jpg)?$/], ['POST', /^\/api\/mount\/stop$/], ['POST', /^\/api\/night\/plan\/stop$/], ['GET', /^\/snapshot\.jpg$/],

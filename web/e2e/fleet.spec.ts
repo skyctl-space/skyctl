@@ -288,7 +288,8 @@ test('a box with no other computer shows no fleet in its screens, and Settings, 
   await page.goto(`${C}/#/monitor`)
   await expect(page.getByTestId('rig')).toBeVisible()
   await expect(page.getByTestId('fleet-switcher')).toHaveCount(0)
-  await expect(page.getByTestId('beta-badge')).toHaveCount(0)
+  await expect(page.getByTestId('beta-badge')).toHaveCount(1) // only the Deep sky screen's own, in the top bar: no fleet label
+  await expect(page.getByTestId('rig').getByTestId('beta-badge')).toHaveCount(0)
   const context = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, locale: 'en-US' })
   const phone = await context.newPage()
   await phone.goto(C)
@@ -297,7 +298,7 @@ test('a box with no other computer shows no fleet in its screens, and Settings, 
   await context.close()
   await page.goto(`${C}/#settings/box`)
   await expect(page.getByTestId('box-add-scope')).toBeVisible()
-  await expect(page.getByTestId('box-page').getByTestId('beta-badge')).toBeVisible()
+  await expect(page.getByTestId('box-page').getByRole('heading', { name: /Several telescopes/ }).getByTestId('beta-badge')).toBeVisible()
   await page.getByTestId('box-add-scope').click()
   await expect(page.getByTestId('fleet-screen')).toBeVisible()
   await expect(page.getByTestId('fleet-switcher')).toBeVisible()
@@ -330,6 +331,8 @@ test('with Manage, the other box’s night is run from this page, and nothing el
   const longitude = ((((-utcHours * 15 + 180) % 360) + 360) % 360) - 180
   expect((await owner.put('/api/site', { data: { latitude: 45, longitude } })).ok()).toBeTruthy()
   expect((await owner.post('/api/mount/connect', { data: { driver: 'simulator' } })).ok()).toBeTruthy()
+  // a horizon on B only: this page draws it for B, and never learns where B is (issue 1354)
+  expect((await owner.put('/api/horizon', { data: { points: [{ az_deg: 0, alt_deg: 12 }, { az_deg: 180, alt_deg: 25, name: 'roof' }] } })).ok()).toBeTruthy()
   const rev = (await (await owner.get('/api/sky/user-objects')).json()).rev
   const made = await owner.post('/api/sky/user-objects', { data: { name: 'Test Field', ra_deg: 40, dec_deg: 80, epoch: 'j2000', kind: 'galaxy' }, headers: { 'If-Match': `"${rev}"` } })
   const object = (await made.json()).object.id as string
@@ -378,6 +381,8 @@ test('with Manage, the other box’s night is run from this page, and nothing el
     // Targets of another computer say whose they are and whose site ranks them (issue 1350)
     if (name === 'targets') {
       await expect(page.getByText(/Tonight.*· for dome-nuc/).first()).toBeVisible()
+      await expect(page.getByTestId('targets-key')).toContainText('behind your horizon', { timeout: 20_000 })
+      await expect(page.getByTestId('targets-key')).toContainText('roof')
       await expect(page.getByTestId('targets-ranked-from')).toHaveText('ranked from dome-nuc\u2019s site and field'.replace('\u2019', "'"))
     }
     await shot(page, `manage-${name}`)
@@ -453,7 +458,7 @@ test('with Manage, the other box’s night is run from this page, and nothing el
   expect(violations).toEqual([])
 
   // nothing this page sent B is outside what Manage reaches, and no move by hand
-  const allowed = /^(GET \/(api\/(hello|glance|fleet\/proof|plans|sky|run|ws)|snapshot\.jpg)|POST \/api\/(auth\/(pair|ws-ticket)|plans|run|mount\/stop)|(PUT|DELETE) \/api\/plans)/
+  const allowed = /^(GET \/(api\/(hello|glance|fleet\/proof|plans|sky|run|ws|horizon)|snapshot\.jpg)|POST \/api\/(auth\/(pair|ws-ticket)|plans|run|mount\/stop)|(PUT|DELETE) \/api\/plans)/
   expect(toB.filter((r) => !allowed.test(r))).toEqual([])
 
   // the key, in hand: it moves nothing by hand and reads nothing private
@@ -480,11 +485,13 @@ test('both nights on one axis, side by side, every scope under Monitor, and a ta
   await dome.post('/api/run/active/end', { data: { confirm: true } })
   // the two computers are 45 degrees of longitude apart (three hours): each night is counted over its own dark hours
   const apart = ((longitude + 45 + 180) % 360) - 180
+  let gardenId = ''
   for (const [api, name, ra] of [[home, 'Garden field', 40], [dome, 'Dome field', 70]] as const) {
     expect((await api.put('/api/site', { data: { latitude: 45, longitude: api === dome ? apart : longitude } })).ok()).toBeTruthy()
     const rev = (await (await api.get('/api/sky/user-objects')).json()).rev
     const made = await api.post('/api/sky/user-objects', { data: { name, ra_deg: ra, dec_deg: 80, epoch: 'j2000', kind: 'galaxy' }, headers: { 'If-Match': `"${rev}"` } })
     const object = (await made.json()).object.id as string
+    if (name === 'Garden field') gardenId = object
     const plan = await api.post('/api/plans', { data: { name: `${name} plan`, form: { targets: [{ object: { id: object }, blocks: name === 'Dome field' ? [{ enabled: true, filter: 'L', exposure_s: 60, count: 20, gain: null }, { enabled: true, filter: 'R', exposure_s: 60, count: 10, gain: null }] : [{ enabled: true, filter: null, exposure_s: 60, count: 30, gain: null }] }] } } })
     expect(plan.status()).toBe(201)
     expect((await api.put('/api/plans/active', { data: { id: (await plan.json()).id } })).ok()).toBeTruthy()
@@ -499,13 +506,16 @@ test('both nights on one axis, side by side, every scope under Monitor, and a ta
   const nebula = { id: 'dso:TEST1', name: 'Test Nebula', names: ['Test Nebula'], kind: 'nebula', group: 'dso', source: 'catalogue', epoch: 'j2000', ra_hours: 4, dec_deg: 75, mag: 4, size_arcmin: [85, 60], pa_deg: 35, constellation: 'Cep', match: 'designation', copies_catalogue: false }
   const now = Math.floor(Date.now() / 1000)
   const visibility = { site: { lat_deg: 45, lon_deg: longitude }, t: now, limit_deg: 30, curve: Array.from({ length: 33 }, (_, i) => [now - 8 * 3600 + i * 1800, 55]), dark_windows: [{ start: now - 3600, end: now + 4 * 3600 }], now: { alt_deg: 55, az_deg: 20, above_limit: true }, state: 'crosses', rise: null, transit: now, set: null, transit_alt_deg: 55, sun: { alt_deg: -30, separation_deg: 100 }, moon: { separation_deg: 95 } }
-  await page.route(`${A}/api/sky/tonight**`, (r) => r.fulfill({ json: { site: { lat_deg: 45, lon_deg: longitude }, objects: [{ id: nebula.id, name: nebula.name, kind: nebula.kind, mag: 4, best_time: now, max_alt_deg: 55, hours_above: 8, meets: true, moon_separation_deg: 95, warning: null }] } }))
-  await page.route(`${A}/api/sky/objects/**`, (r) => r.fulfill({ json: { object: nebula, visibility } }))
+  const own = { id: gardenId, name: 'Garden field', names: ['Garden field'], kind: 'galaxy', group: 'user', source: 'user', epoch: 'j2000', ra_hours: 40 / 15, dec_deg: 80, mag: null, size_arcmin: null, pa_deg: null, constellation: 'Cep', match: 'designation', copies_catalogue: false }
+  await page.route(`${A}/api/sky/tonight**`, (r) => r.fulfill({ json: { site: { lat_deg: 45, lon_deg: longitude }, objects: [{ id: nebula.id, name: nebula.name, kind: nebula.kind, mag: 4, best_time: now, max_alt_deg: 55, hours_above: 8, meets: true, moon_separation_deg: 95, warning: null }, { id: own.id, name: own.name, kind: own.kind, mag: null, best_time: now, max_alt_deg: 55, hours_above: 8, meets: true, moon_separation_deg: 95, warning: null }] } }))
+  await page.route(`${A}/api/sky/objects/**`, (r) => r.fulfill({ json: { object: decodeURIComponent(r.request().url()).endsWith(gardenId) ? own : nebula, visibility } }))
   const revB = (await (await dome.get('/api/sky/user-objects')).json()).rev
   const standIn = (await (await dome.post('/api/sky/user-objects', { data: { name: 'Stand-in', ra_deg: 60, dec_deg: 75, epoch: 'j2000', kind: 'galaxy' }, headers: { 'If-Match': `"${revB}"` } })).json()).object.id as string
   const asked: string[] = []
   await page.route(`${B}/api/plans/*/targets`, (r) => {
     const body = r.request().postDataJSON() as { object_id: string }
+    // only the candidate is put in the stand-in's place; an object of your own goes as it is
+    if (body.object_id !== nebula.id) return r.continue()
     asked.push(body.object_id)
     return r.continue({ postData: JSON.stringify({ ...body, object_id: standIn }) })
   })
@@ -580,6 +590,24 @@ test('both nights on one axis, side by side, every scope under Monitor, and a ta
   await page.getByTestId('fleet-add-undo').click()
   await expect.poll(domeTargets).not.toContain(standIn)
 
+  // an object of your own is copied along (issue 1368): made on the other computer, cleaned there, once however often it is added
+  await page.getByTestId('targets-row').filter({ hasText: 'Garden field' }).click()
+  const copies = async () => ((await (await dome.get('/api/sky/user-objects')).json()).objects as { id: string; name: string; origin: string }[]).filter((o) => o.id === gardenId)
+  for (let round = 0; round < 2; round++) {
+    await page.getByTestId('fleet-add-to').click()
+    await expect(page.getByTestId('fleet-add-to-scope')).toBeEnabled()
+    await page.getByTestId('fleet-add-to-scope').click()
+    await expect(page.getByTestId('fleet-add-ack')).toContainText('Garden field')
+    await expect.poll(domeTargets).toContain(gardenId)
+    expect(await copies()).toEqual([expect.objectContaining({ name: 'Garden field', origin: 'import' })])
+    // a Manage key writes in a burst of ten and then one a second: the page's Undo says so and is pressed again
+    await expect(async () => {
+      await page.getByTestId('fleet-add-undo').click()
+      await expect.poll(domeTargets, { timeout: 2500 }).not.toContain(gardenId)
+    }).toPass({ timeout: 30_000 })
+  }
+  await page.getByTestId('targets-row').first().click()
+
   // Night side by side: this scope's Night is edited, the other one is read and opened
   // a laptop's width (the pictures above are an iPad's)
   await page.setViewportSize({ width: 1280, height: 800 })
@@ -612,7 +640,7 @@ test('both nights on one axis, side by side, every scope under Monitor, and a ta
   await shot(page, 'all-scopes-nights')
   // the watched box was only watched; the managed one was asked for nothing outside Manage
   expect(toC.filter((r) => !/^(GET \/(api\/(hello|glance|fleet\/proof)|snapshot\.jpg)|POST \/api\/auth\/pair)$/.test(r))).toEqual([])
-  expect(toB.filter((r) => !/^(GET \/(api\/(hello|glance|fleet\/proof|plans)|snapshot\.jpg)|POST \/api\/(auth\/pair|plans)|PUT \/api\/plans)/.test(r))).toEqual([])
+  expect(toB.filter((r) => !/^(GET \/(api\/(hello|glance|fleet\/proof|plans)|snapshot\.jpg)|POST \/api\/(auth\/pair|plans|sky\/user-objects\/copy)|PUT \/api\/plans)/.test(r))).toEqual([])
   for (const api of [dome, attic]) for (const tk of (await (await api.get('/api/auth/tokens')).json()) as { id: string }[]) await api.delete(`/api/auth/tokens/${tk.id}`)
   await home.dispose(); await dome.dispose(); await attic.dispose()
 })

@@ -16,7 +16,7 @@ const securedPorts = { phone: Number(port) + 1, desktop: Number(port) + 2 }
 const remotePorts = { phone: Number(port) + 3, desktop: Number(port) + 4 }
 const remoteCommand = (p: number, dir: string) => `rm -rf ${dir} && mkdir -p ${dir}/ts/bin && FAKE_TS_STATE="$PWD/${dir}/ts" PATH="$PWD/${dir}/ts/bin:$PWD/e2e/fixtures/fake-tailscale/bin:$PATH" SKYCTL_REMOTE_BIND=off SKYCTL_ALLOWED_HOSTS=plain.skyctl.test SKYCTL_TEST_NO_REMINDER=1 SKYCTL_TEST_ROUTES=1 "${process.env.SKYCTL_BIN ?? '../target/release/skyctl-server'}" --bind 127.0.0.1:${p} --web-dir dist --data-dir ${dir}/data --config-file ${dir}/cfg.json`
 // the box serves the stand-in skyview component under the pinned version, as the package would
-// the Deep sky mode (deepsky.spec.ts) is offered only with a variable, so it has a server of its own
+// the Deep sky mode (deepsky.spec.ts) has a server of its own: its specs switch the box's mode and set the warm-up timings
 const deepSkyPort = Number(port) + 5
 // the Wi-Fi tests (wifi.spec.ts) have servers of their own: the Wi-Fi simulator (SKYCTL_WIFI_SIM=1, in memory, changes nothing on the machine) keeps state between calls
 const wifiPorts = { phone: Number(port) + 6, desktop: Number(port) + 7 }
@@ -30,6 +30,12 @@ const computerCommand = (p: number, dir: string) => `rm -rf ${dir} && mkdir -p $
 const fleetPorts = [Number(port) + 8, Number(port) + 9, Number(port) + 10]
 const wifiCommand = (p: number, dir: string) => `rm -rf ${dir} && mkdir -p ${dir} && SKYCTL_WIFI_SIM=1 SKYCTL_REMOTE_BIND=off SKYCTL_TEST_NO_REMINDER=1 SKYCTL_TEST_ROUTES=1 "${process.env.SKYCTL_BIN ?? '../target/release/skyctl-server'}" --bind 127.0.0.1:${p} --web-dir dist --data-dir ${dir}/data --config-file ${dir}/cfg.json`
 const serverCommand = (p: number, dir: string, reminder = true) => `rm -rf ${dir} && mkdir -p ${dir}/skyview && cp -R e2e/fixtures/skyview/stand-in ${dir}/skyview/${SKYVIEW_VERSION} && ${reminder ? '' : 'SKYCTL_TEST_NO_REMINDER=1 '}SKYCTL_TEST_NO_STACKER=1 SKYCTL_SKYVIEW_DIR="$PWD/${dir}/skyview" SKYCTL_NOTIFY_SIM=1 SKYCTL_UPDATE_SIM=1 SKYCTL_TEST_ROUTES=1 SKYCTL_POWER_OFF_DRY_RUN=1 SKYCTL_POWER_OFF_COUNTDOWN_S=4 SKYCTL_WARMUP_STEP_MS=400 SKYCTL_WARMUP_HOLD_MS=2000 SKYCTL_WARMUP_READ_MS=200 "${process.env.SKYCTL_BIN ?? '../target/release/skyctl-server'}" --bind 127.0.0.1:${p} --web-dir dist --data-dir ${dir}/data --config-file ${dir}/cfg.json`
+// WebKit (Safari on the iPhone and iPad, the Mac app's window): a small set of tests tagged @webkit on an iPhone viewport, only when asked (SKYCTL_WEBKIT=1), by the
+// nightly run (docs/project/testing.md). The project is absent otherwise, so a run of every project never starts it.
+const webkit = process.env.SKYCTL_WEBKIT === '1'
+// a different time zone for the browser and for the servers than the machine's (the nightly run: SKYCTL_TZ=Pacific/Auckland for the servers, SKYCTL_BROWSER_TZ=America/Los_Angeles for the pages)
+if (process.env.SKYCTL_TZ) process.env.TZ = process.env.SKYCTL_TZ // the web servers below inherit it
+const browserTz = process.env.SKYCTL_BROWSER_TZ
 export default defineConfig({
   testDir: './e2e',
   globalSetup: './e2e/global-setup.ts',
@@ -41,8 +47,9 @@ export default defineConfig({
   reporter: process.env.CI ? [['list'], ['json', { outputFile: 'test-results/report.json' }]] : [['list']],
   use: { baseURL: external ?? `http://127.0.0.1:${port}`, trace: 'retain-on-failure',
     // the tests match English text: the browser says it speaks English (the page's language setting then follows it), whatever the machine's own language is
-    locale: 'en-US' },
+    locale: 'en-US', ...(browserTz ? { timezoneId: browserTz } : {}) },
   projects: [
+    ...(webkit ? [{ name: 'webkit', use: { ...devices['iPhone 14'] }, grep: /@webkit/, testIgnore: /poweroutputs\.spec|computer\.spec|fleet\.spec|security\.spec|remote\.spec|wifi\.spec|deepsky(-panels-[a-z]+)?\.spec/ }] : []),
     { name: 'phone', use: { ...devices['Pixel 7'] }, testIgnore: /poweroutputs\.spec|computer\.spec|fleet\.spec|security\.spec|remote\.spec|wifi\.spec|deepsky(-panels-[a-z]+)?\.spec/ },
     { name: 'desktop', use: { viewport: { width: 1280, height: 800 } }, testIgnore: /poweroutputs\.spec|computer\.spec|fleet\.spec|security\.spec|remote\.spec|wifi\.spec|deepsky(-panels-[a-z]+)?\.spec/ },
     { name: 'deepsky-phone', use: { ...devices['Pixel 7'], baseURL: `http://127.0.0.1:${deepSkyPort}` }, testMatch: /deepsky(-panels-[a-z]+)?\.spec/ },
@@ -70,13 +77,13 @@ export default defineConfig({
       timeout: 20_000,
     },
     {
-      command: `rm -rf .e2e-deepsky && SKYCTL_DEEPSKY=1 SKYCTL_WARMUP_STEP_MS=400 SKYCTL_WARMUP_HOLD_MS=2000 SKYCTL_WARMUP_READ_MS=200 SKYCTL_TEST_NO_REMINDER=1 SKYCTL_TEST_ROUTES=1 SKYCTL_REMOTE_BIND=off "${process.env.SKYCTL_BIN ?? '../target/release/skyctl-server'}" --bind 127.0.0.1:${deepSkyPort} --web-dir dist --data-dir .e2e-deepsky/data --config-file .e2e-deepsky/cfg.json`,
+      command: `rm -rf .e2e-deepsky && SKYCTL_WARMUP_STEP_MS=400 SKYCTL_WARMUP_HOLD_MS=2000 SKYCTL_WARMUP_READ_MS=200 SKYCTL_TEST_NO_REMINDER=1 SKYCTL_TEST_ROUTES=1 SKYCTL_REMOTE_BIND=off "${process.env.SKYCTL_BIN ?? '../target/release/skyctl-server'}" --bind 127.0.0.1:${deepSkyPort} --web-dir dist --data-dir .e2e-deepsky/data --config-file .e2e-deepsky/cfg.json`,
       url: `http://127.0.0.1:${deepSkyPort}/api/status`,
       reuseExistingServer: false,
       timeout: 20_000,
     },
     ...fleetPorts.map((p, i) => ({
-      command: `rm -rf .e2e-fleet-${i} && ${i === 0 ? 'SKYCTL_WIFI_SIM=1 ' : ''}SKYCTL_DEEPSKY=1 SKYCTL_TEST_NO_REMINDER=1 SKYCTL_TEST_ROUTES=1 SKYCTL_REMOTE_BIND=off "${process.env.SKYCTL_BIN ?? '../target/release/skyctl-server'}" --bind 127.0.0.1:${p} --web-dir dist --data-dir .e2e-fleet-${i}/data --config-file .e2e-fleet-${i}/cfg.json`,
+      command: `rm -rf .e2e-fleet-${i} && ${i === 0 ? 'SKYCTL_WIFI_SIM=1 ' : ''}SKYCTL_TEST_NO_REMINDER=1 SKYCTL_TEST_ROUTES=1 SKYCTL_REMOTE_BIND=off "${process.env.SKYCTL_BIN ?? '../target/release/skyctl-server'}" --bind 127.0.0.1:${p} --web-dir dist --data-dir .e2e-fleet-${i}/data --config-file .e2e-fleet-${i}/cfg.json`,
       url: `http://127.0.0.1:${p}/api/hello`,
       reuseExistingServer: false,
       timeout: 20_000,

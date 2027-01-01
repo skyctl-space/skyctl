@@ -33,7 +33,7 @@ ble = ["skyctl-mount/ble"]
 skyctl-shell-logic = { path = "../../desktop/shell/logic" }
 # the box's power boot file (`powerout/boot.rs`): edited keeping what a person wrote in it
 toml_edit = "0.25"
-skyctl-core.workspace = true
+skyctl-core = { workspace = true, features = ["native"] }
 skyctl-camera.workspace = true
 skyctl-mount.workspace = true
 skyctl-focuser.workspace = true

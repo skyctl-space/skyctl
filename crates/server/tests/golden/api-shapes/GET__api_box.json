@@ -5,6 +5,7 @@
   "shape": {
     "addresses": "(host)",
     "box_id": "(host)",
+    "deepsky_beta_ack": "(host)",
     "hostname": "(host)",
     "mode": "(host)",
     "name": "(host)",

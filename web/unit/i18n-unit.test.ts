@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test'
+import { describe, expect, test } from 'vitest'
 import { detectLanguage, formatNumber, interpolate, paramsOf, pluralCategory, pseudo, resolve, termResolver } from '../src/i18n/core'
 import { compareText, duplicateKeys, englishFor } from '../scripts/check-i18n.mjs'
 import { contentEntries } from '../src/i18n/contentKeys.mjs'
@@ -15,7 +15,7 @@ const en = {
 const es = { 'a.hello': 'Hola {name}, quedan {count}', 'a.frames_one': '{count} fotograma', 'a.frames_other': '{count} fotogramas' }
 const fr = { 'a.frames_one': '{count} image', 'a.frames_other': '{count} images' }
 
-test.describe('the lookup', () => {
+describe('the lookup', () => {
   test('a key is read in the language, with its named parameters', () => {
     const r = resolve('es', es, en, 'a.hello')!
     expect(r.own).toBe(true)
@@ -71,7 +71,7 @@ test.describe('the lookup', () => {
   })
 })
 
-test.describe('the check of a translation', () => {
+describe('the check of a translation', () => {
   test('the same named parameters, numbers, units and markup are kept', () => {
     expect(compareText('Free: {size} MB of 4 GB', 'Libre : {size} MB sur 4 GB')).toEqual([])
     expect(compareText('Free: {size} MB', 'Libre : {taille} MB')).toEqual([expect.stringContaining('parameters')])
@@ -95,7 +95,7 @@ test.describe('the check of a translation', () => {
   })
 })
 
-test.describe('terms: the server sends a word as an id and the page writes it with the language\'s forms', () => {
+describe('terms: the server sends a word as an id and the page writes it with the language\'s forms', () => {
   const enT = { 'term.sun': 'Sun', 'term.sun.the': 'the Sun', 'term.moon': 'Moon', 'term.moon.the': 'the Moon', 'term.mars': 'Mars', 'term.east': 'east' }
   const esT = { 'term.sun': 'Sol', 'term.sun.the': 'el Sol', 'term.moon': 'Luna', 'term.moon.the': 'la Luna', 'term.mars': 'Marte', 'term.east': 'este' }
   const fill = (lang: 'en' | 'es' | 'fr', d: Record<string, string> | undefined, text: string, params: Record<string, string>) => interpolate(lang, text, params, termResolver(d, enT))

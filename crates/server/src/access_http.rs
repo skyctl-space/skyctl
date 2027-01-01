@@ -937,6 +937,7 @@ pub fn limited_write(method: &str, path: &str) -> Option<&'static str> {
         ("PUT", ["plans", _]) => "plan_save",
         ("DELETE", ["plans", _]) => "plan_delete",
         ("POST", ["plans", _, "targets"]) => "target_add",
+        ("POST", ["sky", "user-objects", "copy"]) => "object_copy",
         ("POST", ["run", _, "edit"]) => "run_edit",
         ("POST", ["run", _, "undo"]) => "run_undo",
         ("POST", ["run", _, "frames", "keep"]) => "frame_keep",

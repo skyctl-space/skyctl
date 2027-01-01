@@ -10,6 +10,7 @@ import { useMoreBelow } from './moreBelow'
 import { objectCard, ObjectAnswer, Problem, Visibility } from './skyApi'
 import { formatTime } from '../timeofday'
 import { useEntry } from '../entry'
+import { WhereToLook } from './WhereToLook'
 import { PlanActions } from '../deepsky/plan/PlanActions'
 import { LiveStackFromMap } from '../deepsky/capture/LiveStackFromMap'
 
@@ -22,9 +23,6 @@ const KIND_KEYS: Record<string, string> = {
   star: 'sky.type.star', sun: 'sky.type.sun', moon: 'sky.type.moon', planet: 'sky.type.planet',
 }
 export const kindWord = (k: string) => t(KIND_KEYS[k] ?? 'sky.type.other')
-
-const DIRS = ['sky.dir.n', 'sky.dir.ne', 'sky.dir.e', 'sky.dir.se', 'sky.dir.s', 'sky.dir.sw', 'sky.dir.w', 'sky.dir.nw']
-const dirWord = (az: number) => t(DIRS[Math.round((((az % 360) + 360) % 360) / 45) % 8])
 
 export const RECENTS = 'rf-sky-recents'
 export interface Recent { id: string; name: string; kind: string }
@@ -114,8 +112,8 @@ export function ObjectCard({ a, status, close, toAim, readOnly = false, slots, l
   let verdict: string[] = []
   if (v) {
     verdict = v.state === 'never_rises' ? [neverRises(v)]
-      : v.now.above_limit ? [t('sky.verdict.up'), t('sky.verdict.high', { alt: num(v.now.alt_deg) }), dirWord(v.now.az_deg)]
-        : v.now.alt_deg >= 0 ? [t('sky.verdict.low', { limit: num(v.limit_deg) }), t('sky.verdict.high', { alt: num(v.now.alt_deg) }), dirWord(v.now.az_deg)]
+      : v.now.above_limit ? [t('sky.verdict.up'), t('sky.verdict.high', { alt: num(v.now.alt_deg) })]
+        : v.now.alt_deg >= 0 ? [t('sky.verdict.low', { limit: num(v.limit_deg) }), t('sky.verdict.high', { alt: num(v.now.alt_deg) })]
           : [t('sky.verdict.down')]
   }
   const reason = goReason(status, v, o.name, tz)
@@ -132,6 +130,7 @@ export function ObjectCard({ a, status, close, toAim, readOnly = false, slots, l
       </header>
       <ul className="sky-dots sky-meta" data-testid="sky-meta">{meta.map((m) => <li key={m}>{m}</li>)}</ul>
       <OwnMark o={o} />
+      <WhereToLook o={o} vis={v} status={status} />
       {listMenu && !readOnly && menu && <AddToList id={o.id} name={o.name} />}
       {v ? (
         <>

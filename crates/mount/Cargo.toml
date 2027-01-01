@@ -13,7 +13,7 @@ ble = ["dep:zbus", "dep:btleplug", "dep:tokio", "dep:futures-util", "dep:uuid"]
 [dependencies]
 serde.workspace = true
 chrono = { version = "0.4", default-features = false, features = ["clock"] }
-skyctl-core.workspace = true
+skyctl-core = { workspace = true, features = ["native"] }
 # default-features = false: avoids the libudev dependency on Linux (no port enumeration;
 # the device path comes from configuration, e.g. /dev/ttyACM0 or /dev/serial/by-id/...).
 serialport = { version = "4", default-features = false }
