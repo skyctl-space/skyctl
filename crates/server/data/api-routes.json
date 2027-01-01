@@ -924,6 +924,13 @@
  },
  {
   "method": "PUT",
+  "path": "/api/guiding/real-pulses",
+  "tag": "settings",
+  "summary": "Guiding: real-length pulses over USB",
+  "description": "Guiding: the setting \"real-length pulses\". Body: `{\"enabled\": bool}`. On: the guider's pulses are as long as the calibrated rate asks (up to 2.5 s near the target and 5 s far from it, each command at most 2.5 s and re-issued back to back) while the mount is on a USB link; over Bluetooth the 0.4 s capped pulses stay whatever this says. Off by default; kept in the settings file; a running guider uses it at its next judgement. Status: `guide_params.real_pulses` (absent while off)."
+ },
+ {
+  "method": "PUT",
   "path": "/api/coronagraph",
   "tag": "settings",
   "summary": "Coronagraph: set",

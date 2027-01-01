@@ -140,6 +140,11 @@
     "short": "How hard the guider chases the measured position (in Guiding settings, on every profile, the Sun included). Gentle averages longer and ignores small jumps (wind, seeing); firm corrects sooner and smaller errors."
   },
   {
+    "id": "dec-drift",
+    "term": "Dec drift",
+    "short": "How fast the picture slides along the mount's declination axis while the mount tracks, in pixels a minute. A steady one comes mostly from the mount's polar axis not pointing exactly at the pole; the guider holds it, but a better polar alignment reduces it."
+  },
+  {
     "id": "axes-apart",
     "term": "Axes apart",
     "short": "The angle between the two mount directions in the picture; RA and Dec are at right angles, so about 90 is a good calibration. Green is 80 to 100, amber 65 to 80 or 100 to 115 (accepted, poorer), red outside (refused). The two axis speeds should also be about equal."

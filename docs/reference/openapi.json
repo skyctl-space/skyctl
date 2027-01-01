@@ -3570,6 +3570,10 @@
             "description": "Pause the routine corrections while frames are being captured to a recording (they are sent between bursts).",
             "type": "boolean"
           },
+          "real_pulses": {
+            "description": "The setting \"real-length pulses\" (issue #540): guide pulses as long as the calibrated rate asks, over USB only. Absent while off.",
+            "type": "boolean"
+          },
           "speed": {
             "format": "double",
             "type": "number"
@@ -3585,6 +3589,7 @@
           "fast_speed",
           "gain",
           "pause_while_recording",
+          "real_pulses",
           "speed",
           "window_s"
         ],
@@ -3656,6 +3661,14 @@
             "description": "The Sun cannot be seen, but guiding goes on from the drift measured while it could.",
             "type": "boolean"
           },
+          "dec_drift_px_min": {
+            "description": "The steady drift along declination the guider has learned, image px per minute (signed), while it guides. Absent when not known (issue #541).",
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
           "error_px": {
             "format": "double",
             "type": [
@@ -3673,6 +3686,10 @@
               "string",
               "null"
             ]
+          },
+          "polar_advice": {
+            "description": "The drift stayed over the threshold, one way, for five minutes: a better polar alignment would reduce it. Absent when off.",
+            "type": "boolean"
           },
           "pulses_between": {
             "description": "Guide pulses started at any other time (between bursts, no recording) since the last recording started.",
@@ -3726,6 +3743,7 @@
           "correction_held",
           "dead_reckoning",
           "held",
+          "polar_advice",
           "pulses_between",
           "pulses_capturing",
           "pulses_forced",
@@ -16292,6 +16310,50 @@
           }
         },
         "summary": "Guiding: params",
+        "tags": [
+          "settings"
+        ],
+        "x-safety": "settings",
+        "x-skyctl-public": false,
+        "x-skyctl-role": "device"
+      }
+    },
+    "/api/guiding/real-pulses": {
+      "put": {
+        "description": "Guiding: the setting \"real-length pulses\". Body: `{\"enabled\": bool}`. On: the guider's pulses are as long as the calibrated rate asks (up to 2.5 s near the target and 5 s far from it, each command at most 2.5 s and re-issued back to back) while the mount is on a USB link; over Bluetooth the 0.4 s capped pulses stay whatever this says. Off by default; kept in the settings file; a running guider uses it at its next judgement. Status: `guide_params.real_pulses` (absent while off).",
+        "operationId": "put_api_guiding_real_pulses",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          },
+          "description": "A JSON object; the description of the operation says which fields it takes.",
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "JSON; the description says what it holds."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Refused: the reason is in `error`."
+          }
+        },
+        "summary": "Guiding: real-length pulses over USB",
         "tags": [
           "settings"
         ],

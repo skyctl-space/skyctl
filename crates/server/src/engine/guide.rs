@@ -68,6 +68,8 @@ pub(super) trait GuideAlgorithm {
     fn set_hold(&mut self, hold: bool, budget: Option<Duration>);
     fn set_sparse(&mut self, sparse: bool);
     fn set_drift(&mut self, drift: Option<Vec2>);
+    /// The learned drift along declination, px per minute (`Guider::dec_drift_px_per_min`): the readout and the polar alignment advice.
+    fn dec_drift_px_per_min(&self) -> Option<f64>;
     /// `Guider::set_primary_gain` (alt-az; 1 otherwise).
     fn set_primary_gain(&mut self, gain: f64);
     fn reset_samples(&mut self);
@@ -109,6 +111,7 @@ impl GuideAlgorithm for SolarGuider {
     fn set_hold(&mut self, hold: bool, budget: Option<Duration>) { self.0.set_hold(hold, budget) }
     fn set_sparse(&mut self, sparse: bool) { self.0.set_sparse(sparse) }
     fn set_drift(&mut self, drift: Option<Vec2>) { self.0.set_drift(drift) }
+    fn dec_drift_px_per_min(&self) -> Option<f64> { self.0.dec_drift_px_per_min() }
     fn set_primary_gain(&mut self, gain: f64) { self.0.set_primary_gain(gain) }
     fn reset_samples(&mut self) { self.0.reset_samples() }
     fn pulse_remaining(&self, now: Instant) -> Option<Duration> { self.0.pulse_remaining(now) }
@@ -237,6 +240,9 @@ impl Engine {
         let mut p = self.guide.params;
         if self.profile == Profile::Planet { p = p.planet(); }
         if self.profile == Profile::Moon { p = p.moon(); }
+        // real-length pulses (issue #540): only when the setting is on and the mount is on a USB link; over Bluetooth (stuck pulses come with that
+        // link, issue #1276), a link that is not known or the simulator the capped pulses stay
+        if p.real_pulses && self.mnt.mount.link().is_some_and(|l| l.kind == "usb") { p = p.real_length(); }
         if let Some(scale) = self.out.status.optics.scale_arcsec_per_px.filter(|s| *s > 0.0) {
             // a planet's centre is measured far more exactly than the Sun's edge, so its floor is lower (issue #154)
             let floor_arcsec = if self.profile == Profile::Planet { PLANET_DEADBAND_ARCSEC } else { 2.5 };
