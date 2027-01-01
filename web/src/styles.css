@@ -2729,3 +2729,10 @@ h3.grp { margin: .8rem 0 .3rem; font-size: .95rem; }
 
 /* at 320 px the labels are at the 12 px floor and a long word (Cámara, Caméra, Tampon) is a few pixels too wide for its cell: a little tighter, not smaller */
 @media (max-width: 340px) { .tabs button { letter-spacing: -.04em; padding-inline: 0; } .vitals .vl { letter-spacing: -.05em; } }
+
+/* Where to look (#1388): the dial and one sentence on the object card */
+.look { display: flex; align-items: center; gap: .65rem; margin: .5rem 0; padding: .5rem .65rem; border: 1px solid var(--line-soft); border-radius: var(--radius); background: var(--surface); }
+.look-dial { flex: none; color: var(--fg); }
+.look-text { display: grid; gap: .1rem; min-width: 0; }
+.look-text b { font-size: 1rem; font-weight: 750; line-height: 1.25; }
+.look-text span { font-size: var(--font-small); color: var(--muted); line-height: 1.3; }

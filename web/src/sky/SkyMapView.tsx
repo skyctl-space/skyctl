@@ -8,8 +8,9 @@ import { objectCard } from './skyApi'
 import { Covered, fieldRect, layerChanges } from './mapLogic'
 import { MapApi, MapList, MapMarker, MapState, SkyMap } from './SkyMap'
 import { TimeBar } from './TimeBar'
+import { setMapOffset } from './mapTime'
 import { VIEWS, ViewId, viewDefs, viewLayers } from './views'
-import { useSlowMode } from './jitProbe'
+import { detailAttr, useSlowMode } from './jitProbe'
 import { useStarOffset } from './starDensity'
 
 /**
@@ -78,17 +79,24 @@ export interface SkyMapViewProps {
 /** Where the guide explains slow mode (docs/guide/sky.md). */
 export const SLOW_HELP_URL = 'https://github.com/skyctl-space/skyctl/blob/main/docs/guide/sky.md#slow-mode'
 
+/** The lower-detail chip shows once per visit (page load): closed, or shown once, it stays away until the page is loaded again. */
+let detailChipDone = false
+
 export function SkyMapView({ view, status, theme, selectedId, onSelect, covered, layerStore, layersOpen, onLayersOpen, layersSlot, layersInSlot, hideTools, phone, recording, list, markers, onMarker, fieldAngle }: SkyMapViewProps) {
   const profile = VIEWS[view]
   const mapApi = useRef<MapApi | null>(null)
   const [mapState, setMapState] = useState<MapState>('loading')
-  const [timeOffset, setTimeOffset] = useState(0)
+  const [timeOffset, setTimeOffsetState] = useState(0)
+  const setTimeOffset = useCallback((s: number) => { setTimeOffsetState(s); setMapOffset(s) }, [])
+  useEffect(() => () => setMapOffset(0), [])
   const [framed, setFramed] = useState(false)
   const [widthBus] = useState(makeWidthBus)
   const [choice, setChoice] = useState<Record<string, boolean>>(() => layerStore.get())
   const { slow, setting } = useSlowMode()
   const starOffset = useStarOffset()
   const [slowShut, setSlowShut] = useState(false) // the chip is closed for this visit; the mode stays
+  const [lowered, setLowered] = useState(false) // the component lowered how finely it draws (sky-detail)
+  const [detailShut, setDetailShut] = useState(detailChipDone)
   const wasSlow = useRef(false)
   if (slow) wasSlow.current = true
   const slowMode = slow ? 'on' : wasSlow.current ? 'back' : 'off'
@@ -120,12 +128,20 @@ export function SkyMapView({ view, status, theme, selectedId, onSelect, covered,
   return (
     <>
       <SkyMap status={status} theme={theme} selectedId={selectedId} covered={covered} layers={viewLayers(view, choice, slowMode, starOffset)} timeOffset={timeOffset} onFramed={setFramed} apiRef={mapApi}
-        onSuggest={suggest} onState={setMapState} onWidth={widthBus.emit} start={profile.start === 'framing' ? 'framing' : 'selected'} list={profile.planList ? list : null} markers={profile.planList ? markers : null} onMarker={onMarker} fieldAngle={fieldAngle} slow={slow} />
+        onSuggest={suggest} onState={setMapState} onWidth={widthBus.emit} start={profile.start === 'framing' ? 'framing' : 'selected'} list={profile.planList ? list : null} markers={profile.planList ? markers : null} onMarker={onMarker} fieldAngle={fieldAngle} slow={slow}
+        detail={detailAttr(setting)} onDetail={(l) => { setLowered(l); if (l) detailChipDone = true }} />
       {slow && !slowShut && (
         <div className="sky-slow-chip" role="status" data-testid="sky-slow-chip">
           <span>{setting === 'always' ? t('sky.map.slow_chip_chosen') : t('sky.map.slow_chip')}</span>
           <a href={SLOW_HELP_URL} target="_blank" rel="noopener noreferrer">{t('sky.map.slow_help')}</a>
           <button type="button" onClick={() => setSlowShut(true)} aria-label={t('sky.map.slow_close')} data-testid="sky-slow-close">×</button>
+        </div>
+      )}
+      {lowered && !detailShut && !slow && (
+        <div className="sky-slow-chip" role="status" data-testid="sky-detail-chip">
+          <span>{t('sky.map.detail_chip')}</span>
+          <a href={SLOW_HELP_URL} target="_blank" rel="noopener noreferrer">{t('sky.map.detail_why')}</a>
+          <button type="button" onClick={() => setDetailShut(true)} aria-label={t('sky.map.slow_close')} data-testid="sky-detail-close">×</button>
         </div>
       )}
       {profile.waitsChip && recording && <div className="sky-map-chip" role="status" data-testid="sky-map-waits">{t('sky.map.waits_chip')}</div>}

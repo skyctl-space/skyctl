@@ -112,6 +112,10 @@ export function writeSlowSetting(v: SlowSetting) {
   try { if (v === 'auto') localStorage.removeItem(KEY); else localStorage.setItem(KEY, v) } catch { /* kept for this visit only */ }
   window.dispatchEvent(new Event(EVENT))
 }
+/** The component's own `detail` attribute (skyview: "Lowering the detail by itself") for the person's switch: Automatic watches the frames, Always starts lowered, Never never adapts. */
+export function detailAttr(setting: SlowSetting): 'auto' | 'low' | 'off' {
+  return setting === 'always' ? 'low' : setting === 'never' ? 'off' : 'auto'
+}
 /** Whether to draw in slow mode, from the setting and (for Automatic) the probe. */
 export function slowNow(setting: SlowSetting, probed: boolean | null): boolean {
   return setting === 'always' ? true : setting === 'never' ? false : probed === true
