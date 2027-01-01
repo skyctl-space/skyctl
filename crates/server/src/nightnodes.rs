@@ -357,11 +357,18 @@ pub enum Focused {
     Stopped,
 }
 
+/// The width of a sweep where this optical setup has one: twice the Refocus range (the range is steps either side of the focus), which is either the one the person
+/// set or the width the last Find focus measured for the active setup (`FocusRangesStatus`, D2 of the Focus tab review of 2026-12-27). `None` where neither exists: the
+/// sweep then takes a tenth of the focuser's range. A learned range is never wider than the focuser.
+pub(crate) fn learned_span(r: &crate::status::FocusRangesStatus, max_step: u32) -> Option<u32> {
+    (r.refocus_set || r.refocus_learned).then(|| (r.refocus * 2).clamp(50, max_step.max(50)))
+}
+
 /// Runs the star autofocus now (the caller is between frames: nothing exposes) and reports it in the plan's `autofocus`. A failure never ends the
 /// night (the focuser stays where the sweep left it, which `run_loop` puts back at the start on a flat or end-stopped curve); a Stop does.
 pub async fn autofocus(st: &AppState, night: &Night, a: &AutofocusTrigger) -> Focused {
     let req = crate::starfocus::FocusRequest {
-        span: a.span,
+        span: a.span.or_else(|| st.engine.status_now().focuser.as_ref().and_then(|f| learned_span(&f.ranges, f.max_step))),
         points: a.points,
         exposure_s: a.exposure_s,
         then_finer: a.then_finer,
@@ -380,7 +387,10 @@ pub async fn autofocus(st: &AppState, night: &Night, a: &AutofocusTrigger) -> Fo
     if done.phase != "stopped" {
         crate::runtriggers::swept(night, st.storage.config_file(), &st.engine.status_now(), done.best.filter(|_| ok));
     }
-    let m = if ok {
+    // a sweep whose result was no better than where the focuser began went back there: it says so in its own words
+    let m = if ok && done.message_key.as_deref() == Some("night.focus_kept_old") {
+        (done.message.clone(), done.message_key.clone(), done.message_params.clone())
+    } else if ok {
         say(
             "night.autofocus_done",
             &[
@@ -671,6 +681,19 @@ pub async fn select_filter(engine: &Handle, night: &Night, name: &str) -> Result
 
 #[cfg(test)]
 mod tests {
+    use crate::status::FocusRangesStatus;
+
+    /// Gap 5: a plan's sweep takes the width the setup has learned (or the person set), and the tenth of the range only where there is none.
+    #[test]
+    fn a_sweep_takes_the_span_the_setup_learned_and_the_default_only_where_there_is_none() {
+        let r = |refocus, set, learned| FocusRangesStatus { find: 400, find_set: false, refocus, refocus_set: set, refocus_learned: learned };
+        assert_eq!(learned_span(&r(100, false, false), 10_000), None, "the default range is no knowledge: the sweep keeps its own default");
+        assert_eq!(learned_span(&r(120, false, true), 10_000), Some(240), "both sides of the focus");
+        assert_eq!(learned_span(&r(80, true, false), 10_000), Some(160), "the person's own range");
+        assert_eq!(learned_span(&r(200, false, true), 300), Some(300), "never wider than the focuser");
+        assert_eq!(learned_span(&r(10, true, false), 10_000), Some(50), "never narrower than a sweep can use");
+    }
+
     use super::*;
     use crate::night::{PlanRequest, PlanStep};
 

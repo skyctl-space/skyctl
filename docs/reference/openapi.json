@@ -7779,6 +7779,12 @@
             "description": "The first sweep missed the focus on one side and the run went one more sweep toward it.",
             "type": "boolean"
           },
+          "skipped": {
+            "description": "Positions whose pictures had no stars (after one more look) and were left out of the curve.",
+            "format": "uint32",
+            "minimum": 0.0,
+            "type": "integer"
+          },
           "started_unix": {
             "format": "double",
             "type": "number"
@@ -7793,6 +7799,7 @@
           "planned",
           "points",
           "recentred",
+          "skipped",
           "started_unix"
         ],
         "type": "object"

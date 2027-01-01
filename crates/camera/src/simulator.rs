@@ -270,7 +270,7 @@ impl Camera for SimCamera {
 
         // the simulated focuser (when one is open) blurs the picture away from its best position
         let defocus = (self.defocus + self.sky.focus_blur()).min(30.0);
-        let stars = (self.scene == 4).then(|| star_field(off.x, off.y, defocus, level));
+        let stars = (self.scene == 4).then(|| if self.sky.take_starless_frame() { vec![0.02f32 * level.min(1.0) as f32; (W * H) as usize] } else { star_field(off.x, off.y, defocus, level) });
         for y in 0..H {
             for x in 0..W {
                 let signal = if let Some(st) = &stars {
