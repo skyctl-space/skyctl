@@ -56,7 +56,7 @@ export function SkyHome({ recent, status }: { recent: ReactNode; status: Status 
           <button key={k} type="button" role="tab" aria-selected={tab === k} className={tab === k ? 'on' : ''} onClick={() => setTab(k)} data-testid={`sky-tab-${k}`} data-tour={k === 'lists' ? 'sky-lists' : undefined}>{k === 'tonight' ? t('sky.tonight.tab') : k === 'recent' ? t('sky.lists.tab_recent') : k === 'lists' ? t('sky.lists.tab_lists') : t('sky.solar.tab')}</button>
         ))}
       </div>
-      {tab === 'tonight' ? <TonightList tz={status?.server_tz?.name} /> : tab === 'solar' ? <SolarList status={status} /> : tab === 'recent' ? recent : <ListsPane />}
+      {tab === 'tonight' ? <TonightList tz={status?.server_tz?.name} /> : tab === 'solar' ? <SolarList status={status} coming /> : tab === 'recent' ? recent : <ListsPane />}
     </div>
   )
 }
