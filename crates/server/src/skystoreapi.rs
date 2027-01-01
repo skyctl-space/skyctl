@@ -138,6 +138,26 @@ pub async fn object_post(State(st): State<AppState>, h: HeaderMap, body: Bytes) 
     }
 }
 
+/// `POST /api/sky/user-objects/copy` (Manage, issue 1368): another computer's page brings a custom object along with a target it adds to this
+/// computer's night. The same body and limits as `POST /api/sky/user-objects`, no `If-Match`; asking twice makes one object.
+pub async fn object_copy(State(st): State<AppState>, body: Bytes) -> Response {
+    let v = match json_body(&body) {
+        Ok(v) => v,
+        Err(r) => return r,
+    };
+    let inp: ObjectIn = match typed(&v) {
+        Ok(i) => i,
+        Err(r) => return r,
+    };
+    let dropped = store::count_overrides(&v);
+    let r = blocking(&st.opts.sky.store, move |s| (s.copy_object(&inp), objects_doc(s))).await;
+    match r {
+        Some((Ok((o, rev, created)), _)) => etag((if created { StatusCode::CREATED } else { StatusCode::OK }, Json(json!({ "object": o, "rev": rev, "created": created, "dropped": dropped }))).into_response(), rev),
+        Some((Err(e), (doc, rev))) => failed(e, Some((doc, rev))),
+        None => broke(),
+    }
+}
+
 pub async fn object_put(State(st): State<AppState>, Path(uuid): Path<String>, h: HeaderMap, body: Bytes) -> Response {
     let (v, m) = match (json_body(&body), if_match(&h)) {
         (Ok(v), Ok(m)) => (v, m),

@@ -2740,3 +2740,10 @@ h3.grp { margin: .8rem 0 .3rem; font-size: .95rem; }
 .names-chips .chip { background: var(--surface); }
 .names-chips .chip[aria-pressed='true'] { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
 .names-chips select { min-height: 32px; background: var(--raised); border: 1px solid var(--line); border-radius: 6px; }
+
+/* Where to look (#1388): the dial and one sentence on the object card */
+.look { display: flex; align-items: center; gap: .65rem; margin: .5rem 0; padding: .5rem .65rem; border: 1px solid var(--line-soft); border-radius: var(--radius); background: var(--surface); }
+.look-dial { flex: none; color: var(--fg); }
+.look-text { display: grid; gap: .1rem; min-width: 0; }
+.look-text b { font-size: 1rem; font-weight: 750; line-height: 1.25; }
+.look-text span { font-size: var(--font-small); color: var(--muted); line-height: 1.3; }

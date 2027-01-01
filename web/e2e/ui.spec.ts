@@ -36,7 +36,7 @@ const noonSite = () => {
   return { latitude: 20, longitude: (((11 - utcH) * 15 + 180) % 360 + 360) % 360 - 180 }
 }
 
-test('every tab renders without horizontal overflow or console errors', async ({ page }) => {
+test('every tab renders without horizontal overflow or console errors @webkit', async ({ page }) => {
   const errors: string[] = []
   page.on('pageerror', (e) => errors.push(e.message))
   page.on('console', (m) => { if (m.type() === 'error' && !m.text().startsWith('Failed to load resource')) errors.push(m.text()) })
@@ -502,7 +502,7 @@ test('a recording can be paused and resumed, and ended', async ({ page }) => {
   await expect.poll(async () => (await status()).paused, { timeout: 10_000 }).toBe(false)
 })
 
-test('the Record tab is setup only: Pause, Resume and Stop are on the bar, which is there on every tab, and the form is locked while recording', async ({ page }) => {
+test('the Record tab is setup only: Pause, Resume and Stop are on the bar, which is there on every tab, and the form is locked while recording @webkit', async ({ page }) => {
   await page.goto('/')
   const status = async () => (await (await page.request.get('/api/status')).json()).capture
   await expect.poll(async () => (await post(page, '/capture/lanes', { name: 'pz2', cycles: 50, cycle_interval_s: 2, format: 'ser', lanes: [{ name: 'a', exposure_us: 1000, frames: 3 }, { name: 'b', exposure_us: 3000, frames: 3 }] })).ok(), { timeout: 10_000 }).toBe(true)

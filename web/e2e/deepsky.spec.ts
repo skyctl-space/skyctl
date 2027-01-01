@@ -2,7 +2,7 @@ import { expect, Page, test } from '@playwright/test'
 import { openSettings, resetSimulators } from './reset'
 import { overflowing } from './overflow'
 
-// The Deep sky mode, on a server that offers it (SKYCTL_DEEPSKY=1, its own, see playwright.config.ts). Every panel is in its place; most are placeholders.
+// The Deep sky mode, on a server of its own (see playwright.config.ts). Every panel is in its place; most are placeholders.
 const setMode = (page: Page, mode: string) => page.request.put('/api/box', { data: { mode } })
 const boxMode = async (page: Page) => (await (await page.request.get('/api/box')).json()).mode as string
 
@@ -168,7 +168,7 @@ test('the screen follows the box mode, changed in Settings, Box after a question
   expect(await boxMode(page)).toBe('solar')
   const back = await openSettings(page, 'box')
   await back.getByRole('radio', { name: 'Deep sky' }).click()
-  await back.getByTestId('box-mode-change').click()
+  await back.getByTestId('deepsky-beta-ok').click() // the first switch of a computer is asked once (Beta)
   await expect(page.getByTestId('deepsky')).toBeVisible()
   // the solar screen's socket is closed on the way: the connection is not reported as lost
   await expect(page.getByText(/Connection lost/)).toHaveCount(0)
@@ -188,6 +188,10 @@ test('the first-run setup offers Deep sky and the box keeps it, without leaving 
   const wizard = page.getByRole('dialog', { name: 'Set up SkyCtl', exact: true })
   await wizard.getByRole('radio', { name: /Deep sky/ }).click()
   await wizard.getByRole('button', { name: 'Next', exact: true }).click()
+  // Deep sky is Beta: the first choice on a computer is asked once, and nothing is stored before the answer
+  await expect(wizard.getByTestId('deepsky-beta-ask')).toBeVisible()
+  expect(await boxMode(page)).toBe('solar')
+  await wizard.getByTestId('deepsky-beta-ok').click()
   await expect.poll(() => boxMode(page)).toBe('deepsky')
   // the person chose Deep sky in the wizard: the profile follows (a choice made in the setup, not a default the box keeps)
   await expect.poll(async () => (await (await page.request.get('/api/status')).json()).profile).toBe('deep_sky')

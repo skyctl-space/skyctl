@@ -138,6 +138,7 @@
       "matches_camera": "bool",
       "name": "null"
     },
+    "deepsky": "bool",
     "eclipse": "null",
     "error": "null",
     "filter_wheel": {

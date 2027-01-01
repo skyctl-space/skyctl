@@ -119,7 +119,6 @@
   "error.box.clock_invalid": "that time is not plausible",
   "error.box.clock_synchronised": "the clock is synchronised with a time server and is not set by hand",
   "error.box.mode_change_while_recording": "the mode cannot change while a recording is running",
-  "error.box.mode_not_supported_yet": "this mode is not available yet",
   "error.box.mode_unknown": "unknown mode: {mode}",
   "error.box.name_characters": "the name cannot contain a line break, a control or an invisible character",
   "error.box.name_empty": "the name cannot be empty",

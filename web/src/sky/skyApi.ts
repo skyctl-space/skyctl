@@ -25,7 +25,7 @@ export interface SkyObject {
 }
 
 export interface Visibility {
-  now: { alt_deg: number; az_deg: number; above_limit: boolean }
+  now: { alt_deg: number; az_deg: number; above_limit: boolean; look?: { compass: string; fists: number; level: 'below' | 'low' | 'above' | 'overhead' } }
   state: 'crosses' | 'always_above' | 'never_rises'
   limit_deg: number
   rise: number | null
@@ -76,6 +76,8 @@ export const searchObjects = (q: string, signal: AbortSignal) =>
   get<{ objects: SkyObject[] }>(`/objects?q=${encodeURIComponent(q)}&limit=20`, signal)
 
 export const objectCard = (id: string, signal: AbortSignal) => get<ObjectAnswer>(`/objects/${encodeURIComponent(id)}`, signal)
+/** The same card for another moment (Unix seconds): the map's time. */
+export const objectCardAt = (id: string, unix: number, signal: AbortSignal) => get<ObjectAnswer>(`/objects/${encodeURIComponent(id)}?t=${Math.round(unix)}`, signal)
 
 /**
  * The Go to of the sky (`POST /api/mount/goto`, ADR 0070). The page names the object by its id and nothing else: the server resolves it. `check_only` answers what

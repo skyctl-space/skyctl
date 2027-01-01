@@ -42,7 +42,7 @@ Owner's decisions of **2026-12-17**:
 6. **All guide stars lost**: by default keep exposing, tag the frames *unguided*; no pause, skip or park for that reason (a person may choose `wait` or `skip_target` after a number of unguided minutes, 2026-12-21). Unsafe, flip and limit rules are unchanged.
 7. The **focused box reconnects by itself** with backoff, with *Stop retrying*.
 8. **Our own sequencer design is authoritative** (NINA is a source of requirements). Every NINA piece has a place; later ones are drawn as *Coming soon*.
-9. **`SKYCTL_DEEPSKY` only gates the mode** until it ships. The mode is built in its final form and **chosen on first run**.
+9. **`SKYCTL_DEEPSKY` no longer exists** (2026-12-31: Deep sky is on for everyone, labelled Beta, and the first switch is asked once). The mode is built in its final form and **chosen on first run**.
 10. A tablet (landscape) shows **five open panels**, as `DN-B-Tiered-Main` draws (this replaces the cap of four).
 11. **Editing a running sequence applies at once, with undo**, as NINA does: no draft and no *Apply*. The running step is never changed.
 12. **Pause finishes the current frame and keeps guiding.**

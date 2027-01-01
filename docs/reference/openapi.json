@@ -9988,7 +9988,7 @@
         "x-skyctl-role": "device"
       },
       "put": {
-        "description": "Body: `{name?, mode?, setup?: {step}}`, any subset, all or nothing. `name` is 1 to 40 characters (trimmed, no control characters). `mode` is `solar` or `deepsky` (`deepsky` while the computer offers it, else a 400 with the key `error.box.mode_not_supported_yet`); a mode change is a 409 while a recording runs. `setup.step` moves only forward or to `done` (`name`, `mode`, `location`, `done`; `password` and `phone` are reserved). Answers like `GET /api/box`.",
+        "description": "Body: `{name?, mode?, setup?: {step}, deepsky_beta_ack?}`, any subset, all or nothing. `name` is 1 to 40 characters (trimmed, no control characters). `mode` is `solar` or `deepsky` (every computer offers Deep sky, labelled Beta; the page asks once before the first switch and sends `deepsky_beta_ack: true`, which the computer keeps and never takes back); a mode change is a 409 while a recording runs. `setup.step` moves only forward or to `done` (`name`, `mode`, `location`, `done`; `password` and `phone` are reserved). Answers like `GET /api/box`.",
         "operationId": "put_api_box",
         "requestBody": {
           "content": {
@@ -16481,7 +16481,7 @@
     },
     "/api/horizon": {
       "get": {
-        "description": "`{points: [{az_deg, alt_deg, name?}], max_points}`; an empty list when none is set. Used by planning, the sky's visibility, a plan's check and a plan run.",
+        "description": "`{points: [{az_deg, alt_deg, name?}], max_points}`; an empty list when none is set. Used by planning, the sky's visibility, a plan's check and a plan run. A Manage key of another computer's page reads it too (ADR 0093): altitudes by azimuth say whether a target clears the trees; they carry no latitude or longitude.",
         "operationId": "get_api_horizon",
         "responses": {
           "200": {
@@ -22814,6 +22814,50 @@
           }
         },
         "summary": "Add an object of your own (a name and a J2000 position).",
+        "tags": [
+          "settings"
+        ],
+        "x-safety": "settings",
+        "x-skyctl-public": false,
+        "x-skyctl-role": "device"
+      }
+    },
+    "/api/sky/user-objects/copy": {
+      "post": {
+        "description": "For another computer's page that adds a custom object of its person to this computer's night (ADR 0093, issue 1368). Body as for `POST /api/sky/user-objects` (`{name, ra_deg, dec_deg, epoch?, kind?, size_arcmin?, mag?, note?, id?}`), with no `If-Match`: the name and note are cleaned (`clean_text`) as for an import and the limits are the same as for an object made here (names, coordinates, kinds, the count). The `id` is kept when this computer has no object with it; when it has one at the same place (a copy made before) that object is answered and nothing is written (`200`, `created: false`); at another place a new id is made. `201` `{object, rev, created: true, dropped}`. An override field is dropped and counted in `dropped`. A Manage key writes in a burst of 10, then one a second, and every copy is written down in this computer's journal (`remote_write`, `object_copy`). Moves nothing.",
+        "operationId": "post_api_sky_user_objects_copy",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          },
+          "description": "A JSON object; the description of the operation says which fields it takes.",
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "JSON; the description says what it holds."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Refused: the reason is in `error`."
+          }
+        },
+        "summary": "Bring an object of your own from another computer (a Manage key): made if it is not there, the same one if it is.",
         "tags": [
           "settings"
         ],

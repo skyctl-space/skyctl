@@ -364,7 +364,7 @@ pub async fn glance_get(State(st): State<AppState>, Extension(last): Extension<L
     body["name"] = json!(crate::boxinfo::effective_name(&b, id));
     body["version"] = json!(crate::status::build_version());
     // what the computer is for (the same word `hello` says): a solar computer has no night to draw
-    body["mode"] = json!(crate::boxinfo::effective_mode(&b.mode, crate::boxinfo::deepsky_offered()).0);
+    body["mode"] = json!(b.mode);
     body["scope"] = crate::boxinfo::scope(st.storage.config_file(), id);
     body["events"] = json!({ "epoch": st.engine.journal.epoch(), "seq": st.engine.journal.head() });
     body["server_time_unix_ms"] = json!(chrono::Utc::now().timestamp_millis());
