@@ -58,6 +58,7 @@ The owner confirmed ntfy as the default on 2026-12-20. Still to check before the
 
 ## Hardware checks
 
+* **Partly done:** a test alert from the box reached an iPhone within seconds on 2027-01-01 (the owner's report). Still to check: Android, the exact delay with the screen locked, and the look and sound in silent mode.
 * An iPhone and an Android phone: the time from the box's POST to the notification, with the screen locked; how a priority-5 ntfy message and a Pushover emergency message look and sound in silent mode.
 * The box on the owner's phone hotspot, the phone walked out of range and back: the summary arrives once.
 
