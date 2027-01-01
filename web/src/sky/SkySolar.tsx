@@ -7,6 +7,7 @@ import { usePick } from './pick'
 import { objectCard, Visibility } from './skyApi'
 import { formatTime } from '../timeofday'
 import { ComingUp, useEvents } from './ComingUp'
+import { MoonTerminator } from './MoonTerminator'
 import { setMapOffset } from './mapTime'
 import './solar.css'
 
@@ -113,6 +114,7 @@ export function SolarList({ status, coming = false }: { status: Status | null; c
                 <ul className="sky-dots sky-row-meta">{why(b).map((x) => <li key={x}>{x}</li>)}</ul>
                 {b.id === 'moon' && (profile === 'moon' || profile === 'other' || profile === 'deep_sky') ? <MoonLine status={status!} bodies={bodies} /> : null}
               </button>
+              {coming && b.id === 'moon' && <MoonTerminator openByProfile={profile === 'moon'} />}
             </li>
           )
         })}

@@ -2761,3 +2761,22 @@ h3.grp { margin: .8rem 0 .3rem; font-size: .95rem; }
 .mo-day { position: relative; }
 .sky-when-chip { top: calc(3.75rem + var(--sky-cov-t, 0px) + 2.6rem); }
 .sky-solar .cu { margin-top: .75rem; }
+
+/* On the terminator (#1390): under the Moon row of the Sky sheet's Solar system tab */
+.mt { margin: .25rem 0 .5rem; padding: .25rem 0; border-top: 1px solid var(--line-soft); }
+.mt-head { width: 100%; padding: 0 .75rem; margin-bottom: 6px; min-height: var(--hit); display: flex; justify-content: space-between; align-items: center; background: transparent; border-color: var(--line-soft); }
+.mt-body { display: flex; flex-direction: column; gap: 6px; }
+.mt-line, .mt-source { margin: 0; }
+.mt-grid { display: flex; gap: .75rem; align-items: flex-start; flex-wrap: wrap; }
+.mt-disc { flex: none; }
+.mt-dark { fill: var(--surface); stroke: none; }
+.mt-lit { fill: var(--muted); opacity: .85; }
+.mt-rim { fill: none; stroke: var(--line); stroke-width: 1; }
+.mt-mark { fill: var(--bg); stroke: var(--accent); stroke-width: 1.5; }
+.mt-num { fill: var(--fg); font-size: 12px; font-weight: 700; }
+.mt-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; flex: 1 1 14rem; min-width: 0; }
+.mt-list li { display: grid; grid-template-columns: 1.5rem minmax(0, 1fr); gap: .5rem; align-items: start; }
+.mt-n { width: 1.5rem; height: 1.5rem; border-radius: 50%; border: 1.5px solid var(--accent); display: inline-flex; align-items: center; justify-content: center; font-size: var(--font-small); font-weight: 700; }
+.mt-what { display: flex; flex-direction: column; min-width: 0; line-height: 1.25; }
+.mt-what small { color: var(--muted); font-size: var(--font-small); }
+.mt-what .mt-best { color: var(--warn); }
