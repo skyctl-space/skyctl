@@ -34,6 +34,7 @@ test('buttons are 13 px in deep sky, and the solar screen keeps its size', async
   await page.getByTestId('eq-view-list').click()
   expect(await fontSize(page, '.ds [data-testid="eq-row-camera"]')).toBe('13px')
   await put(page, '/box', { mode: 'solar' })
+  await page.evaluate(() => localStorage.setItem('rf-ui-size', 'gloves')) // the solar sheet at Gloves, its own size (the deep-sky projects are Automatic)
   await page.goto('/')
   await expect(page.getByTestId('deepsky')).toHaveCount(0)
   // the solar sheet is not touched: a plain button there is still 0.95rem

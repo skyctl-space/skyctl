@@ -1,5 +1,6 @@
 import { expect, Page, test } from '@playwright/test'
 import { resetSimulators } from './reset'
+import { glovesFor } from './gloves'
 
 // The first-run wizard (ADR 0060 to 0063): a Modal that opens on a box whose setup is not done, resumes from the step kept on the box, can be skipped
 // everywhere, and never shows on a box that is done. The state of the box is put back with the test route (the real route never moves backward).
@@ -25,10 +26,23 @@ test.afterEach(async ({ page }) => { await setStep(page, 'done'); await put(page
 
 test('a new box opens the wizard at the welcome screen and walks name, mode and place to the end', async ({ page }) => {
   await page.goto('/')
+  // the suite is Gloves (e2e/gloves.ts); a new device has no size stored: Automatic
+  await page.evaluate(() => localStorage.removeItem('rf-ui-size'))
+  await page.reload()
   await expect(wizard(page)).toBeVisible()
   await expect(page.getByTestId('setup-welcome')).toContainText('Welcome to SkyCtl')
   await expect(page.getByTestId('setup-welcome')).toContainText('This computer is new')
   await page.getByRole('button', { name: 'Start setup' }).click()
+  // the size of the controls, for this device: Automatic is preselected, a choice changes the whole sheet at once and is kept on this device only
+  await expect(page.getByTestId('setup-size')).toBeVisible()
+  await expect(page.getByRole('radio', { name: 'Automatic' })).toBeChecked()
+  await expect(page.getByTestId('size-preview')).toBeVisible()
+  await page.getByRole('radio', { name: 'Compact' }).click()
+  await expect(page.locator('html')).toHaveAttribute('data-size', 'compact')
+  expect(await page.evaluate(() => localStorage.getItem('rf-ui-size'))).toBe('compact')
+  await page.getByRole('radio', { name: 'Gloves' }).click() // the rest of the suite is Gloves
+  await expect(page.locator('html')).toHaveAttribute('data-size', 'gloves')
+  await page.getByRole('button', { name: 'Next', exact: true }).click()
 
   // the name: empty greys Next with its reason
   const name = page.getByLabel('Name', { exact: true })
@@ -88,7 +102,7 @@ test('it resumes at the step kept on the box, after a reload and on another devi
   await expect(page.getByTestId('setup-mode')).toBeVisible()
   await page.reload()
   await expect(page.getByTestId('setup-mode')).toBeVisible()
-  const other = await browser.newContext({ baseURL: new URL(page.url()).origin, locale: 'en-US' })
+  const other = await browser.newContext({ baseURL: new URL(page.url()).origin, locale: 'en-US', storageState: glovesFor(page.url()) })
   const p2 = await other.newPage()
   await p2.goto('/')
   await expect(p2.getByTestId('setup-mode')).toBeVisible()

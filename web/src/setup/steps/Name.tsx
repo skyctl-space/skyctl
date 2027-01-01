@@ -96,7 +96,7 @@ export function Name({ status, box, save, go, progress, rerun }: StepProps) {
       </div>
       <div className="modal-foot">
         <div className="btnrow">
-          {!rerun && <button type="button" onClick={() => go('welcome')}>{t('setup.back')}</button>}
+          {!rerun && <button type="button" onClick={() => go('size')}>{t('setup.back')}</button>}
           <span className="grow" />
           <button type="button" className="primary" data-tour="setup-next" disabled={busy || empty || !!moving} aria-describedby={empty ? `${nameId}-why` : undefined} onClick={next}>{t('setup.next')}</button>
         </div>
