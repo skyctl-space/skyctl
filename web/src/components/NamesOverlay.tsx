@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { api, Status } from '../api'
 import { t } from '../i18n'
+import { formatTime } from '../timeofday'
 
 /**
  * Names on the picture (docs/project/live-overlay-design-2026-12-31.md): Jupiter's moons named over the live picture. A DISPLAY layer like the Sun outline:
@@ -134,7 +135,7 @@ export function NamesSvg({ status, ans, W, H }: { status: Status | null; ans: Ov
   )
 }
 
-const hhmm = (unix: number) => new Date(unix * 1000).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+const hhmm = (unix: number) => formatTime(new Date(unix * 1000))
 
 /** The chips on the picture: only what needs saying (ADR 0022). When all is well there are none: the names are the state. */
 export function NamesChips({ ans, mirrored, setMirrored, pick, setPick }: { ans: OverlayAnswer | null; mirrored: boolean; setMirrored: (m: boolean) => void; pick: string; setPick: (b: string) => void }) {
