@@ -259,6 +259,9 @@ The words the app uses, in the same wording as the **i** bubbles in the app (the
 **SER**
 :   A raw video format for astronomy. It stores every frame untouched, so stacking software can use the original data.
 
+**SQM (sky darkness)**
+:   A sky quality meter's reading in magnitudes per square arcsecond: about 18 under a city, 19.5 in a suburb, 21 in the country and over 21.5 under a dark sky. Settings, Site and clock takes it, or a level you can judge by eye, so Tonight ranks faint objects lower under a bright sky.
+
 **Stack quality**
 :   A 0 to 100 grade of a finished stack against the other stacks in its folder: Dark or Dim (much darker, from cloud or a shadow), Soft (blurrier), Noisy or Patchy (squares of different brightness). Files can sort by it and pick the poor ones to delete.
 

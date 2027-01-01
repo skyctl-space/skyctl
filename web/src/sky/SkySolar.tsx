@@ -6,6 +6,9 @@ import { separation } from '../components/GotoCard'
 import { usePick } from './pick'
 import { objectCard, Visibility } from './skyApi'
 import { formatTime } from '../timeofday'
+import { ComingUp, useEvents } from './ComingUp'
+import { MoonTerminator } from './MoonTerminator'
+import { setMapOffset } from './mapTime'
 import './solar.css'
 
 /**
@@ -77,9 +80,11 @@ function MoonLine({ status, bodies }: { status: Status; bodies: Body[] }) {
   return parts.length ? <ul className="sky-dots sky-row-meta" data-testid="sky-moon-line">{parts.map((x) => <li key={x}>{x}</li>)}</ul> : null
 }
 
-export function SolarList({ status }: { status: Status | null }) {
+/** `coming`: the Sky sheet adds Coming up under the bodies (its tap moves the map of the sheet; the deep-sky search pop-over has its own, in the night picker). */
+export function SolarList({ status, coming = false }: { status: Status | null; coming?: boolean }) {
   const pick = usePick()
   const profile = profileOf(status)
+  const events = useEvents()
   const bodies = allBodies(status)
   if (!bodies.length) return <div className="needs sky-note" role="note" data-testid="sky-solar-nosite"><p>{t('sky.solar.no_site')}</p></div>
   const sun = bodies.find((b) => b.id === 'sun')
@@ -109,10 +114,12 @@ export function SolarList({ status }: { status: Status | null }) {
                 <ul className="sky-dots sky-row-meta">{why(b).map((x) => <li key={x}>{x}</li>)}</ul>
                 {b.id === 'moon' && (profile === 'moon' || profile === 'other' || profile === 'deep_sky') ? <MoonLine status={status!} bodies={bodies} /> : null}
               </button>
+              {coming && b.id === 'moon' && <MoonTerminator openByProfile={profile === 'moon'} />}
             </li>
           )
         })}
       </ul>
+      {coming && <ComingUp onMap events={events} profile={profile} tz={status?.server_tz?.name} onPick={(r) => setMapOffset(r.t - Math.floor(Date.now() / 1000), r.title)} />}
     </div>
   )
 }

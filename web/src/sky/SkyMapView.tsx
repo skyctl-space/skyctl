@@ -7,8 +7,9 @@ import { LayersSheet } from './Layers'
 import { objectCard } from './skyApi'
 import { Covered, fieldRect, layerChanges } from './mapLogic'
 import { MapApi, MapList, MapMarker, MapState, SkyMap } from './SkyMap'
-import { TimeBar } from './TimeBar'
-import { setMapOffset } from './mapTime'
+import { SkyStrip, type StripMode } from './SkyStrip'
+import { isSun, profileOf } from '../profile'
+import { setMapOffset, useMapLabel, useMapOffset } from './mapTime'
 import { VIEWS, ViewId, viewDefs, viewLayers } from './views'
 import { detailAttr, useSlowMode } from './jitProbe'
 import { useStarOffset } from './starDensity'
@@ -86,8 +87,9 @@ export function SkyMapView({ view, status, theme, selectedId, onSelect, covered,
   const profile = VIEWS[view]
   const mapApi = useRef<MapApi | null>(null)
   const [mapState, setMapState] = useState<MapState>('loading')
-  const [timeOffset, setTimeOffsetState] = useState(0)
-  const setTimeOffset = useCallback((s: number) => { setTimeOffsetState(s); setMapOffset(s) }, [])
+  const timeOffset = useMapOffset() // one store: the strip, Coming up and the object card all move and read the map's time
+  const mapWhy = useMapLabel()
+  const setTimeOffset = useCallback((s: number) => setMapOffset(s), [])
   useEffect(() => () => setMapOffset(0), [])
   const [framed, setFramed] = useState(false)
   const [widthBus] = useState(makeWidthBus)
@@ -100,6 +102,7 @@ export function SkyMapView({ view, status, theme, selectedId, onSelect, covered,
   const wasSlow = useRef(false)
   if (slow) wasSlow.current = true
   const slowMode = slow ? 'on' : wasSlow.current ? 'back' : 'off'
+  const stripMode: StripMode = view !== 'sheet' ? 'deep' : isSun(profileOf(status)) ? 'sun' : 'night'
   const hasField = !!fieldRect(status)
   const actions = !(phone && profile.readOnlyOnPhone)
 
@@ -144,6 +147,12 @@ export function SkyMapView({ view, status, theme, selectedId, onSelect, covered,
           <button type="button" onClick={() => setDetailShut(true)} aria-label={t('sky.map.slow_close')} data-testid="sky-detail-close">×</button>
         </div>
       )}
+      {mapWhy && timeOffset !== 0 && (
+        <div className="sky-slow-chip sky-when-chip" role="status" data-testid="sky-when-chip">
+          <span>{t('coming.chip', { what: mapWhy })}</span>
+          <button type="button" className="sky-when-back" onClick={() => setMapOffset(0)} data-testid="sky-when-back">{t('coming.back')}</button>
+        </div>
+      )}
       {profile.waitsChip && recording && <div className="sky-map-chip" role="status" data-testid="sky-map-waits">{t('sky.map.waits_chip')}</div>}
       {!hideTools && (
         <div className="sky-tools" data-testid="sky-tools" data-view={view}>
@@ -154,7 +163,7 @@ export function SkyMapView({ view, status, theme, selectedId, onSelect, covered,
             </button>
             <Term id="sky-layers"><></></Term>
           </div>
-          {mapState === 'ready' && profile.timeBar && <TimeBar nowMs={status?.server_time_unix_ms} offsetOf={(p) => mapApi.current?.scrubOffset(p) ?? p * 3 * 86400} onOffset={setTimeOffset} />}
+          {mapState === 'ready' && profile.timeBar && <SkyStrip mode={stripMode} status={status} selectedId={selectedId} onOffset={setTimeOffset} />}
           {mapState === 'ready' && (
             <div className="sky-tools-right">
               <SkyWidth bus={widthBus} />

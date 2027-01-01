@@ -8,6 +8,7 @@ import { formatDm, parseCoord } from '../coords'
 import { hopUrl, pageReachable } from '../location'
 import type { StepProps } from '../types'
 import { onDesktop, onMac } from '../../platform'
+import { SkyDarkness } from '../../boxsettings/SkyDarkness'
 
 /** What the phone's own clock says the time zone is (null where the browser does not say). */
 export const phoneZone = (): string | null => { try { return Intl.DateTimeFormat().resolvedOptions().timeZone || null } catch { return null } }
@@ -190,6 +191,7 @@ export function Place({ status, rerun, save, go, progress, ret, onRetDone }: Ste
         <h4 className="wiz-sub">{t('setup.way_later')}</h4>
         <p className="hint-text">{t('setup.way_later_hint')}</p>
         <p className="hint-text">{t('setup.privacy')}</p>
+        {site && <div data-testid="setup-darkness"><SkyDarkness compact /><p className="hint-text">{t('setup.sky_darkness_optional')}</p></div>}
         <TimeLines status={status} />
         <ErrorLine error={err} />
       </div>
