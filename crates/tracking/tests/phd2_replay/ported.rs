@@ -1,7 +1,7 @@
 //! The ported algorithms (`skyctl_tracking::phd2::algo`) as an axis law for the replay: guider `phd2` in the expectations.
 
 use crate::replay::AxisLaw;
-use skyctl_tracking::phd2::algo::{AxisAlgorithm, Hysteresis, Identity, ResistSwitch};
+use skyctl_tracking::phd2::algo::{AxisAlgorithm, Hysteresis, Identity, LowPass, LowPass2, ResistSwitch};
 use skyctl_tracking::phd2::log::AlgoKind;
 
 pub struct Ported(Box<dyn AxisAlgorithm>);
@@ -23,6 +23,18 @@ impl Ported {
                 a.set_param("fastSwitch", if *fast_switch { 1.0 } else { 0.0 });
                 Some(Ported(Box::new(a)))
             }
+            AlgoKind::LowPass { slope_weight, min_move } => {
+                let mut a = LowPass::new();
+                a.set_param("minMove", *min_move);
+                a.set_param("slopeWeight", *slope_weight);
+                Some(Ported(Box::new(a)))
+            }
+            AlgoKind::LowPass2 { aggressiveness, min_move } => {
+                let mut a = LowPass2::new();
+                a.set_param("minMove", *min_move);
+                a.set_param("aggressiveness", *aggressiveness);
+                Some(Ported(Box::new(a)))
+            }
             AlgoKind::Identity => Some(Ported(Box::new(Identity))),
             AlgoKind::Unsupported(_) => None,
         }
@@ -41,6 +53,8 @@ impl AxisLaw for Ported {
             "aggression" => "aggression",
             "hysteresis" => "hysteresis",
             "minimum move" => "minMove",
+            "slope weight" => "slopeWeight",
+            "aggressiveness" => "aggressiveness",
             _ => return,
         };
         self.0.set_param(name, value);

@@ -81,7 +81,7 @@ the stateful algorithms, so it is removed. Changed digests: `loop-hysteresis` (1
 every boundary vector, every `misc-*` vector of 1.1.
 ## The lockstep world (PR 1.4)
 
-`world.cpp` builds a second program, `.cache/phd2-world`, that runs PHD2's Identity, Hysteresis and Resist Switch in a small pixel-space mount
+`world.cpp` builds a second program, `.cache/phd2-world`, that runs PHD2's Identity, Hysteresis, Resist Switch (and, from stage 2.2, Low-pass and Low-pass 2 on both axes) in a small pixel-space mount
 model (an error per axis, PHD2's own output stage `Mount::MoveOffset` / `Scope::MoveAxis` from 1.1b for the pulse length, a dead band, a flip, a mount that ignores short pulses). The Rust test
 `crates/tracking/tests/phd2_closed_loop.rs` writes the 60 scenarios (every disturbance and noise value is in the text), and `world.sh` checks
 that PHD2's traces and the Rust world's agree to the last bit (Identity) and that today's guider differs where it should; `world.sh --update`

@@ -11,7 +11,7 @@
 //!   (the outputs of PHD2 in the head are fed back, as they were) and, with PHD2's Identity algorithm (a pass-through, so it needs
 //!   no PHD2 output), against all 200 full-length digests.
 //! * A `Candidate` is an implementation of one algorithm. A candidate with `exact = true` must match PHD2 bit for bit: a broken
-//!   digest fails. `ported` (the algorithms of `skyctl_tracking::phd2::algo`: Identity, Hysteresis, Resist Switch) is exact; the
+//!   digest fails. `ported` (the algorithms of `skyctl_tracking::phd2::algo`: Identity, Hysteresis, Resist Switch, Low-pass, Low-pass 2) is exact; the
 //!   frozen `legacy` law runs in REPORT mode: it writes agreement numbers to `target/phd2/report.json` and asserts nothing. Stage 3 adds the
 //!   other algorithms' exact candidates as they land.
 
@@ -21,7 +21,7 @@ use std::io::Read;
 use std::path::{Path, PathBuf};
 
 use sha2::{Digest, Sha256};
-use skyctl_tracking::phd2::algo::{AxisAlgorithm, Hysteresis, Identity, ResistSwitch};
+use skyctl_tracking::phd2::algo::{AxisAlgorithm, Hysteresis, Identity, LowPass, LowPass2, ResistSwitch};
 use skyctl_tracking::phd2::mutant::Mutant;
 
 /// The star guider's axis law before stage 2, frozen (test code shared with the closed-loop test and the replay): the report candidate `legacy`.
@@ -318,7 +318,8 @@ impl Candidate for Legacy {
 }
 
 /// The ported algorithm (`skyctl_tracking::phd2::algo`), driven as the harness drives PHD2's: parameters by name, `reset`, one `result` per input.
-/// `state` is the column of the vector: Hysteresis `m_lastMove` (`%.17g`), Resist Switch `m_currentSide`, Identity none.
+/// `state` is the column of the vector: Hysteresis `m_lastMove` (`%.17g`), Resist Switch `m_currentSide`, LowPass the window's count, LowPass2 the
+/// count and `m_rejects`, Identity none.
 struct Ported {
     a: Box<dyn AxisAlgorithm>,
     kind: &'static str,
@@ -328,6 +329,8 @@ impl Ported {
         let (a, kind): (Box<dyn AxisAlgorithm>, &'static str) = match algo {
             "hysteresis" => (Box::new(Hysteresis::new()), "hysteresis"),
             "resistswitch" => (Box::new(ResistSwitch::new()), "resistswitch"),
+            "lowpass" => (Box::new(LowPass::new()), "lowpass"),
+            "lowpass2" => (Box::new(LowPass2::new()), "lowpass2"),
             _ => (Box::new(Identity), "identity"),
         };
         let mut p = Ported { a, kind };
@@ -350,6 +353,8 @@ impl Candidate for Ported {
         match self.kind {
             "hysteresis" => g17(t.last_move.unwrap_or(0.0)),
             "resistswitch" => t.side.unwrap_or(0).to_string(),
+            "lowpass" => t.window.unwrap_or(0).to_string(),
+            "lowpass2" => format!("{} {}", t.window.unwrap_or(0), t.rejects.unwrap_or(0)),
             _ => String::new(),
         }
     }
@@ -379,7 +384,7 @@ fn candidates(algo: &str) -> Vec<Entry> {
         v.push(Entry { name: "pass-through", exact: true, make: |_| Box::new(PassThrough) });
     }
     // the ported algorithms (stage 2): exact, or the digest fails
-    if matches!(algo, "identity" | "hysteresis" | "resistswitch") {
+    if matches!(algo, "identity" | "hysteresis" | "resistswitch" | "lowpass" | "lowpass2") {
         v.push(Entry { name: "ported", exact: true, make: |a| Box::new(Ported::new(a, None)) });
     }
     v
@@ -689,7 +694,7 @@ fn vectors_noticing(m: Mutant, p: &Params, files: &BTreeMap<String, String>, out
     let mut n = 0;
     for (name, text) in files {
         let algo = boundary_algo_of(name);
-        if !matches!(algo, "hysteresis" | "resistswitch") {
+        if !matches!(algo, "hysteresis" | "resistswitch" | "lowpass" | "lowpass2") {
             continue;
         }
         let mut c = Ported::new(algo, Some(m));
@@ -702,7 +707,7 @@ fn vectors_noticing(m: Mutant, p: &Params, files: &BTreeMap<String, String>, out
     n += output_replay::check_output_vectors(outputs, &p.sets, Some(m)).len();
     if n == 0 {
         let dg = digests(platform_zfilter_file());
-        for algo in ["hysteresis", "resistswitch"] {
+        for algo in ["hysteresis", "resistswitch", "lowpass", "lowpass2"] {
             for s in 0..p.scenarios {
                 let set = &p.sets[algo][s % 8];
                 let mut c = Ported::new(algo, Some(m));
@@ -718,14 +723,14 @@ fn vectors_noticing(m: Mutant, p: &Params, files: &BTreeMap<String, String>, out
     n
 }
 
-/// Plan section 5: the ten boundary mutants (`>` for `>=` at each threshold, `round` for `floor(x + 0.5)`, four alerts for five). Each one, planted
+/// Plan section 5: the sixteen boundary mutants (`>` for `>=` at each threshold, `round` for `floor(x + 0.5)`, four alerts for five, and stage 2.2's six for Low-pass and Low-pass 2). Each one, planted
 /// in the port, must make at least one golden vector fail; without one the port passes everything.
 #[test]
 fn every_boundary_mutant_is_caught_by_at_least_one_vector() {
     let p = load_params();
     let files = boundary_files();
     let outputs = output_files();
-    assert_eq!(Mutant::ALL.len(), 10);
+    assert_eq!(Mutant::ALL.len(), 16);
     let mut missed = vec![];
     for m in Mutant::ALL {
         let n = vectors_noticing(m, &p, &files, &outputs);

@@ -159,6 +159,8 @@ pub fn replay_axis(log: &ImportedLog, axis: Axis, make: Make, policy: Policy) ->
         let algo_name = match &kind {
             AlgoKind::Hysteresis { .. } => "hysteresis",
             AlgoKind::ResistSwitch { .. } => "resist switch",
+            AlgoKind::LowPass { .. } => "lowpass",
+            AlgoKind::LowPass2 { .. } => "lowpass2",
             _ => "",
         };
         let mut since_change = 99usize;

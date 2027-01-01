@@ -21,6 +21,18 @@ pub enum Mutant {
     CompellingLe,
     /// Resist Switch: `|newest| <= |oldest|` ("not getting worse") becomes `<`.
     NotWorseLt,
+    /// Low-pass: `|input| < minMove` becomes `<=`.
+    LowPassMinMoveLe,
+    /// Low-pass: the window starts with nine zeros instead of ten.
+    LowPassWindowNine,
+    /// Low-pass 2: `|input| < minMove` becomes `<=`.
+    LowPass2MinMoveLe,
+    /// Low-pass 2: the outlier test `|input| > 4 x minMove` becomes `>=`.
+    LowPass2OutlierGe,
+    /// Low-pass 2: the fit needs 5 entries instead of 4 (`numpts < 4` becomes `< 5`).
+    LowPass2FiveValues,
+    /// Low-pass 2: the history is cleared at the third reject in a row instead of the fourth (`> 3` becomes `>= 3`).
+    LowPass2RejectsGe,
     /// Output stage: `floor(x + 0.5)` becomes Rust's `round` (half away from zero).
     RoundInsteadOfFloor,
     /// Output stage: the cap `duration > max` becomes `>=`.
@@ -31,7 +43,7 @@ pub enum Mutant {
 
 impl Mutant {
     /// Every mutant of this stage (plan section 5).
-    pub const ALL: [Mutant; 10] = [
+    pub const ALL: [Mutant; 16] = [
         Mutant::HysteresisMinMoveLe,
         Mutant::ResistMinMoveLe,
         Mutant::FastSwitchFactor,
@@ -39,6 +51,12 @@ impl Mutant {
         Mutant::HistoryMinMoveGe,
         Mutant::CompellingLe,
         Mutant::NotWorseLt,
+        Mutant::LowPassMinMoveLe,
+        Mutant::LowPassWindowNine,
+        Mutant::LowPass2MinMoveLe,
+        Mutant::LowPass2OutlierGe,
+        Mutant::LowPass2FiveValues,
+        Mutant::LowPass2RejectsGe,
         Mutant::RoundInsteadOfFloor,
         Mutant::CapGe,
         Mutant::LimitCountFour,
