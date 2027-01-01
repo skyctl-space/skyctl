@@ -199,7 +199,7 @@ export interface Status {
   remote_run?: { origin: string; action: 'start' | 'resume'; at_unix: number }
   /** The software version (a local build adds its commit): shown in the corner of the status bar. */
   version?: string
-  site?: { latitude: number; longitude: number } | null
+  site?: { latitude: number; longitude: number; /** World Magnetic Model, degrees, magnetic north east of true north positive; null outside the model's years */ magnetic_declination_deg?: number | null } | null
   sky_targets?: { id: string; name: string; altitude_deg: number; azimuth_deg: number; ra_hours: number; dec_deg: number }[]
   /** In an eclipse: the Moon's disc against the Sun's, in picture pixels (`predicted`: carried on from earlier frames, as in totality). */
   /** What we believe about an eclipse and why: the ephemeris (when the site is set) and the picture. */

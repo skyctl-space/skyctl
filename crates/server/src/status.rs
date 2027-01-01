@@ -1026,6 +1026,9 @@ pub struct StartupStatus {
 pub struct SiteStatus {
     pub latitude: f64,
     pub longitude: f64,
+    /// The magnetic declination here and now from the World Magnetic Model (degrees, magnetic north east of true north positive), rounded to a tenth; computed on the
+    /// box from the site, nothing is sent out. Information for a rough polar alignment with a compass; `null` outside the model's years. Never drives the mount.
+    pub magnetic_declination_deg: Option<f64>,
 }
 
 /// Where the Sun is in the sky now, for the saved site (shown next to Go to Sun).

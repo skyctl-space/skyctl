@@ -4,6 +4,7 @@ import { api, KeyedNote, PolarErr, PolarRunStatus, PolarSaved, PolarSavedResult,
 import { ErrorLine, useAction } from './ui'
 import { t, tr } from '../i18n'
 import { PolarBullseye } from './PolarBullseye'
+import { MagneticNote } from './MagneticNote'
 import { NumberField } from '../deepsky/capture/NumberField'
 import { formatTime } from '../timeofday'
 
@@ -281,6 +282,7 @@ function Start({ status }: { status: Status }) {
   return (
     <div data-testid="polar-start">
       <p className="hint-text">{t('polarrun.how')}</p>
+      <MagneticNote status={status} testId="polar-magnetic" />
       {saved && <Saved saved={saved} nowS={nowS} />}
       <div className="btnrow tight" role="group" aria-label={t('polarrun.who_turns')}>
         <button type="button" className={`grow${mode === 'box' ? ' on' : ''}`} aria-pressed={mode === 'box'} disabled={asking} onClick={() => setMode('box')}>{t('polarrun.who_box')}</button>
