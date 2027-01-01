@@ -10,3 +10,8 @@ skyctl-core = { workspace = true, default-features = false }
 serde.workspace = true
 schemars.workspace = true
 thiserror.workspace = true
+
+[dev-dependencies]
+# the PHD2 golden runner (tests/phd2_golden.rs): SHA-256 of the vectors, and the boundary vectors are stored gzipped
+sha2 = "0.10"
+flate2 = "1"

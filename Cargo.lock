@@ -2652,8 +2652,10 @@ dependencies = [
 name = "skyctl-tracking"
 version = "1.0.0-beta9"
 dependencies = [
+ "flate2",
  "schemars",
  "serde",
+ "sha2",
  "skyctl-core",
  "thiserror 1.0.69",
 ]

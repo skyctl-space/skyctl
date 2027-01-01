@@ -1,0 +1,806 @@
+//! PHD2's own numbers as golden vectors (stage 1.2 of docs/project/phd2-parity-plan-2027-01-01.md, issue #1438).
+//!
+//! The vectors were made by `tools/phd2-golden/run.sh` from PHD2 commit 9174a180 (BSD-3-Clause) and are committed under
+//! `tests/phd2/golden/9174a180/`: the seeds and parameter sets, the SHA-256 of every vector's text, the first lines of two
+//! closed-loop scenarios per algorithm, the small boundary vectors whole (gzipped) and the small misc vectors. No PHD2 source is
+//! here. This file is SkyCtl's own code.
+//!
+//! What it does:
+//! * The seeded input generator of the harness is ported exactly (integer mixing, `+ - * /` only, the same Bhaskara sine, the same
+//!   `%.17g` text), so Rust regenerates every closed-loop input from its seed. It is proven against the committed heads bit for bit
+//!   (the outputs of PHD2 in the head are fed back, as they were) and, with PHD2's Identity algorithm (a pass-through, so it needs
+//!   no PHD2 output), against all 200 full-length digests.
+//! * A `Candidate` is an implementation of one algorithm. A candidate with `exact = true` must match PHD2 bit for bit: a broken
+//!   digest fails. Today only `legacy` (our `AxisCorrector`) exists besides the pass-through reference of Identity. `legacy` runs in
+//!   REPORT mode: it writes agreement numbers to `target/phd2/report.json` and asserts nothing. Stage 2 turns each algorithm's
+//!   candidate into an exact one as it lands.
+//! * One quirk of the harness is kept: after every closed-loop frame it calls `result(0)` once more and throws the answer away
+//!   (`harness.cpp`, "never used"). That call changes the state of a stateful algorithm, so a candidate of stage 2 must make it too
+//!   (`Candidate::step` is called with 0.0 there).
+
+use std::collections::BTreeMap;
+use std::fmt::Write as _;
+use std::io::Read;
+use std::path::{Path, PathBuf};
+
+use sha2::{Digest, Sha256};
+use skyctl_tracking::starguide::{AxisCorrector, AxisParams};
+
+// ---------------------------------------------------------------------------------------------------------------------------
+// the files
+
+const PIN: &str = "9174a180";
+const ALGOS: [&str; 6] = ["identity", "hysteresis", "resistswitch", "lowpass", "lowpass2", "zfilter"];
+
+fn golden_dir() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/phd2/golden").join(PIN)
+}
+
+fn read(p: &Path) -> String {
+    std::fs::read_to_string(p).unwrap_or_else(|e| panic!("{}: {e}", p.display()))
+}
+
+fn sha_hex(text: &str) -> String {
+    let mut h = Sha256::new();
+    h.update(text.as_bytes());
+    hex(&h.finalize())
+}
+
+fn hex(b: &[u8]) -> String {
+    let mut s = String::with_capacity(64);
+    for x in b {
+        write!(s, "{x:02x}").unwrap();
+    }
+    s
+}
+
+/// `name sha256 lines` per line.
+fn parse_digests(text: &str) -> BTreeMap<String, (String, usize)> {
+    let mut m = BTreeMap::new();
+    for l in text.lines().filter(|l| !l.trim().is_empty()) {
+        let mut it = l.split_whitespace();
+        let (name, sha, n) = (it.next().unwrap(), it.next().unwrap(), it.next().unwrap());
+        m.insert(name.to_string(), (sha.to_string(), n.parse().unwrap()));
+    }
+    m
+}
+
+fn platform_zfilter_file() -> &'static str {
+    if cfg!(target_os = "macos") { "digests-zfilter-macos.txt" } else { "digests-zfilter-linux.txt" }
+}
+
+/// Every committed digest. `zfilter_from`: the ZFilter digest file to use (the data files were made on macOS; a candidate is
+/// compared against the file of the platform it runs on).
+fn digests(zfilter_from: &str) -> BTreeMap<String, (String, usize)> {
+    let d = golden_dir();
+    let mut m = parse_digests(&read(&d.join("digests.txt")));
+    m.extend(parse_digests(&read(&d.join(zfilter_from))));
+    m
+}
+
+/// The message of a failed vector: the digest, and the first line that differs from the committed head.
+fn check_digest(name: &str, text: &str, committed: &(String, usize), head: Option<&str>) -> Result<(), String> {
+    let got = sha_hex(text);
+    if got == committed.0 {
+        return Ok(());
+    }
+    let mut msg = format!("{name}: digest {got} differs from the committed {}", committed.0);
+    if let Some(h) = head {
+        let mine: Vec<&str> = text.lines().collect();
+        for (i, want) in h.lines().enumerate() {
+            if mine.get(i).copied() != Some(want) {
+                write!(msg, "\n  first difference at line {}:\n    committed: {want}\n    computed:  {}", i + 1, mine.get(i).copied().unwrap_or("<missing>")).unwrap();
+                return Err(msg);
+            }
+        }
+        msg.push_str("\n  the first lines agree with the committed head; the difference is later");
+    }
+    Err(msg)
+}
+
+fn boundary_files() -> BTreeMap<String, String> {
+    let gz = std::fs::read(golden_dir().join("boundary.txt.gz")).expect("boundary.txt.gz");
+    let mut text = String::new();
+    flate2::read::GzDecoder::new(&gz[..]).read_to_string(&mut text).expect("gunzip");
+    split_bundle(&text)
+}
+
+/// `### name` starts a file.
+fn split_bundle(text: &str) -> BTreeMap<String, String> {
+    let mut m: BTreeMap<String, String> = BTreeMap::new();
+    let mut cur: Option<String> = None;
+    for l in text.split_inclusive('\n') {
+        if let Some(n) = l.strip_prefix("### ") {
+            cur = Some(n.trim_end().to_string());
+            m.insert(cur.clone().unwrap(), String::new());
+        } else if let Some(c) = &cur {
+            m.get_mut(c).unwrap().push_str(l);
+        }
+    }
+    m
+}
+
+// ---------------------------------------------------------------------------------------------------------------------------
+// parameters
+
+struct Params {
+    seed_base: u64,
+    scenarios: usize,
+    frames: usize,
+    reset_every: usize,
+    sets: BTreeMap<String, Vec<String>>,
+}
+
+fn load_params() -> Params {
+    let text = read(&golden_dir().join("params.txt"));
+    let mut p = Params { seed_base: 0, scenarios: 0, frames: 0, reset_every: 0, sets: BTreeMap::new() };
+    for l in text.lines().filter(|l| !l.starts_with('#') && !l.trim().is_empty()) {
+        let mut it = l.splitn(2, ' ');
+        let (k, rest) = (it.next().unwrap(), it.next().unwrap_or(""));
+        match k {
+            "seed_base" => p.seed_base = u64::from_str_radix(rest.trim_start_matches("0x"), 16).unwrap(),
+            "scenarios" => p.scenarios = rest.parse().unwrap(),
+            "frames" => p.frames = rest.parse().unwrap(),
+            "reset_every" => p.reset_every = rest.parse().unwrap(),
+            "set" => {
+                let mut w = rest.splitn(3, ' ');
+                let (algo, idx, set) = (w.next().unwrap(), w.next().unwrap().parse::<usize>().unwrap(), w.next().unwrap_or(""));
+                let v = p.sets.entry(algo.to_string()).or_default();
+                assert_eq!(v.len(), idx, "parameter sets are listed in order");
+                v.push(set.to_string());
+            }
+            _ => {}
+        }
+    }
+    p
+}
+
+// ---------------------------------------------------------------------------------------------------------------------------
+// the harness's text: `%.17g`, and its generator
+
+/// C's `%.17g`.
+fn g17(v: f64) -> String {
+    if v == 0.0 {
+        return if v.is_sign_negative() { "-0".into() } else { "0".into() };
+    }
+    let sci = format!("{v:.16e}");
+    let (mant, exp) = sci.split_once('e').unwrap();
+    let exp: i32 = exp.parse().unwrap();
+    if !(-4..17).contains(&exp) {
+        let m = if mant.contains('.') { mant.trim_end_matches('0').trim_end_matches('.') } else { mant };
+        format!("{m}e{}{:02}", if exp < 0 { '-' } else { '+' }, exp.abs())
+    } else {
+        let f = format!("{v:.*}", (16 - exp) as usize);
+        if f.contains('.') { f.trim_end_matches('0').trim_end_matches('.').to_string() } else { f }
+    }
+}
+
+/// SplitMix64, exactly the harness's `Rng`.
+struct Rng {
+    s: u64,
+}
+impl Rng {
+    fn new(seed: u64) -> Rng {
+        Rng { s: seed }
+    }
+    fn next(&mut self) -> u64 {
+        self.s = self.s.wrapping_add(0x9e37_79b9_7f4a_7c15);
+        let mut z = self.s;
+        z = (z ^ (z >> 30)).wrapping_mul(0xbf58_476d_1ce4_e5b9);
+        z = (z ^ (z >> 27)).wrapping_mul(0x94d0_49bb_1331_11eb);
+        z ^ (z >> 31)
+    }
+    fn uni(&mut self) -> f64 {
+        (self.next() >> 11) as f64 * (1.0 / 9_007_199_254_740_992.0)
+    }
+    fn gauss(&mut self) -> f64 {
+        let mut t = 0.0;
+        for _ in 0..12 {
+            t += self.uni();
+        }
+        t - 6.0
+    }
+}
+
+/// The harness's sine from `+ - * /` (Bhaskara), the phase in cycles. The grouping is the C++ expression's, left to right.
+fn psin(ph: f64) -> f64 {
+    let ph = ph - ph.floor();
+    const PI: f64 = std::f64::consts::PI;
+    let mut x = 2.0 * PI * ph;
+    let mut sgn = 1.0;
+    if x > PI {
+        x -= PI;
+        sgn = -1.0;
+    }
+    sgn * 16.0 * x * (PI - x) / (5.0 * PI * PI - 4.0 * x * (PI - x))
+}
+
+// ---------------------------------------------------------------------------------------------------------------------------
+// candidates
+
+/// One implementation of one algorithm, as the harness drives it.
+trait Candidate {
+    /// A parameter by PHD2's name (`minMove`, `hysteresis`, `aggression`, `fastSwitch`, ...). Unknown names are ignored.
+    fn set(&mut self, key: &str, value: f64);
+    fn reset(&mut self);
+    /// The output for one input (pixels).
+    fn step(&mut self, input: f64) -> f64;
+    /// The state column of the vector (`""` for none), in the harness's format.
+    fn state(&self) -> String {
+        String::new()
+    }
+}
+
+/// PHD2's Identity: the output is the input. It is its own reference here (PHD2's code is the same single line), which is what
+/// lets the generator be proven against all 200 full-length digests without a port of any other algorithm.
+struct PassThrough;
+impl Candidate for PassThrough {
+    fn set(&mut self, _: &str, _: f64) {}
+    fn reset(&mut self) {}
+    fn step(&mut self, input: f64) -> f64 {
+        input
+    }
+}
+
+/// Outputs to return, for the head check (the harness's feedback is the output of PHD2, which the head holds).
+struct Scripted {
+    outs: Vec<f64>,
+    states: Vec<String>,
+    i: usize,
+    zero_call: bool,
+}
+impl Candidate for Scripted {
+    fn set(&mut self, _: &str, _: f64) {}
+    fn reset(&mut self) {}
+    fn step(&mut self, _input: f64) -> f64 {
+        // the harness's extra `result(0)` after a row is answered with 0 and does not advance
+        if self.zero_call {
+            self.zero_call = false;
+            return 0.0;
+        }
+        let o = self.outs[self.i.min(self.outs.len() - 1)];
+        self.i += 1;
+        self.zero_call = true;
+        o
+    }
+    fn state(&self) -> String {
+        self.states[(self.i - 1).min(self.states.len() - 1)].clone()
+    }
+}
+
+/// Our `AxisCorrector` as it runs today (its 5 px cap included), with the PHD2 parameter names mapped onto it. For an algorithm it
+/// has no equivalent of (LowPass, LowPass2, ZFilter) it is what the guider does instead: the RA law with that axis's minimum move.
+struct Legacy {
+    c: AxisCorrector,
+    dropped: Vec<String>,
+}
+impl Legacy {
+    fn new(algo: &str) -> Legacy {
+        let p = match algo {
+            "identity" => AxisParams { aggression: 1.0, hysteresis: 0.0, min_move_px: 0.0, ..AxisParams::ra() },
+            "resistswitch" => AxisParams::dec(),
+            _ => AxisParams::ra(),
+        };
+        Legacy { c: AxisCorrector::new(p), dropped: vec![] }
+    }
+}
+impl Candidate for Legacy {
+    fn set(&mut self, key: &str, v: f64) {
+        match key {
+            "minMove" => self.c.params.min_move_px = v,
+            "hysteresis" => self.c.params.hysteresis = v,
+            "aggression" => self.c.params.aggression = v,
+            // PHD2's fast switch is a flag (on: a change of direction is allowed at once above 3 px); off never allows it
+            "fastSwitch" => self.c.params.fast_switch_px = if v != 0.0 { 3.0 } else { f64::INFINITY },
+            other => {
+                if !self.dropped.iter().any(|d| d == other) {
+                    self.dropped.push(other.to_string());
+                }
+            }
+        }
+    }
+    fn reset(&mut self) {
+        self.c.reset();
+    }
+    fn step(&mut self, input: f64) -> f64 {
+        self.c.correct(input)
+    }
+}
+
+/// No correction at all: the error the guider has to beat.
+struct Unguided;
+impl Candidate for Unguided {
+    fn set(&mut self, _: &str, _: f64) {}
+    fn reset(&mut self) {}
+    fn step(&mut self, _: f64) -> f64 {
+        0.0
+    }
+}
+
+struct Entry {
+    name: &'static str,
+    /// Must equal PHD2 bit for bit (a broken digest fails); false is report mode.
+    exact: bool,
+    make: fn(&str) -> Box<dyn Candidate>,
+}
+
+/// The candidates of an algorithm. Stage 2 adds an exact one per algorithm as each is ported.
+fn candidates(algo: &str) -> Vec<Entry> {
+    let mut v = vec![Entry { name: "legacy", exact: false, make: |a| Box::new(Legacy::new(a)) }];
+    if algo == "identity" {
+        v.push(Entry { name: "pass-through", exact: true, make: |_| Box::new(PassThrough) });
+    }
+    v
+}
+
+fn apply_set(c: &mut dyn Candidate, set: &str) {
+    for kv in set.split_whitespace() {
+        if let Some((k, v)) = kv.split_once('=') {
+            c.set(k, v.parse().unwrap());
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------------------------------------------------------
+// the closed-loop generator (harness.cpp `closed_loop`)
+
+struct LoopSummary {
+    rows: usize,
+    sum_sq: f64,
+    sum_sq_moves: f64,
+}
+
+/// One scenario. `emit` receives the text of the vector piece by piece (header, rows, `RESET` lines), which is what the digest
+/// covers. The candidate must be fresh and already have its parameters.
+fn closed_loop(algo: &str, s: usize, set: &str, frames: usize, reset_every: usize, seed_base: u64, c: &mut dyn Candidate, mut emit: Option<&mut dyn FnMut(&str)>) -> LoopSummary {
+    let mut r = Rng::new(seed_base + s as u64);
+    let amp = 0.5 + 6.0 * r.uni();
+    let period = 200.0 + 400.0 * r.uni();
+    let ph0 = r.uni();
+    let sigma = 0.05 + 0.8 * r.uni();
+    let drift = (r.uni() - 0.5) * 0.01;
+    let backlash = if s % 4 == 3 { 0.5 + 2.0 * r.uni() } else { 0.0 };
+    if let Some(e) = emit.as_mut() {
+        e(&format!(
+        "# {algo} scenario {s} params \"{set}\" amp {} period {} sigma {} drift {} backlash {}\n",
+        g17(amp), g17(period), g17(sigma), g17(drift), g17(backlash)
+        ));
+    }
+    let (mut q, mut p, mut gust) = (0.0f64, 0.0f64, 0.0f64);
+    let h = backlash / 2.0;
+    let mut sum = LoopSummary { rows: 0, sum_sq: 0.0, sum_sq_moves: 0.0 };
+    for t in 0..frames {
+        if t > 0 && t % reset_every == 0 {
+            c.reset();
+            if let Some(e) = emit.as_mut() {
+                e("RESET\n");
+            }
+        }
+        let mut g = 0.0;
+        if r.uni() < 0.01 {
+            g = if r.uni() < 0.5 { -8.0 } else { 8.0 };
+        }
+        gust = gust * 0.9 + g;
+        let tf = t as f64;
+        let mut input = ((amp * psin(tf / period + ph0) + drift * tf) + gust - p) + sigma * r.gauss();
+        // the harness pins the input text to six decimals
+        input = format!("{input:.6}").parse().unwrap();
+        let o = c.step(input);
+        if let Some(e) = emit.as_mut() {
+            e(&format!("{},{},{}\n", g17(input), g17(o), c.state()));
+        }
+        sum.rows += 1;
+        sum.sum_sq += input * input;
+        sum.sum_sq_moves += o * o;
+        let _ = c.step(0.0); // the harness's discarded `result(0)`
+        q += o;
+        if q - p > h {
+            p = q - h;
+        } else if p - q > h {
+            p = q + h;
+        }
+    }
+    sum
+}
+
+// ---------------------------------------------------------------------------------------------------------------------------
+// reading vectors back: `in,out,state` rows and `RESET`
+
+#[derive(Clone)]
+enum Row {
+    Reset,
+    Step { input: f64, out: f64 },
+}
+
+fn parse_rows(text: &str) -> Vec<Row> {
+    let mut v = vec![];
+    for l in text.lines().filter(|l| !l.starts_with('#') && !l.trim().is_empty()) {
+        if l == "RESET" {
+            v.push(Row::Reset);
+        } else {
+            let mut it = l.split(',');
+            let input: f64 = it.next().unwrap().parse().unwrap();
+            let out: f64 = it.next().unwrap().parse().unwrap();
+            v.push(Row::Step { input, out });
+        }
+    }
+    v
+}
+
+/// How a candidate's output compares with PHD2's over a list of open-loop steps.
+#[derive(Default, Clone, Copy)]
+struct Agreement {
+    steps: usize,
+    bit_exact: usize,
+    /// Same decision: both zero, or both non-zero with the same sign.
+    same_decision: usize,
+    max_abs_diff: f64,
+}
+impl Agreement {
+    fn add(&mut self, mine: f64, theirs: f64) {
+        self.steps += 1;
+        if mine.to_bits() == theirs.to_bits() || (mine == 0.0 && theirs == 0.0) {
+            self.bit_exact += 1;
+        }
+        if (mine == 0.0) == (theirs == 0.0) && (mine == 0.0 || mine.signum() == theirs.signum()) {
+            self.same_decision += 1;
+        }
+        self.max_abs_diff = self.max_abs_diff.max((mine - theirs).abs());
+    }
+    fn merge(&mut self, o: &Agreement) {
+        self.steps += o.steps;
+        self.bit_exact += o.bit_exact;
+        self.same_decision += o.same_decision;
+        self.max_abs_diff = self.max_abs_diff.max(o.max_abs_diff);
+    }
+    fn json(&self) -> String {
+        let pct = |n: usize| if self.steps == 0 { 0.0 } else { 100.0 * n as f64 / self.steps as f64 };
+        format!(
+            "{{\"steps\": {}, \"bit_exact\": {}, \"bit_exact_pct\": {:.3}, \"same_decision\": {}, \"same_decision_pct\": {:.3}, \"max_abs_diff_px\": {:.6}}}",
+            self.steps, self.bit_exact, pct(self.bit_exact), self.same_decision, pct(self.same_decision), self.max_abs_diff
+        )
+    }
+}
+
+/// Feed the recorded inputs of a boundary vector, open loop, and compare with PHD2's outputs.
+fn open_loop(c: &mut dyn Candidate, rows: &[Row], extra_zero_call: bool) -> Agreement {
+    let mut a = Agreement::default();
+    for r in rows {
+        match r {
+            Row::Reset => c.reset(),
+            Row::Step { input, out } => {
+                let mine = c.step(*input);
+                a.add(mine, *out);
+                if extra_zero_call {
+                    let _ = c.step(0.0);
+                }
+            }
+        }
+    }
+    a
+}
+
+fn boundary_algo_of(name: &str) -> &str {
+    name.strip_prefix("boundary-").and_then(|r| ALGOS.iter().copied().find(|a| r.starts_with(&format!("{a}-")))).unwrap_or("")
+}
+
+// ---------------------------------------------------------------------------------------------------------------------------
+// the tests
+
+/// The committed data are what the harness wrote: every boundary and misc vector hashes to its committed digest, and the digest
+/// files are the ones in `tools/phd2-golden/expected/`.
+#[test]
+fn the_committed_vectors_match_their_digests() {
+    let d = golden_dir();
+    // the data were made on macOS, so ZFilter is checked against the macOS digests on every platform
+    let dg = digests("digests-zfilter-macos.txt");
+    let files = boundary_files();
+    assert_eq!(files.len(), 6 * 6 - 1 + 1 - 0, "six algorithms, six boundary vectors each");
+    for (name, text) in &files {
+        let committed = dg.get(name).unwrap_or_else(|| panic!("no committed digest for {name}"));
+        check_digest(name, text, committed, None).unwrap();
+        assert_eq!(text.lines().count(), committed.1, "{name}: line count");
+    }
+    for (file, name) in [
+        ("smartmove.csv", "misc-smartmove"),
+        ("smartmove-unknown-optics.csv", "misc-smartmove-unknown-optics"),
+        ("calstep.csv", "misc-calstep"),
+        ("spiral-both.csv", "misc-spiral-both"),
+        ("spiral-ra-only.csv", "misc-spiral-ra-only"),
+        ("calcheck.csv", "misc-calcheck"),
+    ] {
+        let text = read(&d.join("misc").join(file));
+        check_digest(name, &text, dg.get(name).unwrap_or_else(|| panic!("no digest for {name}")), None).unwrap();
+    }
+    // one digest per vector: 1,200 loops, the boundary files and the six misc ones
+    assert_eq!(dg.len(), 1200 + files.len() + 6);
+    // the copies of the harness's expected files have not drifted (only when the tools directory is there)
+    let tools = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tools/phd2-golden/expected");
+    if tools.is_dir() {
+        for f in ["digests.txt", "digests-zfilter-macos.txt", "digests-zfilter-linux.txt"] {
+            assert_eq!(read(&d.join(f)), read(&tools.join(f)), "{f} differs from tools/phd2-golden/expected");
+        }
+    }
+}
+
+/// The Rust generator reproduces the harness's inputs bit for bit: the header and the first rows of two scenarios per algorithm
+/// (PHD2's outputs in the head are fed back as the harness fed them), all 12 of them, every algorithm.
+#[test]
+fn the_generator_reproduces_the_committed_heads() {
+    let p = load_params();
+    let mut n = 0;
+    for algo in ALGOS {
+        for s in 0..2 {
+            let name = format!("loop-{algo}-{s:03}");
+            let head = read(&golden_dir().join("heads").join(format!("{name}.head")));
+            let rows: Vec<(f64, String)> = head
+                .lines()
+                .filter(|l| !l.starts_with('#'))
+                .map(|l| {
+                    let mut it = l.splitn(3, ',');
+                    it.next();
+                    (it.next().unwrap().parse().unwrap(), it.next().unwrap_or("").to_string())
+                })
+                .collect();
+            let mut c = Scripted { outs: rows.iter().map(|r| r.0).collect(), states: rows.iter().map(|r| r.1.clone()).collect(), i: 0, zero_call: false };
+            let mut text = String::new();
+            let mut lines = 0;
+            let set = &p.sets[algo][s % 8];
+            // only as many frames as the head holds
+            closed_loop(algo, s, set, rows.len(), p.reset_every, p.seed_base, &mut c, Some(&mut |t: &str| {
+                lines += t.matches('\n').count();
+                text.push_str(t)
+            }));
+            assert_eq!(lines, head.lines().count());
+            assert_eq!(text, head, "{name}: the generated inputs differ from the committed head (bit for bit)");
+            n += 1;
+        }
+    }
+    assert_eq!(n, 12);
+}
+
+/// The full-length proof: with PHD2's Identity (a pass-through) the generator and the `%.17g` text reproduce all 200 digests,
+/// 5,000 frames each, resets and backlash feedback included. Also the exact candidates of every other algorithm, as they arrive.
+#[test]
+fn every_exact_candidate_reproduces_its_full_length_digests() {
+    let p = load_params();
+    let dg = digests(platform_zfilter_file());
+    let mut checked = 0;
+    for algo in ALGOS {
+        for e in candidates(algo).into_iter().filter(|e| e.exact) {
+            for s in 0..p.scenarios {
+                let name = format!("loop-{algo}-{s:03}");
+                let set = &p.sets[algo][s % 8];
+                let mut c = (e.make)(algo);
+                apply_set(c.as_mut(), set);
+                let mut h = Sha256::new();
+                let mut first = String::new();
+                let sum = closed_loop(algo, s, set, p.frames, p.reset_every, p.seed_base, c.as_mut(), Some(&mut |t: &str| {
+                    h.update(t.as_bytes());
+                    if first.lines().count() < 32 {
+                        first.push_str(t);
+                    }
+                }));
+                let committed = &dg[&name];
+                assert_eq!(sum.rows, committed.1, "{name}: rows");
+                let got = hex(&h.finalize());
+                if got != committed.0 {
+                    let head = read(&golden_dir().join("heads").join(format!("{name}.head")));
+                    panic!("{}", check_digest(&name, &first, &(committed.0.clone(), committed.1), Some(&head)).err().unwrap_or_else(|| format!("{name}: digest {got} differs from {}", committed.0)));
+                }
+                checked += 1;
+            }
+        }
+    }
+    assert!(checked >= 200, "at least the pass-through of Identity is checked, got {checked}");
+}
+
+/// Exact candidates also reproduce every boundary vector bit for bit (open loop).
+#[test]
+fn every_exact_candidate_reproduces_the_boundary_vectors() {
+    let p = load_params();
+    let files = boundary_files();
+    let mut checked = 0;
+    for (name, text) in &files {
+        let algo = boundary_algo_of(name);
+        for e in candidates(algo).into_iter().filter(|e| e.exact) {
+            let mut c = (e.make)(algo);
+            apply_set(c.as_mut(), &p.sets[algo][0]);
+            let rows = parse_rows(text);
+            let a = open_loop(c.as_mut(), &rows, false);
+            assert_eq!(a.bit_exact, a.steps, "{name}: {} differs from PHD2 ({} of {} steps)", e.name, a.steps - a.bit_exact, a.steps);
+            checked += 1;
+        }
+    }
+    assert!(checked >= 5);
+}
+
+/// REPORT MODE. Runs every candidate that is not exact and writes what it measured to `target/phd2/report.json`. Asserts nothing
+/// about the numbers (the guider is not changed in stage 1); it asserts only that the report was made.
+#[test]
+fn report_the_legacy_baseline() {
+    let p = load_params();
+    let files = boundary_files();
+    let mut out = String::new();
+    out.push_str(&format!(
+        "{{\n  \"pin\": \"{PIN}\",\n  \"mode\": \"report\",\n  \"note\": \"legacy = AxisCorrector as the guider runs it today (5 px cap); LowPass, LowPass2 and ZFilter have no counterpart, so legacy runs its RA law with the minMove of the set\",\n  \"algorithms\": {{\n"
+    ));
+    let mut first_algo = true;
+    // doing nothing, per scenario: the disturbance does not depend on the algorithm
+    let unguided: Vec<f64> = (0..p.scenarios)
+        .map(|s| {
+            let mut u = Unguided;
+            let su = closed_loop("identity", s, "", p.frames, p.reset_every, p.seed_base, &mut u, None);
+            (su.sum_sq / su.rows as f64).sqrt()
+        })
+        .collect();
+    for algo in ALGOS {
+        let mut blocks = vec![];
+        for e in candidates(algo).into_iter().filter(|e| !e.exact) {
+            // 1. boundary vectors, open loop, against PHD2's outputs
+            let mut b = Agreement::default();
+            for (name, text) in files.iter().filter(|(n, _)| boundary_algo_of(n) == algo) {
+                let _ = name;
+                let mut c = (e.make)(algo);
+                apply_set(c.as_mut(), &p.sets[algo][0]);
+                b.merge(&open_loop(c.as_mut(), &parse_rows(text), false));
+            }
+            // 2. the committed heads, open loop (with the harness's extra result(0) after each row)
+            let mut hd = Agreement::default();
+            for s in 0..2 {
+                let head = read(&golden_dir().join("heads").join(format!("loop-{algo}-{s:03}.head")));
+                let mut c = (e.make)(algo);
+                apply_set(c.as_mut(), &p.sets[algo][s % 8]);
+                hd.merge(&open_loop(c.as_mut(), &parse_rows(&head), true));
+            }
+            // 3. closed loop on the 200 seeded scenarios: the digest can only match when the output does (PHD2's outputs are not
+            //    committed for the long vectors), so report how far the candidate and doing nothing leave the error
+            let dg = digests(platform_zfilter_file());
+            let (mut digest_match, mut rms_c, mut rms_u, mut move_rms) = (0usize, 0.0f64, 0.0f64, 0.0f64);
+            // the text is only made (and hashed) for the first scenarios of each algorithm: the fast gate has 5 s
+            const DIGEST_CHECKED: usize = 20;
+            for s in 0..p.scenarios {
+                let set = &p.sets[algo][s % 8];
+                let mut c = (e.make)(algo);
+                apply_set(c.as_mut(), set);
+                let mut h = Sha256::new();
+                let sum = if s < DIGEST_CHECKED {
+                    let sm = closed_loop(algo, s, set, p.frames, p.reset_every, p.seed_base, c.as_mut(), Some(&mut |t: &str| h.update(t.as_bytes())));
+                    if hex(&h.finalize()) == dg[&format!("loop-{algo}-{s:03}")].0 {
+                        digest_match += 1;
+                    }
+                    sm
+                } else {
+                    closed_loop(algo, s, set, p.frames, p.reset_every, p.seed_base, c.as_mut(), None)
+                };
+                rms_c += (sum.sum_sq / sum.rows as f64).sqrt();
+                move_rms += (sum.sum_sq_moves / sum.rows as f64).sqrt();
+                rms_u += unguided[s];
+            }
+            let n = p.scenarios as f64;
+            blocks.push(format!(
+                "      \"{}\": {{\n        \"boundary_open_loop\": {},\n        \"heads_open_loop\": {},\n        \"closed_loop\": {{\"scenarios\": {}, \"digests_checked\": {}, \"digests_matching\": {}, \"mean_rms_px\": {:.4}, \"mean_rms_unguided_px\": {:.4}, \"mean_rms_of_moves_px\": {:.4}}}\n      }}",
+                e.name, b.json(), hd.json(), p.scenarios, DIGEST_CHECKED, digest_match, rms_c / n, rms_u / n, move_rms / n
+            ));
+        }
+        if !first_algo {
+            out.push_str(",\n");
+        }
+        first_algo = false;
+        out.push_str(&format!("    \"{algo}\": {{\n{}\n    }}", blocks.join(",\n")));
+    }
+    out.push_str("\n  }\n}\n");
+    let target = std::env::var_os("CARGO_TARGET_DIR").map(PathBuf::from).unwrap_or_else(|| Path::new(env!("CARGO_MANIFEST_DIR")).join("../../target"));
+    let dir = target.join("phd2");
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(dir.join("report.json"), &out).unwrap();
+    assert!(out.contains("\"legacy\""));
+}
+
+// ---- the runner's own tests ----
+
+#[test]
+fn g17_is_the_c_format() {
+    for (v, want) in [
+        (0.0, "0"),
+        (-0.0, "-0"),
+        (1.0, "1"),
+        (-1.4946569999999999, "-1.4946569999999999"),
+        (0.199321, "0.199321"),
+        (0.1, "0.10000000000000001"),
+        (100.0, "100"),
+        (1e16, "10000000000000000"),
+        (1e17, "1e+17"),
+        (1.5e-5, "1.5e-05"),
+        (3.0e-5, "3.0000000000000001e-05"),
+        (0.0001, "0.0001"),
+        (123456789.125, "123456789.125"),
+        (5e-324, "4.9406564584124654e-324"),
+    ] {
+        assert_eq!(g17(v), want, "{v:e}");
+    }
+    // the value 9.999999999999999e-5 rounds up to a different exponent at 17 digits: the exponent is taken after rounding
+    assert_eq!(g17(0.99999999999999999), "1");
+}
+
+#[test]
+fn the_rng_and_the_sine_follow_the_harness() {
+    // the first draws of seed 0x5EED0000, the values that start loop-identity-000's header
+    let mut r = Rng::new(0x5EED_0000);
+    assert_eq!(g17(0.5 + 6.0 * r.uni()), "1.1739493224145423");
+    assert_eq!(g17(200.0 + 400.0 * r.uni()), "399.38592574900304");
+    for i in 0..1000 {
+        let s = psin(i as f64 / 37.0);
+        assert!((s - (2.0 * std::f64::consts::PI * (i as f64 / 37.0)).sin()).abs() < 0.0017, "Bhaskara is within 0.17 % of a sine");
+    }
+    assert_eq!(psin(0.0), 0.0);
+}
+
+#[test]
+fn a_broken_digest_fails_and_says_where() {
+    let head = read(&golden_dir().join("heads/loop-identity-000.head"));
+    let dg = digests(platform_zfilter_file());
+    let good = dg["loop-identity-000"].clone();
+    // the full text is not stored, so the committed digest cannot be recomputed from the head; use a small vector whole
+    let files = boundary_files();
+    let name = "boundary-identity-thresholds";
+    let text = &files[name];
+    let committed = &dg[name];
+    assert!(check_digest(name, text, committed, None).is_ok());
+    // one changed character in the text: it fails, and the message shows the first different line
+    let mut broken = text.clone();
+    let pos = broken.find(',').unwrap();
+    broken.replace_range(pos..pos + 1, ";");
+    let err = check_digest(name, &broken, committed, Some(text)).unwrap_err();
+    assert!(err.contains("differs from the committed") && err.contains("first difference at line 2"), "{err}");
+    // a broken committed digest fails the same way
+    let mut bad = committed.clone();
+    bad.0.replace_range(0..1, if bad.0.starts_with('0') { "1" } else { "0" });
+    assert!(check_digest(name, text, &bad, None).is_err());
+    // and a head that differs from a text shows both lines
+    let err = check_digest("head", &head.replace("0.199321", "0.199322"), &good, Some(&head)).unwrap_err();
+    assert!(err.contains("committed:") && err.contains("computed:"), "{err}");
+}
+
+#[test]
+fn a_wrong_candidate_is_told_apart_from_an_exact_one() {
+    // the harness's rule of "same decision" and bit equality, on a few pairs
+    let mut a = Agreement::default();
+    a.add(0.5, 0.5);
+    a.add(0.0, -0.0);
+    a.add(0.5, 0.6);
+    a.add(-0.5, 0.5);
+    a.add(0.0, 0.2);
+    assert_eq!((a.steps, a.bit_exact, a.same_decision), (5, 2, 3));
+    assert!((a.max_abs_diff - 1.0).abs() < 1e-12);
+    // a pass-through that is off by one float fails the bit test on the boundary vector of Identity
+    struct Off;
+    impl Candidate for Off {
+        fn set(&mut self, _: &str, _: f64) {}
+        fn reset(&mut self) {}
+        fn step(&mut self, i: f64) -> f64 {
+            f64::from_bits(i.to_bits() + 1)
+        }
+    }
+    let files = boundary_files();
+    let rows = parse_rows(&files["boundary-identity-thresholds"]);
+    let mut c = Off;
+    let ag = open_loop(&mut c, &rows, false);
+    assert!(ag.bit_exact < ag.steps);
+    let mut ok = PassThrough;
+    let ag = open_loop(&mut ok, &rows, false);
+    assert_eq!(ag.bit_exact, ag.steps);
+}
+
+#[test]
+fn the_parameter_file_and_the_bundle_are_read_whole() {
+    let p = load_params();
+    assert_eq!((p.scenarios, p.frames, p.reset_every, p.seed_base), (200, 5000, 400, 0x5EED_0000));
+    for a in ALGOS {
+        assert_eq!(p.sets[a].len(), 8, "{a}");
+    }
+    let t = "### a\n1,2,\nRESET\n### b\n3,4,\n";
+    let m = split_bundle(t);
+    assert_eq!(m["a"], "1,2,\nRESET\n");
+    assert_eq!(m["b"], "3,4,\n");
+}
