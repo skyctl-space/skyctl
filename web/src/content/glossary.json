@@ -470,6 +470,11 @@
     "short": "Works on the simulators, being tried on real computers. Several telescopes on one page and the Deep sky screen are Beta: use them, and tell us what you find."
   },
   {
+    "id": "names-on-the-picture",
+    "term": "Names on the picture",
+    "short": "Writes the names of a planet's moons over the live picture, placed from where the telescope points and how the picture lies on the sky. It is drawn on the screen only: never in a recording, a snapshot or the stream."
+  },
+  {
     "id": "sqm",
     "term": "SQM (sky darkness)",
     "short": "A sky quality meter's reading in magnitudes per square arcsecond: about 18 under a city, 19.5 in a suburb, 21 in the country and over 21.5 under a dark sky. Settings, Site and clock takes it, or a level you can judge by eye, so Tonight ranks faint objects lower under a bright sky."

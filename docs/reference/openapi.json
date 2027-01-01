@@ -5256,6 +5256,58 @@
         ],
         "type": "object"
       },
+      "PictureAxes": {
+        "description": "The picture's axes from the guiding calibration (`Status::picture_axes`): where sky east and north point on the picture, as unit vectors in frame pixels (x right, y down). The engine only says what it owns; the overlay route turns them into an angle and a parity.",
+        "properties": {
+          "east": {
+            "items": [
+              {
+                "format": "double",
+                "type": "number"
+              },
+              {
+                "format": "double",
+                "type": "number"
+              }
+            ],
+            "maxItems": 2,
+            "minItems": 2,
+            "type": "array"
+          },
+          "north": {
+            "items": [
+              {
+                "format": "double",
+                "type": "number"
+              },
+              {
+                "format": "double",
+                "type": "number"
+              }
+            ],
+            "maxItems": 2,
+            "minItems": 2,
+            "type": "array"
+          },
+          "side": {
+            "description": "The side of the pier the calibration holds for (`east` or `west`), when known.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "unchecked": {
+            "description": "The calibration was restored and something may have moved since (the camera turned, a restart): the overlay says so.",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "east",
+          "north",
+          "unchecked"
+        ],
+        "type": "object"
+      },
       "Plan": {
         "properties": {
           "bytes": {
@@ -8398,6 +8450,17 @@
               }
             ],
             "description": "Windows only: a phone or tablet cannot reach the computer as things are (the network is Public, or the firewall keeps them out). Set by the HTTP side."
+          },
+          "picture_axes": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PictureAxes"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Where sky north lies on the picture and whether the picture is mirrored, from the guiding calibration in use (the live overlay's best source, see `pointing::picture_axes`). Absent without a calibration, or when the mount does not say what its guide axes do on the sky. Display only: nothing reads it back."
           },
           "plan_run": {
             "anyOf": [
@@ -19043,6 +19106,39 @@
           "settings"
         ],
         "x-safety": "settings",
+        "x-skyctl-public": false,
+        "x-skyctl-role": "device"
+      }
+    },
+    "/api/overlay": {
+      "get": {
+        "description": "For the planet profile (other profiles answer `body: null` and the chip `not_planet`). Query `t` (Unix seconds, default now), `body` (a planet id: the person's pick; `400` `error.overlay.bad_body`), `top_pa_deg` (the position angle of the picture's top edge, degrees: the person's answer) and `mirrored` (`1`). The body is the person's pick, else the planet of the last Go to, else the planet within 2 degrees of the mount's pointing, else `null` with the chip `pick_body` (`body_source`: `person`, `goto`, `pointing`, `none`). The orientation is, best first, the guiding calibration of the side of the pier (`status.picture_orientation`, only from a mount that says what its guide axes do on the sky), the rotator's sky angle, the last plate solve, the query (`top_pa_deg`, `mirrored`: the person's one-time answer; the rotator and the solve take their parity from `mirrored`), else north up (`orientation {top_pa_deg, mirrored, north_deg, source: calibration|rotator|solve|person|assumed, known, side?}`; `known: false` adds the chip `north_assumed`, a restored calibration `north_unchecked`, a rotator more than 10 degrees from the calibration `north_disagrees`). `{t, body, body_source, profile, orientation, pole_pa_deg, moons [{name, state: clear|transit|behind|eclipsed, east_radii, north_radii, shadow {east_radii, north_radii} or null}], events [{kind: transit|shadow, moon, ends_unix}], chips [{key, body?}], theory}`. Offsets are on the sky, in the planet's equatorial radii: the page turns them into pixels from the tracker's disc (`status.sun`). Saturn and Mars answer the chip `no_names_yet` for now. Meeus chapter 44 (low accuracy): 0.01 (Io) to 0.14 (Callisto) radii; an event's end is about a minute (Io) to twenty (Callisto). Display only: reads the status and the settings file, sends no command, touches no device, answers during a recording; nothing that moves or tracks reads it, and it is never in a recording, the stream or a Snap.",
+        "operationId": "get_api_overlay",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "JSON; the description says what it holds."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Refused: the reason is in `error`."
+          }
+        },
+        "summary": "What to name on the live picture: a planet's moons (Jupiter's four, with transits, shadows and the end of the next event). Display only.",
+        "tags": [
+          "read"
+        ],
+        "x-safety": "read",
         "x-skyctl-public": false,
         "x-skyctl-role": "device"
       }

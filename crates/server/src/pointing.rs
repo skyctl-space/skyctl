@@ -87,6 +87,18 @@ pub fn effective_signs(signs: (f64, f64), dec_follows_pier: bool, side: Side) ->
     (signs.0, if dec_follows_pier && side == Side::West { -signs.1 } else { signs.1 })
 }
 
+/// Where sky east and sky north lie on the picture (image vectors, `x` right, `y` down, unit length), from the guiding calibration of the side of the
+/// pier the mount is on: the live overlay's best source of the picture's orientation and parity (`skyctl_sky::overlay::Orientation::from_axes`).
+/// The same derivation as `object_off_axis`: pointing the telescope east moves the picture's content by `+primary_dir`, so east lies along `-primary_dir`
+/// (times the mount's sign for axis 1), and north along `-secondary_dir` (times the effective Dec sign for the side). `None` when the driver does not say
+/// what its guide axes do on the sky (`signs`), or when the Dec command follows the pier and the side is not known.
+pub fn picture_axes(cal: &Calibration, signs: (f64, f64), dec_follows_pier: bool, side: Option<Side>) -> Option<((f64, f64), (f64, f64))> {
+    if dec_follows_pier && side.is_none() { return None; }
+    let (s0, s1) = effective_signs(signs, dec_follows_pier, side.unwrap_or(Side::East));
+    let (p, q) = (cal.primary_dir, cal.secondary_dir);
+    Some(((-s0 * p.x, -s0 * p.y), (-s1 * q.x, -s1 * q.y)))
+}
+
 /// The correction (east, north degrees) for an object `d_img` pixels from the axis, all of it in one place: the calibration of this side, the scale,
 /// the mount's guide signs and whether its Dec command follows the pier.
 pub fn off_centre_correction(d_img: Vec2, cal: &Calibration, scale_arcsec_px: f64, signs: (f64, f64), dec_follows_pier: bool, side: Side) -> Option<(f64, f64)> {
@@ -224,6 +236,43 @@ impl Store {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The live overlay's orientation from a guiding calibration, on both sides of the pier, for a picture turned any way and mirrored or not, for a mount
+    /// whose axis 1 is east or west and whose Dec command follows the pier or not: the model of the sky (east and north lie where `Orientation` puts them,
+    /// the turn over the meridian is half a turn of the picture) gives the calibration a mount would measure, and `picture_axes` must give the
+    /// orientation back. A mount that does not say what its axes do (`signs` None) is never guessed.
+    #[test]
+    fn the_calibration_gives_the_pictures_north_and_parity_on_both_sides_of_the_pier() {
+        use skyctl_sky::overlay::Orientation;
+        for follows in [false, true] {
+            for signs in [(1.0, 1.0), (-1.0, 1.0), (1.0, -1.0), (-1.0, -1.0)] {
+                for mirrored in [false, true] {
+                    for top in [0.0, 33.0, 128.0, 290.0] {
+                        for side in [Side::East, Side::West] {
+                            // the picture on the west side is the east side's turned half a turn
+                            let o = Orientation { top_pa_deg: if side == Side::West { (top + 180.0) % 360.0 } else { top }, mirrored };
+                            let (e, n) = (o.to_screen(1.0, 0.0), o.to_screen(0.0, 1.0));
+                            let eff = effective_signs(signs, follows, side);
+                            // pointing east moves the content along -east, pointing north along -north, times what a positive command does
+                            let primary = Vec2::new(-signs.0 * e.0, -signs.0 * e.1);
+                            let secondary = Vec2::new(-eff.1 * n.0, -eff.1 * n.1);
+                            let cal = Calibration::from_motion(primary * 40.0, secondary * 40.0, 10.0, 1.0).unwrap();
+                            let (ea, na) = picture_axes(&cal, signs, follows, Some(side)).unwrap();
+                            let got = Orientation::from_axes(ea, na).unwrap();
+                            let why = format!("follows {follows} signs {signs:?} mirrored {mirrored} top {top} side {side:?}");
+                            assert_eq!(got.mirrored, mirrored, "{why}");
+                            let d = (got.north_deg() - o.north_deg() + 540.0) % 360.0 - 180.0;
+                            assert!(d.abs() < 1e-6, "{why}: north {} want {}", got.north_deg(), o.north_deg());
+                        }
+                    }
+                }
+            }
+        }
+        // the Dec command follows the pier and the side is not known (a mount at home): no orientation rather than a guess
+        let cal = Calibration::from_motion(Vec2::new(40.0, 0.0), Vec2::new(0.0, 40.0), 10.0, 1.0).unwrap();
+        assert!(picture_axes(&cal, (1.0, 1.0), true, None).is_none());
+        assert!(picture_axes(&cal, (1.0, 1.0), false, None).is_some());
+    }
 
     /// The framing is kept by the flip's aim on both sides of the pier, and a wrong sign of the off-centre correction doubles the error. The model of
     /// the sky: `axes` are where the picture moves a fixed object when the pointing goes east and north (px per degree, the other way round), per side

@@ -1,0 +1,25 @@
+{
+  "content_type": "application/json",
+  "request": "GET /api/overlay",
+  "route": "GET /api/overlay",
+  "shape": {
+    "body": "null",
+    "body_source": "null",
+    "chips": [
+      {
+        "key": "string"
+      }
+    ],
+    "moons": [],
+    "orientation": {
+      "known": "bool",
+      "mirrored": "bool",
+      "north_deg": "float",
+      "source": "string",
+      "top_pa_deg": "float"
+    },
+    "profile": "string",
+    "t": "int"
+  },
+  "status": 200
+}

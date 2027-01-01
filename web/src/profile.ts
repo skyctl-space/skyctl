@@ -26,7 +26,7 @@ export function noun(p: ProfileId): string {
 }
 
 /** Things a profile can switch off. `why` gives the reason shown under the greyed control, or null when it is available. */
-export type Feature = 'corona' | 'prominence' | 'limb' | 'edgeCircle' | 'lanes' | 'flip' | 'planetTracker' | 'pauseGuide'
+export type Feature = 'corona' | 'prominence' | 'limb' | 'edgeCircle' | 'lanes' | 'flip' | 'planetTracker' | 'pauseGuide' | 'names'
 
 const WHY: Record<Feature, { not: ProfileId[]; key: string }> = {
   corona: { not: ['moon', 'planet', 'deep_sky', 'other'], key: 'profile.why.corona' },
@@ -36,6 +36,7 @@ const WHY: Record<Feature, { not: ProfileId[]; key: string }> = {
   lanes: { not: ['planet'], key: 'profile.why.lanes' },
   planetTracker: { not: ['sun_white', 'sun_ha', 'moon', 'deep_sky', 'other'], key: 'profile.why.planet_tracker' },
   pauseGuide: { not: ['planet'], key: 'profile.why.pause_guide' },
+  names: { not: ['sun_white', 'sun_ha', 'deep_sky', 'other'], key: 'profile.why.names' },
   flip: { not: ['deep_sky', 'other'], key: 'profile.why.flip' },
 }
 
