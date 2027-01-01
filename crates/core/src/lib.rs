@@ -2,6 +2,8 @@
 //!
 //! The `Camera` and `Mount` traits are the extension points for new hardware
 //! (see ADR 0005). Mount types are adapted from Vidoxide (MIT).
+//!
+//! The feature `native` (serial port, `dlopen`, macOS USB) is off for the sky maths so they build for WebAssembly; drivers and the server turn it on.
 
 pub mod camera;
 pub mod clock;
@@ -15,11 +17,13 @@ pub mod geom;
 pub mod mount;
 pub mod powerout;
 pub mod rotator;
+#[cfg(feature = "native")]
 pub mod serial;
-#[cfg(target_os = "macos")]
+#[cfg(all(feature = "native", target_os = "macos"))]
 pub mod macusb;
 pub mod sim;
 pub mod text;
+#[cfg(feature = "native")]
 pub mod vendorlib;
 
 pub use camera::{centred_roi, fit_roi, Camera, CameraDriver, CameraInfo, ChoiceDesc, ControlDesc, ReadMode, CoolerRequest, CoolerStatus, Roi, RoiLimits};

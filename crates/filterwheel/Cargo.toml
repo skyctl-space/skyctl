@@ -17,7 +17,7 @@ efw = ["dep:libloading", "dep:log"]
 playerone-wheel = ["dep:libloading", "dep:log"]
 
 [dependencies]
-skyctl-core.workspace = true
+skyctl-core = { workspace = true, features = ["native"] }
 skyctl-camera.workspace = true
 libloading = { version = "0.8", optional = true }
 log = { workspace = true, optional = true }
