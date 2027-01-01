@@ -70,7 +70,7 @@ fn report(name: &str, log: &ImportedLog, pol: Policy) -> String {
             if j > 0 {
                 s.push(',');
             }
-            let _ = write!(s, "[{},{},{},{},{},{:?},\"{}\"]", st.frame, st.raw, st.logged, st.ours, st.ms_logged, st.ms_ours, st.cause.unwrap_or("other"));
+            let _ = write!(s, "[{},{},{},{},{},{},\"{}\"]", st.frame, st.raw, st.logged, st.ours, st.ms_logged, st.ms_ours.map_or("null".to_string(), |m| m.to_string()), st.cause.unwrap_or("other"));
         }
         s.push_str("]}");
     }
