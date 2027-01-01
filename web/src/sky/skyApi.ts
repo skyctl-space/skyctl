@@ -149,6 +149,6 @@ export function framingOf(o: SkyObject, signal: AbortSignal) {
   return get<Framing>(`/framing?${q}`, signal)
 }
 /** One row of `GET /api/sky/tonight` (I4): the night for one object. `warning` is a key (`sky.tonight.too_low`, `sky.tonight.moon_near`) or null. */
-export interface TonightRow { id: string; name: string; kind: string; mag: number | null; best_time: number | null; max_alt_deg: number | null; hours_above: number | null; meets: boolean; moon_separation_deg: number | null; warning: string | null }
-export interface TonightAnswer { site: { lat_deg: number; lon_deg: number } | null; reason_key?: string; objects: TonightRow[]; total?: number }
+export interface TonightRow { id: string; name: string; kind: string; mag: number | null; best_time: number | null; max_alt_deg: number | null; hours_above: number | null; meets: boolean; moon_separation_deg: number | null; warning: string | null; /** only when the site's sky darkness is set: what the sky takes off this object, 0 to 1 */ sky_penalty?: number }
+export interface TonightAnswer { site: { lat_deg: number; lon_deg: number } | null; reason_key?: string; objects: TonightRow[]; total?: number; params?: { sky?: { level: string; sqm: number | null } } }
 export const tonightRoute = (signal: AbortSignal) => get<TonightAnswer>('/tonight?limit=20', signal)

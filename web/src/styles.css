@@ -2729,3 +2729,15 @@ h3.grp { margin: .8rem 0 .3rem; font-size: .95rem; }
 
 /* at 320 px the labels are at the 12 px floor and a long word (Cámara, Caméra, Tampon) is a few pixels too wide for its cell: a little tighter, not smaller */
 @media (max-width: 340px) { .tabs button { letter-spacing: -.04em; padding-inline: 0; } .vitals .vl { letter-spacing: -.05em; } }
+
+/* Sky darkness (#1391): five cards to pick from, an SQM box under them */
+.sd-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 8px; margin: .5rem 0; }
+.sd-card { display: grid; align-content: start; gap: .2rem; min-height: 96px; padding: .55rem .65rem; text-align: left; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); color: var(--fg); font-weight: 400; }
+.sd-card b { font-size: 1rem; }
+.sd-card span, .sd-card small { font-size: var(--font-small); color: var(--muted); line-height: 1.3; }
+.sd-card[data-on] { border-color: var(--accent); background: var(--raised); box-shadow: inset 0 0 0 1px var(--accent); }
+.sd-bars { display: flex; gap: 3px; margin-top: auto; padding-top: .35rem; }
+.sd-bars u { flex: 1; height: 4px; border-radius: 2px; background: var(--line); text-decoration: none; }
+.sd-bars u[data-on] { background: var(--muted); }
+.sd-sqm { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; margin: .4rem 0; }
+.sd-sqm input { width: 9rem; }

@@ -1610,6 +1610,9 @@ mod tests {
         assert_eq!(get(&r.app, "/api/sky/darkness").await.2["level"], "city");
         let (_, _, city) = get(&r.app, q).await;
         assert_eq!(city["params"]["sky"]["level"], "city");
+        assert!(before["objects"].as_array().unwrap().iter().all(|o| o.get("sky_penalty").is_none()), "an unset sky adds nothing to a row");
+        let pen = |o: &Value| o["sky_penalty"].as_f64().unwrap();
+        assert!(city["objects"].as_array().unwrap().iter().all(|o| (0.0..=1.0).contains(&pen(o))), "a set sky gives every row its penalty");
         let mut a1 = ids(&before);
         let mut a2 = ids(&city);
         a1.sort();

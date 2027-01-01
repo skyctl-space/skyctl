@@ -25,6 +25,7 @@ import { useHorizon } from '../limits/horizon'
 import { selectNode } from '../sequence/model'
 import { Lanes, type Candidate } from './Lanes'
 import { ObjectBody } from './ObjectPane'
+import { skyName } from '../../sky/darkness'
 import { freeOf, longest, overlap, spansAbove, useCards, useRanked } from './data'
 import { idOf, useNights, useOtherScopes } from '../../fleet/nights'
 import { scopeName } from '../../fleet/scopeName'
@@ -113,7 +114,12 @@ function List({ c, view, onView }: { c: PanelCtx; view: View; onView: (v: View) 
   useEffect(() => { if (!selected && first) select(first) }, [selected, first]) // eslint-disable-line react-hooks/exhaustive-deps
   const now = c.status?.server_time_unix_ms ? c.status.server_time_unix_ms / 1000 : null
   const window_ = n ? { a: (n.twilight.sunset.dusk?.t ?? n.window.start.t) - 900, b: (n.twilight.sunset.dawn?.t ?? n.window.end.t) + 900 } : null
-  const ranking = n && n.moon.illuminated > 0.5 ? t('targets.ranked_moon', { pct: String(Math.round(n.moon.illuminated * 100)) }) : t('targets.ranked')
+  const skyWord = ranked.s === 'ok' ? skyName(ranked.sky) : null
+  const moonPct = n && n.moon.illuminated > 0.5 ? String(Math.round(n.moon.illuminated * 100)) : null
+  // one sentence per case (ADR 0053): the Moon when it is bright, the sky when it is set
+  const ranking = skyWord && ranked.s === 'ok'
+    ? t(`targets.ranked_${moonPct ? 'moon_' : ''}${ranked.sky?.sqm != null ? 'sqm' : 'sky'}`, { pct: moonPct ?? '', sky: skyWord })
+    : moonPct ? t('targets.ranked_moon', { pct: moonPct }) : t('targets.ranked')
   const typing = query.trim().length > 0
 
   return (
@@ -137,7 +143,7 @@ function List({ c, view, onView }: { c: PanelCtx; view: View; onView: (v: View) 
             ) : night.kind === 'failed' ? <div className="needs sky-note" role="status"><p>{night.text}</p><div className="btnrow"><button type="button" onClick={retryNight}>{t('targets.retry')}</button></div></div>
               : !window_ ? <p className="hint-text" role="status">{t('sky.loading')}</p>
                 : <>
-                  <Lanes ax={window_} night={n} dark={dark} now={now} tz={tz} doc={p.doc} check={check} free={free} list={chip === 'best' || chip === 'free' || chip === 'recent' ? shown : []} cards={cards} minAlt={minAlt} selected={selected} onPick={pick} horizon={horizon}
+                  <Lanes sky={ranked.s === 'ok' ? skyName(ranked.sky) : null} ax={window_} night={n} dark={dark} now={now} tz={tz} doc={p.doc} check={check} free={free} list={chip === 'best' || chip === 'free' || chip === 'recent' ? shown : []} cards={cards} minAlt={minAlt} selected={selected} onPick={pick} horizon={horizon}
                     scope={others.length ? scopeName() : null} others={others.map((b) => ({ box: b, night: otherNights.get(idOf(b)) }))} />
                   {chip !== 'recent' && ranked.s === 'loading' && <p className="hint-text" role="status">{t('sky.loading')}</p>}
                   {chip !== 'recent' && ranked.s === 'problem' && <p className="hint-text" role="status" data-testid="targets-problem">{ranked.p.kind === 'recording' ? t('sky.waits.text') : ranked.p.kind === 'no_data' ? t('sky.no_data.text') : t('sky.busy.title')}{' '}<button type="button" onClick={retryRanked}>{t('targets.retry')}</button></p>}
