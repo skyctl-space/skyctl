@@ -109,6 +109,8 @@ mod announce;
 mod hostname;
 mod listen;
 mod drawing;
+mod guideoffset;
+mod handsearch;
 mod setups;
 mod mosaic;
 mod mountlimits;

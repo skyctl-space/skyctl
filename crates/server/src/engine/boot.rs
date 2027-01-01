@@ -284,6 +284,7 @@ pub fn spawn_with_camera_thread(storage: Arc<Storage>, stretch: Arc<std::sync::a
         },
         park: Default::default(),
         polar: Default::default(),
+        hand_search: None,
         goto: GotoUnit {
             state: None,
             last_point: None,

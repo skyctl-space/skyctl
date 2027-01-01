@@ -338,6 +338,16 @@ pub enum Command {
     /// Keeps the person's own telescope drawing for a setup (the validator of `drawing.rs`); `ResetDrawing` goes back to the built-in one.
     SaveDrawing { name: String, text: String },
     ResetDrawing { name: String },
+    /// A search for a target by hand at a long focal length: a square spiral of Go tos around where the mount points, a frame at each, stopping at the first
+    /// with a target in it (issue #1333). `HandSearchStop` ends it (and stops the mount).
+    HandSearchStart { max_looks: Option<usize>, radius_deg: Option<f64> },
+    HandSearchStop,
+    /// The offset between the guide camera and the main camera of a setup (issue #1334): stored from `{east_arcmin, north_arcmin}` or measured from
+    /// `{guide: {ra_hours, dec_deg}, main: {ra_hours, dec_deg}}` (`side` east or west optional); `ClearGuideOffset` forgets it. Moves nothing.
+    SetGuideOffset { name: String, body: Value },
+    ClearGuideOffset { name: String },
+    /// Read only: where the main camera looks when the guide camera's frame is centred at `ra_hours`, `dec_deg` (the setup's offset applied).
+    CorrectGuideSolve { name: String, ra_hours: f64, dec_deg: f64, side: Option<String> },
     /// Makes a setup the current optics and profile and re-selects its flat and dark. Moves and starts nothing.
     ApplySetup { name: String },
 }
