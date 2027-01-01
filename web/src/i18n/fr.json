@@ -9127,10 +9127,10 @@
   "overlay.moon_shadow": "Ombre de {name}",
   "overlay.moon_transit": "{name} (devant)",
   "displaycard.names_on_the_picture": "Noms sur l'image",
-  "displaycard.names_hint": "Les lunes d'une planète, et plus tard les formations de la Lune. Dessinés à l'écran seulement : jamais dans l'enregistrement.",
+  "displaycard.names_hint": "Les lunes d'une planète, et plus tard les formations de la Lune. Dessinés à l'écran seulement : jamais dans l'enregistrement.",
   "displaycard.names_density": "Combien de noms",
   "displaycard.names_few": "Peu",
   "displaycard.names_more": "Plus",
-  "displaycard.names_moon_later": "les noms de la Lune ne sont pas encore faits ; pour l'instant, c'est pour le profil Planète.",
-  "profile.why.names": "les noms sont pour la Lune et les planètes : choisissez le profil Lune ou Planète."
+  "displaycard.names_moon_later": "les noms de la Lune ne sont pas encore faits ; pour l'instant, c'est pour le profil Planète.",
+  "profile.why.names": "les noms sont pour la Lune et les planètes : choisissez le profil Lune ou Planète."
 }
