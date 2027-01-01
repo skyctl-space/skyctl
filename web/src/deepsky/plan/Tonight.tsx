@@ -6,6 +6,8 @@ import { setSelection, useSelection } from '../../shell/selection'
 import type { PanelCtx } from '../../shell/types'
 import { serverTime } from '../../timeofday'
 import { selectTarget, startPlans, useCheck, usePlans, type CheckDoc, type PlanDoc } from './api'
+import { toneGradient, type Samples, type Tone } from '../../sky/stripModel'
+import '../../sky/skystrip.css'
 import './timeline.css'
 
 /**
@@ -22,7 +24,10 @@ export interface Night {
   twilight: { sunset: Limit; civil: Limit; nautical: Limit; astronomical: Limit }
   dark: Span[]
   moon: { illuminated: number; phase: string; waxing: boolean; up: Span[] }
+  /** the Sun's, the Moon's (and a target's) altitude every ten minutes from the date's local noon */
+  samples?: Samples
 }
+const SKY: Record<Tone, string> = { day: 'var(--sky-day)', civil: 'var(--sky-civil)', nautical: 'var(--sky-naut)', astro: 'var(--sky-astro)', dark: 'var(--sky-dark)' }
 export interface Gap { from: number; to: number; label: string }
 type Read = { kind: 'loading' } | { kind: 'night'; night: Night } | { kind: 'nosite' } | { kind: 'failed'; text: string }
 
@@ -130,8 +135,8 @@ export function NightStrip({ n, check, doc, now, names, still, gaps }: { n: Nigh
   const inner = midnight && (midnight.t - a) / (b - a) > 0.12 && (b - midnight.t) / (b - a) > 0.12 ? midnight : null
   const hours = [{ t: a, text: hhmm(a) }, ...(inner ? [inner] : []), { t: b, text: hhmm(b) }]
   return (
-    <div className="tn-axis tn-night" data-testid="tn-axis" role="img" aria-label={t('plan.tonight.axis')}>
-      {n.dark.map((d, i) => <span key={i} className="tn-night-dark" data-testid="tn-dark" style={{ left: x(d.start.t), width: width(d.start.t, d.end.t) }} />)}
+    <div className="tn-axis tn-night" data-testid="tn-axis" data-tones={n.samples ? '' : undefined} role="img" aria-label={t('plan.tonight.axis')} style={n.samples ? { backgroundImage: toneGradient(n.samples, a, b, (k) => SKY[k]) } : undefined}>
+      {!n.samples && n.dark.map((d, i) => <span key={i} className="tn-night-dark" data-testid="tn-dark" style={{ left: x(d.start.t), width: width(d.start.t, d.end.t) }} />)}
       {gaps?.map((g) => <span key={g.from} className="tn-gap" data-testid="tn-gap" title={g.label} style={{ left: x(g.from), width: width(g.from, g.to) }}>{g.label}</span>)}
       <div className="tn-lane-one tn-night-bars" data-testid="tn-lane-one">
         {placed.flatMap((c) => {

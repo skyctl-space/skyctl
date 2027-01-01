@@ -649,7 +649,7 @@
         {
           "id": "time",
           "title": "Time on the map",
-          "text": "The slider at the bottom of the map shows the sky at another time, up to three days each way. It changes the map only, never the mount; Now brings the map back to the present. The Frame button next to the zoom puts the camera's field on the object you picked.",
+          "text": "The strip at the bottom of the map is the sky's time: its colours are the Sun's light (day, the three twilights, dark), the line is the Moon's height, and the orange handle is the time the map shows; drag it, or use the arrow keys. It changes the map only, never the mount; Now brings the map back to the present. The Frame button next to the zoom puts the camera's field on the object you picked.",
           "target": "[data-tour='sky-time']",
           "sky": true
         }
