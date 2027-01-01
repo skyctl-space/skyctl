@@ -737,6 +737,7 @@
   "error.night.plan_dither_needs_mount": "dithering moves the mount: connect it first",
   "error.night.plan_dither_profile": "dithering is for deep-sky work: it is never done on the Sun, Moon or planet profiles",
   "night.flip_armed": "The meridian flip is armed: the plan will pause {min} minutes past the meridian",
+  "night.flip_waiting_for_turn": "The mount would not turn over yet at {minutes} minutes past its meridian: the frames go on and the flip waits until a Go to would turn it over",
   "night.flip_not_armed": "The mount is already past the flip point, so which side of the pier it is on cannot be told: the flip is not armed. Turn the mount over by hand when it needs it",
   "night.flip_unavailable": "The meridian flip is not available here",
   "night.flip_pausing": "Meridian flip: the recording is paused",

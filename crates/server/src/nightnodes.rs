@@ -357,10 +357,12 @@ pub enum Focused {
     Stopped,
 }
 
-/// The width of a sweep where this optical setup has one: twice the Refocus range (the range is steps either side of the focus), which is either the one the person
+/// The width of a sweep where this optical setup has one: the width the star sweep itself learned (`star_span`), else twice the Refocus range (the range is steps either side of the focus), which is either the one the person
 /// set or the width the last Find focus measured for the active setup (`FocusRangesStatus`, D2 of the Focus tab review of 2026-12-27). `None` where neither exists: the
 /// sweep then takes a tenth of the focuser's range. A learned range is never wider than the focuser.
 pub(crate) fn learned_span(r: &crate::status::FocusRangesStatus, max_step: u32) -> Option<u32> {
+    // the star sweep's own width, once a sweep has worked for this setup; until then the solar Refocus range is the best guess there is
+    if let Some(own) = r.star_span { return Some(own.clamp(50, max_step.max(50))) }
     (r.refocus_set || r.refocus_learned).then(|| (r.refocus * 2).clamp(50, max_step.max(50)))
 }
 
@@ -724,12 +726,18 @@ mod tests {
     /// Gap 5: a plan's sweep takes the width the setup has learned (or the person set), and the tenth of the range only where there is none.
     #[test]
     fn a_sweep_takes_the_span_the_setup_learned_and_the_default_only_where_there_is_none() {
-        let r = |refocus, set, learned| FocusRangesStatus { find: 400, find_set: false, refocus, refocus_set: set, refocus_learned: learned };
+        let r = |refocus, set, learned| FocusRangesStatus { find: 400, find_set: false, refocus, refocus_set: set, refocus_learned: learned, star_span: None };
         assert_eq!(learned_span(&r(100, false, false), 10_000), None, "the default range is no knowledge: the sweep keeps its own default");
         assert_eq!(learned_span(&r(120, false, true), 10_000), Some(240), "both sides of the focus");
         assert_eq!(learned_span(&r(80, true, false), 10_000), Some(160), "the person's own range");
         assert_eq!(learned_span(&r(200, false, true), 300), Some(300), "never wider than the focuser");
         assert_eq!(learned_span(&r(10, true, false), 10_000), Some(50), "never narrower than a sweep can use");
+        // the star sweep's own width wins over the solar range once it exists, in both cases, and is bounded the same way
+        let own = |span| FocusRangesStatus { star_span: Some(span), ..r(120, true, true) };
+        assert_eq!(learned_span(&own(600), 10_000), Some(600), "its own, not twice the Refocus range (240)");
+        assert_eq!(learned_span(&FocusRangesStatus { star_span: Some(600), ..r(100, false, false) }, 10_000), Some(600), "also where the solar side knows nothing");
+        assert_eq!(learned_span(&own(600), 300), Some(300));
+        assert_eq!(learned_span(&own(10), 10_000), Some(50));
     }
 
     use super::*;

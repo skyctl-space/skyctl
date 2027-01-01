@@ -193,7 +193,7 @@ pub(super) const QUIET: &[&str] = &[
     // a copy or move between drives (ADR 0096): the status bar and the Files job line say it; the events carry the detail
     "transfer_planned", "transfer_started", "transfer_paused", "transfer_resumed", "transfer_interrupted", "transfer_file_mismatch", "transfer_unit_moved", "transfer_cancelled", "transfer_failed",
     // focus after a flip: its sweep is told by `autofocus_start` and `autofocus_end`, and the status bar says what it did
-    "autofocus_baseline", "refocus_start", "refocus_end", "refocus_held", "refocus_skipped", "refocus_settings", "autofocus_exposure", "autofocus_found", "autofocus_pass", "autofocus_undo", "focus_ranges", "autofocus_verify", "flip_autofocus_end", "flip_autofocus_settings", "flip_autofocus_skipped", "flip_autofocus_start",
+    "autofocus_baseline", "refocus_start", "refocus_end", "refocus_held", "refocus_skipped", "refocus_settings", "autofocus_exposure", "autofocus_found", "autofocus_pass", "autofocus_undo", "focus_ranges", "star_focus_span", "autofocus_verify", "flip_autofocus_end", "flip_autofocus_settings", "flip_autofocus_skipped", "flip_autofocus_start",
     // a device that came back, found again or reached by the hot-plug: the notice says it, the event carries the detail
     "qhy_firmware_uploaded",
     // what a restart did not put back (#771): the notice says it, the event carries the detail

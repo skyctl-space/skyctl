@@ -306,7 +306,7 @@ impl Engine {
             setup: self.cam.setups.active.clone(),
             setup_position: self.cam.setups.active_setup().and_then(|s| s.focuser_position),
             autofocus: self.autofocus_status(),
-            ranges: { let (r, src) = self.refocus_span(); crate::status::FocusRangesStatus { find: self.focus.range_find.unwrap_or(FIND_SPAN), find_set: self.focus.range_find.is_some(), refocus: r, refocus_set: src == "set", refocus_learned: src == "learned" } },
+            ranges: { let (r, src) = self.refocus_span(); crate::status::FocusRangesStatus { find: self.focus.range_find.unwrap_or(FIND_SPAN), find_set: self.focus.range_find.is_some(), refocus: r, refocus_set: src == "set", refocus_learned: src == "learned", star_span: self.star_span() } },
             found: self.current_found(),
             undo_to: self.focus.undo,
             refocus: self.refocus_status(),
@@ -705,6 +705,30 @@ impl Engine {
         self.refresh_focuser_status();
         self.publish();
         Ok(json!({ "from": from, "target": to }))
+    }
+
+    /// The width the star autofocus learned for the active optical setup, else since the app started.
+    pub(super) fn star_span(&self) -> Option<u32> {
+        self.cam.setups.active_setup().map(|s| s.star_focus_span).unwrap_or(self.focus.star_span)
+    }
+
+    /// Keeps the width of a star sweep that worked (smoothed with the one before: half and half, so a noisy night does not swing it) for the active setup.
+    pub(super) fn cmd_star_focus_span(&mut self, span: u32) -> Reply {
+        let span = span.clamp(50, 200_000);
+        let kept = match self.star_span() { Some(old) => ((f64::from(old) + f64::from(span)) / 2.0).round() as u32, None => span };
+        match self.cam.setups.active.clone() {
+            Some(name) => {
+                let mut next = self.cam.setups.clone();
+                next.set_star_focus_span(&name, kept)?;
+                next.persist(self.storage.config_file())?;
+                self.cam.setups = next;
+            }
+            None => self.focus.star_span = Some(kept),
+        }
+        self.event("star_focus_span", json!({ "learned": span, "kept": kept }));
+        self.refresh_focuser_status();
+        self.publish();
+        Ok(json!({ "star_span": kept }))
     }
 
     /// The ranges of Find focus and Refocus (steps either side of where the focuser is); 0 clears one.

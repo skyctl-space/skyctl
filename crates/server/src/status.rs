@@ -983,6 +983,9 @@ pub struct FocusRangesStatus {
     pub refocus_set: bool,
     /// The Refocus range comes from the width the last Find focus measured (not set, not the default).
     pub refocus_learned: bool,
+    /// The width (steps, end to end) the night's autofocus on stars learned for this optical setup, or `None` before a sweep worked: the plan's sweep
+    /// takes it, and borrows twice the Refocus range until it exists.
+    pub star_span: Option<u32>,
 }
 
 #[derive(Clone, Serialize, schemars::JsonSchema)]

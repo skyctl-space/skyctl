@@ -225,7 +225,8 @@
         "find_set": "bool",
         "refocus": "int",
         "refocus_learned": "bool",
-        "refocus_set": "bool"
+        "refocus_set": "bool",
+        "star_span": "null"
       },
       "refocus": {
         "enabled": "bool",

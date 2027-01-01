@@ -7821,6 +7821,7 @@
   "srv.night.flip_centring": "Meridian flip: centring the target with a solve",
   "srv.night.flip_going": "Meridian flip: going to the target again, the mount turns over",
   "srv.night.flip_mount_busy": "The mount kept moving on its own, so the meridian flip was not done",
+  "srv.night.flip_waiting_for_turn": "The mount would not turn over yet at {minutes} minutes past its meridian: the frames go on and the flip waits until a Go to would turn it over",
   "srv.night.flip_not_armed": "The mount is already past the flip point, so which side of the pier it is on cannot be told: the flip is not armed. Turn the mount over by hand when it needs it",
   "srv.night.flip_not_centred": "Meridian flip: not centred ({why}); carrying on at the aim of the Go to",
   "srv.night.flip_not_turned_over": "The meridian flip did not turn the mount over (it is still on the same side of the pier). Nothing more is sent to the mount; waiting for you",
