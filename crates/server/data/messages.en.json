@@ -765,6 +765,7 @@
   "night.focus_pass_two": "The first sweep found the focus near {pos}: now a finer pass around it",
   "night.focus_done_first_kept": "Focused: the focuser is at {pos}, where the stars measure {hfr} pixels (half-flux radius). The finer pass found no usable stars, so this is the first sweep's result",
   "night.focus_at_an_end": "The smallest stars are at an end of the sweep, so the focus is outside it: start nearer the focus or widen the span. The focuser was put back where it started",
+  "night.focus_kept_old": "Autofocus found {new} px at {pos}, no better than the {old} px where it started: the focuser is back at {start}",
   "night.focus_flat": "The curve of the stars' size does not bend: check the exposure (too faint or too bright) and the sky. The focuser was put back where it started",
   "night.focus_too_few": "Too few positions were measured to find a minimum",
   "night.focus_no_file": "The picture could not be read back",
