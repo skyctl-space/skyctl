@@ -270,6 +270,9 @@ static void closed_loop(const std::string& algo, int s, std::string& text, std::
         lines++;
         // the applied correction is the algorithm's output of this frame, read back from the row
         double o = atof(row.c_str() + row.find(',') + 1);
+        // the mount cannot move further than its maximum pulse: an unstable parameter set must not run to infinity and NaN,
+        // whose printed sign differs between C libraries (scenarios 20, 52, 84, 100, 124 and 140 of Hysteresis did)
+        o = o > 50.0 ? 50.0 : (o < -50.0 ? -50.0 : o);
         q += o;
         if (q - p > h) p = q - h; else if (p - q > h) p = q + h;
     }
@@ -349,6 +352,19 @@ int main(int argc, char **argv)
         g_verbose = true;
         Debug.capture = false;
         std::cout << run_scenario(ss.str(), al);
+        return 0;
+    }
+    if (argc >= 4 && std::string(argv[1]) == "loop") // phd2-golden loop <algorithm> <scenario>: one closed-loop scenario on stdout
+    {
+        std::string text, head; int lines;
+        closed_loop(argv[2], atoi(argv[3]), text, head, lines);
+        std::cout << text;
+        return 0;
+    }
+    if (argc >= 4 && std::string(argv[1]) == "output") // phd2-golden output move|transform|lock|minmove <n>: one output-stage vector on stdout
+    {
+        std::string k = argv[2]; int n = atoi(argv[3]);
+        std::cout << (k == "move" ? move_vector(n) : k == "transform" ? transform_vector(n) : k == "lock" ? lock_vector(n) : minmove_vector(n));
         return 0;
     }
     if (argc < 3 || std::string(argv[1]) != "gen") { fprintf(stderr, "usage: %s gen <outdir> | run\n", argv[0]); return 2; }

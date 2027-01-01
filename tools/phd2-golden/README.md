@@ -50,7 +50,9 @@ digest, is the same on every platform. `expected/digests.txt` holds the SHA-256 
 closed-loop scenarios are in `.cache/out/heads/` for failure messages.
 
 **ZFilter** designs its filter with complex arithmetic whose last bits depend on the C runtime, so its digests are kept per
-platform (`expected/digests-zfilter-macos.txt`, `-linux.txt`; g++ and clang agree on Linux). Measured difference between macOS and
+platform (`expected/digests-zfilter-macos.txt`, `-linux.txt`; g++ and clang agree on Linux, and so do Linux arm64 and the GitHub runners' x86-64). glibc picks
+FMA or non-FMA versions of its maths functions by CPU: an x86-64 CPU or emulator without FMA (for example qemu) differs in 75 of the
+206 ZFilter vectors, so such a machine should run `run.sh --update` for itself and not commit the result. Measured difference between macOS and
 Linux on the first scenario: 6.5e-15 relative (the plan's tolerance is 1e-12).
 
 ## The output stage (PR 1.1b)
@@ -69,13 +71,13 @@ Guiding Assistant window, are the shim's declarations in `shim/phd.h`; `vectors_
 
 The transforms use `cos`, `sin`, `atan2` and `hypot`, whose last bits depend on the C library. Everything that passes
 through them is printed to 9 decimals, and the seeded inputs never sit on a rounding boundary, so these digests are identical on
-macOS, Ubuntu g++ and Ubuntu clang (checked); the port compares these values with a tolerance of 1e-9. `m_xRate` is set as
+macOS, Ubuntu arm64 and Ubuntu x86-64, g++ and clang (checked); the port compares these values with a tolerance of 1e-9. `m_xRate` is set as
 `Mount::SetCalibration` sets it (an extract); the declination adjustment (`AdjustCalibrationForScopePointing`) is not part of
 this harness, nor is backlash compensation (the pointer is null).
 
 Closed-loop note (stage 1.1b): the loop generator used to call `result(0)` a second time after each frame and discard the
 answer. PHD2 calls `result()` once per frame (`Mount::MoveOffset` is its only caller), and the extra call changed the state of
-the stateful algorithms, so it is removed. Changed digests: `loop-hysteresis` (175 of 200; the other 25 are unchanged), `loop-lowpass`, `loop-lowpass2`, `loop-resistswitch` and `loop-zfilter` (all 200 each). Unchanged: `loop-identity`,
+the stateful algorithms, so it is removed. Changed digests: `loop-hysteresis` (175 of 200; the other 25 were unchanged before the cap below), `loop-lowpass`, `loop-lowpass2`, `loop-resistswitch` and `loop-zfilter` (all 200 each). Unchanged: `loop-identity`,
 every boundary vector, every `misc-*` vector of 1.1.
 ## The lockstep world (PR 1.4)
 
@@ -84,6 +86,14 @@ model (an error per axis, PHD2's own output stage `Mount::MoveOffset` / `Scope::
 `crates/tracking/tests/phd2_closed_loop.rs` writes the 60 scenarios (every disturbance and noise value is in the text), and `world.sh` checks
 that PHD2's traces and the Rust world's agree to the last bit (Identity) and that today's guider differs where it should; `world.sh --update`
 rewrites `crates/tracking/tests/phd2/world/`. Only the digests, the numbers and the pulse lists of 12 scenarios are committed.
+
+The closed-loop scenario also caps the applied correction at 50 px per frame (the mount's maximum pulse): the 25 Hysteresis
+scenarios of parameter set 4 (`hysteresis=0.9 aggression=2`, scenarios 4, 12, 20, ...) are unstable and used to run to infinity and
+NaN, whose printed sign differs between C libraries (macOS `nan`, glibc `-nan`), so x86-64 Linux disagreed with macOS and arm64
+Linux. With the cap they stay finite and all platforms agree (checked on macOS arm64, Linux arm64 and Linux amd64 with g++ and clang).
+`phd2-golden loop <algorithm> <scenario>` prints one closed-loop scenario and `phd2-golden output move|transform|lock|minmove <n>` one output-stage vector.
+The output-stage runs use Hysteresis set 3 where the closed loop uses set 4, for the same reason (an unstable state recursion makes the
+printed digits depend on single bits of `cos` and `sin`).
 
 ## Not in this harness yet
 
