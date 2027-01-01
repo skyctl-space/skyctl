@@ -75,6 +75,18 @@ pub fn set_sim_dec_follows_pier(sky: &SimSky) {
     if !l.contains(&sky.id()) { l.push(sky.id()); }
 }
 
+/// Test hook: how far past its meridian (minutes) a target must be for a simulated Go to to turn the telescope over, per sky. A target closer than that keeps
+/// the pose the mount had, as the Sky-Watcher's counterweight rule does (`Mount::pier_pose`); `f64::INFINITY` is a mount that never turns over. Without it
+/// a Go to to a target past its meridian (or within three seconds of it: the tracking crate's sidereal time and this one differ by less) turns the mount over. Call before the mount is connected or between Go tos.
+static FLIP_MARGIN_MIN: std::sync::Mutex<Vec<(u64, f64)>> = std::sync::Mutex::new(Vec::new());
+
+/// See `FLIP_MARGIN_MIN`.
+pub fn set_sim_flip_margin_min(sky: &SimSky, minutes: f64) {
+    let mut l = FLIP_MARGIN_MIN.lock().unwrap_or_else(|e| e.into_inner());
+    l.retain(|(id, _)| *id != sky.id());
+    l.push((sky.id(), minutes));
+}
+
 /// Test hook: the simulated mounts of these skies have no park of their own, so the box keeps it (the simulator has one by default, like a ZWO).
 static NO_NATIVE_PARK: std::sync::Mutex<Vec<u64>> = std::sync::Mutex::new(Vec::new());
 
@@ -192,6 +204,8 @@ pub struct SimMount {
     truth: Option<((f64, f64), f64)>,
     /// The simulated park: parking until that moment, then parked.
     parked_from: Option<std::time::Instant>,
+    /// The pose of the telescope (`Mount::pier_pose`): `-1` before the meridian, `1` after a Go to that turned it over.
+    pose: Option<i8>,
     /// The last moment `pointing` was brought up to date with the slew (with a simulated polar axis).
     advanced_at: std::time::Instant,
 }
@@ -207,7 +221,7 @@ impl SimMount {
         let alt_az = (std::env::var("SKYCTL_SIM_MOUNT_ALTAZ").is_ok_and(|v| v == "1") || ALT_AZ.lock().unwrap_or_else(|e| e.into_inner()).contains(&sky.id()))
             .then(|| std::env::var("SKYCTL_SIM_ALTAZ_BACKLASH_PX").ok().and_then(|v| v.parse().ok()).unwrap_or(SIM_ALTAZ_BACKLASH_PX));
         sky.set_alt_az(None);
-        SimMount { alt_az, clock: SimClock::default(), sky, tracking: false, guide: [0.0; 2], slew: [0.0; 2], goto_until: None, pointing: (15.8, -19.9), at_home: false, truth: None, parked_from: None, advanced_at: std::time::Instant::now() }
+        SimMount { alt_az, clock: SimClock::default(), sky, tracking: false, guide: [0.0; 2], slew: [0.0; 2], goto_until: None, pointing: (15.8, -19.9), at_home: false, truth: None, parked_from: None, pose: None, advanced_at: std::time::Instant::now() }
     }
     /// In alt-az mode, puts the axes of the sky as they are where the mount points now: without a site (none sent yet) the gain is 1 and the
     /// altitude axis does not move.
@@ -220,6 +234,17 @@ impl SimMount {
             secondary_track = lat.to_radians().cos() * az.to_radians().sin(); // how fast the altitude rises, in sidereal rates: falling past the meridian
         }
         self.sky.set_alt_az(Some(skyctl_core::sim::SimAltAz { primary_gain, secondary_track, backlash_px }));
+    }
+    /// The pose a Go to to this right ascension ends in: before the meridian the first, past it the other, unless the target is within the flip margin of the
+    /// sky's hook (`set_sim_flip_margin_min`; three seconds before the meridian without it), where the pose it had is kept. Without a site the mount cannot tell and keeps what it had.
+    fn choose_pose(&mut self, ra_hours: f64) {
+        let Some(lon) = self.clock.longitude_east_deg else { return };
+        let unix = (self.sky_unix() + self.clock.time_offset_s) as f64;
+        let gmst_h = (280.460_618_37 + 360.985_647_366_29 * (unix / 86400.0 + 2_440_587.5 - 2_451_545.0)) / 15.0;
+        let ha = ((gmst_h + lon / 15.0 - ra_hours + 12.0).rem_euclid(24.0)) - 12.0;
+        let margin = FLIP_MARGIN_MIN.lock().unwrap_or_else(|e| e.into_inner()).iter().find(|(id, _)| *id == self.sky.id()).map_or(-0.05, |(_, m)| *m);
+        let past_min = ha * 60.0;
+        self.pose = Some(if past_min < -0.05 { -1 } else if past_min > margin { 1 } else { self.pose.unwrap_or(-1) });
     }
     fn take_hook(&mut self) {
         if let Some(c) = PENDING_CLOCK.lock().unwrap_or_else(|e| e.into_inner()).take() {
@@ -315,6 +340,8 @@ impl Mount for SimMount {
 
     fn can_sync(&self) -> bool { true }
 
+    fn pier_pose(&self) -> Option<i8> { self.pose }
+
     fn guide_refused(&self) -> bool { TRACKING_ONLY.lock().unwrap_or_else(|e| e.into_inner()).contains(&self.sky.id()) }
 
     fn tracking_rate_on_hand_control(&self) -> bool { self.guide_refused() }
@@ -341,6 +368,7 @@ impl Mount for SimMount {
             self.sky.recentre();
             self.sky.nudge(skyctl_core::Vec2::new(dx, dy));
         }
+        self.choose_pose(ra);
         self.at_home = false;
         self.goto_until = Some(std::time::Instant::now() + std::time::Duration::from_secs(3));
         self.publish_motion();
@@ -436,6 +464,29 @@ fn now_unix() -> i64 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// `Mount::pier_pose` of the simulated mount: the first pose before the meridian, the other one after a Go to past it, and the first one kept by a Go
+    /// that is within the sky's flip margin (a Sky-Watcher's counterweight rule, `set_sim_flip_margin_min`).
+    #[test]
+    fn the_pose_turns_over_past_the_meridian_unless_the_flip_margin_keeps_it() {
+        let lst_h = |m: &SimMount| {
+            let unix = (m.sky_unix() + m.clock.time_offset_s) as f64;
+            ((280.460_618_37 + 360.985_647_366_29 * (unix / 86400.0 + 2_440_587.5 - 2_451_545.0) + m.clock.longitude_east_deg.unwrap()) / 15.0).rem_euclid(24.0)
+        };
+        for (margin, want_after) in [(None, 1i8), (Some(15.0), -1)] {
+            let sky = SimSky::default();
+            if let Some(m) = margin { set_sim_flip_margin_min(&sky, m) }
+            let mut m = SimMount::new(sky);
+            assert_eq!(m.pier_pose(), None, "no Go to yet");
+            m.set_site_time(&SiteTime { latitude_deg: 40.0, longitude_east_deg: 10.0, unix_secs: now_unix(), utc_offset_minutes: 0 }).unwrap();
+            m.goto_equatorial((lst_h(&m) + 1.0).rem_euclid(24.0), 20.0).unwrap();
+            assert_eq!(m.pier_pose(), Some(-1), "an hour before the meridian");
+            m.goto_equatorial((lst_h(&m) - 5.0 / 60.0).rem_euclid(24.0), 20.0).unwrap();
+            assert_eq!(m.pier_pose(), Some(want_after), "five minutes past it, margin {margin:?}");
+            m.goto_equatorial((lst_h(&m) - 1.0).rem_euclid(24.0), 20.0).unwrap();
+            assert_eq!(m.pier_pose(), Some(1), "an hour past it the mount turns over whatever the margin");
+        }
+    }
 
     #[test]
     fn a_timed_pulse_moves_the_image_by_exactly_rate_times_length() {

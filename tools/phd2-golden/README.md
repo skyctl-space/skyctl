@@ -53,8 +53,39 @@ closed-loop scenarios are in `.cache/out/heads/` for failure messages.
 platform (`expected/digests-zfilter-macos.txt`, `-linux.txt`; g++ and clang agree on Linux). Measured difference between macOS and
 Linux on the first scenario: 6.5e-15 relative (the plan's tolerance is 1e-12).
 
+## The output stage (PR 1.1b)
+
+Also compiled from verbatim extracts of PHD2 (`ranges.txt`; the classes around them, `Mount`, `Scope`, `Guider` and the
+Guiding Assistant window, are the shim's declarations in `shim/phd.h`; `vectors_output.h` drives them):
+
+| Name | What |
+|---|---|
+| `output-transform-NNN` | `Mount::TransformCameraCoordinatesToMountCoordinates` and the reverse, 200 seeded calibrations of four kinds (perfectly orthogonal, reversed, and both with an orthogonality error), 25 points each, the axis points and the invalid point |
+| `output-move-NNN` | 200 seeded runs of 60 frames through `Mount::MoveOffset` with real algorithms (Identity, Hysteresis, Resist Switch, LowPass, LowPass2, a deduced move), the Dec guide modes, caps per axis, a disabled guider, failing pulses, and the limit alert's rate limit and grace time |
+| `output-rounding` | `floor(x + 0.5)` at every half step and its next floats up and down, no minimum pulse, the cap (a move over it is limited, a move at it is not), calibration and manual moves (no cap, no algorithm); the mount offset is given, so no trigonometry is involved |
+| `output-limit-{ra,dec}-N` | `Scope::MoveAxis` and `AlertLimitReached`: caps 50 to 8000, five consecutive limited pulses in one direction, a flip of direction, the 30 s rate limit, the 120 s grace, with and without pulse guiding, and which of the three messages is raised |
+| `output-lockreflect-NNN` | `Guider::MoveLockPosition`: the four reflections of a dither near an edge or corner, the farthest-from-edge fallback, fast re-centre, an uncalibrated mount and an invalid delta |
+| `misc-minmove-NNN`, `misc-minmove-edges` | the Guiding Assistant's min-move recommendation (`GetMinMoveRecs`): short and long runs (144 s edge, sliding 2-minute windows), drift correction, multi-star, encoder mounts, the 1.5 and 1.25 arc-second edges, one or two samples, unknown optics |
+
+The transforms use `cos`, `sin`, `atan2` and `hypot`, whose last bits depend on the C library. Everything that passes
+through them is printed to 9 decimals, and the seeded inputs never sit on a rounding boundary, so these digests are identical on
+macOS, Ubuntu g++ and Ubuntu clang (checked); the port compares these values with a tolerance of 1e-9. `m_xRate` is set as
+`Mount::SetCalibration` sets it (an extract); the declination adjustment (`AdjustCalibrationForScopePointing`) is not part of
+this harness, nor is backlash compensation (the pointer is null).
+
+Closed-loop note (stage 1.1b): the loop generator used to call `result(0)` a second time after each frame and discard the
+answer. PHD2 calls `result()` once per frame (`Mount::MoveOffset` is its only caller), and the extra call changed the state of
+the stateful algorithms, so it is removed. Changed digests: `loop-hysteresis` (175 of 200; the other 25 are unchanged), `loop-lowpass`, `loop-lowpass2`, `loop-resistswitch` and `loop-zfilter` (all 200 each). Unchanged: `loop-identity`,
+every boundary vector, every `misc-*` vector of 1.1.
+## The lockstep world (PR 1.4)
+
+`world.cpp` builds a second program, `.cache/phd2-world`, that runs PHD2's Identity, Hysteresis and Resist Switch in a small pixel-space mount
+model (an error per axis, PHD2's own output stage `Mount::MoveOffset` / `Scope::MoveAxis` from 1.1b for the pulse length, a dead band, a flip, a mount that ignores short pulses). The Rust test
+`crates/tracking/tests/phd2_closed_loop.rs` writes the 60 scenarios (every disturbance and noise value is in the text), and `world.sh` checks
+that PHD2's traces and the Rust world's agree to the last bit (Identity) and that today's guider differs where it should; `world.sh --update`
+rewrites `crates/tracking/tests/phd2/world/`. Only the digests, the numbers and the pulse lists of 12 scenarios are committed.
+
 ## Not in this harness yet
 
-The output stage (`mount.cpp` `MoveOffset`, the camera/mount transforms, `scope.cpp` `MoveAxis`), the lock-position
-reflections (`guider.cpp`) and the Guiding Assistant's min-move recommendation (`guiding_assistant.cpp`) are listed in the plan
-(section 4.1) and not built yet; they need larger extracts of PHD2's `Mount` and `Scope` classes.
+Declination compensation of the rate, backlash compensation, the guide-step log (`GuideLog`), and the Guiding Assistant's
+other recommendations (exposure, polar alignment) are not built.

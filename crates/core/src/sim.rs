@@ -49,6 +49,8 @@ struct State {
     /// Where the simulated focuser of this sky is (steps), when one is open: the simulated camera blurs its picture by the distance from
     /// [`SIM_BEST_FOCUS`]. Kept per sky (the engine that owns the focuser writes it), so tests that run side by side do not blur each other's picture.
     focus: Option<u32>,
+    /// Tests only: how many of the next star-field pictures (scene 4) show no stars (a cloud, a dropped frame), see `set_starless_frames`.
+    starless: u32,
     /// Tests only: no drift while tracking (a perfectly polar aligned mount), see `set_no_drift`.
     no_drift: bool,
     /// Tests only: no drift at all, also while not tracking (during a slew), see `set_still`.
@@ -127,6 +129,17 @@ impl SimSky {
     /// How far this sky's clock is from the system clock (0 outside tests).
     pub fn clock_offset_s(&self) -> f64 { self.0.lock().unwrap().clock_offset_s }
 
+    /// Tests only (fault injection): the next `n` pictures of the simulated star field (scene 4) show no stars, as under a passing cloud.
+    pub fn set_starless_frames(&self, n: u32) { self.0.lock().unwrap().starless = n; }
+
+    /// Whether this picture of the star field is one of the blank ones (`set_starless_frames`); counts it off.
+    pub fn take_starless_frame(&self) -> bool {
+        let mut g = self.0.lock().unwrap();
+        if g.starless == 0 { return false }
+        g.starless -= 1;
+        true
+    }
+
     /// Where the simulated focuser looking at this sky is (None: no simulated focuser open). Written by the engine that owns it.
     pub fn set_focus(&self, position: Option<u32>) { self.0.lock().unwrap().focus = position; }
 
@@ -149,6 +162,7 @@ impl SimSky {
             clock_offset_s: 0.0,
             turn: [1.0, 1.0],
             focus: None,
+            starless: 0,
             no_drift: false,
             still: false,
             alt_az: None,

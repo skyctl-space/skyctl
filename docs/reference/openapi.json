@@ -4571,6 +4571,14 @@
             ],
             "description": "What park is on this mount (ADR 0074): whose it is, the position the computer knows and why it cannot park, if it cannot."
           },
+          "pier_pose": {
+            "description": "Which of the telescope's two poses the mount is in (`1` or `-1`), where the driver can tell (Sky-Watcher: from the declination axis). It has no east or west: it only changes when the mount turns over the pier, which is how the night flip checks that it did.",
+            "format": "int8",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
           "pointing": {
             "anyOf": [
               {
@@ -7771,6 +7779,12 @@
             "description": "The first sweep missed the focus on one side and the run went one more sweep toward it.",
             "type": "boolean"
           },
+          "skipped": {
+            "description": "Positions whose pictures had no stars (after one more look) and were left out of the curve.",
+            "format": "uint32",
+            "minimum": 0.0,
+            "type": "integer"
+          },
           "started_unix": {
             "format": "double",
             "type": "number"
@@ -7785,6 +7799,7 @@
           "planned",
           "points",
           "recentred",
+          "skipped",
           "started_unix"
         ],
         "type": "object"

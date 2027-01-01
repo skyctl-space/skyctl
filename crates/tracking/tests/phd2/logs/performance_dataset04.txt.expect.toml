@@ -1,0 +1,65 @@
+log = "performance_dataset04.txt.gz"
+about = "One of PHD2's own guide logs: RA Hysteresis, Dec Resist Switch. Each replayable axis is replayed open loop through the legacy guider and compared with what PHD2 logged; the numbers below are that baseline, the value stage 2 must beat."
+source = "OpenPHDGuiding/phd2 at 9174a180, contributions/MPI_IS_gaussian_process/tests/gaussian_process/performance_dataset04.txt (BSD-3-Clause, LICENSE.phd2)"
+
+[replay]
+mode = "open"
+compare_logged = "phd2_3dp"
+reset_on_resume = true
+reset_on_dither = false
+
+[[expect]]
+name = "what the importer reads"
+sections = 1
+problems = 0
+
+[[expect]]
+name = "legacy baseline, ra (Hysteresis)"
+axis = "ra"
+guider = "legacy"
+steps = 4286
+agreement = { approx = 0.9970, tol = 0.0005 }
+decision_agreement = { approx = 0.9981, tol = 0.0005 }
+value_agreement = { approx = 0.9970, tol = 0.0005 }
+pulse_agreement = { approx = 0.9979, tol = 0.0005 }
+
+[[expect]]
+name = "no pulse on a lost frame, ra"
+axis = "ra"
+no_pulse_when = "lost"
+
+[[expect]]
+name = "raw error of the whole log, ra"
+axis = "ra"
+rms_raw_px = { approx = 0.1336, tol = 0.0005 }
+
+[[expect]]
+name = "legacy baseline, dec (ResistSwitch)"
+axis = "dec"
+guider = "legacy"
+steps = 4286
+agreement = { approx = 0.9351, tol = 0.0005 }
+decision_agreement = { approx = 0.9351, tol = 0.0005 }
+value_agreement = { approx = 0.9351, tol = 0.0005 }
+pulse_agreement = { approx = 0.9193, tol = 0.0005 }
+
+[[expect]]
+name = "no pulse on a lost frame, dec"
+axis = "dec"
+no_pulse_when = "lost"
+
+[[expect]]
+name = "raw error of the whole log, dec"
+axis = "dec"
+rms_raw_px = { approx = 0.1316, tol = 0.0005 }
+
+[[expect]]
+name = "camera to mount, legacy matrix inverse"
+transform = "legacy"
+transform_agreement = { approx = 0.0931, tol = 0.0005 }
+
+[[expect]]
+name = "camera to mount, PHD2's angle decomposition"
+transform = "phd2"
+transform_agreement = { approx = 1.0000, tol = 0.0005 }
+

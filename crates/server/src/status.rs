@@ -238,6 +238,10 @@ pub struct MountStatus {
     pub goto_speed: Option<skyctl_core::GotoSpeed>,
     /// Whether the driver can search for the mechanical home position (`POST /api/mount/search-home`).
     pub can_search_home: bool,
+    /// Which of the telescope's two poses the mount is in (`1` or `-1`), where the driver can tell (Sky-Watcher: from the declination axis). It has no
+    /// east or west: it only changes when the mount turns over the pier, which is how the night flip checks that it did.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub pier_pose: Option<i8>,
     /// The driver can sync the mount's pointing model to a known object (the Aim tab's Sync).
     pub can_sync: bool,
     /// The driver can be sent the Pi's site and time (`POST /api/mount/sync-site-time`), whether or not it can report its own (`site_time`).
