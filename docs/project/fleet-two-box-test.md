@@ -14,7 +14,7 @@ Below, **home** is the computer whose page you use and **other** is the second o
 ## Before you start
 
 - [ ] Both computers run the **same version**, from main of 2026-12-31 or later (status bar). If that build still has the fleet switch, add `SKYCTL_FLEET=1` to `/etc/default/skyctl` on **both** and restart them.
-- [ ] Home is in **Deep sky** mode (Settings, Box): All scopes is on the Deep sky screen. If Deep sky is not offered, add `SKYCTL_DEEPSKY=1` to `/etc/default/skyctl` and restart. For the Manage checks, put other in Deep sky mode too.
+- [ ] Home is in **Deep sky** mode (Settings, Box): All scopes is on the Deep sky screen. Deep sky is offered on every computer (Beta); the first switch asks once. For the Manage checks, put other in Deep sky mode too.
 - [ ] Other has a **password** (Settings, Security).
 - [ ] **One network.** Either both on the same router (cable or Wi-Fi), or the field way: home's hotspot on; on other, Settings, Wi-Fi, **Join another computer's hotspot**, pick home's (`SkyCtl-...`), its password, **Apply**; join that hotspot with the tablet, open `http://<other>.local` and press **Keep** before the countdown ends. Note which way you used.
 - [ ] **Open home's page at one address and keep it all night**, for example `http://<home>.local`. The keys belong to that address: `:8080`, the IP or `10.42.0.1` is another page with no keys.

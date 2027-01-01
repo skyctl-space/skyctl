@@ -288,7 +288,8 @@ test('a box with no other computer shows no fleet in its screens, and Settings, 
   await page.goto(`${C}/#/monitor`)
   await expect(page.getByTestId('rig')).toBeVisible()
   await expect(page.getByTestId('fleet-switcher')).toHaveCount(0)
-  await expect(page.getByTestId('beta-badge')).toHaveCount(0)
+  await expect(page.getByTestId('beta-badge')).toHaveCount(1) // only the Deep sky screen's own, in the top bar: no fleet label
+  await expect(page.getByTestId('rig').getByTestId('beta-badge')).toHaveCount(0)
   const context = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, locale: 'en-US' })
   const phone = await context.newPage()
   await phone.goto(C)
@@ -297,7 +298,7 @@ test('a box with no other computer shows no fleet in its screens, and Settings, 
   await context.close()
   await page.goto(`${C}/#settings/box`)
   await expect(page.getByTestId('box-add-scope')).toBeVisible()
-  await expect(page.getByTestId('box-page').getByTestId('beta-badge')).toBeVisible()
+  await expect(page.getByTestId('box-page').getByRole('heading', { name: /Several telescopes/ }).getByTestId('beta-badge')).toBeVisible()
   await page.getByTestId('box-add-scope').click()
   await expect(page.getByTestId('fleet-screen')).toBeVisible()
   await expect(page.getByTestId('fleet-switcher')).toBeVisible()

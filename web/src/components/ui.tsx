@@ -98,7 +98,7 @@ export function Switch({ checked, onChange, label, hint, disabled, describedBy }
  * A small set of mutually exclusive choices, shown all at once. An option that does not apply is greyed (still readable) and its reason
  * is said once per group under it: "Disc edge and Full disc are off: ...". Every greyed option points at its line with aria-describedby.
  */
-export function Segmented<T extends string>({ value, options, onChange, label, disabled }: { value: T; options: { id: T; label: string; /** Why this option does not apply now. Options with the same text share one line. */ off?: string | null }[]; onChange: (v: T) => void; label: string; disabled?: boolean }) {
+export function Segmented<T extends string>({ value, options, onChange, label, disabled }: { value: T; options: { id: T; label: string; /** A badge after the label (Beta); the accessible name stays the label's words and the badge's */ badge?: ReactNode; /** Why this option does not apply now. Options with the same text share one line. */ off?: string | null }[]; onChange: (v: T) => void; label: string; disabled?: boolean }) {
   const uid = useId()
   const reasons: { text: string; labels: string[] }[] = []
   options.forEach((o) => {
@@ -112,7 +112,7 @@ export function Segmented<T extends string>({ value, options, onChange, label, d
       <div className="seg" role="radiogroup" aria-label={label}>
         {options.map((o) => (
           <button key={o.id} type="button" role="radio" aria-checked={value === o.id} aria-describedby={o.off ? lineId(o.off) : undefined} disabled={disabled || !!o.off} className={value === o.id ? 'on' : ''} onClick={() => onChange(o.id)}>
-            {o.label}
+            {o.label}{o.badge && <> {o.badge}</>}
           </button>
         ))}
       </div>

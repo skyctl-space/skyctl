@@ -2,7 +2,7 @@
 
 *In the [Windows app](windows.md#features) deep sky has never been run with a device.*
 
-**Read this first.** The deep-sky screen is **off unless the computer is started with `SKYCTL_DEEPSKY=1`**; without it you see the solar and planetary screen described in the rest of this guide. Everything below is **tested on the simulators only**: no part of it has run on a real deep-sky night yet. The sky map is the same one the [Sky sheet](sky.md) opens on the solar screen.
+**Read this first.** Deep sky is **Beta**: it is on every computer, and you choose it in *Settings, Computer* (*Mode*) or in the first-run setup; **Solar and planetary stays the default**. The first time you switch a computer to Deep sky, SkyCtl asks once, in plain words, and you answer *OK, use Deep sky* or *Cancel* (which keeps solar). The computer remembers the answer, so another phone or tablet is not asked again, and switching back and forth later asks nothing. Everything below is **tested on the simulators only**: no part of it has run on a full real deep-sky night yet, so stay near the telescope on your first nights and tell us what you find. The Beta badge sits next to the Deep sky choice and in the top bar of the deep-sky screen. The sky map is the same one the [Sky sheet](sky.md) opens on the solar screen.
 
 The deep-sky screen has workspaces: **Targets**, **Frame**, **Night**, **Monitor**, **Review**, **Equipment** and **Logs**. The first three are planning: *what can I shoot tonight*, *how does my camera sit on it*, *what will the computer do, in what order*. They are on a tablet or a computer; a phone shows status only.
 

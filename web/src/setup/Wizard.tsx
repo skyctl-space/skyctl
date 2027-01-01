@@ -63,7 +63,7 @@ function Sheet({ status, ret, setRet, onTour, onCamera }: { status: Status; ret:
     panel.current?.querySelector<HTMLElement>('[data-wiz-heading]')?.focus({ preventScroll: true })
   }, [step])
 
-  const save = async (patch: { name?: string; mode?: string }, to?: ServerStep) => {
+  const save = async (patch: { name?: string; mode?: string; deepsky_beta_ack?: boolean }, to?: ServerStep) => {
     const body: Record<string, unknown> = { ...patch }
     if (to && !rerun && RANK[to] > RANK[server.current]) body.setup = { step: to }
     if (to === 'done' && !rerun) setFinished(true) // the box says done a moment before the last screen is drawn: the sheet stays

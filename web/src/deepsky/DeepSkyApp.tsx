@@ -132,6 +132,7 @@ export function DeepSkyApp() {
   return (
     <Shell
       runLine={runLine}
+      badge={<BetaBadge className="tb-beta" />}
       cover={status && assistantOpen && atWs === 'monitor' ? <GuidingAssistant status={status} /> : null}
       rigMenu={fleetShown ? (rig) => <RigSwitcher>{rig}</RigSwitcher> : undefined}
       instead={screen.size === 'phone' || route?.at === 'fleet' || route?.at === 'kit' ? undefined

@@ -37,7 +37,7 @@ The sections are listed in three groups: **Access** (Name and mode to Language),
 Everything the [first-run setup](first-run.md) asked, and a little more.
 
 - **Name**: the name shows on every phone and in the header. Type a new one (1 to 40 characters) and press *Save*; *Discard what you typed* puts the old one back. Renaming works during a recording.
-- **Mode**: *Solar and planetary*. *Deep sky* is listed; on a computer that does not offer it yet it is greyed with its reason (*Not supported yet*). A change of mode is refused while a recording runs.
+- **Mode**: *Solar and planetary* (the default) or *Deep sky* (Beta). The first switch to Deep sky asks once (tested on simulators only, stay near the telescope on your first nights) and the computer remembers your answer. A change of mode is refused while a recording runs.
 - **How to reach this computer**: by name (`http://<name>.local/`), by address, and the computer number. If the name does not open on a phone (some Android phones and some networks do not resolve `.local`), use the address. *Network name* changes the name phones find the computer at; the page then reloads at the new name. It is greyed while a recording runs, with its reason.
 - **Time zone and clock**: the zone the computer names its files in and whether the clock is synchronised to a time server. When this phone is in another zone, *Use this phone's time zone* sets the computer's (greyed while a recording runs); when the clock is not synchronised and differs from the phone's by more than 2 seconds, *Set it from this phone* sets it.
 - **This computer**: the computer number (the same on every phone, it never changes) and the version.

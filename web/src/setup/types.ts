@@ -7,6 +7,7 @@ export interface BoxInfo {
   box_id: string
   name: string
   mode: string
+  deepsky_beta_ack?: boolean
   setup: { step: string; done_at: string | null }
   hostname: string | null
   addresses: string[]
@@ -24,7 +25,7 @@ export interface StepProps {
   /** the box was already set up: this is "Run setup again", nothing moves the setup step */
   rerun: boolean
   /** writes what the step collected and, going forward, moves the setup step (never backward, never in a rerun) */
-  save: (patch: { name?: string; mode?: string }, to?: ServerStep) => Promise<void>
+  save: (patch: { name?: string; mode?: string; deepsky_beta_ack?: boolean }, to?: ServerStep) => Promise<void>
   go: (id: StepId) => void
   /** where this step stands, for a phone ("Step 2 of 4") */
   progress: ReactNode
