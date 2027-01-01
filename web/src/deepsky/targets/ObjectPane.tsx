@@ -5,6 +5,7 @@ import { goTo } from '../../shell/route'
 import { setSelection, useSelection } from '../../shell/selection'
 import { openSettings } from '../../boxsettings/route'
 import { useNight } from '../plan/Tonight'
+import { WhereToLook } from '../../sky/WhereToLook'
 import { AddToList } from '../../sky/AddToList'
 import { GotoFoot } from '../../sky/GotoFoot'
 import { fieldRect } from '../../sky/mapLogic'
@@ -94,6 +95,7 @@ export function ObjectBody({ c }: { c: PanelCtx }) {
       <Conflict />
       <h3 className="ob-name" data-testid="object-name">{o.name} <small>{others.length ? others.join(' · ') : kindWord(o.kind)}</small></h3>
       <Thumb o={o} field={field} />
+      <WhereToLook o={o} vis={v} status={c.status} />
       {v && <Curve v={v} maxAlt={x?.constraints?.max_alt_deg ?? null} minAlt={limit} band={info?.start && info.end ? [info.start.t, info.end.t] : null} startAt={null} nowS={nowS} tz={tz} />}
       {v && (
         <dl className="ob-facts" data-testid="object-facts">

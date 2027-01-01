@@ -1,7 +1,7 @@
 import { expect, Page, test } from '@playwright/test'
 import { resetSimulators } from './reset'
 import { needArtifact, serveArtifact } from './skyview'
-import { decideSlow, SLOW_RATIO, slowNow } from '../src/sky/jitProbe'
+import { decideSlow, detailAttr, SLOW_RATIO, slowNow } from '../src/sky/jitProbe'
 import { hostKnobs } from '../src/sky/hostKnobs'
 import { SLOW_LAYERS, SLOW_MAG_LIMIT, viewLayers } from '../src/sky/views'
 
@@ -43,6 +43,12 @@ test.describe('the decision', () => {
   })
 })
 
+test('the switch names the detail mode of the component: Automatic watches, Always starts lowered, Never never adapts', () => {
+  expect(detailAttr('auto')).toBe('auto')
+  expect(detailAttr('always')).toBe('low')
+  expect(detailAttr('never')).toBe('off')
+})
+
 test.describe('the slow-device knobs', () => {
   test('idle is slowed everywhere, a phone caps draws and resolution, slow mode caps them hard, and a fast desktop is uncapped', () => {
     expect(hostKnobs(false, false)).toEqual({ 'idle-fps': '4', 'max-fps': null, 'gesture-fps': null, 'pixel-ratio': null })
@@ -54,6 +60,7 @@ test.describe('the slow-device knobs', () => {
 const setProbe = (page: Page, p: { js: number; ref: number; wasm?: number } | null) =>
   page.addInitScript((v) => { if (v) (window as unknown as { __skyctlProbe: unknown }).__skyctlProbe = v }, p)
 const chip = (page: Page) => page.getByTestId('sky-slow-chip')
+const detailChip = (page: Page) => page.getByTestId('sky-detail-chip')
 
 test.describe('slow mode on the page', () => {
   test.setTimeout(120_000)
@@ -119,5 +126,31 @@ test.describe('slow mode on the page', () => {
     await page.evaluate(() => localStorage.setItem('rf-sky-slow', 'never'))
     await page.evaluate(() => window.dispatchEvent(new Event('skyctl-slow-setting')))
     await expect.poll(() => el.evaluate((e: any) => [e.layers.mag_limit, e.layers.star_labels, e.layers.constellation_names]), { timeout: 30_000 }).toEqual([null, true, true]) // eslint-disable-line @typescript-eslint/no-explicit-any
+  })
+
+  test('the component lowers its detail by itself: one chip with Why, closes for the visit, and never shows beside the slow-mode chip', async ({ page }) => {
+    needArtifact()
+    await serveArtifact(page)
+    await setProbe(page, { js: 10, wasm: 8, ref: 10 })
+    await page.goto('/#sky')
+    const el = page.locator('sky-view')
+    await expect.poll(() => page.getByTestId('sky-map').getAttribute('data-state'), { timeout: 60_000 }).toBe('ready')
+    await expect.poll(() => el.getAttribute('detail')).toBe('auto') // Slow mode's Automatic
+    await expect(detailChip(page)).toHaveCount(0)
+    const say = (lowered: boolean) => el.evaluate((e, l) => e.dispatchEvent(new CustomEvent('sky-detail', { detail: { level: l ? 2 : 0, lowered: l, mode: 'auto' } })), lowered)
+    await say(true)
+    await expect(detailChip(page)).toContainText('Drawn less finely to keep up on this device')
+    await expect(detailChip(page).getByRole('link', { name: 'Why' })).toHaveAttribute('href', /docs\/guide\/sky\.md#slow-mode$/)
+    await page.getByTestId('sky-detail-close').click()
+    await expect(detailChip(page)).toHaveCount(0)
+    await say(false)
+    await say(true)
+    await expect(detailChip(page)).toHaveCount(0) // once per visit
+    await page.evaluate(() => localStorage.setItem('rf-sky-slow', 'never'))
+    await page.evaluate(() => window.dispatchEvent(new Event('skyctl-slow-setting')))
+    await expect.poll(() => el.getAttribute('detail')).toBe('off')
+    await page.evaluate(() => localStorage.setItem('rf-sky-slow', 'always'))
+    await page.evaluate(() => window.dispatchEvent(new Event('skyctl-slow-setting')))
+    await expect.poll(() => el.getAttribute('detail')).toBe('low')
   })
 })
