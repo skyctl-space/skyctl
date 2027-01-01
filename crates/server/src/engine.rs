@@ -655,6 +655,7 @@ impl Engine {
             Command::MountSetParkPosition => self.cmd_mount_set_park_position(),
             Command::SetFlatApplied { enabled } => self.cmd_set_flat_applied(enabled),
             Command::SetGuideParams { window_s, deadband_px, gain, speed, fast_speed, fast_above_px, pause_while_recording } => self.cmd_set_guide_params(window_s, deadband_px, gain, speed, fast_speed, fast_above_px, pause_while_recording),
+            Command::SetGuideRealPulses { enabled } => self.cmd_set_guide_real_pulses(enabled),
             Command::RefreshCatalog { path } => self.cmd_refresh_catalog(path),
             Command::GetTags => self.cmd_get_tags(),
             Command::SetTag { scope, full, tag } => self.cmd_set_tag(scope, full, tag),

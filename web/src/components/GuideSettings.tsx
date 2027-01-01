@@ -1,7 +1,7 @@
 import { Term } from './Term'
 import { useEffect, useId, useState } from 'react'
 import { api, Status } from '../api'
-import { ErrorLine, useAction } from './ui'
+import { ErrorLine, Switch, useAction } from './ui'
 import { profileOf, why } from '../profile'
 import { t } from '../i18n'
 import { Aggressiveness } from './Aggressiveness'
@@ -44,6 +44,13 @@ export function GuideSettings({ status }: { status: Status | null }) {
           {t('guidesettings.corrections_are_sent_between_bursts')}{pauseWhy && <>{' '}{t('guidesettings.not_available_here_pausewhy', { pauseWhy })}</>}
         </div>
       </div>
+      <Switch
+        checked={!!p.real_pulses}
+        label={t('guidesettings.real_pulses')}
+        describedBy="why-real"
+        hint={<span id="why-real">{t(status?.mount?.link === 'ble' ? 'guidesettings.real_pulses_ble' : 'guidesettings.real_pulses_hint')}</span>}
+        onChange={(v) => { setP({ ...p, real_pulses: v }); void run(async () => { await api('PUT', '/guiding/real-pulses', { enabled: v }) }) }}
+      />
       <div className="btnrow tight">
         <button type="button" className="grow" disabled={busy} onClick={() => run(async () => { await api('PUT', '/guiding/params', p) })}>{t('guidesettings.save_tuning_applies_when_guiding')}</button>
       </div>

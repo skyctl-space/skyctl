@@ -87,7 +87,15 @@ impl Engine {
     /// Status fragment: the guider's parameters.
     fn publish_guide_params(&mut self) {
         let gp = self.guide.params;
-        self.out.status.guide_params = GuideParamsStatus { window_s: gp.window.as_secs_f64(), deadband_px: gp.deadband_px, gain: gp.gain, speed: gp.speed, fast_speed: gp.fast_speed, fast_above_px: gp.fast_above_px, pause_while_recording: self.guide.pause_while_recording };
+        // the steady Dec drift (issue #541): a readout while guiding, and after five minutes over the threshold one line of advice. Not for the Moon
+        // (it moves in declination by itself, arcminutes an hour) or when no guider runs; the threshold is in arcseconds when the scale is known.
+        let dec = if let GuideState::Guiding(g) = &self.guide.state { g.dec_drift_px_per_min() } else { None };
+        let threshold = self.out.status.optics.scale_arcsec_per_px.filter(|s| *s > 0.0).map_or(skyctl_tracking::guiding::POLAR_DRIFT_MIN_PX_PER_MIN, |s| skyctl_tracking::guiding::POLAR_DRIFT_MIN_ARCSEC_PER_MIN / s);
+        let advice_wanted = dec.filter(|_| matches!(self.profile, Profile::SunWhite | Profile::SunHa | Profile::Planet | Profile::Other));
+        let now = self.now();
+        self.out.status.guiding.polar_advice = self.guide.polar.observe(now, advice_wanted, threshold);
+        self.out.status.guiding.dec_drift_px_min = dec.map(|v| (v * 10.0).round() / 10.0);
+        self.out.status.guide_params = GuideParamsStatus { window_s: gp.window.as_secs_f64(), deadband_px: gp.deadband_px, gain: gp.gain, speed: gp.speed, fast_speed: gp.fast_speed, fast_above_px: gp.fast_above_px, pause_while_recording: self.guide.pause_while_recording, real_pulses: gp.real_pulses };
     }
 
     /// Status fragment: the coronagraph and the colour.

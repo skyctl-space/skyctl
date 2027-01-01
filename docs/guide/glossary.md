@@ -67,6 +67,9 @@ The words the app uses, in the same wording as the **i** bubbles in the app (the
 **Dead band**
 :   A small error the guider ignores, so it does not chase the seeing.
 
+**Dec drift**
+:   How fast the picture slides along the mount's declination axis while the mount tracks, in pixels a minute. A steady one comes mostly from the mount's polar axis not pointing exactly at the pole; the guider holds it, but a better polar alignment reduces it.
+
 **Dew heater**
 :   A warming band around the front of a telescope or a guide scope, so that dew does not form on the glass during the night.
 

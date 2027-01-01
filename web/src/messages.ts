@@ -237,6 +237,8 @@ export function messagesFor(status: Status | null, storage: StorageInfo | null, 
   // Windows keeps phones and tablets out: calm, because the computer itself works, and gone by itself once Windows is set right
   const pb = status.phone_blocked
   if (pb) out.push({ id: 'network.phone_blocked', sig: `${pb.reason}|${pb.network}`, severity: 'warn', text: tx('windows.blocked_short'), detail: tx(pb.reason === 'public' ? 'windows.blocked_public' : 'windows.blocked_firewall'), action: { label: tx('messages.wifi_open'), go: 'wifi' } })
+  // the steady drift along Dec stayed over the threshold for five minutes (server: `guiding.polar_advice`): advice about the equipment, never at the start of a session
+  if (status.guiding?.polar_advice) out.push({ id: 'guiding.polar', sig: 'polar', severity: 'info', text: tx('messages.polar_advice'), detail: tx('messages.polar_advice_detail') })
   const ut = status.usb_trouble
   if (ut && Date.now() / 1000 - ut.last_at < 3600 && (ut.camera_drops_hour > 0 || ut.drive_losses_hour > 0)) {
     const parts = [

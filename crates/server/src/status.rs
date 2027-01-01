@@ -363,6 +363,12 @@ pub struct GuidingStatus {
     pub correction_held: bool,
     /// Why the last forced correction was sent, with the time (UTC, HH:MM:SS).
     pub last_forced: Option<String>,
+    /// The steady drift along declination the guider has learned, image px per minute (signed), while it guides. Absent when not known (issue #541).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub dec_drift_px_min: Option<f64>,
+    /// The drift stayed over the threshold, one way, for five minutes: a better polar alignment would reduce it. Absent when off.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub polar_advice: bool,
 }
 
 #[derive(Clone, Default, Serialize, schemars::JsonSchema)]
@@ -1302,6 +1308,9 @@ pub struct GuideParamsStatus {
     pub fast_above_px: f64,
     /// Pause the routine corrections while frames are being captured to a recording (they are sent between bursts).
     pub pause_while_recording: bool,
+    /// The setting "real-length pulses" (issue #540): guide pulses as long as the calibrated rate asks, over USB only. Absent while off.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub real_pulses: bool,
 }
 
 #[derive(Clone, Serialize, schemars::JsonSchema)]
@@ -1642,7 +1651,7 @@ impl Default for Status {
             focus: FocusStatus::default(),
             colour: ColourStatus { mode: "auto", r: 1.0, b: 1.0, applied: [1.0; 3] },
             profile: "sun_ha",
-            guide_params: GuideParamsStatus { window_s: 10.0, deadband_px: 3.0, gain: 0.7, speed: 0.2, fast_speed: 0.8, fast_above_px: 20.0, pause_while_recording: false },
+            guide_params: GuideParamsStatus { window_s: 10.0, deadband_px: 3.0, gain: 0.7, speed: 0.2, fast_speed: 0.8, fast_above_px: 20.0, pause_while_recording: false, real_pulses: false },
             flats: FlatsStatus { available: false, applied: false, name: None, differs: vec![], flat_dark: None, load_error: None, not_on_drive: false },
             calibration: CalibrationUseStatus::default(),
             site: None,
@@ -1677,7 +1686,7 @@ impl Default for Status {
             occluder: None,
             eclipse: None,
             tracking: None,
-            guiding: GuidingStatus { state: "off", calibration: None, calibration_from: None, calibration_refused: None, calibration_unchecked: false, target: None, error_px: None, held: false, dead_reckoning: false, pulses_capturing: 0, pulses_between: 0, pulses_held: 0, pulses_forced: 0, correction_held: false, last_forced: None },
+            guiding: GuidingStatus { state: "off", calibration: None, calibration_from: None, calibration_refused: None, calibration_unchecked: false, target: None, error_px: None, held: false, dead_reckoning: false, pulses_capturing: 0, pulses_between: 0, pulses_held: 0, pulses_forced: 0, correction_held: false, last_forced: None, dec_drift_px_min: None, polar_advice: false },
             capture: CaptureStatus { state: "idle", phase: String::new(), done: 0, total: None, file: None, last_file: None, burst: None, bursts_total: None, next_in_s: None, interval_s: None, achieved_interval_s: None, dropped: 0, buffer_queued: 0, buffer_capacity: 0, buffer_mb: 1024, drive_mb_s: None, drive_link_mbps: None, ram_available_mb: None, disk_mb_s: 0.0, paused: false, paused_reason: None, stopped_early: None, frames_lost: None, eta_s: None, home_when_done: false, direct_io: DirectIoStatus::default(), stopping: None, plan: None, resumes: 0, last_resume: None, resume_pending: None, auto_resume: AutoResumeStatus::default(), calibration: None, lanes: None, until_stopped: false, running_s: None, space_left_s: None, full_stop: None },
             after_burst: AfterBurstStatus::default(),
             memory: Default::default(),
