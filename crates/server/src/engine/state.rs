@@ -142,6 +142,8 @@ pub(super) struct FocusUnit {
     pub(super) state: Option<FocusState>,
     /// The last focus found when no optical setup is active (with one, it is kept in the setup).
     pub(super) found: Option<crate::setups::FocusFound>,
+    /// The star autofocus's learned width when no optical setup is active (with one, it is kept in the setup).
+    pub(super) star_span: Option<u32>,
     /// Where the focuser was before the last successful run: what Undo goes back to.
     pub(super) undo: Option<u32>,
     /// The ranges the person set (steps either side): Find focus's wide pass, Refocus. None: the default, or what the last Find focus learned.

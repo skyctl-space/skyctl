@@ -238,13 +238,21 @@ impl SimMount {
     /// The pose a Go to to this right ascension ends in: before the meridian the first, past it the other, unless the target is within the flip margin of the
     /// sky's hook (`set_sim_flip_margin_min`; three seconds before the meridian without it), where the pose it had is kept. Without a site the mount cannot tell and keeps what it had.
     fn choose_pose(&mut self, ra_hours: f64) {
-        let Some(lon) = self.clock.longitude_east_deg else { return };
+        if let Some(p) = self.pose_for(ra_hours) { self.pose = Some(p); }
+    }
+    /// The pose a Go to to this right ascension would end in (`choose_pose` without the change); `None` without a site.
+    fn pose_for(&self, ra_hours: f64) -> Option<i8> {
+        let lon = self.clock.longitude_east_deg?;
         let unix = (self.sky_unix() + self.clock.time_offset_s) as f64;
         let gmst_h = (280.460_618_37 + 360.985_647_366_29 * (unix / 86400.0 + 2_440_587.5 - 2_451_545.0)) / 15.0;
         let ha = ((gmst_h + lon / 15.0 - ra_hours + 12.0).rem_euclid(24.0)) - 12.0;
-        let margin = FLIP_MARGIN_MIN.lock().unwrap_or_else(|e| e.into_inner()).iter().find(|(id, _)| *id == self.sky.id()).map_or(-0.05, |(_, m)| *m);
+        let margin = self.flip_margin().unwrap_or(-0.05);
         let past_min = ha * 60.0;
-        self.pose = Some(if past_min < -0.05 { -1 } else if past_min > margin { 1 } else { self.pose.unwrap_or(-1) });
+        Some(if past_min < -0.05 { -1 } else if past_min > margin { 1 } else { self.pose.unwrap_or(-1) })
+    }
+    /// The flip margin of this sky's hook (`set_sim_flip_margin_min`), if it has one.
+    fn flip_margin(&self) -> Option<f64> {
+        FLIP_MARGIN_MIN.lock().unwrap_or_else(|e| e.into_inner()).iter().find(|(id, _)| *id == self.sky.id()).map(|(_, m)| *m)
     }
     fn take_hook(&mut self) {
         if let Some(c) = PENDING_CLOCK.lock().unwrap_or_else(|e| e.into_inner()).take() {
@@ -341,6 +349,14 @@ impl Mount for SimMount {
     fn can_sync(&self) -> bool { true }
 
     fn pier_pose(&self) -> Option<i8> { self.pose }
+
+    /// Only for a sky with a flip margin (`set_sim_flip_margin_min`, the Sky-Watcher's case): whether a Go to there would turn the telescope over. The simulated mount
+    /// of any other sky says nothing (its pages show the distance on the sky, as before), and it turns over at the meridian anyway. The axis turns are not simulated.
+    fn goto_preview(&self, ra_hours: f64, _dec_deg: f64) -> Option<skyctl_core::GotoPreview> {
+        self.flip_margin()?;
+        let (now, then) = (self.pose?, self.pose_for(ra_hours)?);
+        Some(skyctl_core::GotoPreview { ra_axis_deg: 0.0, dec_axis_deg: 0.0, flip: now != then })
+    }
 
     fn guide_refused(&self) -> bool { TRACKING_ONLY.lock().unwrap_or_else(|e| e.into_inner()).contains(&self.sky.id()) }
 
@@ -486,6 +502,31 @@ mod tests {
             m.goto_equatorial((lst_h(&m) - 1.0).rem_euclid(24.0), 20.0).unwrap();
             assert_eq!(m.pier_pose(), Some(1), "an hour past it the mount turns over whatever the margin");
         }
+    }
+
+    /// The preview of a Go to (only for a sky with a flip margin): says whether the telescope would turn over, without moving it.
+    #[test]
+    fn a_sky_with_a_flip_margin_previews_whether_a_go_to_would_turn_the_telescope_over() {
+        let lst_h = |m: &SimMount| {
+            let unix = (m.sky_unix() + m.clock.time_offset_s) as f64;
+            ((280.460_618_37 + 360.985_647_366_29 * (unix / 86400.0 + 2_440_587.5 - 2_451_545.0) + m.clock.longitude_east_deg.unwrap()) / 15.0).rem_euclid(24.0)
+        };
+        let sky = SimSky::default();
+        set_sim_flip_margin_min(&sky, 15.0);
+        let mut m = SimMount::new(sky);
+        m.set_site_time(&SiteTime { latitude_deg: 40.0, longitude_east_deg: 10.0, unix_secs: now_unix(), utc_offset_minutes: 0 }).unwrap();
+        assert_eq!(m.goto_preview(1.0, 20.0), None, "no pose yet: nothing to compare with");
+        m.goto_equatorial((lst_h(&m) + 1.0).rem_euclid(24.0), 20.0).unwrap();
+        let at = |m: &SimMount, minutes_past: f64| m.goto_preview((lst_h(m) - minutes_past / 60.0).rem_euclid(24.0), 20.0).map(|p| p.flip);
+        assert_eq!(at(&m, -30.0), Some(false), "before the meridian");
+        assert_eq!(at(&m, 5.0), Some(false), "inside the margin");
+        assert_eq!(at(&m, 20.0), Some(true), "past it");
+        assert_eq!(m.pier_pose(), Some(-1), "a preview moves nothing");
+        // a sky without the hook says nothing
+        let mut plain = SimMount::new(SimSky::default());
+        plain.set_site_time(&SiteTime { latitude_deg: 40.0, longitude_east_deg: 10.0, unix_secs: now_unix(), utc_offset_minutes: 0 }).unwrap();
+        plain.goto_equatorial((lst_h(&plain) + 1.0).rem_euclid(24.0), 20.0).unwrap();
+        assert_eq!(plain.goto_preview(1.0, 20.0), None);
     }
 
     #[test]

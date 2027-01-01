@@ -598,6 +598,7 @@ impl Engine {
             Command::AutofocusStart { span, points, bursts, mode } => self.cmd_autofocus_start(span, points, bursts, mode),
             Command::AutofocusUndo => self.cmd_autofocus_undo(),
             Command::SetFocusRanges { find, refocus } => self.cmd_set_focus_ranges(find, refocus),
+            Command::StarFocusSpan { span } => self.cmd_star_focus_span(span),
             Command::SetRefocusRecording { enabled, trigger, interval_min, softer_pct, try_now } => self.cmd_set_refocus_recording(enabled, trigger, interval_min, softer_pct, try_now),
             Command::SetEclipse { mode, trace } => self.cmd_set_eclipse(mode, trace),
             Command::EclipseRehearsal { action, mode, totality_s, depth_pct, speed } => self.cmd_eclipse_rehearsal(action, mode, totality_s, depth_pct, speed),

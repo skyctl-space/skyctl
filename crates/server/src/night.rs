@@ -244,6 +244,11 @@ pub struct Night {
     /// Set when the mount did not do what it was told (a Go to that timed out, a flip that did not turn over): the night's End then sends only stops
     /// (error-handling.md, section 3 and question 7). Cleared when a plan starts and taken when its End runs.
     pub(crate) mount_fault: Mutex<Option<&'static str>>,
+    /// Set while the mount's own geometry says a Go to to the target would NOT turn it over yet (`flip_geometry_watch`): the flip, though due by the clock, waits.
+    /// Unset when the geometry says it would, when the driver cannot say, or when the wait is over.
+    pub(crate) flip_wait: AtomicBool,
+    /// Tests only: the minutes past the meridian after which the flip stops waiting for the geometry (`FLIP_WAIT_MAX_MIN` when `None`).
+    pub(crate) flip_wait_cap_min: Mutex<Option<f64>>,
     /// The name of the target whose failure the plan answered with `wait` (`on_error.then`), until the run's end has used it.
     pub(crate) policy_wait: Mutex<Option<String>>,
     /// Set when the camera has been stuck in its driver long enough that the run waits (`stallwatch.rs`): the seconds it had been stalled. Cleared when a plan
@@ -494,6 +499,61 @@ pub fn must_end(req: &PlanRequest, sun_alt: Option<f64>, target_alt: Option<f64>
 /// The meridian flip is due: it is armed and the mount is past the flip point (minutes to its meridian, negative past it).
 pub fn flip_due(armed: bool, flip_after_min: Option<f64>, minutes_to_meridian: Option<f64>) -> bool {
     armed && matches!((flip_after_min, minutes_to_meridian), (Some(f), Some(m)) if m <= -f)
+}
+
+/// How long past its meridian (minutes) the runner waits for a mount that reports its pose to be able to turn over, before it tries the flip anyway (the flip then stops
+/// the run as a mount fault if the mount did not turn over, gap 1 of the audit). A Sky-Watcher keeps its counterweight side up to about 5 degrees (20 minutes) past the
+/// meridian; a mount that still would not turn at 45 minutes is not going to, and the person should look. The mount's own limits (an allowed hour angle, the Sun
+/// guard) are those of the Go to: a Go to that would be refused ends the wait at once.
+pub const FLIP_WAIT_MAX_MIN: f64 = 45.0;
+
+/// How often the geometry is asked while the flip is due by the clock.
+const FLIP_GEOMETRY_EVERY: Duration = Duration::from_secs(2);
+
+/// Owner's decision of 2027-01-01 (4): on a mount that reports its pose (`Mount::pier_pose`: Sky-Watcher, the simulator), the flip waits until the mount's geometry says a Go to
+/// to the target would turn it over (`recentre::would_turn_over`, the driver's own `goto_preview`), instead of trying at `flip_after_min` and stopping the run when the
+/// Go to keeps the side. While it waits the frames go on. A mount with no pose, or a driver that cannot preview, flips at `flip_after_min` as it always did. The flag
+/// starts set (the flip waits) and this task clears it; it is cleared for good when the task ends.
+async fn flip_geometry_watch(engine: Handle, night: Arc<Night>, req: PlanRequest, st: AppState) {
+    let Some(aim) = req.aim() else { night.flip_wait.store(false, Ordering::Relaxed); return };
+    let cap = night.flip_wait_cap_min.lock().unwrap_or_else(|e| e.into_inner()).unwrap_or(FLIP_WAIT_MAX_MIN);
+    let mut said = false;
+    loop {
+        let s = engine.status_now();
+        let due = flip_due(true, req.flip_after_min, minutes_to_meridian(&s));
+        if due {
+            let past = minutes_to_meridian(&s).map_or(0.0, |m| -m);
+            if s.mount.as_ref().and_then(|m| m.pier_pose).is_none() {
+                break;
+            }
+            if past >= cap {
+                crate::nightrun::note(&night, "flip_wait_over", json!({"minutes_past": past}));
+                break;
+            }
+            match crate::recentre::would_turn_over(&st, &aim, req.allow_unsynced_clock).await {
+                crate::recentre::TurnCheck::Stays => {
+                    if !said {
+                        said = true;
+                        crate::nightrun::note(&night, "flip_waiting_for_turn", json!({"minutes_past": past}));
+                        night.set(|p| { let (m, k, par) = say("night.flip_waiting_for_turn", &[("minutes", format!("{past:.0}"))]); (p.message, p.message_key, p.message_params) = (m, k, par); });
+                    }
+                }
+                _ => break,
+            }
+        }
+        tokio::time::sleep(FLIP_GEOMETRY_EVERY).await;
+    }
+    if said { crate::nightrun::note(&night, "flip_geometry_ready", json!({})); }
+    night.flip_wait.store(false, Ordering::Relaxed);
+}
+
+/// Ends the geometry watch with the run.
+struct FlipWatch(Option<tokio::task::AbortHandle>, Arc<Night>);
+impl Drop for FlipWatch {
+    fn drop(&mut self) {
+        if let Some(h) = self.0.take() { h.abort(); }
+        self.1.flip_wait.store(false, Ordering::Relaxed);
+    }
 }
 
 /// The walk of the dither: a seeded stream of places inside a disc around where the plan started. A move is the step from the place the mount is at
@@ -875,7 +935,7 @@ async fn take_inner(engine: &Handle, night: &Night, req: &PlanRequest, flat: &Fl
                 return Took::Done(done_here.max(engine.status_now().capture.done).min(frames));
             }
         }
-        if flip_due(flip_armed, req.flip_after_min, minutes_to_meridian(&st)) {
+        if flip_due(flip_armed, req.flip_after_min, minutes_to_meridian(&st)) && !night.flip_wait.load(Ordering::Relaxed) {
             let _ = engine.call(Command::CaptureStop).await;
             wait_idle(engine).await;
             return Took::Flip(done_here);
@@ -1161,6 +1221,18 @@ pub(crate) async fn run_plan(engine: Handle, night: Arc<Night>, req: PlanRequest
         night.set(|p| p.flip = Some(NightFlip { phase, stages: vec![] }));
         if !flip_armed { night.set(|p| { let (m, k, par) = say("night.flip_not_armed", &[]); (p.message, p.message_key, p.message_params) = (m, k, par); }); }
     }
+    // the flip waits for the mount's own geometry where the mount reports its pose (decision 4 of 2027-01-01)
+    night.flip_wait.store(false, Ordering::Relaxed);
+    let _flip_watch = FlipWatch(
+        match (&reach, flip_armed, engine.status_now().mount.as_ref().is_some_and(|m| m.pier_pose.is_some())) {
+            (Some(r), true, true) if req.aim().is_some() => {
+                night.flip_wait.store(true, Ordering::Relaxed);
+                Some(tokio::spawn(flip_geometry_watch(engine.clone(), night.clone(), req.clone(), r.st.clone())).abort_handle())
+            }
+            _ => None,
+        },
+        night.clone(),
+    );
     let mut dither = req.dither.as_ref().map(|d| Dither::new(d.seed.unwrap_or(1), d.arcsec.unwrap_or(10.0)));
     let every = req.dither.as_ref().and_then(|d| d.every_frames).unwrap_or(1);
     let (mut nudges, mut skipped) = (0u32, 0u32);
@@ -1238,7 +1310,7 @@ pub(crate) async fn run_plan(engine: Handle, night: Arc<Night>, req: PlanRequest
                 None => {}
             }
             // a flip that is already due is done before a frame is started that it would cut in two
-            if flip_due(flip_armed, req.flip_after_min, minutes_to_meridian(&engine.status_now())) {
+            if flip_due(flip_armed, req.flip_after_min, minutes_to_meridian(&engine.status_now())) && !night.flip_wait.load(Ordering::Relaxed) {
                 // guiding is stopped before the flip and started again after it, on a new calibration (the pier side changes)
                 let guiding = req.run.guide || crate::runguide::active(&engine.status_now());
                 if guiding { crate::runguide::stop(&engine, &night, "flip").await; }
@@ -2276,8 +2348,27 @@ mod tests {
         }
     }
 
-    /// Gap 1 of the audit, the Sky-Watcher case: a Go to a few minutes past the meridian keeps the counterweight side (`set_sim_flip_margin_min`, 15 minutes).
-    /// The flip is checked, the run stops with its keyed reason, no second Go to is sent (error-handling.md, question 3) and the mount is left as it is.
+    /// Time passes: the mount stands `minutes_past` minutes past its meridian. The server's view moves with the site (its longitude), the simulated mount
+    /// reads the sky's clock, which is moved by the same time (the mount's own place and clock stay as a Go to wrote them, as on the real mount).
+    async fn let_time_pass_to(sim: &skyctl_core::sim::SimSky, h: &Handle, minutes_past: f64) {
+        let p = h.status_now().mount.unwrap().pointing.unwrap();
+        let passed = minutes_past - p.hour_angle_h.unwrap() * 60.0;
+        let dlon = passed / 60.0 * 15.0;
+        let longitude = (h.status_now().site.map_or(10.0, |s| s.longitude) + dlon + 540.0).rem_euclid(360.0) - 180.0;
+        h.call(Command::SetSite { latitude: 60.0, longitude }).await.unwrap();
+        sim.set_clock_offset_s(sim.clock_offset_s() + passed * 60.0);
+        let t1 = Instant::now();
+        loop {
+            let m = minutes_to_meridian(&h.status_now()).unwrap();
+            if (m + minutes_past).abs() < 0.3 { break }
+            assert!(t1.elapsed().as_secs() < 30, "the mount says {m} minutes to its meridian, wanted {}", -minutes_past);
+            tokio::time::sleep(Duration::from_millis(200)).await;
+        }
+    }
+
+    /// Gap 1 of the audit, the Sky-Watcher case, after the flip learned to wait (decision 4 of 2027-01-01): a Go to a few minutes past the meridian keeps the counterweight
+    /// side (`set_sim_flip_margin_min`, 15 minutes). The runner waits for the geometry; when the wait is over (here at once: the cap is 0) it tries, the flip is checked,
+    /// the run stops with its keyed reason, no second Go to is sent (error-handling.md, question 3) and the mount is left as it is.
     #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
     async fn a_flip_that_leaves_the_mount_on_the_same_side_stops_the_run_and_sends_no_second_go_to() {
         let sim = skyctl_core::sim::SimSky::default();
@@ -2287,12 +2378,23 @@ mod tests {
         assert_eq!(h.status_now().mount.unwrap().pier_pose, Some(-1), "the first side");
         let goto_events = || h.journal.since(0, 5000).events.iter().filter(|e| e["event"] == "goto").count();
         let before = goto_events();
-        let (s, v) = call(&app, "POST", "/api/night/plan", json!({
-            "name": "M31", "format": "fits", "steps": [{ "frames": 40, "exposure_s": 1.0 }],
-            "object_id": "dso:M 31", "flip_after_min": 0.0, "flip_recentre": false, "flip_settle_s": 1.0, "allow_unsynced_clock": true, "then": "none",
-        })).await;
-        assert_eq!(s, StatusCode::OK, "{v}");
-        let last = plan_ended(&app, 240).await;
+        let mut r = req(vec![PlanStep { filter: None, frames: 40, exposure_s: Some(1.0), gain: None, offset: None, bin: None, disabled: false }]);
+        r.name = Some("M31".into());
+        r.format = Some("fits".into());
+        r.object_id = Some("dso:M 31".into());
+        r.flip_after_min = Some(0.0);
+        r.flip_recentre = Some(false);
+        r.flip_settle_s = Some(1.0);
+        r.allow_unsynced_clock = true;
+        r.then = Some("none".into());
+        let n = Arc::new(Night::default());
+        // the wait for the geometry is over at once: the flip is tried as it was before it waited
+        *n.flip_wait_cap_min.lock().unwrap() = Some(0.0);
+        let flat = check(&r).unwrap();
+        begin(&n, &flat);
+        let st = app_state(&h, &dir, &n);
+        run(h.clone(), n.clone(), r, flat, Some(Reach { st })).await;
+        let last = serde_json::to_value(n.plan_status().unwrap()).unwrap();
         assert_eq!(last["phase"], "failed", "{last}");
         // the End area says why the night ended (the mount did not do what it was told: only stops are sent); the flip's own last stage says what failed
         assert_eq!((last["message_key"].as_str(), last["message_params"]["why"].as_str()), (Some("run.end_mount_fault"), Some("flip_failed")), "{last}");
@@ -2303,6 +2405,58 @@ mod tests {
         assert!(last["frames_done"].as_u64().unwrap() < 40, "no frame was taken after the failed flip: {last}");
         assert_eq!(goto_events() - before, 1, "one Go to for the flip and no second one");
         assert_eq!(h.status_now().mount.unwrap().pier_pose, Some(-1), "still on the first side: nothing moved it again");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// Decision 4 of 2027-01-01: on a mount that reports its pose, the flip waits for its geometry. The Sky-Watcher case (the simulated one keeps its side for the first 15
+    /// minutes past the meridian): the flip is due at the meridian, the frames go on and no Go to is sent while the preview says the mount would stay; when the time has
+    /// passed (the site's clock is moved) the flip goes, the mount turns over, and the run carries on. Nothing was tried that would have stopped the run.
+    #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+    async fn a_flip_waits_until_the_mounts_geometry_says_a_go_to_would_turn_it_over() {
+        let sim = skyctl_core::sim::SimSky::default();
+        skyctl_mount::simulator::set_sim_flip_margin_min(&sim, 15.0);
+        let (app, h, dir) = rig_sky("flip-waits", sim.clone()).await;
+        at_the_meridian(&app, &h, -0.5).await;
+        let goto_events = || h.journal.since(0, 5000).events.iter().filter(|e| e["event"] == "goto").count();
+        let before = goto_events();
+        let (s, v) = call(&app, "POST", "/api/night/plan", json!({
+            "name": "M31", "format": "fits", "steps": [{ "frames": 400, "exposure_s": 1.0 }],
+            "object_id": "dso:M 31", "flip_after_min": 0.0, "flip_recentre": false, "flip_settle_s": 1.0, "allow_unsynced_clock": true, "then": "none",
+        })).await;
+        assert_eq!(s, StatusCode::OK, "{v}");
+        // the flip is armed (the mount was before its meridian when the plan began) before time passes
+        let t_arm = Instant::now();
+        while plan_state(&app).await["flip"]["phase"] != "armed" { assert!(t_arm.elapsed().as_secs() < 60, "the flip was never armed"); tokio::time::sleep(Duration::from_millis(100)).await; }
+        // three minutes past the meridian: the flip is due by the clock, and the geometry says the mount would stay
+        let_time_pass_to(&sim, &h, 3.0).await;
+        let t0 = Instant::now();
+        let waiting = loop {
+            let v = plan_state(&app).await;
+            if v["message_key"] == "night.flip_waiting_for_turn" { break v }
+            assert!(v["phase"] == "running" && t0.elapsed().as_secs() < 60, "{v}");
+            tokio::time::sleep(Duration::from_millis(200)).await;
+        };
+        let frames_then = waiting["frames_done"].as_u64().unwrap();
+        // the frames go on while it waits, with no Go to and no flip
+        let t1 = Instant::now();
+        while plan_state(&app).await["frames_done"].as_u64().unwrap() < frames_then + 2 { assert!(t1.elapsed().as_secs() < 60, "the frames stopped"); tokio::time::sleep(Duration::from_millis(200)).await; }
+        let v = plan_state(&app).await;
+        assert_eq!((v["phase"].as_str(), v["flip"]["phase"].as_str()), (Some("running"), Some("armed")), "{v}");
+        assert_eq!(goto_events(), before, "no Go to while the mount would stay");
+        assert_eq!(h.status_now().mount.unwrap().pier_pose, Some(-1));
+        // time passes: 16 minutes past, a Go to would turn it over
+        let_time_pass_to(&sim, &h, 16.0).await;
+        let t2 = Instant::now();
+        let done = loop {
+            let v = plan_state(&app).await;
+            if v["flip"]["phase"] == "done" { break v }
+            assert!(v["phase"] == "running" && t2.elapsed().as_secs() < 120, "{v}");
+            tokio::time::sleep(Duration::from_millis(250)).await;
+        };
+        assert_eq!(h.status_now().mount.unwrap().pier_pose, Some(1), "the mount turned over: {done}");
+        assert_eq!(goto_events() - before, 1, "one Go to, the flip's");
+        assert_eq!(call(&app, "POST", "/api/night/plan/stop", json!({})).await.0, StatusCode::OK);
+        plan_ended(&app, 60).await;
         let _ = std::fs::remove_dir_all(&dir);
     }
 

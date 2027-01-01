@@ -98,6 +98,8 @@ pub trait Ops {
     async fn move_to(&self, pos: u32) -> Result<(), String>;
     /// Take a picture and measure its stars: (hfr in pixels, stars).
     async fn measure(&self) -> Result<(f64, usize), String>;
+    /// A sweep worked: the width (steps, end to end) that suits this setup, to be kept for the next plan's autofocus. A test that does not care ignores it.
+    async fn learn_span(&self, _span: u32) {}
     fn stopped(&self) -> bool;
     fn progress(&self, f: &mut dyn FnMut(&mut StarFocusStatus));
 }
@@ -182,6 +184,8 @@ pub async fn run_loop<O: Ops>(ops: &O, req: &FocusRequest) {
             return fail(e);
         }
     };
+    // the sweep worked: the width that suits this setup is learned from the arms of its curve and kept for the plans' autofocus (a sweep that was refused learns nothing)
+    if let Some(w) = focuscurve::sweep_span_for(&first) { ops.learn_span(w.clamp(50, max.max(50))).await; }
     // where it began, as the first sweep measured it (its centre is the start unless it was made again toward the focus): the new position has to be no worse
     let old_hfr = if centre == start {
         let mut taken: Vec<[f64; 3]> = vec![];
@@ -214,12 +218,14 @@ pub async fn run_loop<O: Ops>(ops: &O, req: &FocusRequest) {
             return fail(e);
         }
     }
+    let margin = focuscurve::no_worse_margin(&first);
     // the new position is kept only if a picture taken there is no worse than the one taken where the run began (a picture that shows no stars there says nothing: the curve stands)
     if let Some(old) = old_hfr {
         let mut m = ops.measure().await;
         if matches!(&m, Err(e) if starless(e)) && !ops.stopped() { m = ops.measure().await; }
         if let Ok((now, _)) = m {
-            if now > old {
+            // no worse means within the noise: the scatter of the sweep's own points around its curve, taken for two pictures (`focuscurve::no_worse_margin`)
+            if now > old + margin {
                 put_back(ops, start, backlash, span, max).await;
                 ops.progress(&mut |s| { s.best = Some(start); s.best_hfr_px = Some((old * 100.0).round() / 100.0) });
                 return end("done", say("night.focus_kept_old", &[("pos", to.to_string()), ("new", format!("{now:.2}")), ("old", format!("{old:.2}")), ("start", start.to_string())]));
@@ -263,6 +269,7 @@ impl Ops for Real {
         tokio::time::sleep(SETTLE).await;
         Ok(())
     }
+    async fn learn_span(&self, span: u32) { let _ = self.st.engine.call(Command::StarFocusSpan { span }).await; }
     async fn measure(&self) -> Result<(f64, usize), String> {
         if let Some(s) = self.seconds {
             self.st.engine.call(Command::SetControl { id: skyctl_core::camera::CTRL_EXPOSURE_US.into(), value: (s * 1e6).round() }).await?;
@@ -392,10 +399,14 @@ mod tests {
         broken_from: Option<usize>,
         measured: Mutex<usize>,
         backlash: u32,
+        /// Added to the radius of each picture, by its number from 1 (the seeing): the sweep's scatter.
+        noise: Vec<f64>,
+        /// The width the run asked to be kept.
+        learned: Mutex<Option<u32>>,
     }
     impl Fake {
         fn new(best: f64) -> Fake {
-            Fake { best, pos: Mutex::new(5000), moves: Default::default(), blind_after: None, blank: vec![], worse_from: None, broken_from: None, measured: Default::default(), backlash: 0, status: Mutex::new(StarFocusStatus { phase: "running", message: String::new(), message_key: None, message_params: None, points: vec![], planned: 0, pass: 1, passes: 1, best: None, best_hfr_px: None, fit: None, recentred: false, backlash: 0, skipped: 0, started_unix: 0.0, ended_unix: None }) }
+            Fake { best, pos: Mutex::new(5000), moves: Default::default(), blind_after: None, blank: vec![], worse_from: None, broken_from: None, measured: Default::default(), backlash: 0, noise: vec![], learned: Default::default(), status: Mutex::new(StarFocusStatus { phase: "running", message: String::new(), message_key: None, message_params: None, points: vec![], planned: 0, pass: 1, passes: 1, best: None, best_hfr_px: None, fit: None, recentred: false, backlash: 0, skipped: 0, started_unix: 0.0, ended_unix: None }) }
         }
     }
     impl Ops for Fake {
@@ -409,8 +420,9 @@ mod tests {
             if self.broken_from.is_some_and(|b| *n >= b) { return Err("the camera did not answer".into()) }
             let x = *self.pos.lock().unwrap() as f64;
             let worse = self.worse_from.filter(|(from, _)| *n >= *from).map_or(0.0, |(_, by)| by);
-            Ok(((2.0f64 * 2.0 + (0.02 * (x - self.best)).powi(2)).sqrt() + worse, 40))
+            Ok(((2.0f64 * 2.0 + (0.02 * (x - self.best)).powi(2)).sqrt() + worse + self.noise.get(*n - 1).copied().unwrap_or(0.0), 40))
         }
+        async fn learn_span(&self, span: u32) { *self.learned.lock().unwrap() = Some(span); }
         fn stopped(&self) -> bool { false }
         fn progress(&self, f: &mut dyn FnMut(&mut StarFocusStatus)) { f(&mut self.status.lock().unwrap()) }
     }
@@ -595,6 +607,71 @@ mod tests {
         let s = f.status.lock().unwrap().clone();
         assert_eq!((s.phase, s.message_key.as_deref()), ("done", Some("night.focus_done")), "{}", s.message);
         assert!((s.best.unwrap() as f64 - 5120.0).abs() < 30.0);
+    }
+
+    /// Item 3 of the owner's decisions of 2027-01-01: a sweep that worked says the width that suits the setup (`focuscurve::sweep_span_for`: the arms reach three
+    /// times the radius of the minimum at its ends), and one that failed says nothing.
+    #[tokio::test]
+    async fn a_sweep_that_worked_hands_on_the_width_that_suits_the_setup_and_a_failed_one_does_not() {
+        let req = FocusRequest { span: Some(600), points: Some(7), exposure_s: None, then_finer: Some(false) };
+        let f = Fake::new(5120.0);
+        run_loop(&f, &req).await;
+        // radius 2 at the minimum, 0.02 per step: the arms are at 6 (three times) at 2 * sqrt(8) * 2 / 0.02 = 566 steps end to end
+        let learned = f.learned.lock().unwrap().expect("a width");
+        assert!((i64::from(learned) - 566).abs() <= 6, "{learned}");
+        let mut f = Fake::new(5120.0);
+        f.blind_after = Some(0);
+        run_loop(&f, &req).await;
+        assert_eq!(f.status.lock().unwrap().phase, "failed");
+        assert_eq!(*f.learned.lock().unwrap(), None, "a refused sweep learns nothing");
+    }
+
+    /// Item 3, the noise margin: a result within the scatter of the sweep's own points (`sqrt(2) * rms` of the fit) of where the run began is no worse; a result
+    /// beyond it is.
+    #[tokio::test]
+    async fn a_result_within_the_scatter_of_the_sweep_is_no_worse_and_one_beyond_it_is() {
+        let req = FocusRequest { span: Some(600), points: Some(7), exposure_s: None, then_finer: Some(false) };
+        // the run began within ten steps of the focus, at 5000 (the fourth point of the sweep, which has no noise); the seeing moves the other points about
+        let mk = || { let mut f = Fake::new(5010.0); f.noise = vec![0.15, -0.15, 0.15, 0.0, -0.15, 0.15, -0.15]; f };
+        let f = mk();
+        run_loop(&f, &req).await;
+        let s = f.status.lock().unwrap().clone();
+        assert_eq!(s.message_key.as_deref(), Some("night.focus_done"), "{}", s.message);
+        let margin = std::f64::consts::SQRT_2 * s.fit.as_ref().unwrap().rms_px;
+        assert!(margin > 0.1, "the sweep scatters: {margin}");
+        // the picture taken at the result (the eighth) is a little hazier than where the run began, inside the margin: kept
+        let mut f = mk();
+        f.worse_from = Some((8, 0.0099 + 0.4 * margin));
+        run_loop(&f, &req).await;
+        let s = f.status.lock().unwrap().clone();
+        assert_eq!(s.message_key.as_deref(), Some("night.focus_done"), "inside the scatter: {}", s.message);
+        // well beyond the margin: the focuser goes back to where it began
+        let mut f = mk();
+        f.worse_from = Some((8, 0.0099 + 2.5 * margin));
+        run_loop(&f, &req).await;
+        let s = f.status.lock().unwrap().clone();
+        assert_eq!(s.message_key.as_deref(), Some("night.focus_kept_old"), "beyond it: {}", s.message);
+        assert_eq!(*f.pos.lock().unwrap(), 5000);
+    }
+
+    /// The engine keeps the learned width (clamped, and halfway to the old one each time) and shows it with the focuser's ranges.
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn the_engine_keeps_the_learned_width_halfway_to_the_old_one_and_shows_it() {
+        let dir = std::env::temp_dir().join(format!("skyctl-starspan-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(dir.join("data")).unwrap();
+        let storage = Arc::new(crate::storage::Storage::load(dir.join("cfg.json"), dir.join("data")));
+        let (h, _t) = crate::engine::spawn(storage, Default::default(), Default::default());
+        let _focus = crate::seq_tests::FOCUS_TURN.lock().await;
+        h.call(Command::OpenFocuser { driver: "simulator".into(), id: "sim_eaf".into() }).await.unwrap();
+        let span = || h.status_now().focuser.map(|f| f.ranges).and_then(|r| r.star_span);
+        assert_eq!(span(), None, "nothing learned yet");
+        assert_eq!(h.call(Command::StarFocusSpan { span: 600 }).await.unwrap()["star_span"], 600);
+        assert_eq!(h.call(Command::StarFocusSpan { span: 400 }).await.unwrap()["star_span"], 500, "halfway");
+        assert_eq!(h.call(Command::StarFocusSpan { span: 1 }).await.unwrap()["star_span"], 275, "a reading of 1 is taken as 50: (500 + 50) / 2");
+        let t0 = Instant::now();
+        while span() != Some(275) { assert!(t0.elapsed().as_secs() < 10, "{:?}", span()); tokio::time::sleep(Duration::from_millis(50)).await; }
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     use tower::ServiceExt;

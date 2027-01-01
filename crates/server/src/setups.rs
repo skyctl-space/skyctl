@@ -67,6 +67,10 @@ pub struct OpticalSetup {
     /// The last focus found with this train (`FocusFound`): the width a Refocus sweeps comes from it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub focus_found: Option<FocusFound>,
+    /// The width (steps, end to end) of the autofocus on stars that suits this train, learned from the last sweep that worked (`focuscurve::sweep_span_for`):
+    /// the night's autofocus sweeps it, not the solar Refocus range.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub star_focus_span: Option<u32>,
     /// The exposure and gain the dark was taken at, so re-selecting it through the setup still matches the camera.
     #[serde(default)]
     pub dark_exposure_us: Option<f64>,
@@ -287,6 +291,7 @@ impl Setups {
         // updating a setup keeps the focus position it had
         m.insert("focuser_position".into(), json!(kept.as_ref().and_then(|x| x.focuser_position)));
         if let Some(f) = kept.as_ref().and_then(|x| x.focus_found.clone()) { m.insert("focus_found".into(), json!(f)); }
+        if let Some(w) = kept.as_ref().and_then(|x| x.star_focus_span) { m.insert("star_focus_span".into(), json!(w)); }
         m.insert("limits".into(), json!(kept.as_ref().and_then(|x| x.limits)));
         if let Some(g) = kept.as_ref().and_then(|x| x.guide_offset.clone()) { m.insert("guide_offset".into(), json!(g)); }
         m.insert("guiding".into(), json!(kept.as_ref().and_then(|x| x.guiding.clone())));
@@ -331,6 +336,13 @@ impl Setups {
     }
 
     /// Remembers the last focus found with the setup `name`.
+    /// Keeps the width of the star autofocus learned for the setup `name`.
+    pub fn set_star_focus_span(&mut self, name: &str, span: u32) -> Result<(), String> {
+        let s = self.list.iter_mut().find(|s| s.name == name).ok_or_else(|| format!("{NOT_FOUND} {name}"))?;
+        s.star_focus_span = Some(span);
+        Ok(())
+    }
+
     pub fn set_focus_found(&mut self, name: &str, found: FocusFound) -> Result<(), String> {
         let s = self.list.iter_mut().find(|s| s.name == name).ok_or_else(|| format!("{NOT_FOUND} {name}"))?;
         s.focus_found = Some(found);

@@ -153,6 +153,7 @@ pub fn spawn_with_camera_thread(storage: Arc<Storage>, stretch: Arc<std::sync::a
             last_back: None,
             state: None,
             found: None,
+            star_span: None,
             undo: None,
             range_find: crate::config::read(storage.config_file()).get("focus_ranges").and_then(|v| v.get("find")).and_then(|v| v.as_u64()).map(|v| v as u32),
             range_refocus: crate::config::read(storage.config_file()).get("focus_ranges").and_then(|v| v.get("refocus")).and_then(|v| v.as_u64()).map(|v| v as u32),

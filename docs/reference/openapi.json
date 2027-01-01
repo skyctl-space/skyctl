@@ -3032,6 +3032,15 @@
           },
           "refocus_set": {
             "type": "boolean"
+          },
+          "star_span": {
+            "description": "The width (steps, end to end) the night's autofocus on stars learned for this optical setup, or `None` before a sweep worked: the plan's sweep takes it, and borrows twice the Refocus range until it exists.",
+            "format": "uint32",
+            "minimum": 0.0,
+            "type": [
+              "integer",
+              "null"
+            ]
           }
         },
         "required": [

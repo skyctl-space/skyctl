@@ -98,7 +98,7 @@ export interface Autofocus { state: 'running' | 'done' | 'failed' | 'stopped' | 
 /** The last focus found with the active optical setup. */
 export interface FocusFound { at_unix: number; position: number; score: number; width?: number | null; mode: string }
 export interface FocusRefocus { enabled: boolean; trigger: 'interval' | 'softer'; interval_min: number; softer_pct: number; state: 'off' | 'idle' | 'waiting' | 'held' | 'running' | 'stopped'; next_unix?: number; hold?: string; softer_now_pct?: number; failures: number; last?: { at_unix: number; outcome: 'moved' | 'kept' | 'held' | 'failed' | 'stopped'; from: number; to: number } }
-export interface FocusRanges { find: number; find_set: boolean; refocus: number; refocus_set: boolean; refocus_learned: boolean }
+export interface FocusRanges { find: number; find_set: boolean; refocus: number; refocus_set: boolean; refocus_learned: boolean; star_span?: number | null }
 
 /** The search round the aim after a flip (while `flip.phase` is "searching"): the whole grid, the look the mount is at, and the numbers that make the grid. */
 export interface FlipSearch { look: number; of: number; step_deg: number; radius_deg: number; radius_deg_now: number | null; offsets: [number, number][] }
