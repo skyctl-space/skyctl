@@ -107,6 +107,9 @@ static void set_params(GuideAlgorithm *a, const std::string& algo, int s)
 {
     auto it = PARAMS.find(algo);
     if (it == PARAMS.end()) return;
+    // Hysteresis set 4 (aggression 2, hysteresis 0.9) has a gain of 1.8 on its own last move: fed for 60 frames it reaches 1e8, where a
+    // one-bit difference in a cos or sin (C library) would show in the printed digits. Use set 3 instead.
+    if (algo == "hysteresis" && s % 8 == 4) s = 3;
     std::istringstream ss(it->second.sets[s % 8]);
     std::string kv;
     while (ss >> kv)
