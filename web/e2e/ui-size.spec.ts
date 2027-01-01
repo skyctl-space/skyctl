@@ -47,15 +47,17 @@ async function problems(page: Page, touch: boolean): Promise<string[]> {
         if (r.width < 3 || r.height < 3 || cs.visibility === 'hidden' || cs.pointerEvents === 'none' || parseFloat(cs.opacity) === 0) continue
         if (e.matches('.st-head')) continue // the stats strip's 34 px bar pads itself into the vitals row below (since the strip was made, in every size)
         const cx = r.left + r.width / 2, cy = r.top + r.height / 2
+        // a hit of 44 px is checked at 20 px from the middle (40 px: two neighbours that each claim their 44 px meet at the pixel between them)
         const hits = (x: number, y: number) => {
           if (x < 0 || y < 0 || x >= innerWidth || y >= innerHeight) return true
           const t = document.elementFromPoint(x, y)
           if (!t || e === t || e.contains(t) || (t.contains(e) && t.tagName === 'LABEL')) return true
           return !t.closest(sel) // a bar, a panel's edge or a shadow over the pad is not another control to hit by mistake
         }
-        if (!hits(cx, cy)) continue // under a bar, or clipped by the panel it scrolls in: a person cannot press it where it is
-        if (r.height < 44 && !(hits(cx, cy - 21) && hits(cx, cy + 21))) out.push(`hit under 44 high (${Math.round(r.height)} drawn): ${name(e)}`)
-        if (r.width < 44 && !(hits(cx - 21, cy) && hits(cx + 21, cy))) out.push(`hit under 44 wide (${Math.round(r.width)} drawn): ${name(e)}`)
+        const top = document.elementFromPoint(cx, cy)
+        if (!top || !(e === top || e.contains(top) || (top.contains(e) && top.tagName === 'LABEL'))) continue // under a bar or a text, clipped by a closed section or by the panel it scrolls in: a person cannot press it where it is
+        if (r.height < 44 && !(hits(cx, cy - 20) && hits(cx, cy + 20))) out.push(`hit under 44 high (${Math.round(r.height)} drawn): ${name(e)}`)
+        if (r.width < 44 && !(hits(cx - 20, cy) && hits(cx + 20, cy))) out.push(`hit under 44 wide (${Math.round(r.width)} drawn): ${name(e)}`)
       }
     }
     return [...new Set(out)]

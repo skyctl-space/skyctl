@@ -28,7 +28,7 @@
 /* the hit pad of a control drawn under 44 px on a touch screen: an invisible extension to 44 (only where the gaps around leave room for it) */
 @media (any-pointer: coarse) {
   :root:is([data-size='standard'], [data-size='compact']) :where(button:not(:disabled), a.btn, a.btn-link) { position: relative; }
-  :root:is([data-size='standard'], [data-size='compact']) :where(button, a.btn, a.btn-link)::before { content: ''; position: absolute; inset: calc((var(--tap) - 44px) / 2 - 1px) 0; } /* from the padding box: the border (1 to 1.5 px) is outside it */
+  :root:is([data-size='standard'], [data-size='compact']) :where(button:not(:disabled), a.btn, a.btn-link)::before { content: ''; position: absolute; inset: calc((var(--tap) - 44px) / 2 - 1px) 0; } /* from the padding box: the border (1 to 1.5 px) is outside it */
 }
 
 :root:is([data-size='standard'], [data-size='compact']) .seg button, :root:is([data-size='standard'], [data-size='compact']) .mode-seg button { min-height: var(--row); }

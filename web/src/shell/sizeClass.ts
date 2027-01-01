@@ -6,6 +6,7 @@ import type { Density, Orientation, SizeClass } from './types'
 const PHONE = '(max-width: 699px), (max-height: 520px) and (max-width: 950px)'
 const match = (q: string) => window.matchMedia(q).matches
 
+let users = 0
 export interface Screen { size: SizeClass; orientation: Orientation; pointer: Density }
 function read(): Screen {
   const size: SizeClass = match(PHONE) ? 'phone' : window.innerWidth >= 1680 ? 'desktop' : window.innerWidth >= 1280 ? 'laptop' : 'tablet'
@@ -30,7 +31,8 @@ export function useScreen(gloves: boolean): Screen & { density: Density } {
   useEffect(() => {
     const d = document.documentElement.dataset
     d.sizeClass = s.size; d.density = density
-    return () => { delete d.sizeClass; delete d.density }
+    users++
+    return () => { if (--users === 0) { delete d.sizeClass; delete d.density } } // the deep-sky screen and its settings page both call this: the last one out clears
   }, [s.size, density])
   return { ...s, density }
 }
