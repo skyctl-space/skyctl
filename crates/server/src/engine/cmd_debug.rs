@@ -71,6 +71,9 @@ impl Engine {
         crate::platesolve::set_sim_delay_ms(0);
         crate::platesolve::set_sim_scale(None);
         skyctl_mount::simulator::set_sim_polar(None);
+        // the planet of the last Go to (kept in the settings file): a spec that went to one would name the body for every later spec on this server
+        self.goto.planet_target = None;
+        let _ = crate::config::update(self.storage.config_file(), |m| { m.remove("planet_target"); });
         self.publish();
         Ok(json!({}))
     }

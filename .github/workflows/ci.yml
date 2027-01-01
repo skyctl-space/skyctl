@@ -33,7 +33,7 @@ concurrency:
 #     touches, on one viewport per app (the solar app on the phone, with the computer page; deep sky on the desktop), a small desktop set of the solar
 #     app (the specs that failed on main after green pull requests, theme-red, flip-timeline, notice-tone, and fixed-view), plus the spec files it changes. Two heavy jobs join it by path:
 #     the eclipse simulations (tracking, guiding, the simulators, the sun model) and the update helper against real apt (the helper, the update code, the
-#     packaging). No packages, install tests or licence check.
+#     packaging), and the licence check (seconds) when a lockfile, manifest, bundled data or NOTICE.md changes. No packages or install tests.
 #   FULL (a push to main, a merge group, the nightly run, a pull request with the label `ci:full`, and a run started by hand on any branch): everything, all five browser shards (spec files placed by the seconds they took) with every project,
 #     the slow tests, the licence check, both packages and the install tests (one job, three images). The eclipse simulations are in the nightly run, in a pull
 #     request that changes their paths, with `ci:full`, and on a tag; a push to main leaves them out.
@@ -181,7 +181,7 @@ jobs:
           # the eclipse simulations and the slow scenarios only when tracking, guiding, the simulators or the sun model changed; the update helper's test against
           # real apt only when the helper, the update code or the packaging changed
           sim="$(get sim)"; [ "$(get app)" = true ] || sim=false
-          emit "$(get app)" "$(get rust)" "$sim" false false false "[${list#,}]" "${specs# }" "$sim" "$(get update)"
+          emit "$(get app)" "$(get rust)" "$sim" false "$(get licences)" false "[${list#,}]" "${specs# }" "$sim" "$(get update)"
 
   # the checks that need no build and take seconds: they always run, so a pull request of documents only still has them
   docs:
@@ -263,7 +263,7 @@ jobs:
   licences:
     name: Licences (Rust and npm dependencies, bundled data)
     needs: changes
-    # the full suite only (see the top of this file)
+    # the full suite, and a pull request that changes what it checks (scripts/ci-scope.sh)
     if: needs.changes.outputs.licences == 'true'
     runs-on: ubuntu-latest
     steps:
