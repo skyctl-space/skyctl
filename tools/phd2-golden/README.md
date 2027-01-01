@@ -50,8 +50,9 @@ digest, is the same on every platform. `expected/digests.txt` holds the SHA-256 
 closed-loop scenarios are in `.cache/out/heads/` for failure messages.
 
 **ZFilter** designs its filter with complex arithmetic whose last bits depend on the C runtime, so its digests are kept per
-platform (`expected/digests-zfilter-macos.txt`, `-linux.txt`, recorded on x86-64 Linux, which is what CI runs; g++ and clang agree there; Linux arm64 differs from x86-64 in 75
-of the 206 ZFilter vectors, so on an arm64 machine run `run.sh --update` for your own platform and do not commit the result). Measured difference between macOS and
+platform (`expected/digests-zfilter-macos.txt`, `-linux.txt`; g++ and clang agree on Linux, and so do Linux arm64 and the GitHub runners' x86-64). glibc picks
+FMA or non-FMA versions of its maths functions by CPU: an x86-64 CPU or emulator without FMA (for example qemu) differs in 75 of the
+206 ZFilter vectors, so such a machine should run `run.sh --update` for itself and not commit the result. Measured difference between macOS and
 Linux on the first scenario: 6.5e-15 relative (the plan's tolerance is 1e-12).
 
 ## The output stage (PR 1.1b)
