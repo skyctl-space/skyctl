@@ -10,3 +10,7 @@ skyctl-core = { workspace = true, default-features = false }
 serde.workspace = true
 schemars.workspace = true
 thiserror.workspace = true
+
+[dev-dependencies]
+# the lockstep traces are compared with PHD2's by their SHA-256 (tests/phd2_closed_loop.rs); sha2 is already in the lock file
+sha2 = "0.10"

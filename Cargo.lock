@@ -2654,6 +2654,7 @@ version = "1.0.0-beta9"
 dependencies = [
  "schemars",
  "serde",
+ "sha2",
  "skyctl-core",
  "thiserror 1.0.69",
 ]

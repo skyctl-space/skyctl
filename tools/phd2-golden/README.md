@@ -53,6 +53,14 @@ closed-loop scenarios are in `.cache/out/heads/` for failure messages.
 platform (`expected/digests-zfilter-macos.txt`, `-linux.txt`; g++ and clang agree on Linux). Measured difference between macOS and
 Linux on the first scenario: 6.5e-15 relative (the plan's tolerance is 1e-12).
 
+## The lockstep world (PR 1.4)
+
+`world.cpp` builds a second program, `.cache/phd2-world`, that runs PHD2's Identity, Hysteresis and Resist Switch in a small pixel-space mount
+model (an error per axis, PHD2's `floor(|x| / rate + 0.5)` pulse length, a dead band, a flip, a mount that ignores short pulses). The Rust test
+`crates/tracking/tests/phd2_closed_loop.rs` writes the 60 scenarios (every disturbance and noise value is in the text), and `world.sh` checks
+that PHD2's traces and the Rust world's agree to the last bit (Identity) and that today's guider differs where it should; `world.sh --update`
+rewrites `crates/tracking/tests/phd2/world/`. Only the digests, the numbers and the pulse lists of 12 scenarios are committed.
+
 ## Not in this harness yet
 
 The output stage (`mount.cpp` `MoveOffset`, the camera/mount transforms, `scope.cpp` `MoveAxis`), the lock-position

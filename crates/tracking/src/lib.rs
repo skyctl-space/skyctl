@@ -14,6 +14,7 @@ pub mod flip;
 pub mod focus;
 pub mod guiding;
 pub mod lunar;
+pub mod guidefixture;
 pub mod guidelog;
 pub mod simguide;
 pub mod solar;
