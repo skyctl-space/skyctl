@@ -28,3 +28,4 @@ jobs:
             tools/phd2-golden/.cache/out/digests.txt
             tools/phd2-golden/.cache/out/heads
             tools/phd2-golden/.cache/out/misc
+            tools/phd2-golden/.cache/out/output

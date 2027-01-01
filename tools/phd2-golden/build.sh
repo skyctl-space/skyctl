@@ -10,7 +10,7 @@ for f in guide_algorithm guide_algorithm_identity guide_algorithm_hysteresis gui
          guide_algorithm_lowpass2 guide_algorithm_resistswitch guide_algorithm_zfilter guiding_stats zfilterfactory; do
   cp "$src/$f.cpp" "$src/$f.h" "$out/"
 done
-cp "$here/shim/phd.h" "$here/harness.cpp" "$here/world.cpp" "$out/"
+cp "$here/shim/phd.h" "$here/harness.cpp" "$here/vectors_output.h" "$here/world.cpp" "$out/"
 "$here/extract.sh"
 cxx="${CXX:-c++}"
 # -ffp-contract=off: Rust never fuses multiply-add, so neither do we.

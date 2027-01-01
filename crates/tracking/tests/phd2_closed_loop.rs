@@ -153,7 +153,7 @@ impl Axis {
     fn new(law: Box<dyn Law>) -> Axis {
         Axis { law, p: 0.0, q: 0.0, sign: 1.0, neg: 1.0, lash: 0.0 }
     }
-    /// One frame: returns (error, move, signed milliseconds). The output stage is PHD2's `floor(|x| / rate + 0.5)`, capped; the pulse moves the
+    /// One frame: returns (error, move, signed milliseconds). The output stage is PHD2's (`floor(|x| / rate + 0.5)`, capped per axis; the C++ world runs PHD2's own `Mount::MoveOffset` and `Scope::MoveAxis`); the pulse moves the
     /// position through a dead band (`lash` pixels), a negative pulse counts `neg` times.
     fn frame(&mut self, e: f64, maxms: i64, stiction: i64) -> (f64, f64, i64) {
         let out = self.law.result(e);
@@ -161,11 +161,12 @@ impl Axis {
         if ms > maxms {
             ms = maxms;
         }
+        let s = if out > 0.0 { 1.0 } else { -1.0 };
+        let signed = if out > 0.0 { ms } else { -ms };
+        // a mount that ignores a short pulse: PHD2's output stage still sent it, it moves nothing
         if ms < stiction {
             ms = 0;
         }
-        let s = if out > 0.0 { 1.0 } else { -1.0 };
-        let signed = if out > 0.0 { ms } else { -ms };
         let px = ms as f64 * RATE * (if s > 0.0 { 1.0 } else { self.neg });
         self.q += -s * px * self.sign;
         let h = self.lash / 2.0;

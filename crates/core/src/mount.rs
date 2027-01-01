@@ -219,6 +219,11 @@ pub trait Mount: Send {
     fn sync_equatorial(&mut self, _ra_hours: f64, _dec_deg: f64) -> Result<()> { Err(crate::Error::Unsupported("sync".into())) }
     /// Whether `sync_equatorial` exists on this mount's driver.
     fn can_sync(&self) -> bool { false }
+    /// Which of the two poses of the telescope the mount is in, as `1` or `-1` (`None`: this driver cannot tell, or the telescope is at the pole where it is on
+    /// neither). Only ever compared with itself: a meridian flip that turned the mount over changes it, and a Go to that kept the counterweight side does not
+    /// (the Sky-Watcher's keeps its pose within 95 degrees of the counterweight position, so a flip a few minutes past the meridian may not turn it over).
+    /// Read from what the driver last read: it sends nothing.
+    fn pier_pose(&self) -> Option<i8> { None }
     /// Whether this mount's declination GUIDE command changes sense with the pier side (so after a meridian flip it moves the picture the same way as
     /// before, the half turn of the picture and the reversal of the command cancelling). Measured on the ZWO AM3; unknown for the others, which keep
     /// the plain rule (both directions reversed by the half turn).

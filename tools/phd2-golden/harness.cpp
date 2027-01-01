@@ -268,8 +268,6 @@ static void closed_loop(const std::string& algo, int s, std::string& text, std::
         std::string row = al.step(in);
         text += row;
         lines++;
-        double out = al.a->result(0) * 0; // (never used; keeps the optimiser honest about determinism)
-        (void) out;
         // the applied correction is the algorithm's output of this frame, read back from the row
         double o = atof(row.c_str() + row.find(',') + 1);
         q += o;
@@ -338,6 +336,8 @@ static void mkdirs(const std::string& p) { std::string c = "mkdir -p '" + p + "'
 static void write_file(const std::string& p, const std::string& s) { std::ofstream f(p, std::ios::binary); f << s; }
 
 static std::string hash(const std::string& s) { Sha256 h; h.add(s); return h.hex(); }
+
+#include "vectors_output.h"
 
 int main(int argc, char **argv)
 {
@@ -474,6 +474,8 @@ int main(int argc, char **argv)
         write_file(od + "/misc/calcheck.csv", t);
         digests += "misc-calcheck " + hash(t) + " " + std::to_string((long) std::count(t.begin(), t.end(), '\n') - 1) + "\n";
     }
+    // 7. the output stage, the lock reflections and the Guiding Assistant's min move (vectors_output.h)
+    gen_output_vectors(od, digests, steps);
     write_file(od + "/digests.txt", digests);
     fprintf(stderr, "steps through PHD2's algorithms: %ld\n", steps);
     return 0;

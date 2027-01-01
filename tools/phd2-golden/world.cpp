@@ -3,7 +3,7 @@
 // A pixel-space mount model, the same in C++ (here) and in Rust (crates/tracking/tests/phd2_closed_loop.rs):
 // every frame the error of each axis is  disturbance + noise + position  (the position is what the guide pulses
 // have moved), an algorithm turns it into a move, the output stage turns the move into whole milliseconds
-// (PHD2's floor(|x| / rate + 0.5), capped), and the pulse moves the position through a dead band.
+// (PHD2's own output stage: floor(|x| / rate + 0.5), capped per axis), and the pulse moves the position through a dead band.
 // Only + - * / and floor are used, so both sides agree to the last bit; the values are printed as raw bits.
 //
 //   phd2-world <identity|phd2> < scenario.txt > trace.txt
@@ -30,20 +30,14 @@ static std::string bits(double v)
     return b;
 }
 
+// The mount's side of one axis: where the pulses have moved the star (`p`), through a dead band.
 struct AxisWorld
 {
-    Algo al;
     double p = 0, q = 0, sign = 1, neg = 1, lash = 0;
-    void frame(double e, long maxms, long stiction, double *outMove, long *signedMs, double *in)
+    // `ms` is what PHD2's output stage decided (signed like the move, not the direction letter); `s` the sign of the move.
+    void pulse(double s, long ms, long stiction)
     {
-        *in = e;
-        double out = al.a->result(e);
-        *outMove = out;
-        long ms = (long) floor(fabs(out) / RATE + 0.5);
-        if (ms > maxms) ms = maxms;
-        if (ms < stiction) ms = 0;
-        double s = out > 0 ? 1.0 : -1.0;
-        *signedMs = out > 0 ? ms : -ms;
+        if (ms < stiction) ms = 0; // a mount that ignores a short pulse: PHD2 still sent it, it moves nothing
         double px = (double) ms * RATE * (s > 0 ? 1.0 : neg);
         q += -s * px * sign;
         double h = lash / 2.0;
@@ -55,18 +49,31 @@ int main(int argc, char **argv)
 {
     std::string cfg = argc > 1 ? argv[1] : "phd2";
     AxisWorld ra, dec;
-    if (cfg == "identity") { ra.al.make("identity"); dec.al.make("identity"); }
+    // PHD2's own output stage (Mount::MoveOffset and Scope::MoveAxis, verbatim extracts): a mount offset is given, so no trigonometry is
+    // involved; the calibration rate is RATE on both axes, the caps are `maxms`.
+    TestScope sc;
+    Calibration c;
+    c.xAngle = 0; c.yAngle = 1.5707963267948966; c.xRate = RATE; c.yRate = RATE; c.isValid = true;
+    set_cal(sc, c);
+    sc.canPulseGuide = true;
+    sc.DeferPulseLimitAlertCheck();
+    std::unique_ptr<GuideAlgorithm> raAlgo, decAlgo;
+    if (cfg == "identity") { raAlgo.reset(make_algo("identity", GUIDE_RA, &sc)); decAlgo.reset(make_algo("identity", GUIDE_DEC, &sc)); }
     else
     {
-        ra.al.make("hysteresis");
-        for (const char *kv : { "minMove=0.15", "hysteresis=0.1", "aggression=0.7" }) ra.al.set(kv);
-        dec.al.make("resistswitch");
-        for (const char *kv : { "minMove=0.15", "aggression=0.7", "fastSwitch=1" }) dec.al.set(kv);
+        raAlgo.reset(make_algo("hysteresis", GUIDE_RA, &sc));
+        for (const char *kv : { "minMove=0.15", "hysteresis=0.1", "aggression=0.7" }) { std::string k(kv); size_t e = k.find('='); raAlgo->SetParam(k.substr(0, e), atof(kv + e + 1)); }
+        decAlgo.reset(make_algo("resistswitch", GUIDE_DEC, &sc));
+        for (const char *kv : { "minMove=0.15", "aggression=0.7", "fastSwitch=1" }) { std::string k(kv); size_t e = k.find('='); decAlgo->SetParam(k.substr(0, e), atof(kv + e + 1)); }
     }
-    long maxms = 2500, stiction = 0;
+    sc.m_pXGuideAlgorithm = raAlgo.get();
+    sc.m_pYGuideAlgorithm = decAlgo.get();
+    sc.m_maxRaDuration = 2500; sc.m_maxDecDuration = 2500;
+    long stiction = 0;
     std::string line;
     long t = 0;
     Debug.capture = false;
+    g_shim_now = 1000000L;
     while (std::getline(std::cin, line))
     {
         if (line.empty() || line[0] == '#') continue;
@@ -86,10 +93,10 @@ int main(int argc, char **argv)
                 else if (k == "stiction") stiction = (long) v;
                 else if (k == "sign_ra") ra.sign = v;
                 else if (k == "sign_dec") dec.sign = v;
-                else if (k == "maxms") maxms = (long) v;
+                else if (k == "maxms") { sc.m_maxRaDuration = (int) v; sc.m_maxDecDuration = (int) v; }
             }
         }
-        else if (line == "RESET") { ra.al.a->reset(); dec.al.a->reset(); printf("RESET\n"); }
+        else if (line == "RESET") { raAlgo->reset(); decAlgo->reset(); printf("RESET\n"); }
         else if (line.compare(0, 5, "FLIP ") == 0)
         {
             std::string w = line.substr(5);
@@ -102,10 +109,27 @@ int main(int argc, char **argv)
         {
             double d1, n1, d2, n2;
             sscanf(line.c_str() + 2, "%lf %lf %lf %lf", &d1, &n1, &d2, &n2);
-            double ri, di, ro, dO; long rm, dm;
-            ra.frame(d1 + n1 + ra.p, maxms, stiction, &ro, &rm, &ri);
-            dec.frame(d2 + n2 + dec.p, maxms, stiction, &dO, &dm, &di);
-            printf("%ld,%s,%s,%ld,%s,%s,%ld\n", t++, bits(ri).c_str(), bits(ro).c_str(), rm, bits(di).c_str(), bits(dO).c_str(), dm);
+            double ei = d1 + n1 + ra.p, ej = d2 + n2 + dec.p;
+            GuiderOffset ofs;
+            ofs.cameraOfs = PHD_Point(0, 0);
+            ofs.mountOfs = PHD_Point(ei, ej);
+            sc.calls.clear();
+            pFrame->alerts.clear();
+            pFrame->m_frameCounter = (int) t + 1;
+            sc.m_lastStep.frameNumber = -1;
+            g_shim_now += 1;
+            sc.MoveOffset(&ofs, MOVEOPTS_GUIDE_STEP);
+            const GuideStepInfo& i = sc.m_lastStep;
+            double ro = 0, dO = 0; long rm = 0, dm = 0;
+            if (i.frameNumber >= 0)
+            {
+                ro = i.guideDistanceRA; dO = i.guideDistanceDec;
+                rm = ro > 0 ? i.durationRA : -i.durationRA;
+                dm = dO > 0 ? i.durationDec : -i.durationDec;
+            }
+            ra.pulse(ro > 0 ? 1.0 : -1.0, labs(rm), stiction);
+            dec.pulse(dO > 0 ? 1.0 : -1.0, labs(dm), stiction);
+            printf("%ld,%s,%s,%ld,%s,%s,%ld\n", t++, bits(ei).c_str(), bits(ro).c_str(), rm, bits(ej).c_str(), bits(dO).c_str(), dm);
         }
     }
     return 0;

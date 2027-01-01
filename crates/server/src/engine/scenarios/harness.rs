@@ -80,6 +80,7 @@ impl Mount for RecMount {
     fn query(&mut self, what: &str) -> skyctl_core::Result<String> { self.inner.query(what) }
     fn why_not_tracking(&mut self) -> Option<String> { self.inner.why_not_tracking() }
     fn raw_flags(&self) -> Option<String> { self.inner.raw_flags() }
+    fn pier_pose(&self) -> Option<i8> { self.inner.pier_pose() }
     fn go_home(&mut self) -> skyctl_core::Result<()> { self.ledger.push("go_home"); self.inner.go_home() }
     fn slew_speeds(&self) -> Vec<f64> { self.switches.speeds.lock().unwrap().clone().unwrap_or_else(|| self.inner.slew_speeds()) }
     fn can_search_home(&self) -> bool { self.inner.can_search_home() }

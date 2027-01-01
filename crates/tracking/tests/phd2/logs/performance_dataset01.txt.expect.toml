@@ -1,0 +1,50 @@
+log = "performance_dataset01.txt.gz"
+about = "One of PHD2's own guide logs: RA Predictive PEC, Dec Resist Switch. Each replayable axis is replayed open loop through the legacy guider and compared with what PHD2 logged; the numbers below are that baseline, the value stage 2 must beat."
+source = "OpenPHDGuiding/phd2 at 9174a180, contributions/MPI_IS_gaussian_process/tests/gaussian_process/performance_dataset01.txt (BSD-3-Clause, LICENSE.phd2)"
+
+[replay]
+mode = "open"
+compare_logged = "phd2_3dp"
+reset_on_resume = true
+reset_on_dither = false
+
+[[expect]]
+name = "what the importer reads"
+sections = 1
+problems = 0
+
+[[expect]]
+name = "the ra axis cannot be replayed yet"
+axis = "ra"
+replayable = false
+
+[[expect]]
+name = "legacy baseline, dec (ResistSwitch)"
+axis = "dec"
+guider = "legacy"
+steps = 808
+agreement = { approx = 0.8812, tol = 0.0005 }
+decision_agreement = { approx = 0.8911, tol = 0.0005 }
+value_agreement = { approx = 0.8812, tol = 0.0005 }
+pulse_agreement = { approx = 0.8812, tol = 0.0005 }
+
+[[expect]]
+name = "no pulse on a lost frame, dec"
+axis = "dec"
+no_pulse_when = "lost"
+
+[[expect]]
+name = "raw error of the whole log, dec"
+axis = "dec"
+rms_raw_px = { approx = 0.6924, tol = 0.0005 }
+
+[[expect]]
+name = "camera to mount, legacy matrix inverse"
+transform = "legacy"
+transform_agreement = { approx = 0.0000, tol = 0.0005 }
+
+[[expect]]
+name = "camera to mount, PHD2's angle decomposition"
+transform = "phd2"
+transform_agreement = { approx = 0.9839, tol = 0.0005 }
+

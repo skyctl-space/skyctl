@@ -55,6 +55,16 @@
       "source": "Camera and device specifications (sensor, pixel size, gain) compiled by hand from the makers' public product pages, named per entry in the file; facts, no text copied. NOTICE.md does not list it."
     },
     {
+      "path": "crates/sky/data/WMM2025.COF",
+      "licence": "public domain (US Government work)",
+      "source": "World Magnetic Model 2025 coefficients, NOAA/NCEI and the British Geological Survey, unchanged; NOTICE.md, the magnetic declination paragraph"
+    },
+    {
+      "path": "crates/sky/data/WMM2025_TestValues.txt",
+      "licence": "public domain (US Government work)",
+      "source": "NOAA's 100 test values of the World Magnetic Model 2025, unchanged; NOTICE.md, the magnetic declination paragraph"
+    },
+    {
       "path": "crates/tracking/data/vsop87a_earth.txt",
       "licence": "public numeric tables, credited",
       "source": "VSOP87A (Bretagnon, Francou), IMCCE; truncated; NOTICE.md, section Sun and Moon positions; crates/tracking/data/README.md"
