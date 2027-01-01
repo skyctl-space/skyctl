@@ -1270,6 +1270,8 @@
   "story.guide_dec_drift_against": "Dec drifted the way the guide mode cannot correct.",
   "story.guide_calibration_restored": "Using the saved guiding calibration.",
   "story.guide_calibration_not_restored": "The saved guiding calibration could not be used.",
+  "story.guide_calibration_turned": "The guiding calibration was turned over with the mount.",
+  "story.guide_start_refused": "Guiding did not start: the calibration is for the other side of the pier.",
   "story.calibration_started": "Guiding calibration started.",
   "story.calibration_done": "Guiding calibrated.",
   "story.calibration_failed": "Guiding calibration failed: {why}",

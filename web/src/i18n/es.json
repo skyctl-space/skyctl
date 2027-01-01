@@ -7832,6 +7832,8 @@
   "srv.story.guide_dec_drift_against": "La Dec derivó hacia el lado que el modo de guiado no puede corregir.",
   "srv.story.guide_calibration_restored": "Se usa la calibración de guiado guardada.",
   "srv.story.guide_calibration_not_restored": "No se pudo usar la calibración de guiado guardada.",
+  "srv.story.guide_calibration_turned": "La calibración del guiado se dio la vuelta junto con la montura.",
+  "srv.story.guide_start_refused": "El guiado no se inició: la calibración es del otro lado del pilar.",
   "srv.story.calibration_started": "Empezó la calibración del guiado.",
   "srv.story.calibration_done": "Guiado calibrado.",
   "srv.story.calibration_failed": "Falló la calibración del guiado: {why}",

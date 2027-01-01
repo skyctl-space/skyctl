@@ -7832,6 +7832,8 @@
   "srv.story.guide_dec_drift_against": "La Dec a dérivé du côté que le mode de guidage ne peut pas corriger.",
   "srv.story.guide_calibration_restored": "Utilisation de l’étalonnage de guidage enregistré.",
   "srv.story.guide_calibration_not_restored": "L’étalonnage de guidage enregistré n’a pas pu être utilisé.",
+  "srv.story.guide_calibration_turned": "L’étalonnage de guidage a été retourné avec la monture.",
+  "srv.story.guide_start_refused": "Le guidage n’a pas démarré : l’étalonnage est de l’autre côté du pilier.",
   "srv.story.calibration_started": "L’étalonnage du guidage a commencé.",
   "srv.story.calibration_done": "Guidage étalonné.",
   "srv.story.calibration_failed": "L’étalonnage du guidage a échoué : {why}",
