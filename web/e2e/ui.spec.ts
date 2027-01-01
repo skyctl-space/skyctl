@@ -6,9 +6,13 @@ import { openSettings, resetSimulators, stopCapture, tool } from './reset'
 const post = (page: Page, path: string, body: unknown = {}) => page.request.post(`/api${path}`, { data: body })
 const put = (page: Page, path: string, body: unknown) => page.request.put(`/api${path}`, { data: body })
 
+/** The rows of the days at the top of the file manager. The top also lists other folders of the capture drive (collimation, calibration, logs) as "day" rows, and they
+ *  come first by name: a test of another spec file that ran before on the same server (collimation.spec.ts) left one, so they are left out here. */
+const dayRows = (fm: import('@playwright/test').Locator) => fm.locator('.fm-row[data-type="day"]').filter({ hasNotText: /^(collimation|calibration|logs|stacks)/ })
+
 /** Opens the newest day folder in the file manager (the top shows the days, stacks and logs) and the folder of a target inside it. */
 async function openDay(fm: import('@playwright/test').Locator, target = 'sun_ha') {
-  await fm.locator('.fm-row[data-type="day"]').first().locator('.fm-open').click()
+  await dayRows(fm).first().locator('.fm-open').click()
   await expect(fm.locator('.fm-crumbs')).toContainText('›')
   // recordings are in a folder per target, camera and optical setup inside the day (ADR 0024): the one the last recording went to
   const last = ((await (await fm.page().request.get('/api/status')).json()).capture.last_file as string | null) ?? ''
@@ -362,7 +366,7 @@ test('a day with several targets gets filter chips that narrow its folders', asy
   await page.getByRole('tab', { name: /^Record/ }).click()
   await page.getByRole('button', { name: /^Files ·/ }).click()
   const fm = page.getByRole('dialog', { name: 'Files' })
-  await fm.locator('.fm-row[data-type="day"]').first().locator('.fm-open').click()
+  await dayRows(fm).first().locator('.fm-open').click()
   const group = fm.getByRole('group', { name: 'Filter by target' })
   await expect(group).toBeVisible()
   await group.getByRole('button', { name: 'moon', exact: true }).click()
