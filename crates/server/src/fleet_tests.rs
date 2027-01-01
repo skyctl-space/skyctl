@@ -535,7 +535,7 @@ async fn a_key_is_never_told_the_site() {
     let t = fleet_box("fleet-manage-site");
     let admin = t.set_password(PW).await;
     let key = manage_key(&t, &admin, HOME).await;
-    t.h.call(crate::engine::Command::SetSite { latitude: 51.5, longitude: -0.1 }).await.unwrap();
+    t.h.call(crate::engine::Command::SetSite { latitude: 51.4321, longitude: -0.1 }).await.unwrap();
     let h = t.h.clone();
     until("the site is in the status", || h.status.borrow().site.is_some()).await;
     let own = t.browser(&admin, "GET", "/api/sky/setup", None).await;
@@ -543,12 +543,12 @@ async fn a_key_is_never_told_the_site() {
     let r = t.send("GET", "/api/sky/setup", &[("authorization", &bearer(&key)), ("origin", HOME)], None).await;
     assert_eq!(r.status, StatusCode::OK, "{}", r.text);
     assert_eq!(r.json["site"], json!({}), "there is a site, and where is not said: {}", r.text);
-    for gone in ["\"lst_hours\"", "\"lat_deg\"", "51.5"] {
+    for gone in ["\"lst_hours\"", "\"lat_deg\"", "51.4321"] {
         assert!(!r.text.contains(gone), "{gone}: {}", r.text);
     }
     let r = t.send("GET", "/api/sky/visibility?ra_hours=10&dec_deg=20", &[("authorization", &bearer(&key)), ("origin", HOME)], None).await;
     assert_eq!(r.status, StatusCode::OK, "{}", r.text);
-    assert!(!r.text.contains("lat_deg") && !r.text.contains("51.5"), "{}", r.text);
+    assert!(!r.text.contains("lat_deg") && !r.text.contains("51.4321"), "{}", r.text);
 }
 
 #[test]

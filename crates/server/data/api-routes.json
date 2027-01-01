@@ -1356,7 +1356,6 @@
  {
   "method": "POST",
   "path": "/api/mount/hand-search/stop",
-  "remote": "manage",
   "tag": "session",
   "summary": "Ends the search for a target by hand and stops the mount.",
   "description": "Ends a running search at once and stops the mount where it is. Answers `{stopped}`: false when no search ran."

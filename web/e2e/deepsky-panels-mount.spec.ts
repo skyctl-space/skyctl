@@ -64,7 +64,7 @@ test('the search for the target is greyed with its reason, asks before it moves 
   const p = panel(page, 'mount')
   await p.getByText('Search for the target', { exact: true }).click()
   await expect(p.getByTestId('ds-hand-search-start')).toBeDisabled()
-  await expect(p.getByText('Open the camera first', { exact: false })).toBeVisible()
+  await expect(p.locator('#ds-hs-why')).toBeVisible() // the reason is written under the button (no camera, or no focal length yet)
   await page.request.post('/api/camera/open', { data: { driver: 'simulator', id: 'sim0' } })
   await page.request.put('/api/optics', { data: { focal_length_mm: 2250, binning: 1 } })
   await expect(p.getByTestId('ds-hand-search-start')).toBeEnabled()
