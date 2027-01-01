@@ -1,3 +1,4 @@
+import { useMapOffset } from './mapTime'
 import { ReactNode, useEffect, useState } from 'react'
 import type { Status } from '../api'
 import { t } from '../i18n'
@@ -76,7 +77,9 @@ export function ProblemNote({ p, tone = 'warn', id }: { p: Problem; tone?: 'warn
 }
 
 /** Why Go to is greyed, in the order a person can act on it; none left means it can be asked. */
-export function goReason(status: Status | null, vis: Visibility | null | undefined, name: string, tz?: string): Why | null {
+export function goReason(status: Status | null, vis: Visibility | null | undefined, name: string, tz?: string, mapped = false): Why | null {
+  // the map shows another date or time (a tap in Coming up, the strip): the mount would go to where the body is NOW, which is not what the map shows
+  if (mapped) return { key: 'maptime', text: t('sky.goto.maptime') }
   if (!status?.mount) return { key: 'nomount', text: t('sky.goto.nomount', { name }), fix: 'aim' }
   if (status.mount.park === 'parked' || status.mount.park === 'parking') return { key: 'parked', text: t('sky.goto.parked', { name }), fix: 'aim' }
   if (status.capture.state !== 'idle') return { key: 'rec', text: t('sky.goto.rec') }
@@ -116,7 +119,8 @@ export function ObjectCard({ a, status, close, toAim, readOnly = false, slots, l
         : v.now.alt_deg >= 0 ? [t('sky.verdict.low', { limit: num(v.limit_deg) }), t('sky.verdict.high', { alt: num(v.now.alt_deg) })]
           : [t('sky.verdict.down')]
   }
-  const reason = goReason(status, v, o.name, tz)
+  const mapped = useMapOffset() !== 0
+  const reason = goReason(status, v, o.name, tz, mapped)
   return (
     <section className="sky-card" aria-label={o.name} data-testid="sky-card">
       <div className="sky-card-scroll" data-testid="sky-card-scroll" ref={scrollRef}>

@@ -1,0 +1,25 @@
+/* The sky strip (#1387): the map's time. The tones are colours of the picture (like the map's own), not UI tokens; the red theme gives them in red only. */
+:root { --sky-day: #4a6386; --sky-civil: #33405e; --sky-naut: #222a44; --sky-astro: #141728; --sky-dark: #05050c; --moon-line: #ece6e0; }
+:root[data-theme='red'] { --sky-day: #5c0000; --sky-civil: #3a0000; --sky-naut: #240000; --sky-astro: #140000; --sky-dark: #060000; --moon-line: #e00000; }
+.sk-strip { pointer-events: none; position: absolute; left: .5rem; right: calc(.5rem + 44px + 8px); bottom: calc(var(--sky-cov-b, 0px) + 12px); display: flex; gap: 6px; align-items: center; padding: 6px 8px 4px 12px; background: var(--surface); border: 1px solid var(--line); border-radius: 12px; box-sizing: border-box; }
+.sk-strip > * { pointer-events: auto; }
+.sk-label { display: flex; flex-direction: column; line-height: 1.15; white-space: nowrap; font-size: var(--font-small); color: var(--muted); }
+.sk-label b { font-size: 14px; color: var(--fg); font-variant-numeric: tabular-nums; }
+.sk-track { position: relative; height: 46px; flex: 1; min-width: 0; touch-action: none; cursor: pointer; border-radius: 8px; }
+.sk-track:focus-visible { outline: none; box-shadow: var(--focus); }
+.sk-band { position: absolute; left: 0; right: 0; top: 6px; height: 26px; border-radius: 5px; overflow: hidden; border: 1px solid var(--line-soft); box-sizing: border-box; }
+.sk-line { position: absolute; inset: 0; width: 100%; height: 100%; }
+.sk-line path { fill: none; stroke: var(--moon-line); stroke-width: 1.6; }
+.sk-dot { position: absolute; top: 1px; width: 7px; height: 7px; margin-left: -3.5px; border-radius: 50%; background: var(--muted); border: 1px solid var(--bg); }
+.sk-dot[data-kind='moonrise'], .sk-dot[data-kind='moonset'] { background: var(--moon-line); }
+.sk-dot[data-kind='highest'] { border-radius: 1px; background: var(--fg); }
+.sk-bar { position: absolute; bottom: 1px; height: 3px; border-radius: 2px; background: var(--tc, var(--muted)); }
+.sk-now { position: absolute; top: 0; bottom: 0; width: 2px; margin-left: -1px; background: var(--fg); }
+.sk-handle { position: absolute; top: 2px; height: 34px; width: 18px; margin-left: -9px; border: 2px solid var(--accent); border-radius: 6px; background: rgba(242, 101, 42, .12); box-sizing: border-box; }
+:root[data-theme='red'] .sk-handle { background: transparent; }
+.sk-handle em { position: absolute; top: -24px; left: 50%; transform: translateX(-50%); font-style: normal; font-size: 12px; font-weight: 700; background: var(--surface); border: 1px solid var(--accent); border-radius: 99px; padding: 0 7px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.sk-hours { position: absolute; left: 0; right: 0; top: 32px; height: 13px; font-size: 12px; color: var(--faint); display: flex; justify-content: space-between; font-variant-numeric: tabular-nums; }
+.sk-step { flex: none; min-width: 44px; min-height: 44px; padding: 0; font-size: 1.3rem; line-height: 1; }
+.sk-now-btn { flex: none; min-width: 44px; min-height: 44px; padding: 0 .6rem; font-weight: 700; border-radius: 22px; }
+.sk-strip[data-mode='deep'] .sk-step { display: none; }
+@media (max-width: 700px) { .sk-label { display: none; } .sk-strip { padding-left: 8px; } }

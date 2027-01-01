@@ -153,3 +153,22 @@ test('no place and a failed read are said, and Read again asks once more', async
   await pop(page).getByTestId('mo-again').click()
   await expect(days(page).first()).toBeVisible({ timeout: READ })
 })
+
+test('Coming up sits beside the month: eight rows, a dot on the days that have one, and a tap makes that the plan\'s night', async ({ page }) => {
+  const NOW = Math.floor(Date.now() / 1000)
+  const soon = NOW + 5 * 86400 + 3 * 3600 // an evening, so its night is the date it falls on
+  const events = [{ kind: 'moon_phase', t: soon, t_local: '21:00', body: 'moon', phase: 'full', alt_deg: 30 }]
+  await page.route('**/api/sky/events**', (r) => json(r, 200, { days: 56, from: NOW, site: { lat_deg: 40, lon_deg: -105 }, events }))
+  await planWithTargets(page, ['Alpha Field'])
+  await openRead(page)
+  const row = pop(page).getByTestId('coming-row')
+  await expect(row).toHaveCount(1)
+  await expect(row).toContainText('Full Moon')
+  const night = (await row.getAttribute('data-night'))!
+  // the calendar marks it when it is on the month shown
+  const cell = pop(page).locator(`[data-testid=mo-day][data-date="${night}"]`)
+  if ((await cell.count()) > 0) await expect(cell).toHaveAttribute('data-event', '')
+  const put = planPut(page)
+  await row.click()
+  expect((await put).postDataJSON().night).toBe(night)
+})

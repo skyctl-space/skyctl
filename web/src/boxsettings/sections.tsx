@@ -3,6 +3,8 @@ import { registerPowerSection } from './powerout/section'
 import { registerComputerSection } from './computer/section'
 import { LANGUAGES, currentLanguage, t } from '../i18n'
 import { registerGroup, registerSection } from './registry'
+import { SkyDarkness } from './SkyDarkness'
+import { darknessSummary } from '../sky/darkness'
 import { BoxPage } from './BoxPage'
 import { AdvancedPage, HelpPage, LanguagePage, SiteSettings, SizePage } from './pages'
 import { sizeLabel } from '../components/SizePicker'
@@ -66,14 +68,15 @@ export function registerSolarSections(): void {
       const s = c.status?.site
       const ntp = c.status?.clock?.ntp_synchronized
       if (!s) return { text: t('moretab.not_set'), tone: 'warn', tag: t('settings.tag_set_it') }
-      return { text: `${s.latitude.toFixed(2)}°, ${s.longitude.toFixed(2)}°${horizonDrawn() ? ` · ${t('limits.summary_drawn')}` : ''}`, tone: ntp === false ? 'warn' : undefined }
+      const sky = darknessSummary()
+      return { text: `${s.latitude.toFixed(2)}°, ${s.longitude.toFixed(2)}°${sky ? ` · ${t('sky.darkness.summary', { sky })}` : ''}${horizonDrawn() ? ` · ${t('limits.summary_drawn')}` : ''}`, tone: ntp === false ? 'warn' : undefined }
     },
     safeDuringRecording: 'partly', keywords: ['latitude', 'longitude', 'place', 'clock', 'time'],
     // the horizon is drawn here (approved 2026-12-23): the section, or its task with the whole dialog
     wide: (task) => task === 'horizon',
     render: (c, nav) => nav.task === 'horizon'
       ? <HorizonEditor status={c.status} done={() => nav.go()} />
-      : <><SiteSettings status={c.status} /><HorizonBlock phone={window.matchMedia('(max-width: 699px), (max-height: 520px) and (max-width: 950px)').matches} edit={() => nav.go('horizon')} /></>,
+      : <><SiteSettings status={c.status} /><SkyDarkness /><HorizonBlock phone={window.matchMedia('(max-width: 699px), (max-height: 520px) and (max-width: 950px)').matches} edit={() => nav.go('horizon')} /></>,
   })
   registerSection({
     id: 'sky', title: () => t('settings.sky'), icon: 'sky', group: 'place', order: 15, scope: 'box',

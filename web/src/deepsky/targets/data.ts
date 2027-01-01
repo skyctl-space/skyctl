@@ -33,7 +33,7 @@ export function useCards(ids: string[], night: string): Map<string, ObjectAnswer
   return out
 }
 
-export type Ranked = { s: 'loading' } | { s: 'ok'; rows: TonightRow[]; nosite: boolean } | { s: 'problem'; p: Problem }
+export type Ranked = { s: 'loading' } | { s: 'ok'; rows: TonightRow[]; nosite: boolean; sky: { level: string; sqm: number | null } | null } | { s: 'problem'; p: Problem }
 export function useRanked(): [Ranked, () => void] {
   const [ranked, setRanked] = useState<Ranked>({ s: 'loading' })
   const [again, setAgain] = useState(0)
@@ -41,7 +41,7 @@ export function useRanked(): [Ranked, () => void] {
     const ctl = new AbortController()
     void tonightRoute(ctl.signal).then((r) => {
       if (ctl.signal.aborted) return
-      if (r.ok) setRanked({ s: 'ok', rows: r.value.objects, nosite: !r.value.site })
+      if (r.ok) setRanked({ s: 'ok', rows: r.value.objects, nosite: !r.value.site, sky: r.value.params?.sky ?? null })
       else if (r.problem.kind !== 'aborted') setRanked({ s: 'problem', p: r.problem })
     })
     return () => ctl.abort()
