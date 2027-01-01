@@ -17,7 +17,7 @@
 //!    per axis (aggression, hysteresis, minimum move, resist switch, declination compensation).
 //! 6. [`SettleTracker`]: when has a move (a dither) settled.
 
-use crate::phd2::algo::{AlgoTrace, AxisAlgorithm, Hysteresis, LowPass, LowPass2, ResistSwitch};
+use crate::phd2::algo::{AlgoTrace, AxisAlgorithm, Hysteresis, LowPass, LowPass2, ResistSwitch, ZFilter};
 use crate::phd2::output::{LimitAlert, AxisMove, Direction, MountCal, MoveOptions, MoveResult, Offset, OutputStage};
 use skyctl_core::Vec2;
 
@@ -758,6 +758,8 @@ pub enum AxisAlgo {
     LowPass,
     /// PHD2's Low-pass 2 (`min_move_px` and `aggressiveness`, a percentage).
     LowPass2,
+    /// PHD2's ZFilter (`min_move_px` and `exp_factor`).
+    ZFilter,
 }
 
 /// One axis's settings (PHD2's parameter names in brackets). The algorithm is chosen by `algorithm`; with `Standard` by `resist_switch`:
@@ -783,14 +785,16 @@ pub struct AxisParams {
     pub slope_weight: f64,
     /// Low-pass 2's percentage of the computed correction that is applied, 0 or more (PHD2: `aggressiveness`, default 80).
     pub aggressiveness: f64,
+    /// ZFilter's exposure factor, 1 or more: the corner period of the filter is four times it (PHD2: `expFactor`, default 2).
+    pub exp_factor: f64,
 }
 
 impl AxisParams {
     pub fn ra() -> AxisParams {
-        AxisParams { aggression: 0.7, hysteresis: 0.1, min_move_px: 0.15, max_move_px: 5.0, resist_switch: false, fast_switch: true, algorithm: AxisAlgo::Standard, slope_weight: 5.0, aggressiveness: 80.0 }
+        AxisParams { aggression: 0.7, hysteresis: 0.1, min_move_px: 0.15, max_move_px: 5.0, resist_switch: false, fast_switch: true, algorithm: AxisAlgo::Standard, slope_weight: 5.0, aggressiveness: 80.0, exp_factor: 2.0 }
     }
     pub fn dec() -> AxisParams {
-        AxisParams { aggression: 0.7, hysteresis: 0.0, min_move_px: 0.15, max_move_px: 5.0, resist_switch: true, fast_switch: true, algorithm: AxisAlgo::Standard, slope_weight: 5.0, aggressiveness: 80.0 }
+        AxisParams { aggression: 0.7, hysteresis: 0.0, min_move_px: 0.15, max_move_px: 5.0, resist_switch: true, fast_switch: true, algorithm: AxisAlgo::Standard, slope_weight: 5.0, aggressiveness: 80.0, exp_factor: 2.0 }
     }
 }
 
@@ -805,6 +809,11 @@ fn build_axis(p: &AxisParams) -> Box<dyn AxisAlgorithm> {
         let mut a = LowPass2::new();
         a.set_param("minMove", p.min_move_px);
         a.set_param("aggressiveness", p.aggressiveness);
+        Box::new(a)
+    } else if p.algorithm == AxisAlgo::ZFilter {
+        let mut a = ZFilter::new();
+        a.set_param("minMove", p.min_move_px);
+        a.set_param("expFactor", p.exp_factor);
         Box::new(a)
     } else if p.resist_switch {
         let mut a = ResistSwitch::new();
@@ -841,6 +850,12 @@ fn update_axis(algo: &mut Box<dyn AxisAlgorithm>, old: &AxisParams, new: &AxisPa
         AxisAlgo::LowPass2 => {
             if old.aggressiveness != new.aggressiveness {
                 algo.set_param("aggressiveness", new.aggressiveness);
+            }
+            return;
+        }
+        AxisAlgo::ZFilter => {
+            if old.exp_factor != new.exp_factor {
+                algo.set_param("expFactor", new.exp_factor);
             }
             return;
         }
@@ -1554,6 +1569,30 @@ mod tests {
         let s = g.step(Vec2::new(1.0, 0.0), 0.0);
         assert!(s.ra_move_px.abs() <= 1.0 && s.ra_move_px < 0.0, "{s:?}");
         assert_eq!(s.trace.ra.window, Some(10), "Low-pass keeps a window of ten");
+    }
+
+    /// ZFilter in the guider: a steady error is corrected over the filter's delay and the sum of the corrections is in the trace.
+    #[test]
+    fn zfilter_runs_in_the_guider() {
+        let ra = AxisParams { min_move_px: 0.05, algorithm: AxisAlgo::ZFilter, exp_factor: 2.0, max_move_px: 99.0, ..AxisParams::ra() };
+        let mut g = StarGuide::new(square_cal(), GuideParams { ra, faithful: true, ..GuideParams::default() });
+        let first = g.step(Vec2::new(1.0, 0.0), 0.0);
+        assert_eq!(first.ra_error_px, -1.0);
+        assert_eq!(first.trace.ra.sum_corr, Some(first.ra_move_px));
+        // the star stays 1 px off as long as nothing is sent; the corrections add up to about 1 px
+        let mut total = first.ra_move_px;
+        for _ in 0..60 {
+            let off = 1.0 + total; // the star's distance from its place after the corrections made so far (move -1 brings it home)
+            let s = g.step(Vec2::new(off, 0.0), 0.0);
+            total += s.ra_move_px;
+        }
+        assert!((total + 1.0).abs() < 0.06, "within the minimum move of the end: {total}");
+        // a change of the exposure factor rebuilds the filter and so forgets the sum
+        let mut ra2 = ra;
+        ra2.exp_factor = 4.0;
+        g.set_params(GuideParams { ra: ra2, faithful: true, ..GuideParams::default() });
+        let s = g.step(Vec2::new(0.0, 0.0), 0.0);
+        assert_eq!(s.trace.ra.sum_corr, Some(s.ra_move_px));
     }
 
     #[test]

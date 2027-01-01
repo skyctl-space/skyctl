@@ -55,6 +55,15 @@ FMA or non-FMA versions of its maths functions by CPU: an x86-64 CPU or emulator
 206 ZFilter vectors, so such a machine should run `run.sh --update` for itself and not commit the result. Measured difference between macOS and
 Linux on the first scenario: 6.5e-15 relative (the plan's tolerance is 1e-12).
 
+## ZFilter's own vectors (stage 2.3)
+
+`misc-zfilter-coeffs` (the filter's gain and coefficients for eleven exposure factors, on both sides of the Butterworth / Bessel switch at
+1.5) and `misc-zfilter-loops` (the first 500 frames of the closed loop of each of the eight parameter sets, whole, with their resets). The
+Rust port derives its filter from the definition (`crates/tracking/src/phd2/zfilter_design.rs`), so it is compared with these by tolerance, not by
+digest: the coefficients to 1e-10 and every output and the sum of the corrections to 1e-10 (measured 1e-11, and 2.6e-11 over all 200 closed-loop
+scenarios), with the same decision (zero or not, and the sign) on every step. `cargo test -p skyctl-tracking --test phd2_golden -- --ignored
+zfilter_follows_phd2_on_all` runs all 200 against the harness. Their digests are per platform like the other ZFilter ones.
+
 ## The output stage (PR 1.1b)
 
 Also compiled from verbatim extracts of PHD2 (`ranges.txt`; the classes around them, `Mount`, `Scope`, `Guider` and the

@@ -6,7 +6,7 @@
 // (PHD2's own output stage: floor(|x| / rate + 0.5), capped per axis), and the pulse moves the position through a dead band.
 // Only + - * / and floor are used, so both sides agree to the last bit; the values are printed as raw bits.
 //
-//   phd2-world <identity|phd2|lowpass|lowpass2> < scenario.txt > trace.txt
+//   phd2-world <identity|phd2|lowpass|lowpass2|zfilter> < scenario.txt > trace.txt
 //
 // The scenario file is written by the Rust test (it carries every disturbance and noise value, so no random
 // generator has to agree between the languages). Lines:
@@ -15,7 +15,7 @@
 //   RESET                        both algorithms reset       FLIP ra|dec|both   the pulses' effect reverses
 // `identity` runs PHD2's Identity algorithm on both axes; `phd2` runs Hysteresis on RA and Resist Switch on Dec,
 // with the parameters the old guider uses today (aggression 0.7, min move 0.15, hysteresis 0.1, fast switch on).
-// `lowpass` and `lowpass2` (stage 2.2) run that algorithm on both axes (min move 0.15, slope weight 5 / aggressiveness 80).
+// `lowpass`, `lowpass2` and `zfilter` (stages 2.2 and 2.3) run that algorithm on both axes (min move 0.15, slope weight 5 / aggressiveness 80 / exposure factor 2).
 #define main harness_main
 #include "harness.cpp"
 #undef main
@@ -60,9 +60,9 @@ int main(int argc, char **argv)
     sc.DeferPulseLimitAlertCheck();
     std::unique_ptr<GuideAlgorithm> raAlgo, decAlgo;
     if (cfg == "identity") { raAlgo.reset(make_algo("identity", GUIDE_RA, &sc)); decAlgo.reset(make_algo("identity", GUIDE_DEC, &sc)); }
-    else if (cfg == "lowpass" || cfg == "lowpass2")
+    else if (cfg == "lowpass" || cfg == "lowpass2" || cfg == "zfilter")
     {
-        const char *second = cfg == "lowpass" ? "slopeWeight=5" : "aggressiveness=80";
+        const char *second = cfg == "lowpass" ? "slopeWeight=5" : cfg == "lowpass2" ? "aggressiveness=80" : "expFactor=2";
         raAlgo.reset(make_algo(cfg, GUIDE_RA, &sc));
         decAlgo.reset(make_algo(cfg, GUIDE_DEC, &sc));
         for (const char *kv : { "minMove=0.15", second })

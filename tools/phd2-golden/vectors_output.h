@@ -100,6 +100,7 @@ static GuideAlgorithm *make_algo(const std::string& n, GuideAxis ax, Mount *m)
     if (n == "resistswitch") return new GuideAlgorithmResistSwitch(m, ax);
     if (n == "lowpass") return new GuideAlgorithmLowpass(m, ax);
     if (n == "lowpass2") return new GuideAlgorithmLowpass2(m, ax);
+    if (n == "zfilter") return new GuideAlgorithmZFilter(m, ax);
     fprintf(stderr, "unknown algorithm %s\n", n.c_str());
     exit(2);
 }
