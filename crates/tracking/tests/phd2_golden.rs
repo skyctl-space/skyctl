@@ -14,9 +14,6 @@
 //!   digest fails. Today only `legacy` (our `AxisCorrector`) exists besides the pass-through reference of Identity. `legacy` runs in
 //!   REPORT mode: it writes agreement numbers to `target/phd2/report.json` and asserts nothing. Stage 2 turns each algorithm's
 //!   candidate into an exact one as it lands.
-//! * One quirk of the harness is kept: after every closed-loop frame it calls `result(0)` once more and throws the answer away
-//!   (`harness.cpp`, "never used"). That call changes the state of a stateful algorithm, so a candidate of stage 2 must make it too
-//!   (`Candidate::step` is called with 0.0 there).
 
 use std::collections::BTreeMap;
 use std::fmt::Write as _;
@@ -99,7 +96,17 @@ fn check_digest(name: &str, text: &str, committed: &(String, usize), head: Optio
 }
 
 fn boundary_files() -> BTreeMap<String, String> {
-    let gz = std::fs::read(golden_dir().join("boundary.txt.gz")).expect("boundary.txt.gz");
+    bundle("boundary.txt.gz")
+}
+
+/// PR 1.1b's vectors: the output stage (transform, move, rounding, limit, lock reflections) and the Guiding Assistant's min move.
+/// Stage 2 and 3 compare their ports with them (tolerance 1e-9, plan section 4.1); today they are data, checked by digest.
+fn output_files() -> BTreeMap<String, String> {
+    bundle("output.txt.gz")
+}
+
+fn bundle(file: &str) -> BTreeMap<String, String> {
+    let gz = std::fs::read(golden_dir().join(file)).unwrap_or_else(|e| panic!("{file}: {e}"));
     let mut text = String::new();
     flate2::read::GzDecoder::new(&gz[..]).read_to_string(&mut text).expect("gunzip");
     split_bundle(&text)
@@ -247,20 +254,13 @@ struct Scripted {
     outs: Vec<f64>,
     states: Vec<String>,
     i: usize,
-    zero_call: bool,
 }
 impl Candidate for Scripted {
     fn set(&mut self, _: &str, _: f64) {}
     fn reset(&mut self) {}
     fn step(&mut self, _input: f64) -> f64 {
-        // the harness's extra `result(0)` after a row is answered with 0 and does not advance
-        if self.zero_call {
-            self.zero_call = false;
-            return 0.0;
-        }
         let o = self.outs[self.i.min(self.outs.len() - 1)];
         self.i += 1;
-        self.zero_call = true;
         o
     }
     fn state(&self) -> String {
@@ -392,7 +392,6 @@ fn closed_loop(algo: &str, s: usize, set: &str, frames: usize, reset_every: usiz
         sum.rows += 1;
         sum.sum_sq += input * input;
         sum.sum_sq_moves += o * o;
-        let _ = c.step(0.0); // the harness's discarded `result(0)`
         q += o;
         if q - p > h {
             p = q - h;
@@ -463,7 +462,7 @@ impl Agreement {
 }
 
 /// Feed the recorded inputs of a boundary vector, open loop, and compare with PHD2's outputs.
-fn open_loop(c: &mut dyn Candidate, rows: &[Row], extra_zero_call: bool) -> Agreement {
+fn open_loop(c: &mut dyn Candidate, rows: &[Row]) -> Agreement {
     let mut a = Agreement::default();
     for r in rows {
         match r {
@@ -471,9 +470,6 @@ fn open_loop(c: &mut dyn Candidate, rows: &[Row], extra_zero_call: bool) -> Agre
             Row::Step { input, out } => {
                 let mine = c.step(*input);
                 a.add(mine, *out);
-                if extra_zero_call {
-                    let _ = c.step(0.0);
-                }
             }
         }
     }
@@ -512,8 +508,15 @@ fn the_committed_vectors_match_their_digests() {
         let text = read(&d.join("misc").join(file));
         check_digest(name, &text, dg.get(name).unwrap_or_else(|| panic!("no digest for {name}")), None).unwrap();
     }
-    // one digest per vector: 1,200 loops, the boundary files and the six misc ones
-    assert_eq!(dg.len(), 1200 + files.len() + 6);
+    let outputs = output_files();
+    for (name, text) in &outputs {
+        check_digest(name, text, dg.get(name).unwrap_or_else(|| panic!("no committed digest for {name}")), None).unwrap();
+    }
+    for (prefix, n) in [("output-transform-", 200), ("output-move-", 200), ("output-lockreflect-", 200), ("misc-minmove-", 121), ("output-limit-", 16), ("output-rounding", 1)] {
+        assert_eq!(outputs.keys().filter(|k| k.starts_with(prefix)).count(), n, "{prefix}");
+    }
+    // one digest per vector: the closed loops, the boundary files, the six misc ones and PR 1.1b's
+    assert_eq!(dg.len(), 1200 + files.len() + 6 + outputs.len());
     // the copies of the harness's expected files have not drifted (only when the tools directory is there)
     let tools = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tools/phd2-golden/expected");
     if tools.is_dir() {
@@ -542,7 +545,7 @@ fn the_generator_reproduces_the_committed_heads() {
                     (it.next().unwrap().parse().unwrap(), it.next().unwrap_or("").to_string())
                 })
                 .collect();
-            let mut c = Scripted { outs: rows.iter().map(|r| r.0).collect(), states: rows.iter().map(|r| r.1.clone()).collect(), i: 0, zero_call: false };
+            let mut c = Scripted { outs: rows.iter().map(|r| r.0).collect(), states: rows.iter().map(|r| r.1.clone()).collect(), i: 0 };
             let mut text = String::new();
             let mut lines = 0;
             let set = &p.sets[algo][s % 8];
@@ -607,7 +610,7 @@ fn every_exact_candidate_reproduces_the_boundary_vectors() {
             let mut c = (e.make)(algo);
             apply_set(c.as_mut(), &p.sets[algo][0]);
             let rows = parse_rows(text);
-            let a = open_loop(c.as_mut(), &rows, false);
+            let a = open_loop(c.as_mut(), &rows);
             assert_eq!(a.bit_exact, a.steps, "{name}: {} differs from PHD2 ({} of {} steps)", e.name, a.steps - a.bit_exact, a.steps);
             checked += 1;
         }
@@ -643,15 +646,15 @@ fn report_the_legacy_baseline() {
                 let _ = name;
                 let mut c = (e.make)(algo);
                 apply_set(c.as_mut(), &p.sets[algo][0]);
-                b.merge(&open_loop(c.as_mut(), &parse_rows(text), false));
+                b.merge(&open_loop(c.as_mut(), &parse_rows(text)));
             }
-            // 2. the committed heads, open loop (with the harness's extra result(0) after each row)
+            // 2. the committed heads, open loop
             let mut hd = Agreement::default();
             for s in 0..2 {
                 let head = read(&golden_dir().join("heads").join(format!("loop-{algo}-{s:03}.head")));
                 let mut c = (e.make)(algo);
                 apply_set(c.as_mut(), &p.sets[algo][s % 8]);
-                hd.merge(&open_loop(c.as_mut(), &parse_rows(&head), true));
+                hd.merge(&open_loop(c.as_mut(), &parse_rows(&head)));
             }
             // 3. closed loop on the 200 seeded scenarios: the digest can only match when the output does (PHD2's outputs are not
             //    committed for the long vectors), so report how far the candidate and doing nothing leave the error
@@ -689,6 +692,18 @@ fn report_the_legacy_baseline() {
         first_algo = false;
         out.push_str(&format!("    \"{algo}\": {{\n{}\n    }}", blocks.join(",\n")));
     }
+    out.push_str("\n  },\n  \"output_stage\": {\n");
+    let outputs = output_files();
+    let groups = ["output-transform-", "output-move-", "output-lockreflect-", "misc-minmove-", "output-limit-", "output-rounding"];
+    let lines: Vec<String> = groups
+        .iter()
+        .map(|g| {
+            let v: Vec<&String> = outputs.iter().filter(|(k, _)| k.starts_with(g)).map(|(_, t)| t).collect();
+            let rows: usize = v.iter().map(|t| t.lines().filter(|l| !l.starts_with('#')).count()).sum();
+            format!("    \"{}\": {{\"vectors\": {}, \"rows\": {}, \"legacy\": \"no counterpart yet (compared from stage 2)\"}}", g.trim_end_matches('-'), v.len(), rows)
+        })
+        .collect();
+    out.push_str(&lines.join(",\n"));
     out.push_str("\n  }\n}\n");
     let target = std::env::var_os("CARGO_TARGET_DIR").map(PathBuf::from).unwrap_or_else(|| Path::new(env!("CARGO_MANIFEST_DIR")).join("../../target"));
     let dir = target.join("phd2");
@@ -785,10 +800,10 @@ fn a_wrong_candidate_is_told_apart_from_an_exact_one() {
     let files = boundary_files();
     let rows = parse_rows(&files["boundary-identity-thresholds"]);
     let mut c = Off;
-    let ag = open_loop(&mut c, &rows, false);
+    let ag = open_loop(&mut c, &rows);
     assert!(ag.bit_exact < ag.steps);
     let mut ok = PassThrough;
-    let ag = open_loop(&mut ok, &rows, false);
+    let ag = open_loop(&mut ok, &rows);
     assert_eq!(ag.bit_exact, ag.steps);
 }
 
