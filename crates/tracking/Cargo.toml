@@ -10,3 +10,20 @@ skyctl-core = { workspace = true, default-features = false }
 serde.workspace = true
 schemars.workspace = true
 thiserror.workspace = true
+
+[dev-dependencies]
+flate2 = "1"
+libtest-mimic = "0.8"
+serde_json.workspace = true
+toml = "0.9"
+
+# PHD2's guide logs replayed through the star guider's laws: one named test per fixture (docs/project/phd2-parity-plan-2027-01-01.md, 4.2)
+[[test]]
+name = "phd2_replay"
+path = "tests/phd2_replay/main.rs"
+harness = false
+
+# the importer's weekly fuzz run over the fixtures (ignored by default; .github/workflows/phd2-log-fuzz.yml)
+[[test]]
+name = "phd2_log_fuzz"
+path = "tests/phd2_log_fuzz.rs"

@@ -1,0 +1,25 @@
+log = "dataset02.csv.gz"
+about = "Not a guide log: PHD2's Gaussian-process tests keep the period length of the worm in this file (one number per line). The importer must report that there is no guide log in it and never panic."
+source = "OpenPHDGuiding/phd2 at 9174a180, contributions/MPI_IS_gaussian_process/tests/gaussian_process/dataset02.csv (BSD-3-Clause, LICENSE.phd2)"
+
+[replay]
+mode = "none"
+compare_logged = "phd2_3dp"
+reset_on_resume = true
+reset_on_dither = false
+
+[[expect]]
+name = "what the importer reads"
+sections = 0
+problems = 1
+
+[[expect]]
+name = "the ra axis cannot be replayed yet"
+axis = "ra"
+replayable = false
+
+[[expect]]
+name = "the dec axis cannot be replayed yet"
+axis = "dec"
+replayable = false
+
