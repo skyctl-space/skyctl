@@ -1592,9 +1592,21 @@ mod tests {
         let (_, _, v) = get(&r.app, "/api/overlay?body=jupiter&t=1792180800&top_pa_deg=30&mirrored=1").await;
         assert_eq!((v["orientation"]["source"].clone(), v["orientation"]["known"].clone(), v["orientation"]["mirrored"].clone()), (json!("person"), json!(true), json!(true)));
         assert!(!v["chips"].as_array().unwrap().iter().any(|c| c["key"] == "north_assumed"));
-        // Saturn has no names yet, the Moon is not a planet here
-        let (_, _, v) = get(&r.app, "/api/overlay?body=saturn").await;
-        assert!(v["chips"].as_array().unwrap().iter().any(|c| c["key"] == "no_names_yet" && c["body"] == "saturn"), "{v}");
+        // Saturn's five moons with the rings' tilt, Mars' face; a planet without names yet says so; the Moon is not a planet here
+        let (_, _, v) = get(&r.app, "/api/overlay?body=saturn&t=1792180800").await;
+        let m = v["moons"].as_array().unwrap();
+        assert_eq!(m.iter().map(|x| x["name"].as_str().unwrap()).collect::<Vec<_>>(), ["Tethys", "Dione", "Rhea", "Titan", "Iapetus"], "{v}");
+        assert!(v["rings"]["b_deg"].as_f64().unwrap().abs() < 30.0 && v["rings"]["outer_radii"].as_f64().unwrap() > 2.0, "{v}");
+        assert!(m[3]["east_radii"].as_f64().unwrap().hypot(m[3]["north_radii"].as_f64().unwrap()) < 21.0, "Titan is within its orbit: {v}");
+        // outside the years the fitted elements are good for: no names, and a chip says so
+        let (_, _, v) = get(&r.app, "/api/overlay?body=saturn&t=2400000000").await;
+        assert!(v["moons"].as_array().unwrap().is_empty() && v["chips"].as_array().unwrap().iter().any(|c| c["key"] == "out_of_range"), "{v}");
+        let (_, _, v) = get(&r.app, "/api/overlay?body=mars&t=1792180800&top_pa_deg=0").await;
+        let mars = &v["mars"];
+        assert!(mars["cm_west_deg"].as_f64().unwrap() >= 0.0 && mars["cm_west_deg"].as_f64().unwrap() < 360.0 && mars["tilt_deg"].as_f64().unwrap().abs() < 30.0, "{v}");
+        assert!(mars["illuminated_pct"].as_f64().unwrap() > 70.0 && v["moons"].as_array().unwrap().is_empty(), "{v}");
+        let (_, _, v) = get(&r.app, "/api/overlay?body=venus").await;
+        assert!(v["chips"].as_array().unwrap().iter().any(|c| c["key"] == "no_names_yet" && c["body"] == "venus"), "{v}");
         assert_eq!(get(&r.app, "/api/overlay?body=moon").await.0, StatusCode::BAD_REQUEST);
         assert_eq!(get(&r.app, "/api/overlay?body=nope").await.0, StatusCode::BAD_REQUEST);
         // a moon that is crossing the disc: the route says when it ends, a few hours at most

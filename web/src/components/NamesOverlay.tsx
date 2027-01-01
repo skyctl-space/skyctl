@@ -16,6 +16,8 @@ import { RangeField, Switch } from './ui'
  */
 export interface OverlayMoon { name: string; state: 'clear' | 'transit' | 'behind' | 'eclipsed'; east_radii: number; north_radii: number; shadow: { east_radii: number; north_radii: number } | null }
 export interface OverlayFeature { name: string; kind: string; diameter_km: number; east_radii: number; north_radii: number; state: 'terminator' | 'lit'; region: boolean; rank: number }
+export interface OverlayRings { b_deg: number; pole_pa_deg: number; outer_radii: number }
+export interface OverlayMars { cm_west_deg: number; tilt_deg: number; pole_pa_deg: number; illuminated_pct: number; phase_deg: number }
 export interface OverlayEvent { kind: 'transit' | 'shadow'; moon: string; ends_unix: number }
 export interface OverlayChip { key: string; body?: string }
 export interface OverlayAnswer {
@@ -24,6 +26,8 @@ export interface OverlayAnswer {
   orientation: { north_deg: number; mirrored: boolean; source: string; known: boolean }
   moons: OverlayMoon[]
   features?: OverlayFeature[]
+  rings?: OverlayRings | null
+  mars?: OverlayMars | null
   events: OverlayEvent[]
   chips: OverlayChip[]
 }
@@ -91,7 +95,7 @@ export function NamesSvg({ status, ans, W, H, zoom = 1, density = 'few' }: { sta
     if (w && Math.abs(W / w - k) > 1e-3) setK(W / w)
   })
   const disc = status?.sun
-  if (!ans || !disc || (!ans.moons.length && !ans.features?.length)) return null
+  if (!ans || !disc || (!ans.moons.length && !ans.features?.length && !ans.mars)) return null
   const o = ans.orientation
   const r = disc.radius
   const at = (e: number, n: number): [number, number] => { const [dx, dy] = toScreen(o.north_deg, o.mirrored, e, n); return [disc.pos.x + dx * r, disc.pos.y + dy * r] }
@@ -107,8 +111,31 @@ export function NamesSvg({ status, ans, W, H, zoom = 1, density = 'few' }: { sta
     while (placed.some(([x0, y0]) => Math.abs(x0 - p[0]) < 100 * k && Math.abs(y0 - y) < 15 * k)) y += 15 * k
     placed.push([p[0], y]); labelY.set(m.name, y)
   }
+  // Saturn's rings: the outer edge of the A ring as a thin ellipse, its tilt B and its axis's position angle from the server
+  const ringPath = (() => {
+    const g = ans.rings
+    if (!g) return null
+    const pa = (g.pole_pa_deg * Math.PI) / 180, sb = Math.sin((g.b_deg * Math.PI) / 180)
+    const pts = Array.from({ length: 73 }, (_, i) => {
+      const th = (i * 5 * Math.PI) / 180, x = g.outer_radii * Math.cos(th), y = g.outer_radii * sb * Math.sin(th)
+      return at(x * Math.cos(pa) + y * Math.sin(pa), -x * Math.sin(pa) + y * Math.cos(pa))
+    })
+    return `M${pts.map((p) => `${p[0].toFixed(1)} ${p[1].toFixed(1)}`).join('L')}Z`
+  })()
+  // Mars: its axis through the disc (the central meridian runs along it), N at the north end, the pole itself when it is tipped toward us
+  const mars = ans.mars
+  const axis = (f: number): [number, number] => { const pa = ((mars?.pole_pa_deg ?? 0) * Math.PI) / 180; return at(Math.sin(pa) * f, Math.cos(pa) * f) }
   return (
     <svg ref={ref} viewBox={`0 0 ${W} ${H}`} preserveAspectRatio={t('liveview.xmidymid_meet')} className="names-overlay" data-testid="names-overlay" data-north-known={o.known ? '1' : '0'} aria-hidden="true">
+      {ringPath && <path className="mk" data-testid="names-rings" d={ringPath} strokeWidth={k} opacity={0.7 * dim} />}
+      {mars && (
+        <g data-testid="names-mars-axis" opacity={dim}>
+          <path className="mk" d={`M${axis(-1).join(' ')}L${axis(1).join(' ')}`} strokeWidth={k} strokeDasharray={`${4 * k} ${4 * k}`} />
+          {mars.tilt_deg > 0 && <circle className="mk" cx={axis(Math.cos((mars.tilt_deg * Math.PI) / 180))[0]} cy={axis(Math.cos((mars.tilt_deg * Math.PI) / 180))[1]} r={4 * k} strokeWidth={1.2 * k} />}
+          <text x={axis(1.14)[0]} y={axis(1.14)[1] + 4 * k} fontSize={12 * k} strokeWidth={3 * k} textAnchor="middle">{t('overlay.mars_north')}</text>
+          <text x={axis(-1.3)[0]} y={axis(-1.3)[1] + 4 * k} fontSize={12 * k} strokeWidth={3 * k} textAnchor="middle">{t('overlay.mars_cm', { cm: Math.round(mars.cm_west_deg) })}</text>
+        </g>
+      )}
       {ans.moons.map((m) => {
         const p = at(m.east_radii, m.north_radii)
         const hidden = m.state === 'behind' || m.state === 'eclipsed'
@@ -205,7 +232,7 @@ export function NamesChips({ ans, pick, setPick, openNorth, noDisc = false }: { 
   const chips = new Set(ans.chips.map((c) => c.key))
   const ev = ans.events?.[0]
   const lonely = noDisc && ans.body != null
-  if (!chips.size && !ev && !lonely) return null
+  if (!chips.size && !ev && !lonely && !ans.mars) return null
   return (
     <div className="names-chips" data-testid="names-chips">
       {chips.has('pick_body') && (
@@ -222,6 +249,8 @@ export function NamesChips({ ans, pick, setPick, openNorth, noDisc = false }: { 
       {chips.has('north_unchecked') && <button type="button" className="chip warn" data-testid="names-unchecked" onClick={openNorth}><i />{t('overlay.chip_north_unchecked')}</button>}
       {chips.has('north_disagrees') && <span className="chip warn" data-testid="names-disagrees"><i />{t('overlay.chip_north_disagrees')}</span>}
       {chips.has('no_names_yet') && <span className="chip off" data-testid="names-none"><i />{t('overlay.chip_no_names_yet', { body: bodyName(ans.chips.find((c) => c.key === 'no_names_yet')?.body ?? 'jupiter') })}</span>}
+      {chips.has('out_of_range') && <span className="chip off" data-testid="names-range"><i />{t('overlay.chip_out_of_range', { body: bodyName('saturn') })}</span>}
+      {ans.mars && <span className="chip info" data-testid="names-mars"><i />{t(ans.mars.tilt_deg >= 0 ? 'overlay.chip_mars_toward' : 'overlay.chip_mars_away', { cm: Math.round(ans.mars.cm_west_deg), tilt: Math.abs(Math.round(ans.mars.tilt_deg)), lit: Math.round(ans.mars.illuminated_pct) })}</span>}
       {ev && <span className="chip info" data-testid="names-event"><i />{t(ev.kind === 'shadow' ? 'overlay.event_shadow' : 'overlay.event_transit', { name: ev.moon, time: hhmm(ev.ends_unix) })}</span>}
     </div>
   )
