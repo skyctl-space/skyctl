@@ -535,7 +535,7 @@ async fn a_key_is_never_told_the_site() {
     let t = fleet_box("fleet-manage-site");
     let admin = t.set_password(PW).await;
     let key = manage_key(&t, &admin, HOME).await;
-    t.h.call(crate::engine::Command::SetSite { latitude: 51.4321, longitude: -0.1 }).await.unwrap();
+    t.h.call(crate::engine::Command::SetSite { latitude: SITE_LAT, longitude: SITE_LON }).await.unwrap();
     let h = t.h.clone();
     until("the site is in the status", || h.status.borrow().site.is_some()).await;
     let own = t.browser(&admin, "GET", "/api/sky/setup", None).await;
@@ -543,12 +543,47 @@ async fn a_key_is_never_told_the_site() {
     let r = t.send("GET", "/api/sky/setup", &[("authorization", &bearer(&key)), ("origin", HOME)], None).await;
     assert_eq!(r.status, StatusCode::OK, "{}", r.text);
     assert_eq!(r.json["site"], json!({}), "there is a site, and where is not said: {}", r.text);
-    for gone in ["\"lst_hours\"", "\"lat_deg\"", "51.4321"] {
+    for gone in ["\"lst_hours\"", "\"lat_deg\""] {
         assert!(!r.text.contains(gone), "{gone}: {}", r.text);
     }
+    no_site_in(&r.json, &r.text);
     let r = t.send("GET", "/api/sky/visibility?ra_hours=10&dec_deg=20", &[("authorization", &bearer(&key)), ("origin", HOME)], None).await;
     assert_eq!(r.status, StatusCode::OK, "{}", r.text);
-    assert!(!r.text.contains("lat_deg") && !r.text.contains("51.4321"), "{}", r.text);
+    assert!(!r.text.contains("lat_deg"), "{}", r.text);
+    no_site_in(&r.json, &r.text);
+}
+
+/// The test site: four decimals, so no altitude or time in an answer can equal either value.
+const SITE_LAT: f64 = 51.4837;
+const SITE_LON: f64 = -0.1263;
+
+/// Walks every key and every string and number leaf of `v`: no key names a place, and no leaf is exactly the site's latitude or longitude
+/// (a number that only contains those digits is not a match, so the check does not depend on the date).
+fn no_site_in(v: &serde_json::Value, text: &str) {
+    const PLACE_KEYS: [&str; 9] = ["lat", "lon", "lng", "lat_deg", "lon_deg", "latitude", "longitude", "elevation", "altitude_m"];
+    fn walk(v: &serde_json::Value, text: &str) {
+        match v {
+            serde_json::Value::Object(m) => {
+                for (k, x) in m {
+                    // `site` may be there only as the empty object ("there is a site, and where is not said")
+                    assert!(k != "site" || x == &serde_json::json!({}), "key site holds something: {text}");
+                    assert!(!PLACE_KEYS.contains(&k.to_ascii_lowercase().as_str()), "key {k}: {text}");
+                    walk(x, text);
+                }
+            }
+            serde_json::Value::Array(a) => a.iter().for_each(|x| walk(x, text)),
+            serde_json::Value::Number(n) => {
+                let f = n.as_f64().unwrap_or(0.0);
+                assert!((f - SITE_LAT).abs() > 1e-9 && (f - SITE_LON).abs() > 1e-9, "a number equals the site: {f}: {text}");
+            }
+            serde_json::Value::String(s) => {
+                let t = s.trim();
+                assert!(t.parse::<f64>().map_or(true, |f| (f - SITE_LAT).abs() > 1e-9 && (f - SITE_LON).abs() > 1e-9), "a string equals the site: {s}: {text}");
+            }
+            _ => {}
+        }
+    }
+    walk(v, text);
 }
 
 #[test]

@@ -124,6 +124,7 @@ mod skyimport;
 mod skystoreapi;
 mod skytonight;
 mod skycoming;
+mod overlayapi;
 mod skynights;
 mod gotoapi;
 mod night;
@@ -228,6 +229,7 @@ fn main() -> std::io::Result<()> {
 
 async fn run() -> std::io::Result<()> {
     env_logger::Builder::from_env(env_logger::Env::default().default_filter_or("info,zbus=warn,tracing=warn")).init();
+    skyctl_core::sim::set_planet_moons_source(overlayapi::simulated_moons); // the simulated planet's moons follow the ephemeris
     #[cfg(windows)]
     platform::priority::raise_server_process();
     // Frames are several MB. With glibc's defaults each one is a fresh mmap that is page-faulted in and unmapped again

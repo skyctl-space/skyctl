@@ -295,6 +295,8 @@ pub enum Command {
     SetTag { scope: String, full: String, tag: String },
     /// Guiding tuning; takes effect the next time guiding starts.
     SetGuideParams { window_s: f64, deadband_px: f64, gain: f64, speed: f64, fast_speed: f64, fast_above_px: f64, pause_while_recording: Option<bool> },
+    /// The setting "real-length pulses" (issue #540): guide pulses as long as the rate asks, applied over a USB mount link only.
+    SetGuideRealPulses { enabled: bool },
     /// Switch flat-field correction of the live view on or off (a master flat must exist).
     SetFlatApplied { enabled: bool },
     StartTracking { mode: String, x: Option<f64>, y: Option<f64>, radius: Option<f64> },

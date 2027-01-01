@@ -64,7 +64,7 @@ pub fn spawn_with_camera_thread(storage: Arc<Storage>, stretch: Arc<std::sync::a
     let guide_params = load_guide_params(&storage);
     let sampler = if cfg!(test) { (Arc::new(Mutex::new(crate::power::Snapshot::default())), Arc::new(Mutex::new(None))) } else { crate::power::spawn() };
     let mut first_status = Status::default();
-    first_status.guide_params = GuideParamsStatus { window_s: guide_params.window.as_secs_f64(), deadband_px: guide_params.deadband_px, gain: guide_params.gain, speed: guide_params.speed, fast_speed: guide_params.fast_speed, fast_above_px: guide_params.fast_above_px, pause_while_recording: load_pause_guide(&storage) };
+    first_status.guide_params = GuideParamsStatus { window_s: guide_params.window.as_secs_f64(), deadband_px: guide_params.deadband_px, gain: guide_params.gain, speed: guide_params.speed, fast_speed: guide_params.fast_speed, fast_above_px: guide_params.fast_above_px, pause_while_recording: load_pause_guide(&storage), real_pulses: guide_params.real_pulses };
     let profile = crate::config::read(storage.config_file()).get("profile").and_then(|v| v.as_str()).and_then(Profile::from_id).unwrap_or(Profile::SunHa);
     first_status.profile = profile.as_str();
     let peak_stretch = Arc::new(std::sync::atomic::AtomicBool::new(profile == Profile::Planet));
@@ -361,6 +361,7 @@ pub fn spawn_with_camera_thread(storage: Arc<Storage>, stretch: Arc<std::sync::a
             last_good: None,
             dead: None,
             drift_model: DriftModel::default(),
+            polar: Default::default(),
             lane_prev: None,
             cal_fed: Instant::now(),
         },
@@ -507,6 +508,7 @@ pub(super) fn load_guide_params(storage: &Storage) -> GuideParams {
         if let Some(v) = f("speed").filter(|v| (0.1..=0.9).contains(v)) { p.speed = v; }
         if let Some(v) = f("fast_speed").filter(|v| (0.1..=0.9).contains(v)) { p.fast_speed = v; }
         if let Some(v) = f("fast_above_px").filter(|v| (2.0..=200.0).contains(v)) { p.fast_above_px = v; }
+        p.real_pulses = g.get("real_pulses").and_then(|v| v.as_bool()).unwrap_or(false);
     }
     p
 }

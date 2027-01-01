@@ -1,0 +1,9 @@
+{
+  "content_type": "application/json",
+  "request": "PUT /api/guiding/real-pulses with a body of keys [\"enabled\"]",
+  "route": "PUT /api/guiding/real-pulses",
+  "shape": {
+    "real_pulses": "bool"
+  },
+  "status": 200
+}

@@ -161,6 +161,7 @@ export function TrackTab({ status, anchorPick, setAnchorPick, toCamera }: { stat
             {guiding && <span className="gb-err"><b className="bignum">{g?.error_px?.toFixed(1) ?? '–'}</b> px</span>}
           </div>
           {hint && hold.state !== 'off_target' && <p className="hint-text gb-hint">{hint}</p>}
+          {guiding && g?.dec_drift_px_min != null && <p className="hint-text gb-drift" role="status" data-testid="dec-drift">{tx('tracktab.dec_drift', { value: Math.abs(g.dec_drift_px_min).toFixed(1) })}<Term id="dec-drift"><></></Term></p>}
           {guiding && hold.state === 'off_target' && (
             <div className="err" role="alert">
               {hint}

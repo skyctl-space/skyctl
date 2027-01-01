@@ -2730,6 +2730,20 @@ h3.grp { margin: .8rem 0 .3rem; font-size: .95rem; }
 /* at 320 px the labels are at the 12 px floor and a long word (Cámara, Caméra, Tampon) is a few pixels too wide for its cell: a little tighter, not smaller */
 @media (max-width: 340px) { .tabs button { letter-spacing: -.04em; padding-inline: 0; } .vitals .vl { letter-spacing: -.05em; } }
 
+/* Names on the picture (docs/project/live-overlay-design-2026-12-31.md): an SVG over the picture, ink and halo from the theme (red: #ff0000 on #060000) */
+.names-overlay { pointer-events: none; }
+.names-overlay text { fill: var(--fg); stroke: var(--bg); paint-order: stroke; stroke-linejoin: round; font-weight: 600; }
+.names-overlay .mk { fill: none; stroke: var(--fg); }
+.names-overlay .shmk { fill: var(--bg); stroke: var(--fg); }
+.names-overlay .fillmk { fill: var(--fg); stroke: var(--bg); stroke-width: 1; }
+.names-chips { position: absolute; left: .5rem; bottom: .5rem; z-index: 3; display: flex; flex-wrap: wrap; gap: .4rem; max-width: calc(100% - 1rem); }
+.names-chips .chip { background: var(--surface); }
+.names-chips .chip[aria-pressed='true'] { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+.names-chips select { min-height: 32px; background: var(--raised); border: 1px solid var(--line); border-radius: 6px; }
+.names-compass { display: block; width: 7.5rem; height: 7.5rem; margin: .4rem auto; }
+.names-chips .chip { min-height: 44px; }
+@media (max-width: 699px) { .names-compass { width: 5rem; height: 5rem; margin: .1rem auto; } .names-chips { left: .3rem; bottom: .3rem; gap: .3rem; max-width: calc(100% - .6rem); } .names-chips .chip { font-size: max(12px, .8rem); padding: 0 .6rem; } .names-chips select { max-width: 7rem; } }
+
 /* Where to look (#1388): the dial and one sentence on the object card */
 .look { display: flex; align-items: center; gap: .65rem; margin: .5rem 0; padding: .5rem .65rem; border: 1px solid var(--line-soft); border-radius: var(--radius); background: var(--surface); }
 .look-dial { flex: none; color: var(--fg); }

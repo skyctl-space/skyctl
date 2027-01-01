@@ -87,7 +87,15 @@ impl Engine {
     /// Status fragment: the guider's parameters.
     fn publish_guide_params(&mut self) {
         let gp = self.guide.params;
-        self.out.status.guide_params = GuideParamsStatus { window_s: gp.window.as_secs_f64(), deadband_px: gp.deadband_px, gain: gp.gain, speed: gp.speed, fast_speed: gp.fast_speed, fast_above_px: gp.fast_above_px, pause_while_recording: self.guide.pause_while_recording };
+        // the steady Dec drift (issue #541): a readout while guiding, and after five minutes over the threshold one line of advice. Not for the Moon
+        // (it moves in declination by itself, arcminutes an hour) or when no guider runs; the threshold is in arcseconds when the scale is known.
+        let dec = if let GuideState::Guiding(g) = &self.guide.state { g.dec_drift_px_per_min() } else { None };
+        let threshold = self.out.status.optics.scale_arcsec_per_px.filter(|s| *s > 0.0).map_or(skyctl_tracking::guiding::POLAR_DRIFT_MIN_PX_PER_MIN, |s| skyctl_tracking::guiding::POLAR_DRIFT_MIN_ARCSEC_PER_MIN / s);
+        let advice_wanted = dec.filter(|_| matches!(self.profile, Profile::SunWhite | Profile::SunHa | Profile::Planet | Profile::Other));
+        let now = self.now();
+        self.out.status.guiding.polar_advice = self.guide.polar.observe(now, advice_wanted, threshold);
+        self.out.status.guiding.dec_drift_px_min = dec.map(|v| (v * 10.0).round() / 10.0);
+        self.out.status.guide_params = GuideParamsStatus { window_s: gp.window.as_secs_f64(), deadband_px: gp.deadband_px, gain: gp.gain, speed: gp.speed, fast_speed: gp.fast_speed, fast_above_px: gp.fast_above_px, pause_while_recording: self.guide.pause_while_recording, real_pulses: gp.real_pulses };
     }
 
     /// Status fragment: the coronagraph and the colour.
@@ -121,6 +129,12 @@ impl Engine {
         self.out.status.guiding.dead_reckoning = self.guide.dead.is_some();
         self.out.status.guiding.calibration_from = if self.guide.calibration.is_some() { self.guide.cal_restored_from.clone() } else { None };
         self.out.status.guiding.calibration_unchecked = self.guide.calibration.is_some() && self.guide.cal_check.is_some();
+        // the picture's east and north axes from the calibration, for the live overlay (display only; the overlay route does the sky maths)
+        self.out.status.picture_axes = self.guide.calibration.as_ref().and_then(|cal| {
+            let signs = self.mnt.mount.guide_sky_signs()?;
+            let (east, north) = crate::pointing::picture_axes(cal, signs, self.mnt.mount.dec_guide_follows_pier(), self.guide.cal_side)?;
+            Some(PictureAxes { east, north, side: self.guide.cal_side.map(|s| s.word()), unchecked: self.guide.cal_check.is_some() })
+        });
         self.out.status.guiding.calibration_refused = if self.guide.calibration.is_none() { self.guide.cal_refused_from.clone() } else { None };
         self.out.status.guiding.state = match self.guide.state {
             GuideState::Off => "off",

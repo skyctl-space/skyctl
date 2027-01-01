@@ -1573,6 +1573,51 @@ mod tests {
     }
 
     #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+    async fn the_overlay_route_names_jupiters_moons_for_the_planet_profile_only() {
+        let r = rig("overlay");
+        // not the planet profile: nothing to name, and it says so
+        let (s, _, v) = get(&r.app, "/api/overlay").await;
+        assert_eq!(s, StatusCode::OK, "{v}");
+        assert!(v["body"].is_null() && v["moons"].as_array().unwrap().is_empty());
+        assert_eq!(v["chips"][0]["key"], "not_planet");
+        let (s, _) = put(&r.app, "/api/profile", json!({ "id": "planet" })).await;
+        assert_eq!(s, StatusCode::OK);
+        until_status(&r.h, "the planet profile", |s| s.profile == "planet").await;
+        // no Go to, no pointing: it asks
+        let (_, _, v) = get(&r.app, "/api/overlay").await;
+        assert!(v["body"].is_null() && v["chips"].as_array().unwrap().iter().any(|c| c["key"] == "pick_body"), "{v}");
+        // the person's pick: Jupiter's four moons, north assumed until something says otherwise
+        let (_, _, v) = get(&r.app, "/api/overlay?body=jupiter&t=1792180800").await;
+        assert_eq!((v["body"].clone(), v["body_source"].clone()), (json!("jupiter"), json!("person")), "{v}");
+        let m = v["moons"].as_array().unwrap();
+        assert_eq!(m.iter().map(|x| x["name"].as_str().unwrap()).collect::<Vec<_>>(), ["Io", "Europa", "Ganymede", "Callisto"]);
+        assert_eq!((v["orientation"]["source"].clone(), v["orientation"]["known"].clone()), (json!("assumed"), json!(false)));
+        assert!(v["chips"].as_array().unwrap().iter().any(|c| c["key"] == "north_assumed"));
+        // the person's answer makes it known, and a mirror is kept
+        let (_, _, v) = get(&r.app, "/api/overlay?body=jupiter&t=1792180800&top_pa_deg=30&mirrored=1").await;
+        assert_eq!((v["orientation"]["source"].clone(), v["orientation"]["known"].clone(), v["orientation"]["mirrored"].clone()), (json!("person"), json!(true), json!(true)));
+        assert!(!v["chips"].as_array().unwrap().iter().any(|c| c["key"] == "north_assumed"));
+        // Saturn has no names yet, the Moon is not a planet here
+        let (_, _, v) = get(&r.app, "/api/overlay?body=saturn").await;
+        assert!(v["chips"].as_array().unwrap().iter().any(|c| c["key"] == "no_names_yet" && c["body"] == "saturn"), "{v}");
+        assert_eq!(get(&r.app, "/api/overlay?body=moon").await.0, StatusCode::BAD_REQUEST);
+        assert_eq!(get(&r.app, "/api/overlay?body=nope").await.0, StatusCode::BAD_REQUEST);
+        // a moon that is crossing the disc: the route says when it ends, a few hours at most
+        let start = 1792180800.0;
+        let t = (0..40_000).map(|i| start + i as f64 * 120.0).find(|t| skyctl_sky::galilean::seen(&skyctl_sky::galilean::positions(*t), 0).0 == skyctl_sky::galilean::Seen::Transit).expect("Io transits within 55 days");
+        let (_, _, v) = get(&r.app, &format!("/api/overlay?body=jupiter&t={}", t as i64 + 300)).await;
+        let ev = v["events"].as_array().unwrap().iter().find(|e| e["kind"] == "transit" && e["moon"] == "Io").expect("an Io transit event");
+        let end = ev["ends_unix"].as_i64().unwrap();
+        assert!(end > t as i64 + 300 && end < t as i64 + 6 * 3600, "{ev}");
+        // the end is really the end: a few minutes later Io is not in front of the disc any more
+        let g = skyctl_sky::galilean::positions(end as f64 + 180.0);
+        assert_ne!(skyctl_sky::galilean::seen(&g, 0).0, skyctl_sky::galilean::Seen::Transit);
+        // the simulator's moons follow the same ephemeris (north up, east on the left)
+        let sim = crate::overlayapi::simulated_moons(t + 300.0);
+        assert!(sim.len() <= 3, "a moon in front of the disc is not drawn: {sim:?}");
+    }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
     async fn the_moon_route_names_what_the_terminator_crosses() {
         let r = rig("moon");
         // 1969-07-20 20:17 UTC (Apollo 11): JPL says the Sun was over 102.79 east, so the colongitude is 347.21

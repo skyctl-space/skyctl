@@ -602,6 +602,8 @@ pub(super) struct GuideUnit {
     pub(super) dead: Option<DeadReckoning>,
     /// What the mount does on its own, learned while guiding works.
     pub(super) drift_model: DriftModel,
+    /// The polar alignment advice (issue #541): the Dec drift over the threshold, one way, for five minutes.
+    pub(super) polar: skyctl_tracking::guiding::PolarWatch,
     /// Lane recordings: the last position seen in a long-exposure frame, to turn the next one into a displacement.
     pub(super) lane_prev: Option<(Instant, Vec2)>,
     /// when the running calibration was last given a measurement (or started): `calibration_blind`
