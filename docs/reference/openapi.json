@@ -4571,6 +4571,14 @@
             ],
             "description": "What park is on this mount (ADR 0074): whose it is, the position the computer knows and why it cannot park, if it cannot."
           },
+          "pier_pose": {
+            "description": "Which of the telescope's two poses the mount is in (`1` or `-1`), where the driver can tell (Sky-Watcher: from the declination axis). It has no east or west: it only changes when the mount turns over the pier, which is how the night flip checks that it did.",
+            "format": "int8",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
           "pointing": {
             "anyOf": [
               {

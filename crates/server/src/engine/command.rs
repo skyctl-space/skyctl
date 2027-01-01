@@ -26,6 +26,9 @@ pub enum Command {
     /// Starts the star guider on the guide camera's pictures (ADR 0083, G5). `source`: `guide_camera` (the default; the main camera as a source is a later slice).
     StarGuideStart { source: Option<String> },
     StarGuideStop,
+    /// The mount was turned over the pier by a night flip that was checked (`Mount::pier_pose` changed): the loaded star calibration is turned over with it, kept
+    /// for the side it holds now and saved so (ADR 0037). Refused while the guider runs; nothing when no calibration is loaded.
+    StarGuideFlipped,
     /// The star guider's corrections (`/api/guide/settings`): any subset changes them, an empty one only reads.
     StarGuideSettings(crate::starsettings::Patch),
     /// Calibrates the star guider on the guide camera (ADR 0083, G6): pulses on each axis, the star's places, the fit.
@@ -41,6 +44,9 @@ pub enum Command {
     /// Test hook: a calibration for the star guider (the calibration run of G6 makes it in use).
     #[cfg(test)]
     TestStarCalibration(skyctl_tracking::starguide::StarCalibration),
+    /// Test hook: the same, made on this side of the pier (`east` or `west`), as a real calibration is.
+    #[cfg(test)]
+    TestStarCalibrationSide(skyctl_tracking::starguide::StarCalibration, &'static str),
     /// Test hook: Dec backlash (guide pixels) of the simulated guide camera's mount.
     #[cfg(test)]
     TestSimGuideBacklash(f64),

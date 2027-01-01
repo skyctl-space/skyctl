@@ -121,7 +121,7 @@ With guiding on, the dither goes through the guider, as PHD2 does it and as ASIA
 
 ### 5.2 After a restart or a flip
 
-* After a flip, guiding starts again with the turned-over calibration and settles before the next frame. The flip's re-centre comes first (ADR 0077, ADR 0079).
+* After a flip, guiding starts again with the turned-over calibration and settles before the next frame. **Built for the star guider on the simulators (2027-01-01):** a night flip that was seen to turn the mount over (`Mount::pier_pose` changed) sends `StarGuideFlipped`, which turns the loaded calibration over and saves it for the new side; a flip whose turn-over could not be read recalibrates as before. A Start on a calibration of the other side is refused by the engine (judged as a restore judges it, by where the mount was last sent), and the runner then measures a new one: no hour-angle window of its own any more. The flip's re-centre comes first (ADR 0077, ADR 0079).
 * After a restart or a power cut ([persistent-run.md](persistent-run.md)): `start_guiding` is a step that "carries on" (it moves the mount only by guide pulses). The calibration is restored from `calstore` for the source and the side. If the side is unknown (persistent-run.md: "a move is needed"), guiding waits with the rest of the run for Resume. It never guesses a side.
 * A guide camera that does not come back after a restart: the run goes on unguided and tagged (`guide_camera_lost`), and guiding starts by itself when the camera is back.
 

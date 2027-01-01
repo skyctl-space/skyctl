@@ -9,8 +9,6 @@ use serde_json::json;
 use std::sync::atomic::Ordering;
 use std::time::{Duration, Instant};
 
-/// Minutes from the meridian under which the side of the pier is not judged from the hour angle (as the calibration store does).
-const NEAR_MERIDIAN_MIN: f64 = 15.0;
 const CALIBRATE_LIMIT: Duration = Duration::from_secs(600);
 const START_LIMIT: Duration = Duration::from_secs(60);
 const CALIBRATION_ATTEMPTS: u32 = 2;
@@ -34,15 +32,10 @@ pub fn unguided(st: &Status) -> bool {
     st.guide.as_ref().map_or(true, |g| g.state != "guiding")
 }
 
-/// The calibration in use is for the other side of the pier than the mount is on now (only when both are known and the mount is away from the meridian).
-fn other_side(st: &Status) -> bool {
-    let Some(cal_side) = st.guide.as_ref().and_then(|g| g.calibration.as_ref()).and_then(|c| c.side) else { return false };
-    let Some(min) = crate::night::minutes_to_meridian(st) else { return false };
-    if min.abs() < NEAR_MERIDIAN_MIN {
-        return false;
-    }
-    // before the meridian (positive minutes) the hour angle is negative: the side called east
-    cal_side != if min > 0.0 { "east" } else { "west" }
+/// The engine refused to start the guider because the calibration is for the other side of the pier (ADR 0037): it judges the side as a restore does, by where the
+/// mount was last sent and not by an hour-angle window of its own, so no stretch of the night is skipped.
+fn other_side_refusal(e: &str) -> bool {
+    crate::msg::lookup(e).is_some_and(|(k, _)| k == "error.guide.calibration_other_side")
 }
 
 async fn until(night: &Night, limit: Duration, stopped: &(dyn Fn() -> bool + Sync), engine: &Handle, f: impl Fn(&Status) -> bool) -> bool {
@@ -66,7 +59,7 @@ fn tell(night: &Night, key: &str, params: &[(&str, String)]) {
     night.set(|p| (p.message, p.message_key, p.message_params) = m);
 }
 
-/// Starts guiding, calibrating first when there is no calibration for this side (`recalibrate`: after a flip the old one is not trusted). Returns
+/// Starts guiding, calibrating first when there is no calibration for this side (`recalibrate`: the old one is measured again; after a flip that was seen to turn the mount over the calibration is turned over instead, `Command::StarGuideFlipped`). Returns
 /// whether the guider guides. A request to stop or to hold (`stopped`) ends the wait and the guider.
 pub async fn start(engine: &Handle, night: &Night, recalibrate: bool, stopped: &(dyn Fn() -> bool + Sync)) -> bool {
     let st = engine.status_now();
@@ -81,7 +74,21 @@ pub async fn start(engine: &Handle, night: &Night, recalibrate: bool, stopped: &
         let _ = engine.call(Command::StarGuideStop).await;
     }
     let st = engine.status_now();
-    if recalibrate || !st.guide.as_ref().is_some_and(|g| g.calibrated) || other_side(&st) {
+    // a loaded calibration is tried first: the engine refuses one of the other side (a manual Start is checked the same way), and then it is measured again
+    let mut need = recalibrate || !st.guide.as_ref().is_some_and(|g| g.calibrated);
+    let mut started = None;
+    if !need {
+        night.guided_by_run.store(true, Ordering::Relaxed);
+        match engine.call(Command::StarGuideStart { source: None }).await {
+            Ok(_) => started = Some(Ok(())),
+            Err(e) if other_side_refusal(&e) => {
+                crate::nightrun::note(night, "guiding_calibration_other_side", json!({}));
+                need = true;
+            }
+            Err(e) => started = Some(Err(e)),
+        }
+    }
+    if need {
         let mut ok = false;
         for attempt in 1..=CALIBRATION_ATTEMPTS {
             if stopped() || night.stop.load(Ordering::Relaxed) {
@@ -118,7 +125,8 @@ pub async fn start(engine: &Handle, night: &Night, recalibrate: bool, stopped: &
         crate::nightrun::note(night, "guiding_calibrated", json!({}));
     }
     night.guided_by_run.store(true, Ordering::Relaxed);
-    if let Err(e) = engine.call(Command::StarGuideStart { source: None }).await {
+    let began = match started.take() { Some(r) => r, None => engine.call(Command::StarGuideStart { source: None }).await.map(|_| ()) };
+    if let Err(e) = began {
         crate::nightrun::note(night, "guiding_failed", json!({"why": e}));
         night.guide_down.store(true, Ordering::Relaxed);
         tell(night, "run.guide_failed", &[]);
