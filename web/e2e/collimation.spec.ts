@@ -94,7 +94,7 @@ test.describe('collimation', () => {
     await expect(rec).toBeEnabled()
   })
 
-  test('teach two screws, follow the instructions to collimated, and the rings are kept', async ({ page }) => {
+  test('teach two screws, follow the instructions to collimated, and the rings are kept @one-viewport', async ({ page }) => {
     test.setTimeout(300_000)
     const start = await startRow(page)
     await start.click()

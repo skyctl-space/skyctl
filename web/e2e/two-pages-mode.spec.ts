@@ -7,7 +7,7 @@ import { glovesFor } from './gloves'
 test.beforeEach(async ({ page }) => { await resetSimulators(page) })
 test.afterEach(async ({ page }) => { await stopCapture(page) })
 
-test('two pages in different modes settle on one mode and stop switching the camera', async ({ browser, page }) => {
+test('two pages in different modes settle on one mode and stop switching the camera @one-viewport', async ({ browser, page }) => {
   const manual = async () => ((await (await page.request.get('/api/status')).json()) as { camera: { manual_exposure: boolean } }).camera.manual_exposure
   await page.request.put('/api/camera/manual-exposure', { data: { enabled: false } })
   const a = await browser.newContext({ baseURL: test.info().project.use.baseURL, ignoreHTTPSErrors: true, storageState: glovesFor(test.info().project.use.baseURL) })

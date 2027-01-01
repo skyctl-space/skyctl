@@ -38,7 +38,7 @@ Sibling repositories have their own CI: the sky map component (`skyview`: fmt, c
 | Docs and script checks | yes | yes | yes | yes | |
 | Rust unit tests (1, 2 QHY/SVBONY, 3) | when Rust changed; slow scenarios only on the simulation paths | all | all | covered by main's run or all | `cargo test --workspace` |
 | App build, smoke | when the app can change | yes | yes | as above | `scripts/smoke.sh` |
-| Browser tests | areas touched, one viewport, plus the changed spec files on every project | 4 shards, every project | same | as above | `npx playwright test`, `scripts/local-playwright.sh` |
+| Browser tests | areas touched, one viewport, plus the changed spec files on every project | 5 shards placed by duration, every project | same | as above | `npx playwright test`, `scripts/local-playwright.sh` |
 | Eclipse simulations | simulation paths only | no | yes | yes | `cargo test --release -p skyctl-server -- --ignored eclipse_` |
 | Update helper, real apt | update paths only | yes | yes | as above | `scripts/test-update-apt.sh` |
 | Licences, packages, install tests | no | yes | yes | as above | `scripts/build-deb.sh` (installs: not locally) |
@@ -159,12 +159,12 @@ The owner accepted every recommendation of the review. Each item says where it s
 | 1 | done (#1385, `workflow_dispatch`) |
 | 2 | in progress (PR B) |
 | 3 | in progress (PR B) |
-| 4 | in progress (PR C) |
-| 5 | in progress (PR C) |
+| 4 | done (PR C): `@one-viewport` on 36 tests (about 11 runner-minutes) |
+| 5 | done (PR C): five shards placed by duration, `scripts/ci-browser-shards.py` |
 | 6 | done (PR D): `webkit` project (`SKYCTL_WEBKIT=1`), five tests tagged `@webkit` (shell, recording bar, pad, Sky sheet, the socket), the nightly job *Browser tests in WebKit* |
 | 7 | done (PR D): nightly *Unit tests in another time zone* (`TZ=Pacific/Auckland`) and *Browser tests in other time zones* (servers Auckland, pages Los Angeles, shard 1 of 4) |
-| 8 | in progress (PR A) |
-| 9 | in progress (PR C) |
+| 8 | done (PR A) |
+| 9 | done (PR C): `skyctl-stack`, `rustfft`, `realfft` at `opt-level = 3`: `tests/live.rs` 147 s to 11 s on a laptop |
 | 10 | done (PR D): Vitest, `web/unit/`, the docs job |
 | 11 | done (PR A wrote the power-cut script; PR D: the nightly jobs *Scenario scripts* (`scripts/sim/nightly.sh`) and *A night of power cuts*) |
 

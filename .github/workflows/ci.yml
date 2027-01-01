@@ -34,7 +34,7 @@ concurrency:
 #     app (the specs that failed on main after green pull requests, theme-red, flip-timeline, notice-tone, and fixed-view), plus the spec files it changes. Two heavy jobs join it by path:
 #     the eclipse simulations (tracking, guiding, the simulators, the sun model) and the update helper against real apt (the helper, the update code, the
 #     packaging). No packages, install tests or licence check.
-#   FULL (a push to main, a merge group, the nightly run, a pull request with the label `ci:full`, and a run started by hand on any branch): everything, all four browser shards with every project,
+#   FULL (a push to main, a merge group, the nightly run, a pull request with the label `ci:full`, and a run started by hand on any branch): everything, all five browser shards (spec files placed by the seconds they took) with every project,
 #     the slow tests, the licence check, both packages and the install tests (one job, three images). The eclipse simulations are in the nightly run, in a pull
 #     request that changes their paths, with `ci:full`, and on a tag; a push to main leaves them out.
 #   ON DEMAND: two ways to ask for the full suite, the eclipse simulations included: the label `ci:full` on a pull request, or a run by hand on any
@@ -96,9 +96,8 @@ jobs:
           note() { echo "$*"; echo "$*" >> "$GITHUB_STEP_SUMMARY"; }
           # the whole suite; $1 says whether the eclipse simulations are part of it (main and a merge group leave them to the nightly run and the tags)
           full() {
-            local list="" k
-            for k in 1 2 3 4; do list="$list,$(shard $k "part $k of 4" "--shard=$k/4")"; done
-            emit true true true true true true "[${list#,}]" '' "$1" true
+            # five shards of about the same duration: the spec files placed by the seconds they took (scripts/ci-browser-shards.py, web/e2e/durations.json)
+            emit true true true true true true "$(python3 -I scripts/ci-browser-shards.py plan 5)" '' "$1" true
           }
           if [ "$EVENT" != pull_request ] && [ "$EVENT" != merge_group ]; then
             if [ "${GITHUB_REF_TYPE:-}" = tag ]; then
@@ -198,6 +197,8 @@ jobs:
         run: node web/scripts/gen-guide-docs.mjs --check
       - name: "The page's pure logic (Vitest, web/unit/*.test.ts, the translation layer, the calibration quality, the sky map's maths; no browser, no server)"
         run: cd web && npm ci && npm run test:unit
+      - name: The browser shards hold every spec file once (scripts/ci-browser-shards.py)
+        run: python3 -I scripts/ci-browser-shards.py check 5
       - name: The translation files (every key used exists, no file has a key English lacks, parameters, numbers and units kept, the server's messages match its catalog)
         run: node web/scripts/check-i18n.mjs
       - name: Every deep-sky panel is listed with a status in docs/project/deep-sky/panels.md
@@ -440,7 +441,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # the full suite: four shards of every project; the fast gate: the areas the change touches (the job "Which checks are needed")
+        # the full suite: five shards of every project (spec files placed by duration); the fast gate: the areas the change touches (the job "Which checks are needed")
         shard: ${{ fromJSON(needs.changes.outputs.browser) }}
     steps:
       - uses: actions/checkout@v4
@@ -970,7 +971,7 @@ jobs:
           if [ "$open" = 0 ]; then
             gh label create nightly-ci --repo "$GITHUB_REPOSITORY" --color B60205 --description "the nightly CI run failed" 2>/dev/null || true
             gh issue create --repo "$GITHUB_REPOSITORY" --label nightly-ci --title "The nightly CI run failed" \
-              --body "The nightly run of main failed: $RUN_URL. It runs what a pull request skips (the package builds, the install tests on Debian 12 and Ubuntu 22.04 and 24.04, the licence check, all four browser shards, the quarantined tests, the eclipse simulations, and its own lanes: WebKit, the other time zones, the scenario scripts and the night of power cuts). Find the red job, fix forward, close this issue."
+              --body "The nightly run of main failed: $RUN_URL. It runs what a pull request skips (the package builds, the install tests on Debian 12 and Ubuntu 22.04 and 24.04, the licence check, all five browser shards, the quarantined tests, the eclipse simulations). Find the red job, fix forward, close this issue."
           else
             echo "An issue about the nightly run is already open."
           fi

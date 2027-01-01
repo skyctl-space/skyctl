@@ -23,7 +23,7 @@ test.describe('Power off the Pi when the recording finishes by itself', () => {
     await page.request.put('/api/ui', { data: { key: 'ui.tab', value: 'camera' } }) // the app remembers the tab: the next test starts where an ordinary one does
   })
 
-  test('armed, the recording finishes by itself: a countdown, then the power-off (a dry run here)', async ({ page }) => {
+  test('armed, the recording finishes by itself: a countdown, then the power-off (a dry run here) @one-viewport', async ({ page }) => {
     test.setTimeout(90_000)
     await page.goto('/')
     await page.getByRole('tab', { name: /^Record/ }).click()
@@ -38,7 +38,7 @@ test.describe('Power off the Pi when the recording finishes by itself', () => {
     await expect(power(page)).not.toBeChecked()
   })
 
-  test('stopping the recording by hand disarms it, and says so', async ({ page }) => {
+  test('stopping the recording by hand disarms it, and says so @one-viewport', async ({ page }) => {
     test.setTimeout(60_000)
     await page.goto('/')
     await page.getByRole('tab', { name: /^Record/ }).click()

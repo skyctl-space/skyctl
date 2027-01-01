@@ -1,15 +1,15 @@
 #!/usr/bin/env bash
-# Run the browser tests (Playwright, web/e2e) the way CI's job "Browser tests, part N of 4" does, in a Linux arm64 container on Colima, on your Mac,
+# Run the browser tests (Playwright, web/e2e) the way CI's job "Browser tests, part N of 5" does, in a Linux arm64 container on Colima, on your Mac,
 # against the real release server (cross-compiled for linux arm64, simulators only). See docs/project/development.md, "Browser tests on your own machine
 # in a container".
 #
-#   scripts/local-playwright.sh                          # all four shards, one after the other
-#   scripts/local-playwright.sh --shard 3                # shard 3 of 4 only (the one CI said failed)
+#   scripts/local-playwright.sh                          # all five shards, one after the other
+#   scripts/local-playwright.sh --shard 3                # shard 3 of 5 only (the one CI said failed)
 #   scripts/local-playwright.sh e2e/journal.spec.ts      # only the named specs, both projects (phone and desktop), no sharding
 #   scripts/local-playwright.sh -g "rail" --project phone   # anything else after the options goes to `npx playwright test`
 #
 # Options (before the Playwright arguments):
-#   --shard N         run shard N of 4 (repeat for several; default: 1 2 3 4). Ignored when specs or other Playwright arguments select tests.
+#   --shard N         run shard N of 5 (repeat for several; default: 1 2 3 4 5). Ignored when specs or other Playwright arguments select tests.
 #   --retries N       retry a failed test N times (default 1, like CI); a test that needed a retry is listed at the end as flaky
 #   --server PATH     use this linux arm64 skyctl-server binary instead of building one
 #   --no-build        never build: use --server, or the cached build of this exact tree, or stop
@@ -50,7 +50,7 @@ while [ $# -gt 0 ]; do
   shift
 done
 PW_ARGS=("$@")
-[ "${#SHARDS[@]}" -gt 0 ] || SHARDS=(1 2 3 4)
+[ "${#SHARDS[@]}" -gt 0 ] || SHARDS=(1 2 3 4 5)
 if [ "${#PW_ARGS[@]}" -gt 0 ]; then SHARDS=(all); fi   # named specs or other selections: one run, no sharding
 
 # Homebrew's tools (colima, docker) are not on every shell's PATH
@@ -166,7 +166,7 @@ rc=0
 for s in $SHARDS; do
   d=/work/out/shard-$s; mkdir -p "$d"
   export PLAYWRIGHT_JSON_OUTPUT_NAME=$d/report.json PLAYWRIGHT_HTML_OUTPUT_DIR=$d/html
-  if [ "$s" = all ]; then sel=(); label="selected tests"; else sel=(--shard="$s/4" --grep-invert @quarantine); label="part $s of 4"; fi
+  if [ "$s" = all ]; then sel=(); label="selected tests"; else eval "files=\${SHARD_ARGS_$s}"; sel=($files --grep-invert @quarantine); label="part $s of 5"; fi
   echo "== browser tests, $label"
   t0=$(date +%s)
   SKYCTL_BIN=/work/repo/target/release/skyctl-server npx playwright test "${sel[@]}" --retries="$RETRIES" --reporter=list,html,json --output="$d/test-results" "$@"
@@ -191,9 +191,12 @@ export COPYFILE_DISABLE=1 # no macOS extended attributes in the tar (the contain
 tar --no-xattrs -cf "$WORK/in.tar" -C "$ROOT" -T "$WORK/files.lst"
 tar --no-xattrs -rf "$WORK/in.tar" -C "$WORK/stage" .skyctl-pw
 
+# the shards are spec files placed by duration (scripts/ci-browser-shards.py), the same five as CI's
+SHARD_ENV=()
+for k in 1 2 3 4 5; do SHARD_ENV+=(-e "SHARD_ARGS_$k=$(python3 -I "$ROOT/scripts/ci-browser-shards.py" plan 5 | python3 -c "import sys,json; print(json.load(sys.stdin)[$k-1]['args'])")"); done
 say "running $(printf '%s ' "${SHARDS[@]}")(image $IMAGE, retries $RETRIES), reports in $OUT"
 docker create --init --ipc=host --name "$NAME" -v "$VOLUME":/nm \
-  -e SHARDS="${SHARDS[*]}" -e RETRIES="$RETRIES" -e CI= \
+  -e SHARDS="${SHARDS[*]}" -e RETRIES="$RETRIES" -e CI= "${SHARD_ENV[@]}" \
   "$IMAGE" bash /work-inner.sh ${PW_ARGS[@]+"${PW_ARGS[@]}"} >/dev/null
 docker cp "$WORK/in.tar" "$NAME":/in.tar
 docker cp "$WORK/stage/.skyctl-pw/inner.sh" "$NAME":/work-inner.sh

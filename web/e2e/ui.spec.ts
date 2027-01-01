@@ -68,7 +68,7 @@ test('Go to Sun: needs a site, asks for confirmation, ends with solar tracking o
   await expect.poll(async () => (await (await page.request.get('/api/status')).json()).mount.tracking, { timeout: 15_000 }).toBe(true)
 })
 
-test('Go to the Moon and planets: one target selector, a greyed-out button below the horizon, tracking at the right rate', async ({ page }) => {
+test('Go to the Moon and planets: one target selector, a greyed-out button below the horizon, tracking at the right rate @one-viewport', async ({ page }) => {
   await put(page, '/site', noonSite())
   await page.goto('/')
   await page.getByRole('tab', { name: /^Aim/ }).click()
@@ -264,7 +264,7 @@ test('the prominence recording with the coronagraph masks the disc in its lane o
   await expect(fm.locator('.fm-row[data-type="lane"]')).toHaveCount(2)
 })
 
-test('focus assist scores the image, falls when defocused and keeps a best marker', async ({ page }) => {
+test('focus assist scores the image, falls when defocused and keeps a best marker @one-viewport', async ({ page }) => {
   await page.goto('/')
   await page.getByRole('tab', { name: /^Focus/ }).click()
   await page.getByRole('switch', { name: 'Show the score' }).check()
@@ -278,7 +278,7 @@ test('focus assist scores the image, falls when defocused and keeps a best marke
   await page.getByRole('switch', { name: 'Show the score' }).uncheck()
 })
 
-test('focus assist on a planet scores the planet and falls when it is defocused', async ({ page }) => {
+test('focus assist on a planet scores the planet and falls when it is defocused @one-viewport', async ({ page }) => {
   await put(page, '/profile', { id: 'planet' })
   await put(page, '/camera/control', { id: 'sim_scene', value: 3 })
   await put(page, '/camera/control', { id: 'sim_defocus', value: 0 })
@@ -610,7 +610,7 @@ test('the mount goes home when a recording finishes, only if asked', async ({ pa
   await post(page, '/mount/tracking', { enabled: true })
 })
 
-test('Stacking: the stacker, its settings, and the stacks it made are looked at in Files', async ({ page }) => {
+test('Stacking: the stacker, its settings, and the stacks it made are looked at in Files @one-viewport', async ({ page }) => {
   // record a short burst on the simulator and stack it the way the stacker service would (the recorder's folder, a stacks/ subfolder)
   await expect.poll(async () => (await post(page, '/capture/sequence', { name: 'stackme', frames: 12, format: 'ser' })).text(), { timeout: 10_000 }).toContain('buffer_frames')
   await expect.poll(async () => (await (await page.request.get('/api/status')).json()).capture.state, { timeout: 20_000 }).toBe('idle')
@@ -1045,7 +1045,7 @@ for (const sd of [true, false]) {
   })
 }
 
-test('the automatic flip switched on after the meridian does nothing: a mount already flipped is never turned back', async ({ page }) => {
+test('the automatic flip switched on after the meridian does nothing: a mount already flipped is never turned back @one-viewport', async ({ page }) => {
   // a site where the Sun crossed the meridian an hour ago, whatever the time of day
   await put(page, '/site', { latitude: 40, longitude: 0 })
   const m0 = ((await (await page.request.get('/api/status')).json()) as { sky_sun: { minutes_to_meridian: number } }).sky_sun.minutes_to_meridian
@@ -1206,7 +1206,7 @@ test.describe('cooled camera', () => {
     await expect.poll(async () => (await status(page)).camera?.cooler.heater).toBe(true)
   })
 
-  test('switching off a cold sensor is immediate, and a retired immediate field is ignored', async ({ page }) => {
+  test('switching off a cold sensor is immediate, and a retired immediate field is ignored @one-viewport', async ({ page }) => {
     test.setTimeout(60_000) // the simulated sensor cools about a degree a second from where the last test left it: a deadline that only ends a hung test
     await openCooled(page)
     await put(page, '/camera/cooler', { target_c: -20, on: true })

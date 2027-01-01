@@ -112,7 +112,7 @@ test.describe('French, the browser\'s language', () => {
     }
   })
 
-  test('a server notice is shown in French, and the API still says it in English with its key', async ({ page }) => {
+  test('a server notice is shown in French, and the API still says it in English with its key @one-viewport', async ({ page }) => {
     test.setTimeout(90_000)
     await page.goto('/')
     await page.request.post('/api/notices/ack', { data: {} })

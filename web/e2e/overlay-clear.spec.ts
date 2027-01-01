@@ -54,7 +54,7 @@ test('no widget, chip or the status line covers another, with the controls shown
   await expect.poll(() => covered(page), { timeout: 10_000 }).toEqual([])
 })
 
-test('a mount at home past the meridian gives no flip warning', async ({ page }) => {
+test('a mount at home past the meridian gives no flip warning @one-viewport', async ({ page }) => {
   const status = async () => (await (await page.request.get('/api/status')).json()) as { sky_sun: { minutes_to_meridian: number }; mount: { at_home: boolean }; auto_flip: { stage: string; message: string } }
   await page.request.put('/api/site', { data: { latitude: 40, longitude: 0 } })
   const m0 = (await status()).sky_sun.minutes_to_meridian

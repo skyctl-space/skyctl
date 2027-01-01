@@ -33,7 +33,7 @@ test.describe('warm up a cooled camera', () => {
     await page.request.post('/api/notices/ack', { data: {} })
   })
 
-  test('the sheet starts a ramp: progress, Start greyed, the status bar says it, and the cooler goes off by itself', async ({ page }) => {
+  test('the sheet starts a ramp: progress, Start greyed, the status bar says it, and the cooler goes off by itself @one-viewport', async ({ page }) => {
     test.setTimeout(90_000)
     await coolDown(page)
     await openCooler(page)
@@ -65,7 +65,7 @@ test.describe('warm up a cooled camera', () => {
     await expect(page.getByRole('dialog', { name: 'Warm up the camera' }).getByRole('radio', { name: '5 min' })).toBeChecked()
   })
 
-  test('Cancel warm-up leaves the cooler on at the target it reached', async ({ page }) => {
+  test('Cancel warm-up leaves the cooler on at the target it reached @one-viewport', async ({ page }) => {
     await coolDown(page)
     await openCooler(page)
     await page.getByRole('button', { name: 'Warm up…' }).click()
@@ -78,7 +78,7 @@ test.describe('warm up a cooled camera', () => {
     await expect(page.getByRole('button', { name: /^Start/ })).toBeEnabled()
   })
 
-  test('Disconnect with the cooler on asks, and Disconnect now leaves a warning', async ({ page }) => {
+  test('Disconnect with the cooler on asks, and Disconnect now leaves a warning @one-viewport', async ({ page }) => {
     await coolDown(page)
     await page.goto('/')
     await page.getByRole('tab', { name: /^Camera/ }).click()
@@ -93,7 +93,7 @@ test.describe('warm up a cooled camera', () => {
     expect((await status(page)).camera).toBeFalsy()
   })
 
-  test('Warm up, then disconnect: the camera is closed once the cooler is off', async ({ page }) => {
+  test('Warm up, then disconnect: the camera is closed once the cooler is off @one-viewport', async ({ page }) => {
     test.setTimeout(90_000)
     await coolDown(page)
     await page.goto('/')
@@ -106,7 +106,7 @@ test.describe('warm up a cooled camera', () => {
     expect((await status(page)).camera_closed_cooler_on ?? null).toBeNull() // it was warmed: no warning
   })
 
-  test('during a recording Warm up is greyed with its reason, and Off still works', async ({ page }) => {
+  test('during a recording Warm up is greyed with its reason, and Off still works @one-viewport', async ({ page }) => {
     await coolDown(page)
     expect((await page.request.post('/api/capture/sequence', { data: { name: 'warm-rec', frames: 100000, format: 'ser', on_full: 'drop' } })).ok()).toBe(true)
     await openCooler(page)
@@ -118,7 +118,7 @@ test.describe('warm up a cooled camera', () => {
     await expect.poll(async () => (await cooler(page))?.on).toBe(false)
   })
 
-  test('the API: a recording cannot start while it runs, and Warm up needs the cooler on', async ({ page }) => {
+  test('the API: a recording cannot start while it runs, and Warm up needs the cooler on @one-viewport', async ({ page }) => {
     await coolDown(page)
     await page.request.put('/api/camera/cooler', { data: { on: false } })
     expect((await page.request.post('/api/camera/cooler/warmup', { data: {} })).status()).toBe(409) // the cooler is off
