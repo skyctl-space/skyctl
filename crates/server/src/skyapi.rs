@@ -1613,6 +1613,35 @@ mod tests {
     }
 
     #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+    async fn the_overlay_route_names_the_moons_features_once_north_is_known() {
+        let r = rig("overlay-moon");
+        let (s, _) = put(&r.app, "/api/profile", json!({ "id": "moon" })).await;
+        assert_eq!(s, StatusCode::OK);
+        until_status(&r.h, "the moon profile", |s| s.profile == "moon").await;
+        // 2027-02-12 07:00 UTC, first quarter: without an orientation there are no names (a wrong name is worse than none) and the chip asks
+        let t = 1_802_588_400;
+        let (_, _, v) = get(&r.app, &format!("/api/overlay?t={t}")).await;
+        assert_eq!((v["body"].clone(), v["body_source"].clone()), (json!("moon"), json!("profile")), "{v}");
+        assert!(v["features"].as_array().unwrap().is_empty(), "{v}");
+        assert!(v["chips"].as_array().unwrap().iter().any(|c| c["key"] == "north_needed"), "{v}");
+        // the person's answer: features on the near side, lit, the terminator's first, each a sky offset inside the disc
+        let (_, _, v) = get(&r.app, &format!("/api/overlay?t={t}&top_pa_deg=0")).await;
+        let f = v["features"].as_array().unwrap();
+        assert!(f.len() > 20, "{v}");
+        assert!(!v["chips"].as_array().unwrap().iter().any(|c| c["key"] == "north_needed"));
+        let first_lit = f.iter().position(|x| x["state"] == "lit").expect("lit features beyond the terminator");
+        assert!(f[..first_lit].iter().all(|x| x["state"] == "terminator"));
+        for x in f {
+            assert!(x["east_radii"].as_f64().unwrap().hypot(x["north_radii"].as_f64().unwrap()) <= 1.0001, "{x}");
+            assert!(x["sun_alt_deg"].as_f64().unwrap() > 0.0, "{x}");
+        }
+        // first quarter: the lit half is the western one on the sky with north up, so the named features lie to the west (east < 0) of the terminator's band
+        assert!(f.iter().filter(|x| x["state"] == "lit").all(|x| x["east_radii"].as_f64().unwrap() < 0.3), "the lit side is the west");
+        let l = &v["libration"];
+        assert!(l["b_deg"].as_f64().unwrap().abs() < 7.0 && l["l_deg"].as_f64().unwrap().abs() < 9.0, "{l}");
+    }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
     async fn the_moon_route_names_what_the_terminator_crosses() {
         let r = rig("moon");
         // 1969-07-20 20:17 UTC (Apollo 11): JPL says the Sun was over 102.79 east, so the colongitude is 347.21

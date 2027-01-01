@@ -15,6 +15,7 @@ import { RangeField, Switch } from './ui'
  * disc between two answers. Text is 12 screen pixels at every zoom, with a halo.
  */
 export interface OverlayMoon { name: string; state: 'clear' | 'transit' | 'behind' | 'eclipsed'; east_radii: number; north_radii: number; shadow: { east_radii: number; north_radii: number } | null }
+export interface OverlayFeature { name: string; kind: string; diameter_km: number; east_radii: number; north_radii: number; state: 'terminator' | 'lit'; region: boolean; rank: number }
 export interface OverlayEvent { kind: 'transit' | 'shadow'; moon: string; ends_unix: number }
 export interface OverlayChip { key: string; body?: string }
 export interface OverlayAnswer {
@@ -22,6 +23,7 @@ export interface OverlayAnswer {
   body_source: string | null
   orientation: { north_deg: number; mirrored: boolean; source: string; known: boolean }
   moons: OverlayMoon[]
+  features?: OverlayFeature[]
   events: OverlayEvent[]
   chips: OverlayChip[]
 }
@@ -55,7 +57,7 @@ export function useNames(status: Status | null, on: boolean) {
   const [pick, setPickState] = useState(() => { try { return localStorage.getItem(KEY_BODY) ?? '' } catch { return '' } })
   useEffect(() => { setAnswerState(readAnswer(key)) }, [key])
   const [ans, setAns] = useState<OverlayAnswer | null>(null)
-  const live = on && status?.profile === 'planet'
+  const live = on && (status?.profile === 'planet' || status?.profile === 'moon')
   useEffect(() => {
     if (!live) { setAns(null); return }
     let alive = true
@@ -81,7 +83,7 @@ export function toScreen(northDeg: number, mirrored: boolean, east: number, nort
   return [len * Math.sin(phi), -len * Math.cos(phi)]
 }
 
-export function NamesSvg({ status, ans, W, H }: { status: Status | null; ans: OverlayAnswer | null; W: number; H: number }) {
+export function NamesSvg({ status, ans, W, H, zoom = 1, density = 'few' }: { status: Status | null; ans: OverlayAnswer | null; W: number; H: number; zoom?: number; density?: 'few' | 'more' }) {
   const ref = useRef<SVGSVGElement>(null)
   const [k, setK] = useState(W / 560) // frame pixels per screen pixel
   useLayoutEffect(() => {
@@ -89,11 +91,12 @@ export function NamesSvg({ status, ans, W, H }: { status: Status | null; ans: Ov
     if (w && Math.abs(W / w - k) > 1e-3) setK(W / w)
   })
   const disc = status?.sun
-  if (!ans || !disc || !ans.moons.length) return null
+  if (!ans || !disc || (!ans.moons.length && !ans.features?.length)) return null
   const o = ans.orientation
   const r = disc.radius
   const at = (e: number, n: number): [number, number] => { const [dx, dy] = toScreen(o.north_deg, o.mirrored, e, n); return [disc.pos.x + dx * r, disc.pos.y + dy * r] }
   const inside = (p: [number, number]) => p[0] >= 0 && p[0] <= W && p[1] >= 0 && p[1] <= H
+  if (ans.features?.length) return <FeatureNames svgRef={ref} features={ans.features} at={at} inside={inside} disc={disc} W={W} H={H} k={k} zoom={zoom} density={density} />
   const dim = o.known ? 1 : 0.55 // before north is known the moons are drawn dimmed: "north assumed"
   // names never overlap: two moons close together get their names stacked, the lower one pushed down a line
   const labelY = new Map<string, number>()
@@ -145,14 +148,64 @@ export function NamesSvg({ status, ans, W, H }: { status: Status | null; ans: Ov
   )
 }
 
+/** How many names the Moon may carry at zoom 1 (design 4): 8 on a phone, 20 on a larger screen; the budget grows with the picture area the person zooms into. */
+export function nameBudget(phone: boolean, zoom: number): number { return Math.round((phone ? 8 : 20) * Math.max(1, zoom) ** 2) }
+/** Which features the density keeps: Few is the ones near the terminator and the regions (maria, sinus, lacus, palus), More adds the rest; below zoom 2 only features of 20 km and more. */
+export function keepFeature(f: OverlayFeature, density: 'few' | 'more', zoom: number): boolean {
+  if (zoom < 2 && f.diameter_km < 20) return false
+  return density === 'more' || f.state === 'terminator' || f.region
+}
+
+interface FeatureProps { svgRef: React.RefObject<SVGSVGElement>; features: OverlayFeature[]; at: (e: number, n: number) => [number, number]; inside: (p: [number, number]) => boolean; disc: { pos: { x: number; y: number }; radius: number }; W: number; H: number; k: number; zoom: number; density: 'few' | 'more' }
+/** The Moon's features: greedy by rank, each label beside its point, never over another label, pushed in from the limb, 12 screen pixels. */
+function FeatureNames({ svgRef, features, at, inside, disc, W, H, k, zoom, density }: FeatureProps) {
+  const phone = typeof window !== 'undefined' && window.matchMedia('(max-width: 699px)').matches
+  const cap = nameBudget(phone, zoom)
+  const boxes: [number, number, number, number][] = [] // x0, y0, x1, y1 in frame pixels
+  const hit = (b: [number, number, number, number]) => boxes.some((c) => b[0] < c[2] && b[2] > c[0] && b[1] < c[3] && b[3] > c[1])
+  const out: React.ReactNode[] = []
+  const fs = 12 * k
+  for (const f of features) {
+    if (out.length >= cap) break
+    if (!keepFeature(f, density, zoom)) continue
+    const p = at(f.east_radii, f.north_radii)
+    if (!inside(p)) continue
+    // within 4 % of the limb a label is pushed inward
+    const rho = Math.hypot(f.east_radii, f.north_radii)
+    const a = rho > 0.96 ? at((f.east_radii * 0.96) / rho, (f.north_radii * 0.96) / rho) : p
+    const w = f.name.length * 0.62 * fs + 6 * k, h = fs + 4 * k
+    const left = a[0] > W * 0.7 || a[0] > disc.pos.x + disc.radius * 0.5 && a[0] + 9 * k + w > W
+    let placed: { x: number; y: number; box: [number, number, number, number] } | null = null
+    for (const dy of [0, 1, -1, 2]) {
+      const y = a[1] + dy * (h + k)
+      const x = a[0] + (left ? -9 * k : 9 * k)
+      const box: [number, number, number, number] = left ? [x - w, y - h / 2 - 2 * k, x, y + h / 2 + 2 * k] : [x, y - h / 2 - 2 * k, x + w, y + h / 2 + 2 * k]
+      if (box[0] < 0 || box[2] > W || box[1] < 0 || box[3] > H || hit(box)) continue
+      placed = { x, y, box }
+      break
+    }
+    if (!placed) continue
+    boxes.push(placed.box)
+    out.push(
+      <g key={f.name} data-testid={`name-${f.name}`} data-state={f.state} data-x={p[0].toFixed(1)} data-y={p[1].toFixed(1)} opacity={f.state === 'terminator' ? 1 : 0.6}>
+        <circle className="mk" cx={p[0]} cy={p[1]} r={3 * k} strokeWidth={k} />
+        <path className="mk" d={`M${p[0]} ${p[1]}L${placed.x + (left ? 2 * k : -2 * k)} ${placed.y}`} strokeWidth={k} />
+        <text x={placed.x} y={placed.y + 4 * k} fontSize={fs} strokeWidth={3 * k} textAnchor={left ? 'end' : 'start'}>{f.name}</text>
+      </g>,
+    )
+  }
+  return <svg ref={svgRef} viewBox={`0 0 ${W} ${H}`} preserveAspectRatio={t('liveview.xmidymid_meet')} className="names-overlay" data-testid="names-overlay" data-north-known="1" data-names-count={out.length} aria-hidden="true">{out}</svg>
+}
+
 const hhmm = (unix: number) => formatTime(new Date(unix * 1000))
 
 /** The chips on the picture: only what needs saying (ADR 0022). When all is well there are none: the names are the state. */
-export function NamesChips({ ans, pick, setPick, openNorth }: { ans: OverlayAnswer | null; pick: string; setPick: (b: string) => void; openNorth: () => void }) {
+export function NamesChips({ ans, pick, setPick, openNorth, noDisc = false }: { ans: OverlayAnswer | null; pick: string; setPick: (b: string) => void; openNorth: () => void; noDisc?: boolean }) {
   if (!ans) return null
   const chips = new Set(ans.chips.map((c) => c.key))
-  const ev = ans.events[0]
-  if (!chips.size && !ev) return null
+  const ev = ans.events?.[0]
+  const lonely = noDisc && ans.body != null
+  if (!chips.size && !ev && !lonely) return null
   return (
     <div className="names-chips" data-testid="names-chips">
       {chips.has('pick_body') && (
@@ -164,6 +217,8 @@ export function NamesChips({ ans, pick, setPick, openNorth }: { ans: OverlayAnsw
         </label>
       )}
       {chips.has('north_assumed') && <button type="button" className="chip warn" data-testid="names-north" onClick={openNorth}><i />{t('overlay.chip_north_assumed')}</button>}
+      {chips.has('north_needed') && <button type="button" className="chip warn" data-testid="names-north" onClick={openNorth}><i />{t('overlay.chip_north_needed')}</button>}
+      {lonely && <span className="chip warn" data-testid="names-nodisc"><i />{t('overlay.chip_no_disc')}</span>}
       {chips.has('north_unchecked') && <button type="button" className="chip warn" data-testid="names-unchecked" onClick={openNorth}><i />{t('overlay.chip_north_unchecked')}</button>}
       {chips.has('north_disagrees') && <span className="chip warn" data-testid="names-disagrees"><i />{t('overlay.chip_north_disagrees')}</span>}
       {chips.has('no_names_yet') && <span className="chip off" data-testid="names-none"><i />{t('overlay.chip_no_names_yet', { body: bodyName(ans.chips.find((c) => c.key === 'no_names_yet')?.body ?? 'jupiter') })}</span>}

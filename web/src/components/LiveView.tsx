@@ -198,7 +198,7 @@ export function LiveView({ storage, goto, status, display, setDisplay, resetDisp
           </g>
         </svg>
         <CollimOverlay status={status} W={W} H={H} />
-        {d.overlays && <NamesSvg status={status} ans={names.ans} W={W} H={H} />}
+        {d.overlays && <NamesSvg status={status} ans={names.ans} W={W} H={H} zoom={d.zoom} density={d.namesDensity} />}
       </div>
       {selecting && region.ready && region.sel && region.limits && region.sensor && (
         <RegionSelect rect={region.sel.rect} limits={region.limits} sensor={region.view ?? region.sensor} ratio={region.sel.ratio} onChange={region.update} onConfirm={region.apply} onCancel={region.cancel} />
@@ -210,7 +210,7 @@ export function LiveView({ storage, goto, status, display, setDisplay, resetDisp
           <span>{cam.exposing ? tx('liveview.the_picture_appears_here_when') : tx('liveview.the_camera_rests_until_you')}</span>
         </div>
       )}
-      {!selecting && d.overlays && <NamesChips ans={names.ans} pick={names.pick} setPick={names.setPick} openNorth={() => openCard('names')} />}
+      {!selecting && d.overlays && <NamesChips ans={names.ans} pick={names.pick} setPick={names.setPick} openNorth={() => openCard('names')} noDisc={!status?.sun} />}
       {!selecting && status && goto && <FlipPill status={status} goto={goto} />}
       {anchorPick && <div className="hint" role="status">{tx('liveview.tap_a_feature_sunspot_filament')}</div>}
     </div>

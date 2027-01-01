@@ -19,6 +19,7 @@ use axum::response::{IntoResponse, Response};
 use axum::Json;
 use serde_json::{json, Value};
 use skyctl_sky::galilean::{pole_pa_deg, positions, seen, sky_offset, Seen, NAMES};
+use skyctl_sky::moonview;
 use skyctl_sky::overlay::Orientation;
 use skyctl_sky::setup::AngleSource;
 use skyctl_tracking::bodies::Body;
@@ -29,6 +30,10 @@ const POINTING_DEG: f64 = 2.0;
 /// How far ahead the end of a transit or a shadow is looked for, seconds, and the step of the search.
 const EVENT_HORIZON_S: f64 = 6.0 * 3600.0;
 const EVENT_STEP_S: f64 = 120.0;
+
+fn r3(v: f64) -> f64 {
+    (v * 1000.0).round() / 1000.0
+}
 
 fn r2(v: f64) -> f64 {
     (v * 100.0).round() / 100.0
@@ -108,6 +113,29 @@ pub async fn overlay(State(st): State<AppState>, Query(q): Query<HashMap<String,
             let d = (rot_north - c.north_deg + 540.0).rem_euclid(360.0) - 180.0;
             if d.abs() > 10.0 { chips.push(json!({ "key": "north_disagrees" })); }
         }
+    }
+    if profile == "moon" {
+        // The Moon's features (design 2.3): placed on the disc in Moon radii, east and north on the sky, from the Moon's libration and the Sun. A wrong name is worse than
+        // none (design 2.2): until the picture's orientation is known (a calibration, a rotator, a solve or the person's answer) there are no names and the chip asks.
+        let (lib, feats) = moonview::visible(t);
+        let mut features: Vec<Value> = Vec::new();
+        if known {
+            for (rank, (p, near)) in feats.iter().enumerate() {
+                features.push(json!({
+                    "name": p.feature.name, "kind": p.feature.kind, "diameter_km": p.feature.diameter_km,
+                    "east_radii": r3(p.east), "north_radii": r3(p.north), "state": if *near { "terminator" } else { "lit" },
+                    "region": moonview::is_region(p.feature.kind), "sun_alt_deg": r2(p.sun_alt_deg), "rank": rank,
+                }));
+            }
+        } else {
+            chips.push(json!({ "key": "north_needed" }));
+        }
+        return Json(json!({
+            "t": t.floor() as i64, "body": "moon", "body_source": "profile", "profile": profile, "orientation": orientation, "moons": [], "events": [], "features": features, "chips": chips,
+            "libration": { "l_deg": r2(lib.l_deg), "b_deg": r2(lib.b_deg), "pa_deg": r2(lib.pa_deg) },
+            "theory": "Meeus, Astronomical Algorithms, chapter 53 (optical libration, the axis); features: IAU Gazetteer of Planetary Nomenclature (USGS), public domain",
+        }))
+        .into_response();
     }
     if profile != "planet" {
         chips.push(json!({ "key": "not_planet" }));

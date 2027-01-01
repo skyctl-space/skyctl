@@ -472,7 +472,7 @@
   {
     "id": "names-on-the-picture",
     "term": "Names on the picture",
-    "short": "Writes the names of a planet's moons over the live picture, placed from where the telescope points and how the picture lies on the sky. It is drawn on the screen only: never in a recording, a snapshot or the stream."
+    "short": "Writes the names of the Moon's features, or of a planet's moons, over the live picture, placed from where the telescope points and how the picture lies on the sky. It is drawn on the screen only: never in a recording, a snapshot or the stream."
   },
   {
     "id": "sqm",
