@@ -22,6 +22,8 @@ const SINKS = [
   ['setTimeout with a string', /\bset(Timeout|Interval)\s*\(\s*['"`]/],
   ['createContextualFragment', /\bcreateContextualFragment\b/],
   ['javascript: URL', /['"`]\s*javascript:/i],
+  // sky security F18: release 1 has no service worker (it would hold an old page and could answer /api from a cache)
+  ['service worker', /\bserviceWorker\b|\bnavigator\.serviceWorker\b/],
 ]
 
 // { file (relative to web/src), sink, reason }. Empty today: nothing in the app needs one.
@@ -55,7 +57,7 @@ function walk(dir, out = []) {
 }
 
 if (process.argv.includes('--self-test')) {
-  const bad = ['el.innerHTML = name', '<div dangerouslySetInnerHTML={{ __html: x }} />', 'a.insertAdjacentHTML("beforeend", x)', 'document.write(x)', 'eval(x)', 'new Function("return 1")', "setTimeout('go()', 5)", 'iframe.srcdoc = x', "const u = 'javascript:alert(1)'"]
+  const bad = ['navigator.serviceWorker.register("/sw.js")', 'el.innerHTML = name', '<div dangerouslySetInnerHTML={{ __html: x }} />', 'a.insertAdjacentHTML("beforeend", x)', 'document.write(x)', 'eval(x)', 'new Function("return 1")', "setTimeout('go()', 5)", 'iframe.srcdoc = x', "const u = 'javascript:alert(1)'"]
   const ok = ['const t = 1 // innerHTML in a comment', 'el.textContent = name', 'const retrieval = 1', 'obj.eval2()']
   let fail = 0
   for (const s of bad) if (scan([['x.ts', s]], []).length !== 1) { console.error('not caught: ' + s); fail++ }
