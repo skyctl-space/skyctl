@@ -17,7 +17,7 @@
 #              or `all` (all: the solar app on the phone, with the computer page, a small desktop set of it, and deep sky). Anything shared (the shell, drawing, the server, anything not listed) is `all`; scripts/check-ci-areas.py proves the list of
 #              deep-sky files that the solar screen also imports
 #
-# The fast gate of a pull request builds no package, installs none and runs no licence check, whatever `packaging` and `licences` say; the full suite (a merge
+# The fast gate of a pull request builds no package and installs none, whatever `packaging` says, and runs the licence check when `licences` is true; the full suite (a merge
 # group, a pull request with the label `ci:full`, main, tags, nightly) runs everything but the eclipse simulations on main (the workflow's job "Which checks
 # are needed" decides). A sensitive file (engine, drivers, packaging, workflows) no longer selects the full suite: the label does (owner's decision 2026-12-30). `packaging` and
 # `licences` also tell a merge group or a push to main whether only documents changed.
