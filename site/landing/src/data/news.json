@@ -5,7 +5,7 @@
       "id": "skyctl-1.0.0-rc2",
       "date": "2027-01-02",
       "title": "SkyCtl 1.0.0-rc2: the Mac app is notarized",
-      "summary": "The Mac app is signed and notarized by Apple, so it opens without the Open Anyway steps. The star guider can dither in a pattern and find a periodic error. Still a beta, mostly run on simulators.",
+      "summary": "The Mac app is signed and notarized by Apple, so it opens without the Open Anyway steps. The star guider can dither in a pattern and find a periodic error. A release candidate for 1.0; most of it has run on simulators only.",
       "url": "https://github.com/skyctl-space/skyctl/releases/tag/v1.0.0-rc2"
     },
     {
