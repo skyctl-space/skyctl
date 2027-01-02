@@ -197,6 +197,8 @@ pub(super) const QUIET: &[&str] = &[
     "guide_side_unknown",
     // PHD2's advice about a calibration and the one-time settings notice: each is a status-bar warning or info line of its own, the events carry the detail
     "guide_cal_alert", "guide_min_move_auto", "guide_settings_migrated",
+    // the guide camera reads a box around the star (PHD2 parity 7.1): the Guiding card and the chips say so, the events carry the detail
+    "guide_subframe_on", "guide_subframe_off", "guide_subframe_refused",
     // a copy or move between drives (ADR 0096): the status bar and the Files job line say it; the events carry the detail
     "transfer_planned", "transfer_started", "transfer_paused", "transfer_resumed", "transfer_interrupted", "transfer_file_mismatch", "transfer_unit_moved", "transfer_cancelled", "transfer_failed",
     // focus after a flip: its sweep is told by `autofocus_start` and `autofocus_end`, and the status bar says what it did
