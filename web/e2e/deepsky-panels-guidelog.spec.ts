@@ -6,6 +6,7 @@ import { overflowing } from './overflow'
 // The guide log analysis inside Logs (slice 2 of docs/project/mockups-guide-log-2027-01-02): the three entries, the folded timeline with its bracket, Over time with
 // its events and zoom, This stretch with its two switches, the live stretch, and the empty findings. The night is a made-up one (the guide logs' answers are
 // played by the test, so the numbers are the same on every run); one test runs a real short guiding on the simulators and opens its log from the Guiding card.
+// Slice 3 adds the view tabs: Scatter (points, RMS ellipse, histograms against a bell) and Dithers (each settle against the rule), answered by the test too.
 // With SKYCTL_GUIDELOG_SHOTS=<folder> the tests also write the screens at the mockups' compare size (1180 x 820), night and red, and a phone (390 x 844).
 // a 24 hour clock, as the mockups draw it (the clock is the browser's; the words stay English)
 test.use({ locale: 'en-GB' })
@@ -45,6 +46,34 @@ const NIGHT = {
   dark: [{ start: sec(18, 52), end: sec(5, 31) }], moon: { illuminated: 0.12, phase: 'waxing crescent', waxing: true, up: [] },
 }
 
+/** A made-up scatter: 600 frames of a seeded generator, RA wider than Dec, and what the server would say about them (ellipse, histograms, bell). */
+function scatterAnswer() {
+  let seed = 7
+  const rnd = () => { seed = (seed * 1664525 + 1013904223) % 4294967296; return seed / 4294967296 }
+  const gauss = () => Math.sqrt(-2 * Math.log(rnd() + 1e-12)) * Math.cos(2 * Math.PI * rnd())
+  const pts: [number, number][] = Array.from({ length: 600 }, () => [+(0.2 * gauss()).toFixed(3), +(0.17 * gauss()).toFixed(3)])
+  const rms = (i: 0 | 1) => Math.sqrt(pts.reduce((a, p) => a + p[i] * p[i], 0) / pts.length)
+  const limit = 4 * Math.max(rms(0), rms(1)), bin = (2 * limit) / 31
+  const hist = (i: 0 | 1) => {
+    const counts = Array<number>(31).fill(0)
+    pts.forEach((p) => { counts[Math.max(0, Math.min(30, Math.floor((p[i] + limit) / bin)))]++ })
+    const sd = rms(i), cdf = (x: number) => 0.5 * (1 + Math.tanh(0.79788 * (x / sd) * (1 + 0.044715 * (x / sd) ** 2)))
+    return { counts, gauss: counts.map((_, k) => +(pts.length * (cdf(-limit + (k + 1) * bin) - cdf(-limit + k * bin))).toFixed(2)), rms_px: +sd.toFixed(3), mean_px: 0, outside: 0 }
+  }
+  return { points: pts, frames: 600, decimated: false, method: 'every_nth', ellipse: { major_px: +rms(0).toFixed(3), minor_px: +rms(1).toFixed(3), angle_deg: 5, elongation: +(rms(0) / rms(1)).toFixed(3) }, limit_px: +limit.toFixed(3), bin_px: +bin.toFixed(6), ra: hist(0), dec: hist(1) }
+}
+/** Twelve dithers every 17 minutes, each settling in 9 to 16 s; the seventh took 70 s of a 60 s rule and gave up. */
+const DITHER_ROWS = Array.from({ length: 12 }, (_, i) => {
+  const bad = i === 6, settle = bad ? 60 : 9 + (i % 5) * 2, rule = { tolerance_px: 1.5, settle_s: 10, timeout_s: 60 }
+  const curve = Array.from({ length: Math.round(settle / 2) + 1 }, (_, k) => [2 * k, +(bad ? Math.max(1.6, 8.3 - k * 0.22) : 8.3 * Math.exp(-k / 2.2)).toFixed(2)])
+  return { t_ms: G1.start + (10 + i * 17) * MIN, frame: 100 + i, dx_px: 6, dy_px: 5.7, amount_px: 8.3, outcome: bad ? 'gave_up' : 'settled', settle_s: settle, frames_to_settle: settle / 2, peak_px: 8.3, rule, met_rule: bad ? null : true, curve }
+})
+const ditherAnswer = (lo: number, hi: number) => {
+  const list = DITHER_ROWS.filter((d) => d.t_ms >= lo && d.t_ms <= hi)
+  const ended = list.map((d) => d.settle_s).sort((a, b) => a - b)
+  return { summary: { count: list.length, settled: list.filter((d) => d.outcome === 'settled').length, gave_up: list.filter((d) => d.outcome === 'gave_up').length, unfinished: 0, met_rule: list.filter((d) => d.met_rule).length, median_settle_s: ended[Math.floor(ended.length / 2)] ?? null, longest_settle_s: ended.at(-1) ?? null, time_spent_s: ended.reduce((a, b) => a + b, 0), duration_s: (hi - lo) / 1000, median_amount_px: 8.3, rule: list.length ? list[0].rule : null }, list }
+}
+
 const stretch = (id: string, start: number, end: number | null, more: Record<string, unknown> = {}) => ({
   id, kind: 'guiding', start_utc: new Date(start).toISOString(), start_ms: start, end_utc: end ? new Date(end).toISOString() : null, end_ms: end, open: end === null,
   frames: 6479, lost: 20, dithers: 12, pier: 'West', pixel_scale_arcsec: 2, rms_px: 0.31, rms_arcsec: 0.62, ok: null, ...more,
@@ -52,7 +81,7 @@ const stretch = (id: string, start: number, end: number | null, more: Record<str
 const STRETCHES = [stretch('g1', G1.start, G1.end), stretch('g2', G2.start, null, { pier: 'East', frames: 1800, lost: 0, dithers: 4, rms_px: 0.29, rms_arcsec: 0.58 })]
 
 /** The guide logs' answers: g1 is closed, g2 is being written (every answer about it has a little more in it). */
-async function guideLogs(page: Page) {
+async function guideLogs(page: Page, opts: { noDithers?: boolean } = {}) {
   const asked: string[] = []
   let live = 0
   await page.route(/\/api\/guide\/logs$/, (r) => r.fulfill({ json: { logs: [{ file: FILE, bytes: 1_200_000, modified_unix: Math.round(NOW / 1000), too_large: false, stretches: STRETCHES }] } }))
@@ -86,10 +115,14 @@ async function guideLogs(page: Page) {
     const nDith = dithers.filter((d) => d >= lo && d <= hi).length
     const rms = { total: +(0.62 * k).toFixed(2), ra: +(0.41 * k).toFixed(2), dec: +(0.47 * k).toFixed(2) }
     const px = (x: typeof rms) => ({ total: x.total / 2, ra: x.ra / 2, dec: x.dec / 2 })
+    const view = u.searchParams.get('view') ?? 'time'
+    asked.push(`view=${view}`)
     return r.fulfill({ json: {
-      file: FILE, view: 'time', settling: include ? 'include' : 'exclude', stretches: STRETCHES, selection: { stretch: id, from_ms: lo, to_ms: hi }, pixel_scale_arcsec: 2,
+      file: FILE, view, settling: include ? 'include' : 'exclude', stretches: STRETCHES, selection: { stretch: id, from_ms: lo, to_ms: hi }, pixel_scale_arcsec: 2,
       summary: { frames: s.open ? 1800 + live * 15 : Math.round((hi - lo) / 2000), measured: 0, lost: 20, dithers: nDith, settling_frames: include ? 0 : nDith * 30, duration_s: (hi - lo) / 1000, rms_px: px(rms), rms_arcsec: rms, peak: { total_px: 1.1, ra_px: 0.95, dec_px: 1.1, t_ms: lo }, snr_mean: 38 },
-      series: { unit: 'px', decimation: { method: 'min_max_per_column', columns: n, frames: Math.round((hi - lo) / 2000), decimated: true }, columns }, events, events_truncated: false,
+      ...(view === 'time' ? { series: { unit: 'px', decimation: { method: 'min_max_per_column', columns: n, frames: Math.round((hi - lo) / 2000), decimated: true }, columns } } : {}),
+      ...(view === 'scatter' ? { scatter: scatterAnswer() } : {}), ...(view === 'dithers' ? { dithers: opts.noDithers ? ditherAnswer(0, -1) : ditherAnswer(lo, hi) } : {}),
+      events, events_truncated: false,
     } })
   })
   return { asked, lives: () => live }
@@ -234,6 +267,84 @@ test('Over time: the events are marks, a mark says its words, the unit and the s
   await expect(page.getByTestId('pm-ga-download')).toBeVisible()
 })
 
+test('Scatter and Dithers: the view tabs, the ellipse and the histograms, every settle against its rule, and the switches that apply everywhere @one-viewport', async ({ page }, info) => {
+  test.skip(info.project.name.includes('phone'), 'the phone gets a reduced view in a later slice')
+  await night(page)
+  const log = await guideLogs(page)
+  await page.setViewportSize({ width: 1180, height: 820 })
+  await page.goto('/#/logs')
+  await openStretch(page, 'g1')
+  const g = screen(page)
+  // the tabs that are built; Periodic error is not one of them
+  await expect(g.getByRole('radio', { name: 'Over time' })).toBeChecked()
+  await expect(g.getByRole('radio', { name: 'Scatter' })).toBeVisible()
+  await expect(g.getByRole('radio', { name: 'Dithers' })).toBeVisible()
+  await expect(g.getByRole('radio', { name: 'Periodic error' })).toHaveCount(0)
+  // Scatter: the points, the ellipse with its elongation read in words, a histogram per axis
+  await g.getByRole('radio', { name: 'Scatter' }).click()
+  const sc = g.getByTestId('ga-scatter')
+  await expect(sc).toBeVisible()
+  await expect(sc).toHaveAttribute('data-points', '600')
+  await expect(g.getByTestId('ga-ellipse')).toBeAttached()
+  await expect(g.getByTestId('ga-sc-why')).toContainText(/its long axis 5° from RA, elongation 1\.\d\d \(long over short/)
+  await expect(g.getByTestId('ga-hist-ra')).toContainText('RA · RMS')
+  await expect(g.getByTestId('ga-hist-dec')).toContainText('Dec · RMS')
+  await expect(g.getByTestId('ga-sc-note')).toContainText('settling left out, 20 lost frames not drawn')
+  // This stretch stays the same, and the switches apply: pixels change the histogram titles and the ring labels, counting the settling changes the note
+  await expect(g.getByTestId('ga-rms-total')).toHaveText('0.62″')
+  await g.getByRole('radio', { name: 'px', exact: true }).click()
+  await expect(g.getByTestId('ga-hist-ra')).toContainText(/RMS \d\.\d\d px/)
+  await expect(g.getByTestId('ga-rms-total')).toHaveText('0.31 px')
+  await g.getByRole('radio', { name: '″', exact: true }).click()
+  await g.getByRole('switch', { name: 'Leave out settling' }).uncheck()
+  await expect(g.getByTestId('ga-sc-note')).toContainText('settling counted')
+  expect(log.asked.some((q) => q.includes('view=scatter') && q.includes('settling=include'))).toBe(true)
+  await g.getByRole('switch', { name: 'Leave out settling' }).check()
+  expect((await overflowing(page)).filter((o) => !o.clippedBy)).toEqual([])
+  await shots(page, 'scatter-1', async () => { await openStretch(page, 'g1'); await g.getByRole('radio', { name: 'Scatter' }).click(); await expect(g.getByTestId('ga-scatter')).toBeVisible() })
+  // Dithers: 11 of 12 settled within the rule, the curve of each, the odd one marked, Show picks one
+  await g.getByRole('radio', { name: 'Dithers' }).click()
+  await expect(g.getByTestId('ga-dithers-view')).toBeVisible()
+  await expect(g.getByTestId('ga-dbig')).toHaveText('11 of 12')
+  await expect(g.getByTestId('ga-dsum')).toContainText('settled within 60 s')
+  await expect(g.getByTestId('ga-dline')).toContainText('rule 1.5 px for 10 s, at most 60 s')
+  await expect(g.getByTestId('ga-curve')).toHaveCount(12)
+  await expect(g.locator('[data-testid="ga-curve"][data-ok="false"]')).toHaveCount(1)
+  await expect(g.getByTestId('ga-drow')).toHaveCount(12)
+  await expect(g.locator('[data-testid="ga-drow"][data-outcome="gave_up"]')).toContainText('gave up at 60 s')
+  await expect(g.getByTestId('ga-dnote')).toContainText('does not change this view')
+  await expect(g.getByTestId('ga-rms-total')).toHaveText('0.62″')
+  await g.getByTestId('ga-dshow').nth(6).click()
+  await expect(g.locator('[data-testid="ga-drow"][aria-selected="true"]')).toHaveCount(1)
+  await expect(g.locator('.gx-curve.picked')).toHaveCount(1)
+  expect((await overflowing(page)).filter((o) => !o.clippedBy)).toEqual([])
+  await shots(page, 'dithers-1', async () => { await openStretch(page, 'g1'); await g.getByRole('radio', { name: 'Dithers' }).click(); await expect(g.getByTestId('ga-dithers-view')).toBeVisible(); await g.getByTestId('ga-dshow').nth(6).click() })
+  // the range carries over: zoom on Over time, and the other views are read for that range
+  await g.getByRole('radio', { name: 'Over time' }).click()
+  await expect(g.getByTestId('ga-plot')).toBeVisible()
+  await dragZoom(page)
+  await expectZoomed(page)
+  await g.getByRole('radio', { name: 'Dithers' }).click()
+  await expect(g.getByTestId('ga-this')).toContainText('Shown')
+  await expect.poll(() => log.asked.filter((q) => q.includes('view=dithers') && q.includes('from=')).length).toBeGreaterThan(0)
+  await expect(g.getByTestId('ga-zoom-reset')).toBeVisible()
+  await expect(g.getByTestId('ga-zoom-in')).toHaveCount(0)
+})
+
+test('Dithers with nothing to draw says so', async ({ page }, info) => {
+  test.skip(info.project.name.includes('phone'), 'the phone gets a reduced view in a later slice')
+  await night(page)
+  await guideLogs(page, { noDithers: true })
+  await page.setViewportSize({ width: 1180, height: 820 })
+  await page.goto('/#/logs')
+  await openStretch(page, 'g2')
+  const g = screen(page)
+  await g.getByRole('radio', { name: 'Dithers' }).click()
+  await expect(g.getByTestId('ga-empty')).toContainText('No dither in this range.')
+  await g.getByRole('radio', { name: 'Scatter' }).click()
+  await expect(g.getByTestId('ga-scatter')).toBeVisible()
+})
+
 test('the live stretch is read again while it grows, and not while the page is hidden @one-viewport', async ({ page }, info) => {
   test.skip(info.project.name.includes('phone'), 'the phone gets a reduced view in a later slice')
   await night(page)
@@ -317,6 +428,16 @@ test('a real short guiding on the simulators: the Guiding card opens its log as 
   await expect.poll(async () => (await status()).guide?.state, { timeout: 60_000 }).toBe('guiding')
   // some frames, so the stretch has an RMS
   await expect.poll(async () => (await (await page.request.get('/api/guide/logs')).json()).logs.flatMap((l: { stretches: { kind: string; frames: number }[] }) => l.stretches).filter((s: { kind: string; frames: number }) => s.kind === 'guiding' && s.frames >= 5).length, { timeout: 60_000 }).toBeGreaterThan(0)
+  // one dither with a short rule, so the log has a settle to draw
+  const dr = await page.request.post('/api/guide/dither', { data: { arcsec: 6, settle_s: 2, timeout_s: 30, tolerance_px: 2 } })
+  expect(dr.ok(), await dr.text()).toBe(true)
+  const liveStretch = async () => (await (await page.request.get('/api/guide/logs')).json()).logs.flatMap((l: { file: string; stretches: { kind: string; id: string; open: boolean }[] }) => l.stretches.filter((s) => s.kind === 'guiding' && s.open).map((s) => ({ file: l.file, id: s.id })))[0]
+  await expect.poll(async () => {
+    const st = await liveStretch()
+    if (!st) return 0
+    const a = await (await page.request.get(`/api/guide/log/analysis?file=${encodeURIComponent(st.file)}&stretch=${st.id}&view=dithers`)).json()
+    return a.dithers?.list?.length ?? 0
+  }, { timeout: 90_000 }).toBeGreaterThan(0)
   await page.goto('/#/monitor')
   const card = page.locator('[data-panel="ds.guiding"]')
   await card.getByTestId('ds-guide-more').locator('summary').click()
@@ -327,5 +448,12 @@ test('a real short guiding on the simulators: the Guiding card opens its log as 
   await expect(screen(page).getByTestId('ga-rms-total')).toContainText(/\d\.\d\d/)
   // the stretch is being written: its plot comes once two columns are in, within a couple of reads
   await expect(screen(page).getByTestId('ga-plot')).toBeVisible({ timeout: 30_000 })
+  // the same real log through the other two views (the dither above is a row with its curve)
+  await screen(page).getByRole('radio', { name: 'Scatter' }).click()
+  await expect(screen(page).getByTestId('ga-scatter')).toBeVisible({ timeout: 30_000 })
+  await screen(page).getByRole('radio', { name: 'Dithers' }).click()
+  await expect(screen(page).getByTestId('ga-dithers-view')).toBeVisible({ timeout: 30_000 })
+  await expect(screen(page).getByTestId('ga-drow').first()).toBeVisible()
+  await expect(screen(page).getByTestId('ga-curve').first()).toBeAttached()
   await page.request.post('/api/guide/stop')
 })

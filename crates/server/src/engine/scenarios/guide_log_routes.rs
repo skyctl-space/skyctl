@@ -38,6 +38,15 @@ async fn a_listed_guide_log_is_analysed_and_nothing_else_is_read() {
     assert_eq!((a["view"].as_str(), a["settling"].as_str(), a["summary"]["frames"].as_u64(), a["summary"]["dithers"].as_u64()), (Some("time"), Some("exclude"), Some(8), Some(1)));
     assert_eq!(a["series"]["decimation"]["decimated"], false);
     assert_eq!(a["events"][0]["kind"], "dither");
+    // the other two views: their own object, and no series
+    let (code, _, sc) = send(&app, "GET", "/api/guide/log/analysis?file=2027-01-01/guide-21-00-00.log&view=scatter&points=5", None, false).await;
+    assert_eq!(code, 200, "{sc}");
+    assert_eq!((sc["view"].as_str(), sc["series"].is_null(), sc["scatter"]["points"].as_array().map(|p| p.len()), sc["scatter"]["decimated"].as_bool()), (Some("scatter"), true, Some(6), Some(true)), "5 and the worst frame");
+    assert_eq!(sc["scatter"]["ra"]["counts"].as_array().map(|c| c.len()), Some(31));
+    assert!(sc["scatter"]["ellipse"]["major_px"].is_number() && sc["scatter"]["ellipse"]["elongation"].is_null(), "every frame of this night is the same point: no short axis");
+    let (code, _, di) = send(&app, "GET", "/api/guide/log/analysis?file=2027-01-01/guide-21-00-00.log&view=dithers", None, false).await;
+    assert_eq!(code, 200, "{di}");
+    assert_eq!((di["view"].as_str(), di["series"].is_null(), di["dithers"]["summary"]["count"].as_u64(), di["dithers"]["list"][0]["outcome"].as_str()), (Some("dithers"), true, Some(1), Some("unfinished")));
     let (_, _, narrow) = send(&app, "GET", "/api/guide/log/analysis?file=2027-01-01/guide-21-00-00.log&stretch=g1&columns=3&settling=include", None, false).await;
     assert_eq!((narrow["series"]["decimation"]["decimated"].as_bool(), narrow["series"]["columns"].as_array().map(|c| c.len())), (Some(true), Some(3)));
 
@@ -50,7 +59,8 @@ async fn a_listed_guide_log_is_analysed_and_nothing_else_is_read() {
         ("/api/guide/log/analysis?file=/etc/passwd", 404),
         ("/api/guide/log/analysis?file=%2e%2e%2fevents.jsonl", 404),
         ("/api/guide/log/analysis?file=guide-21-00-00.log", 404),
-        ("/api/guide/log/analysis?file=2027-01-01/guide-21-00-00.log&view=scatter", 400),
+        ("/api/guide/log/analysis?file=2027-01-01/guide-21-00-00.log&view=periodic", 400),
+        ("/api/guide/log/analysis?file=2027-01-01/guide-21-00-00.log&points=0", 400),
         ("/api/guide/log/analysis?file=2027-01-01/guide-21-00-00.log&settling=maybe", 400),
         ("/api/guide/log/analysis?file=2027-01-01/guide-21-00-00.log&from=abc", 400),
         ("/api/guide/log/analysis?file=2027-01-01/guide-21-00-00.log&from=5&to=1", 400),

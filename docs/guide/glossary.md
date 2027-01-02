@@ -88,6 +88,9 @@ The words the app uses, in the same wording as the **i** bubbles in the app (the
 **Eclipse trace**
 :   A session log with pictures that the app starts by itself when an eclipse is possible, so what it saw and believed can be looked at afterwards. Keep it and send it if anything looked wrong.
 
+**Elongation**
+:   The long axis of the RMS ellipse divided by its short axis. 1 is round. Stars in a frame stay round below about 1.3; above it a long exposure starts to show trailing.
+
 **Exposure**
 :   How long the sensor collects light for each frame. Longer is brighter but slower. For the Sun and planets it is usually a few milliseconds.
 
@@ -256,6 +259,9 @@ The words the app uses, in the same wording as the **i** bubbles in the app (the
 **Resist a change of side (Resist Switch)**
 :   PHD2's Dec algorithm: the guider reverses a Dec correction only when the last several errors agree that the star really is on the other side, so seeing and backlash do not make the Dec motor chase noise. A jump over 3 times the min move switches at once (Switch at once on a big jump).
 
+**RMS ellipse**
+:   The cloud of guiding errors drawn as an ellipse whose axes are the RMS along the cloud's own long and short directions. A round one means the errors are alike in every direction; a long one means they lean one way.
+
 **Rotator**
 :   A motorised ring that turns the camera around the optical axis (a camera angle adjuster such as the ZWO CAA), so the picture on the sensor turns with it. The angle is kept per rotator and written into every recording.
 
@@ -270,6 +276,9 @@ The words the app uses, in the same wording as the **i** bubbles in the app (the
 
 **SER**
 :   A raw video format for astronomy. It stores every frame untouched, so stacking software can use the original data.
+
+**Settle rule**
+:   When the guider calls a dither settled: the star stays within a tolerance (pixels) for a number of seconds, and if that does not happen within the timeout the run goes on anyway. The rule is in the plan (Night > All night > Advanced) and the guide log keeps the one in force.
 
 **Settling**
 :   The seconds after a dither while the guider brings the star back to its place. The large errors of those seconds are left out of the RMS by default, so they do not hide how well the guiding does the rest of the time.

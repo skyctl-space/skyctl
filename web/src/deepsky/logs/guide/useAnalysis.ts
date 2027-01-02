@@ -1,14 +1,16 @@
 import { useEffect, useState } from 'react'
 import { api } from '../../../api'
-import type { Analysis, GLog, Ref } from './model'
+import type { Analysis, GLog, Ref, View } from './model'
 
 /** How often a stretch that is still being written is read again (the page shown only). */
 export const LIVE_EVERY_S = 5
 export const COLUMNS = 800
+/** The most points the scatter is asked for (the server keeps every n-th above it). */
+export const POINTS = 1500
 
-export interface Query extends Ref { from: number | null; to: number | null; settling: 'exclude' | 'include' }
+export interface Query extends Ref { from: number | null; to: number | null; settling: 'exclude' | 'include'; view: View }
 export const pathOf = (q: Query): string => {
-  const p = new URLSearchParams({ file: q.file, stretch: q.id, view: 'time', settling: q.settling, columns: String(COLUMNS) })
+  const p = new URLSearchParams({ file: q.file, stretch: q.id, view: q.view, settling: q.settling, columns: String(COLUMNS), points: String(POINTS) })
   if (q.from != null) p.set('from', String(Math.round(q.from)))
   if (q.to != null) p.set('to', String(Math.round(q.to)))
   return `/guide/log/analysis?${p}`

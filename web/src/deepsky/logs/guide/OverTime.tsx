@@ -15,7 +15,7 @@ export function OverTime({ a, unit, picked, pick, zoom, canZoomIn }: {
   a: Analysis; unit: Unit; picked: GEvent | null; pick: (e: GEvent | null) => void
   zoom: (from: number, to: number) => void; canZoomIn: boolean
 }) {
-  const cols = a.series.columns
+  const cols = a.series?.columns ?? []
   const box = useRef<HTMLDivElement>(null)
   const [drag, setDrag] = useState<[number, number] | null>(null)
   const scale = unit === 'arcsec' ? (a.pixel_scale_arcsec ?? 1) : 1
