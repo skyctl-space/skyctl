@@ -4,6 +4,7 @@ import { ErrorLine, Field, Segmented, useAction } from '../components/ui'
 import { t } from '../i18n'
 import { NAME_MAX, Reach } from '../setup/steps/Name'
 import { addressAfterRename, hostFromName } from '../setup/host'
+import { clockOffsetLine } from '../setup/clockOffset'
 import { clockDriftS, phoneZone } from '../setup/steps/Place'
 import { openWizard } from '../setup/state'
 import type { BoxInfo } from '../setup/types'
@@ -151,7 +152,7 @@ export function BoxPage({ c }: { c: Ctx }) {
       )}
       {ntp === false && drift !== null && Math.abs(drift) > 2 && (
         <>
-          <p className="hint-text">{t('setup.clock_differs', { seconds: Math.round(Math.abs(drift)) })}</p>
+          <p className="hint-text">{clockOffsetLine(drift)}</p>
           <button type="button" data-testid="box-clock-set" disabled={clock.busy || recording || desktop} aria-describedby={recording ? whyRec : undefined} onClick={() => clock.run(() => api('PUT', '/box/clock', { unix_ms: Date.now() }))}>{t('setup.clock_use_phone')}</button>
           <ErrorLine error={clock.err} />
         </>
