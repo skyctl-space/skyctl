@@ -62,17 +62,36 @@ test('while recording the mount and camera ports are locked, on the screen and b
   await expect(sw(page, 'dc1')).toBeEnabled()
 })
 
-test('Settings keeps the names, uses and power-on states', async ({ page }) => {
+test('Settings keeps the names and uses', async ({ page }) => {
   await page.goto('/')
   const pg = await openSettings(page, 'power')
-  await expect(pg).toContainText('Every port is off at power-on unless you set it On here.')
+  await expect(pg).not.toContainText('At power-on')
   await pg.getByTestId('port-row-dc1').click()
   const editor = pg.getByTestId('port-editor')
-  await editor.getByRole('radiogroup', { name: 'At power-on' }).getByRole('radio', { name: 'On' }).click()
-  await expect(pg.getByTestId('port-row-dc1')).toContainText('Mount · at power-on: On')
   await editor.getByLabel('Name').fill('My mount')
   await editor.getByLabel('Name').press('Enter')
   await expect(pg.getByTestId('port-row-dc1')).toContainText('My mount')
-  await pg.getByTestId('port-row-dc3').click()
-  await expect(pg.getByTestId('port-editor').getByRole('slider')).toBeDisabled()
+  await expect(pg.getByTestId('port-row-dc1')).toContainText('Mount')
+})
+
+test('one control per port: Settings and the rail switch it now, keep it for the next power-on, and agree', async ({ page }) => {
+  await page.goto('/')
+  const pg = await openSettings(page, 'power')
+  const live = pg.getByTestId('port-dc2').getByRole('switch')
+  await expect(live).toBeChecked() // the beforeEach left dc2 (the camera's) on; the mount's would ask first
+  await live.click()
+  await expect(live).not.toBeChecked()
+  await expect.poll(async () => { const p = (await status(page)).power_outputs.ports[1]; return [p.on, p.boot_on] }).toEqual([false, false])
+  await live.click()
+  await expect.poll(async () => { const p = (await status(page)).power_outputs.ports[1]; return [p.on, p.boot_on] }).toEqual([true, true])
+  // a reload shows it still on, from the server
+  await page.reload()
+  const again = (await openSettings(page, 'power')).getByTestId('port-dc2').getByRole('switch')
+  await expect(again).toBeChecked()
+  // and the rail's card, which also keeps it
+  await page.keyboard.press('Escape')
+  await openCard(page)
+  await expect(sw(page, 'dc3')).toBeChecked()
+  await sw(page, 'dc3').click()
+  await expect.poll(async () => { const p = (await status(page)).power_outputs.ports[2]; return [p.on, p.boot_on] }).toEqual([false, false])
 })

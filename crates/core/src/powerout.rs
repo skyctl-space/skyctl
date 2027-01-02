@@ -58,7 +58,10 @@ impl SysfsPwm {
 
     fn put(dir: &std::path::Path, name: &str, value: u64) -> Result<()> {
         let file = dir.join(name);
-        std::fs::write(&file, value.to_string()).map_err(|e| Error::Power(format!("cannot write {}: {e}", file.display())))
+        std::fs::write(&file, value.to_string()).map_err(|e| {
+            let text = format!("cannot write {}: {e}", file.display());
+            if e.kind() == std::io::ErrorKind::PermissionDenied { Error::PowerDenied(text) } else { Error::Power(text) }
+        })
     }
 }
 
@@ -93,7 +96,12 @@ impl PowerOutputs for SysfsPwm {
             Self::put(d, "period", *wanted)?;
         }
         Self::put(d, "duty_cycle", wanted * u64::from(state.duty.min(100)) / 100)?;
-        Self::put(d, "enable", 1)
+        Self::put(d, "enable", 1)?;
+        // the kernel is asked, not trusted: what it holds now is what the page will show
+        if Self::get(d, "enable")? != 1 {
+            return Err(Error::Power(format!("{} still reads 0 after 1 was written", d.join("enable").display())));
+        }
+        Ok(())
     }
 }
 
@@ -172,5 +180,52 @@ mod tests {
         assert!(o.read(0).is_err());
         assert!(o.write(0, OutputState::OFF).is_err());
         assert!(o.read(1).is_err());
+    }
+
+    #[test]
+    fn a_file_the_user_may_not_write_is_a_denied_error_and_nothing_is_enabled() {
+        use std::os::unix::fs::PermissionsExt;
+        let d = fake("denied");
+        std::fs::set_permissions(d.join("period"), std::fs::Permissions::from_mode(0o444)).unwrap();
+        // root ignores the mode: the test only means something for an ordinary user
+        if std::fs::OpenOptions::new().write(true).open(d.join("period")).is_ok() {
+            std::fs::remove_dir_all(d).ok();
+            return;
+        }
+        let mut o = SysfsPwm::new(vec![(d.clone(), 10_000_000)]);
+        assert!(matches!(o.write(0, OutputState::at(100)), Err(Error::PowerDenied(_))));
+        assert_eq!(file(&d, "enable"), "0");
+        assert_eq!(o.read(0).unwrap(), OutputState::OFF);
+        std::fs::remove_dir_all(d).ok();
+    }
+
+    #[test]
+    fn the_period_is_written_before_the_enable_and_an_enable_that_does_not_stick_is_an_error() {
+        let d = fake("stick");
+        // an `enable` the kernel quietly leaves at 0 (here a link to /dev/null, which takes a write and reads back nothing)
+        std::fs::remove_file(d.join("enable")).unwrap();
+        std::os::unix::fs::symlink("/dev/null", d.join("enable")).unwrap();
+        let mut o = SysfsPwm::new(vec![(d.clone(), 10_000_000)]);
+        let e = o.write(0, OutputState::at(100)).unwrap_err();
+        assert!(matches!(e, Error::Power(_)), "{e}");
+        assert_eq!(file(&d, "period"), "10000000", "the period was set first");
+        std::fs::remove_dir_all(d).ok();
+    }
+
+    #[test]
+    fn channels_reached_through_links_like_the_boxs_run_folder_are_switched_on_and_off() {
+        let real = fake("links-real");
+        let links = std::env::temp_dir().join(format!("skyctl-pwm-links-{}", std::process::id()));
+        std::fs::create_dir_all(&links).unwrap();
+        let link = links.join("dc1");
+        std::os::unix::fs::symlink(&real, &link).unwrap();
+        let mut o = SysfsPwm::new(vec![(link, 10_000_000)]);
+        o.write(0, OutputState::at(100)).unwrap();
+        assert_eq!((file(&real, "period"), file(&real, "enable")), ("10000000".into(), "1".into()));
+        assert_eq!(o.read(0).unwrap(), OutputState::at(100));
+        o.write(0, OutputState::OFF).unwrap();
+        assert_eq!((file(&real, "enable"), file(&real, "duty_cycle")), ("0".into(), "0".into()));
+        std::fs::remove_dir_all(real).ok();
+        std::fs::remove_dir_all(links).ok();
     }
 }

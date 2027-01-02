@@ -12,7 +12,7 @@ What SkyCtl uses from the operating system of a computer with 12 V ports ([ADR 0
 
 ## `/etc/nightbase/power/power.toml`
 
-What each port does when the computer gets power, in the `[boot]` table: `"off"`, `"on"` or a percentage. SkyCtl changes only the port in hand and keeps the rest of the file, comments included. A heater set off keeps its power in SkyCtl's own settings.
+What each port does when the computer gets power, in the `[boot]` table: `"off"`, `"on"` or a percentage. SkyCtl changes only the port in hand and keeps the rest of the file, comments included. A heater set off keeps its power in SkyCtl's own settings. SkyCtl writes this table itself each time a port is switched (2027-01-02, ADR 0095 addendum): a port comes back as it was last left.
 
 The real file is `/etc/nightbase/power/power.toml` (root:power 0664, in a setgid folder root:power 2775). SkyCtl writes a temporary file in that folder, sets mode 0664 and renames it over the file. `/etc/nightbase/power.toml` is a symlink to it: SkyCtl never replaces that link (a write that arrives through it goes to the real file). Where only the old path exists (an older Nightbase, a plain file) SkyCtl reads and writes that one instead.
 

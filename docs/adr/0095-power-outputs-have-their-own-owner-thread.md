@@ -25,3 +25,13 @@ The rule so far was "one engine thread owns the hardware". The ports are hardwar
 - Anything else on the computer may switch a port (the base's command line); SkyCtl reads the ports again every two seconds and shows what the kernel holds.
 - The service account must be allowed to write the channels and the boot file; that is the integration package's job (`skyctl-on-nightbase`: the `power` group, and group write on the boot file, which Nightbase today leaves to root), not the SkyCtl package's, which must install on computers without that group.
 - Not run on hardware. To check on the first unit: that software PWM holds a steady level at 100 %, that a disabled channel is low, and that the period the computer declares (10 ms) suits the heaters.
+
+## Addendum 2027-01-02: one control per port, and the port comes back as it was left
+
+The owner's decision after trying a real box: a port has ONE control (a switch, and the level of a heater), on the rail's Power card and in Settings > Power, everywhere a box with ports is shown. Using it switches the port now and saves that state as the port's power-on state, so after a reboot or a power cut every port is as it was last left. The separate *At power-on* control is gone (it looked like a switch and switched nothing, and a port was never switched by it).
+
+- `PUT /api/power/outputs/{id}` writes the port first and, only if that worked, the box's boot file (`[boot]`, group `power`); a failed port write saves nothing, a failed file write answers 500 `error.power.state_not_saved` (the port did switch).
+- `PUT .../config` keeps `boot_on` and `boot_duty` for older clients and is marked deprecated in the route table, the OpenAPI file and the reference.
+- The ports switched off before a **Shut down** do not change the saved state (`keep_boot`): they come back as they were left before it (the owner confirmed this the same day).
+- Settings > Power is ONE list (owner's decision): each row has the number, the name, the use and the live switch (and the level of a heater that is on); tapping the row, not the switch, opens that port's name and use editor. There is no separate switch list and no ON/OFF badge. The rail's Power card is unchanged.
+- "What a port does at power-on is the base's" stands: the base applies the file before SkyCtl runs; only who writes the file changed.

@@ -14,6 +14,9 @@ pub enum Error {
     Cover(String),
     #[error("power output: {0}")]
     Power(String),
+    /// The kernel refused the write (EACCES/EPERM): the service user may not touch the port's files. Kept apart so the person is told what to do.
+    #[error("power output: {0}")]
+    PowerDenied(String),
     #[error("unsupported: {0}")]
     Unsupported(String),
     #[error("invalid argument: {0}")]

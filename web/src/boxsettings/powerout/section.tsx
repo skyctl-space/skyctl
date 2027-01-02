@@ -7,7 +7,7 @@ import { PowerOutputsPage } from './PowerOutputsPage'
 /** The 12 V ports' line for the list (ADR 0095). */
 function portsLine(c: Ctx): string {
   const ports = c.status?.power_outputs?.ports ?? []
-  const on = ports.filter((p) => p.boot_on)
+  const on = ports.filter((p) => p.on)
   if (!on.length) return t('powerout.summary_off', { ports: ports.length })
   return t('powerout.summary_on', { ports: ports.length, count: on.length, number: on[0].number })
 }

@@ -504,7 +504,7 @@ async fn power_action(st: AppState, verb: &'static str, ports_off: bool, warm_fi
     if ports_off && verb == "poweroff" {
         if let Some(v) = power.view(&s) {
             for p in v.ports.iter().filter(|p| p.on) {
-                if let Err(r) = power.switch(p.id.clone(), Switch { on: Some(false), duty: None }).await {
+                if let Err(r) = power.switch(p.id.clone(), Switch { on: Some(false), duty: None, keep_boot: true }).await {
                     let text = crate::msg::keyed("error.computer.ports_off_failed", &[("number", p.number.to_string()), ("message", crate::msg::render(r.key, &r.params))]);
                     return (StatusCode::BAD_GATEWAY, Json(crate::api::error_body(&text))).into_response();
                 }
@@ -548,7 +548,7 @@ async fn shut_down_after_warmup(st: AppState, c: std::sync::Arc<Computer>, ports
         let s = st.engine.status_now();
         if let Some(v) = st.opts.power.view(&s) {
             for p in v.ports.iter().filter(|p| p.on) {
-                if let Err(r) = st.opts.power.switch(p.id.clone(), Switch { on: Some(false), duty: None }).await {
+                if let Err(r) = st.opts.power.switch(p.id.clone(), Switch { on: Some(false), duty: None, keep_boot: true }).await {
                     let _ = st.engine.call(Command::PostNotice { level: "error", key: "notice.shutdown_ports_failed", params: vec![("message", crate::msg::render(r.key, &r.params))] }).await;
                     return;
                 }
