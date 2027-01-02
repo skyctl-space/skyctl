@@ -14,5 +14,9 @@
     "service": "web3forms",
     "endpoint": "https://api.web3forms.com/submit",
     "accessKey": ""
+  },
+  "apps": {
+    "testflightUrl": "",
+    "androidReleasesUrl": "https://github.com/skyctl-space/skyctl-android/releases"
   }
 }
