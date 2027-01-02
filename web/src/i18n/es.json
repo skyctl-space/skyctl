@@ -197,7 +197,6 @@
   "aimtab.sun_now_altitude_altitude_deg": "Sol ahora: altura {altitude_deg}°, acimut {azimuth_deg}°",
   "aimtab.switch_to": "Cambiar a",
   "aimtab.switch_to_rate_name": "Cambiar a {RATE_NAME}",
-  "aimtab.switch_to_rate_name_and": "Cambiar a {RATE_NAME} y seguir",
   "aimtab.synchronisation_unknown": "sincronización desconocida",
   "aimtab.synchronised_to_a_time_server": "sincronizado con un servidor de hora",
   "aimtab.the_frame_slew_the_region": "la imagen. Desplaza a la vista la región que quieres, luego ve a Seguir y pulsa <b>Iniciar el guiado</b> (el seguimiento del limbo la mantiene ahí). «Centrar y guiar» lleva el <i>centro</i> del disco al medio de la imagen, lo cual solo sirve si quieres eso.",
@@ -9782,5 +9781,7 @@
   "deepsky.guiding.box_age": "Fotograma entero hace {age}",
   "deepsky.guiding.box_lost": "Estrella perdida: leyendo el fotograma entero",
   "glossary.subframes.term": "Leer solo un recuadro (subframes)",
-  "glossary.subframes.short": "La cámara de guiado lee solo un pequeño recuadro alrededor de la estrella guía en vez del fotograma entero: fotogramas más rápidos y menos tráfico USB. El fotograma entero se lee al empezar, para una calibración, cuando se pierde la estrella, tras un dither que salga del recuadro y una vez por minuto para la imagen de guiado. Desactivado por defecto, como en PHD2; en gris para una cámara que no indica región de interés."
+  "glossary.subframes.short": "La cámara de guiado lee solo un pequeño recuadro alrededor de la estrella guía en vez del fotograma entero: fotogramas más rápidos y menos tráfico USB. El fotograma entero se lee al empezar, para una calibración, cuando se pierde la estrella, tras un dither que salga del recuadro y una vez por minuto para la imagen de guiado. Desactivado por defecto, como en PHD2; en gris para una cámara que no indica región de interés.",
+  "aimtab.rate_is_name_suits": "La velocidad de seguimiento es {RATE_NAME}; {RATE_FOR} conviene a este perfil. El seguimiento sigue apagado.",
+  "aimtab.use_rate_name": "Usar velocidad {RATE_NAME}"
 }

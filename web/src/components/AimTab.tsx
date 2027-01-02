@@ -259,7 +259,9 @@ export function MountHeader({ status, parked, ask, aim }: { status: Status; park
       {!aim && <RatePicker status={status} parked={parked} track={track} />}
       {wantRate && (unknown || wantRate !== rate) && !parked && (
         <div className="needs" role="note">
-          {t('aimtab.tracking_is_rate_name_switch', { RATE_NAME: RATE_NAME[rate], RATE_FOR: RATE_FOR[wantRate] })}<div className="btnrow tight"><button type="button" className="grow" onClick={() => track({ enabled: true, rate: wantRate })}>{m.tracking ? t('aimtab.switch_to_rate_name', { RATE_NAME: RATE_NAME[wantRate] }) : t('aimtab.switch_to_rate_name_and', { RATE_NAME: RATE_NAME[wantRate] })}</button></div>
+          {m.tracking ? t('aimtab.tracking_is_rate_name_switch', { RATE_NAME: RATE_NAME[rate], RATE_FOR: RATE_FOR[wantRate] }) : t('aimtab.rate_is_name_suits', { RATE_NAME: RATE_NAME[rate], RATE_FOR: RATE_FOR[wantRate] })}
+          {/* the rate only, never the tracking switch: a mount at home or idle must not move because of advice (the next tracking start or Go to uses the rate) */}
+          <div className="btnrow tight"><button type="button" className="grow" onClick={() => track({ rate: wantRate })}>{m.tracking ? t('aimtab.switch_to_rate_name', { RATE_NAME: RATE_NAME[wantRate] }) : t('aimtab.use_rate_name', { RATE_NAME: RATE_NAME[wantRate] })}</button></div>
         </div>
       )}
       {pending && (
