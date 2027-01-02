@@ -26,6 +26,7 @@ nav:
       - Settings (the gear): guide/settings.md
       - Power outputs (12 V ports): guide/power-outputs.md
       - Phone setup (Home Screen app, password): guide/phone-setup.md
+      - The remote control apps (iPhone, Android, beta): guide/remote-control-apps.md
       - Passwords, devices and roles: guide/passwords-and-devices.md
       - The Secure address (https name): guide/secure-address.md
       - Remote access with Tailscale: guide/remote-access.md

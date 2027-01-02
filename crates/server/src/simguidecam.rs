@@ -30,10 +30,30 @@ pub struct SimGuideDriver {
     lash: Arc<AtomicU64>,
     /// Test hook: the star nearest to this place is taken out of the sky at the next exposure.
     hide: Arc<std::sync::Mutex<Option<Vec2>>>,
+    /// What the camera has handed over: frames and bytes (a region of interest makes both smaller), for the tests of the subframes.
+    frames_read: Arc<AtomicU64>,
+    bytes_read: Arc<AtomicU64>,
+    /// Test hook: the sensor's size (0 is the default, 640 x 480).
+    size: Arc<AtomicU64>,
+    /// Test hook: the next this many frames show an empty sky (a cloud), as (width, height, empty) in the log of frames handed over.
+    blank: Arc<AtomicU64>,
+    log: Arc<std::sync::Mutex<Vec<(u32, u32, bool)>>>,
 }
 
 impl SimGuideDriver {
-    pub fn new(sky: SimSky) -> Self { SimGuideDriver { sky, drop_flag: Arc::new(AtomicBool::new(false)), lash: Arc::new(AtomicU64::new(0)), hide: Default::default() } }
+    pub fn new(sky: SimSky) -> Self { SimGuideDriver { sky, drop_flag: Arc::new(AtomicBool::new(false)), lash: Arc::new(AtomicU64::new(0)), hide: Default::default(), frames_read: Default::default(), bytes_read: Default::default(), size: Default::default(), blank: Default::default(), log: Default::default() } }
+    /// Frames and bytes the open camera has returned so far.
+    #[cfg(test)]
+    pub fn read_so_far(&self) -> (u64, u64) { (self.frames_read.load(Ordering::SeqCst), self.bytes_read.load(Ordering::SeqCst)) }
+    /// The next `n` frames show no star at all (a test hook).
+    #[cfg(test)]
+    pub fn blank_frames(&self, n: u64) { self.blank.store(n, Ordering::SeqCst); }
+    /// The size of every frame handed over so far, and whether it was empty.
+    #[cfg(test)]
+    pub fn frame_log(&self) -> Vec<(u32, u32, bool)> { self.log.lock().unwrap().clone() }
+    /// The sensor of the camera opened next (a test hook).
+    #[cfg(test)]
+    pub fn set_sensor(&self, w: usize, h: usize) { self.size.store(((w as u64) << 32) | h as u64, Ordering::SeqCst); }
     /// Gives the simulated mount Dec backlash: after a reversal this much of the Dec travel is lost (a test hook; 0 is none).
     #[cfg(test)]
     pub fn set_dec_backlash_px(&self, px: f64) { self.lash.store(px.max(0.0).to_bits(), Ordering::SeqCst); }
@@ -51,9 +71,12 @@ impl skyctl_core::CameraDriver for SimGuideDriver {
     fn open(&self, id: &str) -> Result<Box<dyn skyctl_core::Camera>> {
         if id != ID { return Err(Error::NotFound(format!("simulated guide camera {id}"))); }
         self.drop_flag.store(false, Ordering::SeqCst);
-        let cfg = SimGuideConfig { drift_ra_arcsec_s: 0.0, drift_dec_arcsec_s: 0.0, pixel_um: PIXEL_UM, ..SimGuideConfig::default() };
+        let mut cfg = SimGuideConfig { drift_ra_arcsec_s: 0.0, drift_dec_arcsec_s: 0.0, pixel_um: PIXEL_UM, ..SimGuideConfig::default() };
+        let sz = self.size.load(Ordering::SeqCst);
+        if sz != 0 { cfg.width = (sz >> 32) as usize; cfg.height = (sz & 0xffff_ffff) as usize; }
         let last_sky = self.sky.offset();
-        Ok(Box::new(SimGuideCam { sim: SimGuideCamera::new(cfg), sky: self.sky.clone(), last_sky, exposure_us: 2_000_000.0, gain: 100.0, exposing_since: None, drop_flag: self.drop_flag.clone(), frames: 0, lash: self.lash.clone(), hide: self.hide.clone(), lash_left: 0.0, lash_dir: 0.0 }))
+        let full = Roi { x: 0, y: 0, width: cfg.width as u32, height: cfg.height as u32 };
+        Ok(Box::new(SimGuideCam { roi: full, blank: self.blank.clone(), log: self.log.clone(), frames_read: self.frames_read.clone(), bytes_read: self.bytes_read.clone(), sim: SimGuideCamera::new(cfg), sky: self.sky.clone(), last_sky, exposure_us: 2_000_000.0, gain: 100.0, exposing_since: None, drop_flag: self.drop_flag.clone(), frames: 0, lash: self.lash.clone(), hide: self.hide.clone(), lash_left: 0.0, lash_dir: 0.0 }))
     }
 }
 
@@ -72,6 +95,12 @@ struct SimGuideCam {
     /// Dec travel still to be taken up, and the sign of the last Dec movement.
     lash_left: f64,
     lash_dir: f64,
+    /// The region the camera reads out (the whole sensor until one is set).
+    roi: Roi,
+    frames_read: Arc<AtomicU64>,
+    bytes_read: Arc<AtomicU64>,
+    blank: Arc<AtomicU64>,
+    log: Arc<std::sync::Mutex<Vec<(u32, u32, bool)>>>,
 }
 
 impl SimGuideCam {
@@ -137,7 +166,20 @@ impl skyctl_core::Camera for SimGuideCam {
         let px = self.sim.expose(self.exposure_us / 1e6);
         let mut data = Vec::with_capacity(px.len() * 2);
         for v in px { data.extend_from_slice(&v.to_le_bytes()); }
-        let mut f = Frame::new(self.sim.width() as u32, self.sim.height() as u32, PixelFormat::Mono16, data);
+        let blank = self.blank.fetch_update(Ordering::SeqCst, Ordering::SeqCst, |n| n.checked_sub(1)).is_ok();
+        if blank { for (i, c) in data.chunks_exact_mut(2).enumerate() { c.copy_from_slice(&(800u16 + (i % 3) as u16).to_le_bytes()); } }
+        let (sw, r) = (self.sim.width(), self.roi);
+        let (fw, fh) = (r.width, r.height);
+        if (fw as usize, fh as usize) != (sw, self.sim.height()) {
+            // only the region is read out, as a camera's region of interest is
+            let mut cut = Vec::with_capacity(fw as usize * fh as usize * 2);
+            for y in r.y..r.y + fh { cut.extend_from_slice(&data[(y as usize * sw + r.x as usize) * 2..(y as usize * sw + (r.x + fw) as usize) * 2]); }
+            data = cut;
+        }
+        self.log.lock().unwrap().push((fw, fh, blank));
+        self.frames_read.fetch_add(1, Ordering::SeqCst);
+        self.bytes_read.fetch_add(data.len() as u64, Ordering::SeqCst);
+        let mut f = Frame::new(fw, fh, PixelFormat::Mono16, data);
         self.frames += 1;
         f.seq = self.frames;
         f.source = SourceId::Guide;
@@ -147,4 +189,13 @@ impl skyctl_core::Camera for SimGuideCam {
     fn pixel_size_um(&self) -> Option<f64> { Some(PIXEL_UM) }
     fn sensor_size(&self) -> Option<(u32, u32)> { Some((self.sim.width() as u32, self.sim.height() as u32)) }
     fn halt_stream(&mut self) { self.exposing_since = None; }
+    fn roi(&self) -> Option<Roi> { Some(self.roi) }
+    fn roi_limits(&self) -> RoiLimits { RoiLimits { step_x: 2, step_y: 2, step_w: 4, step_h: 2, min_w: 64, min_h: 64 } }
+    fn set_roi(&mut self, roi: Roi) -> Result<()> {
+        let (w, h) = (self.sim.width() as u32, self.sim.height() as u32);
+        if roi.width == 0 || roi.height == 0 || roi.x + roi.width > w || roi.y + roi.height > h { return Err(Error::Invalid("region outside the sensor".into())); }
+        self.roi = roi;
+        self.exposing_since = None; // a region change starts the exposure again, as the SDKs do
+        Ok(())
+    }
 }

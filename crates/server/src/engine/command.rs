@@ -56,6 +56,15 @@ pub enum Command {
     /// Test hook: the primary star of the running star calibration disappears from the simulated guide camera's sky for good.
     #[cfg(test)]
     TestSimGuideHidePrimary,
+    /// Test hook: the next n frames of the simulated guide camera show an empty sky.
+    #[cfg(test)]
+    TestSimGuideBlank(u64),
+    /// Test hook: the sensor (width, height) of the simulated guide camera opened next.
+    #[cfg(test)]
+    TestSimGuideSensor(usize, usize),
+    /// Test hook: the size of every frame the simulated guide camera has handed over, and whether it was empty.
+    #[cfg(test)]
+    TestSimGuideFrames,
     /// Exposure (seconds), gain, binning and the guide optics (focal length in mm, pixel size in micrometres) of the open guide camera; any subset.
     GuideCameraSettings { exposure_s: Option<f64>, gain: Option<f64>, binning: Option<u32>, focal_mm: Option<f64>, pixel_um: Option<f64> },
     /// Test hook: the simulated guide camera drops as if unplugged.

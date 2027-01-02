@@ -89,7 +89,7 @@ function Connected({ status }: { status: Status }) {
       {g?.calibration && <CalibrationBlock status={status} />}
       <GuideCorrections status={status} c={corr} />
       <Disclosure title={t('deepsky.equipment.advanced')} summary={summary} open={advanced} onToggle={(o) => { if (o !== advanced) setChosen(o) }}>
-        <div onFocusCapture={() => setChosen(true)}><GuideSettings g={cam} mainFocal={status.optics?.effective_focal_mm ?? null} /><GuideAdvancedCorrections c={corr} /></div>
+        <div onFocusCapture={() => setChosen(true)}><GuideSettings g={cam} mainFocal={status.optics?.effective_focal_mm ?? null} /><GuideAdvancedCorrections c={corr} status={status} /></div>
       </Disclosure>
       <div className="eq-actions">
         <button type="button" data-testid="eq-assistant" onClick={openAssistant}>{t('deepsky.ga.button')}</button>

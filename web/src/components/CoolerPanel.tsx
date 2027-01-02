@@ -1,7 +1,7 @@
 import { useEffect, useId, useRef, useState } from 'react'
 import { api, Cooler } from '../api'
-import { Disclosure, ErrorLine, Snow, Switch, useAction } from './ui'
-import { t as tx } from '../i18n'
+import { Disclosure, ErrorLine, NumInput, Snow, Switch, useAction } from './ui'
+import { t as tx, parseNumber } from '../i18n'
 import { WarmupEnded, WarmupProgress, WarmupSheet } from './Warmup'
 
 type Sample = { t: number; temp: number | null; power: number | null }
@@ -86,13 +86,13 @@ export function CoolerPanel({ cooler, recording = false }: { cooler: Cooler; /**
         <div className="ctl-head">
           <label htmlFor={targetId}>{tx('coolerpanel.target_temperature')}</label>
           {/* the slider's value can be typed: the server brings a number outside the range into it and says so in the status bar */}
-          <input type="number" className="ctl-num" data-testid="cooler-target-typed" aria-label={tx('coolerpanel.target_temperature_typed', { lo, hi })} min={lo} max={hi} step={1}
+          <NumInput inputMode="text" className="ctl-num" data-testid="cooler-target-typed" aria-label={tx('coolerpanel.target_temperature_typed', { lo, hi })} min={lo} max={hi} step={1}
             disabled={!!warming} aria-describedby={warming ? 'cooler-target-why' : undefined}
             value={typed ?? String(Math.round(target))}
             onFocus={(e) => e.currentTarget.select()}
-            onChange={(e) => setTyped(e.target.value)}
-            onBlur={() => { const v = parseFloat(typed ?? ''); setTyped(null); if (Number.isFinite(v)) { setTarget(inRange(Math.round(v))); void put({ target_c: Math.round(v) }) } }}
-            onKeyDown={(e) => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur() }} />
+            onValue={setTyped}
+            onBlur={() => { const v = parseNumber(typed ?? ''); setTyped(null); if (Number.isFinite(v)) { setTarget(inRange(Math.round(v))); void put({ target_c: Math.round(v) }) } }}
+            onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur() }} />
         </div>
         <input id={targetId} type="range" min={lo} max={hi} step={1} value={target} disabled={!!warming} aria-describedby={warming ? 'cooler-target-why' : undefined} onChange={(e) => changeTarget(parseFloat(e.target.value))} />
         {warming && <p className="hint-text gate-why" id="cooler-target-why" role="note">{tx('coolerpanel.target_locked_warming')}</p>}

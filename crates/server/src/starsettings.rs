@@ -133,6 +133,8 @@ pub struct Settings {
     pub max_dec_ms: Option<f64>,
     /// The safety layer's outlier guard, not PHD2's: a frame that says the star jumped further is not acted on (absent is 10 px).
     pub max_move_px: Option<f64>,
+    /// Stage 7: read only a box around the star while guiding (PHD2's Use Subframes; off by default, as PHD2's). Only where the guide camera reports a region of interest.
+    pub subframes: bool,
     /// The side of the pier the telescope was on when the mode was chosen.
     pub dec_side: Option<Side>,
 }
@@ -142,7 +144,7 @@ impl Default for Settings {
         Settings {
             v: 2, dec_mode: "both".into(), backlash_ms: 0.0, backlash_adjust: true,
             min_move_px: PerAxis { ra: OLD_DEFAULT_MIN_MOVE_PX, dec: OLD_DEFAULT_MIN_MOVE_PX }, min_move_auto: AutoAxes { ra: true, dec: true },
-            ra: AxisChoice::ra(), dec: AxisChoice::dec(), max_ra_ms: None, max_dec_ms: None, max_move_px: None, dec_side: None,
+            ra: AxisChoice::ra(), dec: AxisChoice::dec(), max_ra_ms: None, max_dec_ms: None, max_move_px: None, subframes: false, dec_side: None,
         }
     }
 }
@@ -212,7 +214,7 @@ impl Settings {
             "min_move_auto": self.min_move_auto, "min_move_smart_px": smart_default_or_unknown(scale_arcsec_px), "scale_arcsec_px": scale_arcsec_px.filter(|s| s.is_finite() && *s > 0.0),
             "ra": self.ra.effective(), "dec": self.dec.effective(),
             "max_ra_ms": self.max_ra_ms.unwrap_or(DEFAULT_MAX_PULSE_MS), "max_dec_ms": self.max_dec_ms.unwrap_or(DEFAULT_MAX_PULSE_MS),
-            "max_move_px": self.max_move_px.unwrap_or(DEFAULT_MAX_MOVE_PX),
+            "max_move_px": self.max_move_px.unwrap_or(DEFAULT_MAX_MOVE_PX), "subframes": self.subframes,
         })
     }
 }
@@ -233,6 +235,7 @@ pub struct Patch {
     pub max_ra_ms: Option<f64>,
     pub max_dec_ms: Option<f64>,
     pub max_move_px: Option<f64>,
+    pub subframes: Option<bool>,
     pub aggression: Option<f64>,
     pub advanced: Option<PatchAdvanced>,
 }
@@ -283,7 +286,7 @@ pub fn word(mode: DecMode) -> &'static str {
 impl Patch {
     pub fn is_empty(&self) -> bool {
         self.dec_mode.is_none() && self.backlash_ms.is_none() && self.backlash_adjust.is_none() && self.min_move_px.is_none() && self.min_move_auto.is_none() && self.ra.is_none() && self.dec.is_none()
-            && self.max_ra_ms.is_none() && self.max_dec_ms.is_none() && self.max_move_px.is_none() && self.aggression.is_none() && self.advanced.is_none()
+            && self.max_ra_ms.is_none() && self.max_dec_ms.is_none() && self.max_move_px.is_none() && self.subframes.is_none() && self.aggression.is_none() && self.advanced.is_none()
     }
 
     /// The change uses the version 1 names (`aggression`, `advanced`); they are read for one release.
@@ -366,6 +369,7 @@ impl Settings {
         if let Some(v) = p.max_ra_ms { s.max_ra_ms = Some(within(v, PULSE_RANGE_MS.0, PULSE_RANGE_MS.1, "error.guide.pulse_range")?); }
         if let Some(v) = p.max_dec_ms { s.max_dec_ms = Some(within(v, PULSE_RANGE_MS.0, PULSE_RANGE_MS.1, "error.guide.pulse_range")?); }
         if let Some(v) = p.max_move_px { s.max_move_px = Some(within(v, 0.5, 20.0, "error.guide.max_move_range")?); }
+        if let Some(v) = p.subframes { s.subframes = v; }
         // PHD2's Resist Switch refuses a minimum move of 0 (and would silently use its default of 0.2)
         if s.dec.algorithm == Algo::ResistSwitch && s.min_move(scale_arcsec_px).dec <= 0.0 { return Err("error.guide.min_move_resist"); }
         Ok(s)

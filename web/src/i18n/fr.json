@@ -9697,5 +9697,13 @@
   "glossary.periodic-error.term": "Erreur périodique",
   "glossary.periodic-error.short": "L’erreur lente d’aller-retour du moteur d’AD d’une monture, qui se répète à chaque tour de sa vis sans fin (plusieurs minutes, différentes pour chaque monture) plus des harmoniques plus faibles. Le guidage en retire l’essentiel ; l’analyse du journal de guidage la montre en défaisant les corrections d’AD du guidage et en cherchant les périodes qui oscillent le plus.",
   "glossary.worm-period.term": "Période de la vis sans fin",
-  "glossary.worm-period.short": "Le temps que met la vis sans fin du moteur d’AD pour faire un tour, donc la période de l’erreur périodique principale. SkyCtl ne la connaît pas pour votre monture : lisez-la sur le pic le plus haut du périodogramme, ou marquez-la vous-même."
+  "glossary.worm-period.short": "Le temps que met la vis sans fin du moteur d’AD pour faire un tour, donc la période de l’erreur périodique principale. SkyCtl ne la connaît pas pour votre monture : lisez-la sur le pic le plus haut du périodogramme, ou marquez-la vous-même.",
+  "deepsky.corr.subframes": "Lire seulement un cadre autour de l’étoile",
+  "deepsky.corr.subframes_why": "Des images plus rapides et moins de trafic USB. L’image entière est lue au début, pour une calibration, après une étoile perdue ou un dither qui sort du cadre, et une fois par minute pour l’affichage.",
+  "deepsky.corr.subframes_no_roi": "Cette caméra de guidage n’indique aucune région d’intérêt : elle lit toujours l’image entière.",
+  "deepsky.guiding.box_chip": "Lecture d’un cadre de {px} px autour de l’étoile",
+  "deepsky.guiding.box_age": "Image entière il y a {age}",
+  "deepsky.guiding.box_lost": "Étoile perdue : lecture de l’image entière",
+  "glossary.subframes.term": "Lire seulement un cadre (subframes)",
+  "glossary.subframes.short": "La caméra de guidage ne lit qu’un petit cadre autour de l’étoile guide au lieu de l’image entière : des images plus rapides et moins de trafic USB. L’image entière est lue au début, pour une calibration, quand l’étoile est perdue, après un dither qui sort du cadre et une fois par minute pour l’image de guidage. Désactivé par défaut, comme dans PHD2 ; grisé pour une caméra qui n’indique pas de région d’intérêt."
 }

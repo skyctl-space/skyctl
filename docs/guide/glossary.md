@@ -262,6 +262,9 @@ The words the app uses, in the same wording as the **i** bubbles in the app (the
 **Read mode**
 :   A way the camera's sensor is read out, named by the maker (a QHY268 has Photographic, High Gain and Extended Full Well; a QHY294 reads 11.7 or 46.8 megapixels). It changes the noise, the full well and sometimes the frame size, and the camera starts again when you change it; darks and flats must be retaken.
 
+**Read only a box (subframes)**
+:   The guide camera reads only a small box around the guide star instead of the whole frame: faster frames and less USB traffic. The whole frame is read at the start, for a calibration, when the star is lost, after a dither that leaves the box, and once a minute for the guide picture. Off by default, as in PHD2; greyed for a camera that reports no region of interest.
+
 **Reducer**
 :   A lens that shortens the focal length for a wider field.
 

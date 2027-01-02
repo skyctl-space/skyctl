@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { Badge } from '../../../components/Badge'
 import { ErrorLine, Segmented, Switch } from '../../../components/ui'
 import { Term } from '../../../components/Term'
-import { t } from '../../../i18n'
+import { fmtNumber, t } from '../../../i18n'
 import { PanelMenu } from '../../../shell/PanelFrame'
 import { Folded, rangeText } from './Folded'
 import { Dithers } from './Dithers'
@@ -130,7 +130,7 @@ function ThisStretch({ a, unit, leftOut, setLeftOut }: { a: A; unit: Unit; leftO
       </div>
       <dl className="gx-kv">
         {sm.peak && <><dt>{t('deepsky.ga_log.peak')}</dt><dd data-testid="ga-peak">{t(unit === 'arcsec' ? 'deepsky.ga_log.peak_arcsec' : 'deepsky.ga_log.peak_px', { ra: num(Math.abs(sm.peak.ra_px)), dec: num(Math.abs(sm.peak.dec_px)) })}</dd></>}
-        <dt>{t('deepsky.ga_log.frames')}</dt><dd data-testid="ga-frames">{t('deepsky.ga_log.frames_value', { frames: new Intl.NumberFormat().format(sm.frames), lost: sm.lost })}</dd>
+        <dt>{t('deepsky.ga_log.frames')}</dt><dd data-testid="ga-frames">{t('deepsky.ga_log.frames_value', { frames: fmtNumber(sm.frames, { useGrouping: true }), lost: sm.lost })}</dd>
         <dt>{t('deepsky.ga_log.dithers')}</dt><dd data-testid="ga-dithers">{sm.dithers > 0 ? t('deepsky.ga_log.dithers_value', { count: sm.dithers }) : t('deepsky.ga_log.dithers_none')}</dd>
         {sm.snr_mean != null && <><dt>{t('deepsky.ga_log.star')}</dt><dd data-testid="ga-star">{t('deepsky.ga_log.star_value', { snr: Math.round(sm.snr_mean) })}</dd></>}
       </dl>

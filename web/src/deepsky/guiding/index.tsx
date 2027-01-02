@@ -2,7 +2,7 @@ import { Badge } from '../../components/Badge'
 import { useEffect, useId, useState } from 'react'
 import { api, GuideCameraStatus, Status, StarGuideStatus } from '../../api'
 import { InlineConfirm } from '../../components/InlineConfirm'
-import { ErrorLine, useAction } from '../../components/ui'
+import { ErrorLine, NumInput, ToneIcon, useAction } from '../../components/ui'
 import { t } from '../../i18n'
 import { formatTime } from '../../timeofday'
 import type { PanelCtx, PanelSpec } from '../../shell/types'
@@ -75,16 +75,31 @@ function Optics({ cam, mainFocal, busy, focal, pixel, setFocal, setPixel, put }:
       {cam.focal_from_setup && cam.focal_mm == null && <><p className="hint-text">{t('deepsky.devices.guide_oag_no_focal')}</p><a href="#/equipment">{t('deepsky.guiding.fix_setup')}</a></>}
       {needFocal && (
         <label>{t('deepsky.devices.guide_focal')}
-          <input type="number" inputMode="decimal" min={10} max={5000} step={1} value={focal} onChange={(e) => setFocal(e.target.value)} data-testid="ds-guide-fix-focal" />
+          <NumInput  inputMode="decimal" min={10} max={5000} step={1} value={focal} onValue={setFocal} data-testid="ds-guide-fix-focal" />
         </label>
       )}
       {needPixel && (
         <label>{t('deepsky.devices.guide_pixel')}
-          <input type="number" inputMode="decimal" min={0.5} max={30} step={0.01} value={pixel} onChange={(e) => setPixel(e.target.value)} data-testid="ds-guide-fix-pixel" />
+          <NumInput  inputMode="decimal" min={0.5} max={30} step={0.01} value={pixel} onValue={setPixel} data-testid="ds-guide-fix-pixel" />
         </label>
       )}
       {needFocal && mainFocal != null && !needPixel && <button type="button" data-testid="ds-guide-fix-same" disabled={busy} onClick={() => put({ focal_mm: Math.round(mainFocal) })}>{t('deepsky.guiding.fix_same', { focal: Math.round(mainFocal) })}</button>}
       {(needFocal || needPixel) && <button type="button" data-testid="ds-guide-fix-apply" disabled={busy || !complete} onClick={() => put(body)}>{t('deepsky.devices.guide_apply')}</button>}
+    </div>
+  )
+}
+
+/** The chips of a guide camera that reads only a box: what it reads, how old the picture is, and the lost star (M4 of the PHD2 parity mockups). */
+function BoxChips({ cam }: { cam: GuideCameraStatus }) {
+  const s = cam.subframe
+  const age = s?.full_age_s
+  const mmss = (v: number) => `${Math.floor(v / 60)}:${String(Math.floor(v % 60)).padStart(2, '0')}`
+  if (!s && cam.whole_frame_because !== 'lost') return null
+  return (
+    <div className="ds-guide-chips" data-testid="ds-guide-chips">
+      {s && <span className="lv-chip" data-testid="ds-guide-box-chip">{t('deepsky.guiding.box_chip', { px: Math.max(s.width, s.height) })}</span>}
+      {s && age != null && <span className="lv-chip" data-testid="ds-guide-box-age">{t('deepsky.guiding.box_age', { age: mmss(age) })}</span>}
+      {!s && cam.whole_frame_because === 'lost' && <span className="lv-chip" data-testid="ds-guide-box-lost"><ToneIcon tone="warn" size={12} /> {t('deepsky.guiding.box_lost')}</span>}
     </div>
   )
 }
@@ -94,8 +109,14 @@ function Picture({ status, g }: { status: Status; g: G | null | undefined }) {
   const cam = status.guide_camera!
   const marks = g?.marks ?? []
   return (
-    <div className="ds-guide-frame">
+    <div className="ds-guide-frame" data-boxed={cam.subframe ? '' : undefined}>
       <GuidePicture g={cam} />
+      {cam.subframe && (
+        <svg className="ds-guide-box" data-testid="ds-guide-box" viewBox={`0 0 ${cam.subframe.full_width} ${cam.subframe.full_height}`} preserveAspectRatio="none" aria-hidden="true">
+          <rect x={cam.subframe.x} y={cam.subframe.y} width={cam.subframe.width} height={cam.subframe.height} />
+        </svg>
+      )}
+      <BoxChips cam={cam} />
       {cam.width != null && cam.height != null && marks.length > 0 && (
         <svg className="ds-guide-marks" data-testid="ds-guide-marks" viewBox={`0 0 ${cam.width} ${cam.height}`} preserveAspectRatio="none" aria-hidden="true">
           {marks.map(([x, y], i) => <circle key={i} cx={x} cy={y} r={Math.max(6, cam.width! / 60)} />)}
@@ -189,7 +210,7 @@ function GuidingBody({ c }: { c: PanelCtx }) {
   const calibrate = <button type="button" data-testid="ds-guide-calibrate" disabled={!!calWhy || act.busy} aria-describedby={calWhy ? whyId : undefined} onClick={() => void act.run(() => api('POST', '/guide/calibrate', {}))}>{cal ? t('deepsky.guiding.calibrate_again') : t('deepsky.guiding.calibrate')}</button>
   const amountField = (
     <label>{t('deepsky.guiding.dither_amount')}
-      <input type="number" inputMode="decimal" min={1} max={60} step={1} value={amount} onChange={(e) => setAmount(e.target.value)} data-testid="ds-guide-amount" />
+      <NumInput  inputMode="decimal" min={1} max={60} step={1} value={amount} onValue={setAmount} data-testid="ds-guide-amount" />
     </label>
   )
   const ditherNow = <button type="button" data-testid="ds-guide-dither-now" disabled={!!ditherWhy || !amountOk || act.busy} aria-describedby={ditherWhy ? `${whyId}-d` : undefined} onClick={() => void act.run(() => api('POST', '/guide/dither', { arcsec: amountN }))}>{t('deepsky.guiding.dither_now')}</button>

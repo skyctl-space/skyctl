@@ -209,6 +209,8 @@ jobs:
           node web/scripts/check-html-sinks.mjs
           node web/scripts/check-time-format.mjs --self-test
           node web/scripts/check-time-format.mjs
+          node web/scripts/check-number-fields.mjs --self-test
+          node web/scripts/check-number-fields.mjs
       - name: No font size under 12 px in a stylesheet (the interface sizes, docs/project/proposal-interface-size.md)
         run: |
           node web/scripts/check-font-floor.mjs --self-test

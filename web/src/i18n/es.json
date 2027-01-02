@@ -9697,5 +9697,13 @@
   "glossary.periodic-error.term": "Error periódico",
   "glossary.periodic-error.short": "El error lento de ida y vuelta del motor de AR de una montura, que se repite con cada vuelta de su tornillo sin fin (varios minutos, distinto en cada montura) más armónicos menores. El guiado quita la mayor parte; el análisis del registro de guiado lo muestra deshaciendo las correcciones de AR del guiador y buscando los periodos que más oscilan.",
   "glossary.worm-period.term": "Periodo del tornillo sin fin",
-  "glossary.worm-period.short": "Lo que tarda el tornillo sin fin del motor de AR en dar una vuelta, y por tanto el periodo del error periódico principal. SkyCtl no lo conoce para su montura: léalo en el pico más alto del periodograma o márquelo usted."
+  "glossary.worm-period.short": "Lo que tarda el tornillo sin fin del motor de AR en dar una vuelta, y por tanto el periodo del error periódico principal. SkyCtl no lo conoce para su montura: léalo en el pico más alto del periodograma o márquelo usted.",
+  "deepsky.corr.subframes": "Leer solo un recuadro alrededor de la estrella",
+  "deepsky.corr.subframes_why": "Fotogramas más rápidos y menos tráfico USB. Se lee el fotograma entero al empezar, para una calibración, tras perder la estrella o un dither que salga del recuadro, y una vez por minuto para la imagen.",
+  "deepsky.corr.subframes_no_roi": "Esta cámara de guiado no indica una región de interés, así que siempre lee el fotograma entero.",
+  "deepsky.guiding.box_chip": "Leyendo un recuadro de {px} px alrededor de la estrella",
+  "deepsky.guiding.box_age": "Fotograma entero hace {age}",
+  "deepsky.guiding.box_lost": "Estrella perdida: leyendo el fotograma entero",
+  "glossary.subframes.term": "Leer solo un recuadro (subframes)",
+  "glossary.subframes.short": "La cámara de guiado lee solo un pequeño recuadro alrededor de la estrella guía en vez del fotograma entero: fotogramas más rápidos y menos tráfico USB. El fotograma entero se lee al empezar, para una calibración, cuando se pierde la estrella, tras un dither que salga del recuadro y una vez por minuto para la imagen de guiado. Desactivado por defecto, como en PHD2; en gris para una cámara que no indica región de interés."
 }

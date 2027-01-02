@@ -169,6 +169,8 @@ lane_docs() (
   node web/scripts/check-html-sinks.mjs
   node web/scripts/check-time-format.mjs --self-test
   node web/scripts/check-time-format.mjs
+  node web/scripts/check-number-fields.mjs --self-test
+  node web/scripts/check-number-fields.mjs
   node web/scripts/check-theme-contrast.mjs
   node --test scripts/test-location-hop.mjs
   scripts/rename-to-skyctl.sh --check

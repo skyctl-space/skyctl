@@ -1,0 +1,52 @@
+// Screenshots of the guide camera's box (PHD2 parity 7.2): node e2e/stage7-shots.mjs <outdir> (a simulator server on E2E_URL, started with SKYCTL_HOSTNAME=skybox)
+import { requireNeutralHost } from './neutral-host.mjs'
+import { chromium } from '@playwright/test'
+const base = process.env.E2E_URL ?? 'http://127.0.0.1:18731'
+await requireNeutralHost(base)
+const out = process.argv[2] ?? '.'
+const api = async (m, p, b) => { const r = await fetch(base + '/api' + p, { method: m, headers: { 'content-type': 'application/json' }, body: b ? JSON.stringify(b) : undefined }); return r.headers.get('content-type')?.includes('json') ? r.json().catch(() => null) : null }
+const until = async (f, ms = 240000) => { const t = Date.now(); while (Date.now() - t < ms) { if (await f()) return; await new Promise((r) => setTimeout(r, 500)) } throw new Error('timeout') }
+await api('PUT', '/box', { setup: { step: 'done' } })
+await api('PUT', '/ui', { key: 'ui.tour_seen', value: true })
+await api('PUT', '/box', { mode: 'deepsky' })
+await api('POST', '/mount/connect', { driver: 'simulator' })
+const list = await api('GET', '/guide-camera/list')
+const sim = list.find((d) => d.driver === 'simulator-guide')
+await api('POST', '/guide-camera/connect', { driver: sim.driver, id: sim.id })
+await api('PUT', '/guide-camera/settings', { focal_mm: 240, pixel_um: 3.75, exposure_s: 0.5 })
+await api('POST', '/mount/tracking', { enabled: true })
+await api('PUT', '/guide/settings', { subframes: true })
+if (!(await api('GET', '/status')).guide?.calibrated) await api('POST', '/guide/calibrate')
+await until(async () => (await api('GET', '/status')).guide?.calibrated)
+await api('POST', '/guide/start')
+await until(async () => (await api('GET', '/status')).guide_camera?.subframe)
+const browser = await chromium.launch()
+for (const theme of ['night', 'red']) {
+  await api('PUT', '/ui', { key: 'ui.theme', value: theme })
+  const ctx = await browser.newContext({ viewport: { width: 1180, height: 820 } })
+  const page = await ctx.newPage()
+  await page.addInitScript(() => localStorage.setItem('rf-ui-size', 'gloves'))
+  const sfx = theme === 'red' ? '-red' : ''
+  await page.goto(base + '/#/monitor')
+  await page.getByTestId('ds-guide-more').locator('> summary').click()
+  await page.getByTestId('ds-guide-box').waitFor()
+  await page.getByTestId('ds-guide-box').scrollIntoViewIfNeeded()
+  await page.mouse.wheel(0, 400)
+  await page.waitForTimeout(800)
+  await page.screenshot({ path: `${out}/04-subframes-1${sfx}.png` })
+  await page.goto(base + '/#/equipment')
+  await page.getByTestId('eq-co-guide_camera').click()
+  const fold = page.locator('[data-device="guide_camera"] .disc')
+  await page.waitForTimeout(1500)
+  if ((await fold.getAttribute('open')) === null) await fold.locator('> summary').click()
+  await page.getByTestId('eq-sub-why').scrollIntoViewIfNeeded()
+  await page.waitForTimeout(300)
+  await page.screenshot({ path: `${out}/04-subframes-2${sfx}.png` })
+  await ctx.close()
+}
+await api('POST', '/guide/stop')
+await api('PUT', '/guide/settings', { subframes: false })
+await api('POST', '/guide-camera/disconnect')
+await api('PUT', '/ui', { key: 'ui.theme', value: 'night' })
+await api('PUT', '/box', { mode: 'solar' })
+await browser.close()

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { api, Status } from '../api'
-import { ErrorLine } from './ui'
+import { ErrorLine, NumInput } from './ui'
 import { Modal } from './Modal'
 import { rich, t as tx } from '../i18n'
 import { formatTime, serverTime } from '../timeofday'
@@ -621,7 +621,7 @@ export function FileManagerScreen({ status, onClose }: { status: Status | null; 
               )}
               {topGroup.length >= 2 && (
                 <div className="fm-bestbar">
-                  <label>{tx('filemanager.stack_the_best')}{' '}<input type="number" inputMode="numeric" min={2} max={topGroup.length} value={n} onChange={(e) => setBestN(Number(e.target.value) || 2)} aria-label={tx('filemanager.how_many_of_the_best')} />{' '}{tx('filemanager.of_length', { length: topGroup.length })}</label>
+                  <label>{tx('filemanager.stack_the_best')}{' '}<NumInput inputMode="numeric" min={2} max={topGroup.length} value={n} onValue={(v) => setBestN(Math.trunc(Number(v)) || 2)} aria-label={tx('filemanager.how_many_of_the_best')} />{' '}{tx('filemanager.of_length', { length: topGroup.length })}</label>
                   <button type="button" className="primary" disabled={busy || job != null} title={busy ? tx('filemanager.not_while_recording_or_writing') : tx('filemanager.the_stacker_ranks_the_frames')} onClick={() => startJob('combine')}>{job?.kind === 'combine' ? tx('filemanager.stacking') : tx('filemanager.stack_the_best_number', { number: n })}</button>
                   {scored.length > topGroup.length && <div className="hint-text">{tx('filemanager.only_bursts_taken_with_the', { length: topGroup.length, seeing: settingsWords(scored[0].seeing!) })}</div>}
                 </div>

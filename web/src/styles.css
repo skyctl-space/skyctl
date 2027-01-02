@@ -1527,7 +1527,7 @@ fieldset.locked:disabled { opacity: .55; }
 .fm-bscore { font-variant-numeric: tabular-nums; }
 .fm-bsub { grid-column: 2 / -1; font-size: max(12px, .8rem); line-height: 1.35; }
 .fm-bestbar { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; margin-top: .4rem; }
-.fm-bestbar input[type='number'] { width: 4.2rem; min-height: var(--field); text-align: center; }
+.fm-bestbar input[inputmode] { width: 4.2rem; min-height: var(--field); text-align: center; }
 .fm-bestbar .hint-text { flex-basis: 100%; margin: 0; }
 .fm-cellq { position: absolute; top: .25rem; right: .25rem; padding: 0 .4rem; border-radius: 999px; font-size: max(12px, .72rem); font-weight: 700; line-height: 1.3rem; color: #f2ece8; background: rgba(0, 0, 0, .75); font-variant-numeric: tabular-nums; }
 .fm-cellq.dark, .fm-cellq.dim, .fm-cellq.soft, .fm-cellq.noisy, .fm-cellq.patchy { color: #000; background: var(--warn); }

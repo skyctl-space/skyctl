@@ -162,11 +162,12 @@ function AxisBox({ axis, a, disabled, offWhy, save }: { axis: 'ra' | 'dec'; a: G
 }
 
 /** The rarer corrections, inside the Inspector's Advanced fold: one box per axis, the longest pulses and the largest move. */
-export function GuideAdvancedCorrections({ c }: { c: Corrections }) {
+export function GuideAdvancedCorrections({ c, status }: { c: Corrections; status: Status }) {
   const { doc, save } = c
   if (!doc) return null
   const locked = !doc.can_save
   const cut = doc.link_cap_ms < Math.max(doc.max_ra_ms, doc.max_dec_ms)
+  const roi = status.guide_camera?.roi_supported === true
   return (
     <div className="eq-corr">
       <AxisBox axis="ra" a={doc.ra} disabled={locked} offWhy={false} save={save} />
@@ -178,6 +179,8 @@ export function GuideAdvancedCorrections({ c }: { c: Corrections }) {
       <p className="hint-text" id="eq-pulse-why">{cut ? t('deepsky.corr.pulse_why_cut', { cap: doc.link_cap_ms }) : t('deepsky.corr.pulse_why')}</p>
       <Num label={t('deepsky.corr.max_move')} value={doc.max_move_px} min={0.5} max={20} step={0.5} disabled={locked} describedBy="eq-move-why" testid="eq-max-move" save={(v) => save({ max_move_px: v })} />
       <p className="hint-text" id="eq-move-why">{t('deepsky.corr.max_move_why')}</p>
+      <Switch checked={doc.subframes} onChange={(v) => save({ subframes: v })} label={t('deepsky.corr.subframes')} disabled={locked || !roi} describedBy="eq-sub-why" />
+      <p className="hint-text" id="eq-sub-why" data-testid="eq-sub-why" data-why={roi ? undefined : ''}>{roi ? t('deepsky.corr.subframes_why') : t('deepsky.corr.subframes_no_roi')}</p>
     </div>
   )
 }

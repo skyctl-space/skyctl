@@ -19,7 +19,7 @@
   <sub>One cycle of a prominence recording, straight from a SkyCtl session in H-alpha (colour added for display): the disc lane (left) and the long-exposure lane with the coronagraph mask (right).</sub>
 </p>
 
-**SkyCtl is a small observatory computer for the Sun, the Moon and the planets.** It lives next to the telescope, on a Raspberry Pi or an x86 mini PC or laptop (there are apps for Windows and Apple silicon Macs too), and you run it from the browser on your phone: find the target, centre it, hold it there, record, and look at the result, without a keyboard or a laptop at the scope. It began as a solar tool and the Sun is still the best-supported target.
+**SkyCtl is a small observatory computer for the Sun, the Moon and the planets (and, as a Beta, the deep sky).** It lives next to the telescope, on a Raspberry Pi or an x86 mini PC or laptop (there are apps for Windows and Apple silicon Macs too), and you run it from the browser on your phone: find the target, centre it, hold it there, record, and look at the result, without a keyboard or a laptop at the scope. It began as a solar tool and the Sun is still the best-supported target.
 
 > **SkyCtl was called RustFlare up to version 0.24.** It is the same program under a new name, and the new name is why the repository, the package and the commands changed (`skyctl`, `skyctl-diag`, ...). Settings, calibration and recordings are kept. Since 0.27 the old package name, commands and `RUSTFLARE_*` settings are no longer accepted: a computer still on 0.24 or older installs SkyCtl 0.26 first, see [Moving from RustFlare](docs/guide/updating.md#coming-from-rustflare-024-or-older). It is not the earlier Tauri prototype of the same name that the `skyctl-space` organization once had (a different code base under another licence). <!-- rustflare-legacy -->
 
@@ -66,7 +66,7 @@ Real pictures from real sessions, none of them simulated: the app on a tablet an
 - You want **raw recordings** you can process in the stacker of your choice, and a way to **keep the target centred** while you record.
 - You are comfortable installing a package on a small Linux computer, or following the guide to do so. No programming is needed to use it.
 
-It is not for deep-sky imaging (plate solving is there to check where the telescope points, but there is no star guiding and no deep-sky framing or stacking): see [how it differs](#how-it-differs-from-other-projects).
+Deep-sky imaging is there too, as a **Beta**: targets, framing, a night plan, a star guider, plate solving and a live stack, all tested on the simulators only and not yet through a full real night ([the guide](docs/guide/deep-sky.md)). Solar and planetary stays the default and the best-supported use: see [how it differs](#how-it-differs-from-other-projects).
 
 ## Why it exists
 
@@ -113,7 +113,7 @@ The complete list is in [What it does](docs/guide/features.md).
 
 | | |
 |---|---|
-| **Deep-sky suites** (KStars/Ekos with INDI, N.I.N.A., ASIAIR and similar) | Excellent for long-exposure imaging, plate solving and star guiding. SkyCtl is not trying to be one: it has plate solving (astrometry.net, to check where the telescope points and the scale of your optics) but no star guider and no deep-sky workflow, and does the solar, lunar and planetary side instead. |
+| **Deep-sky suites** (KStars/Ekos with INDI, N.I.N.A., ASIAIR and similar) | Excellent for long-exposure imaging, plate solving and star guiding. SkyCtl began on the other side and is not yet their equal: it has plate solving (astrometry.net), a star guider and a deep-sky workflow (targets, framing, a night plan, a live stack) as a **Beta** tested on the simulators only, and its home is the solar, lunar and planetary side. |
 | **Desktop capture programs** (FireCapture, SharpCap) | Mature, rich capture tools on a PC at the telescope. SkyCtl runs headless on a small computer, adds mount control and disc tracking, and is controlled from a phone. It does not replace their processing features. |
 | **Stackers and processors** (AutoStakkert, Siril, PIPP) | SkyCtl records files these tools open, and includes its own stacker for a quick result at the telescope. For your best final image, use whichever stacker you prefer on the raw recordings. |
 | **Vidoxide** | SkyCtl borrows ideas and code from it ([NOTICE.md](NOTICE.md)); SkyCtl is a headless server with a web interface, mount control, disc tracking and a stacker. |

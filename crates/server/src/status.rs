@@ -724,6 +724,25 @@ pub struct GuideCameraStatus {
     /// Stars found in the last frame, when something counts them (the star guider, a later slice).
     pub stars: Option<u32>,
     pub stalled_s: Option<f64>,
+    /// The camera reports a region of interest, so *Use subframes* can work (stage 7 of the PHD2 parity plan).
+    pub roi_supported: bool,
+    /// While the guider reads only a box: the box and how long ago the whole frame was last read.
+    pub subframe: Option<SubframeStatus>,
+    /// While boxes are on and the whole frame is read: why (`start`, `lost`, `picture`, `lock_moved`); absent otherwise.
+    pub whole_frame_because: Option<&'static str>,
+}
+
+/// The box the guide camera reads around the star, in frame pixels (binned), and the whole frame it lies in.
+#[derive(Clone, Serialize, schemars::JsonSchema)]
+pub struct SubframeStatus {
+    pub x: u32,
+    pub y: u32,
+    pub width: u32,
+    pub height: u32,
+    pub full_width: u32,
+    pub full_height: u32,
+    /// Seconds since the last whole frame (the picture of the Guiding card is that frame).
+    pub full_age_s: Option<f64>,
 }
 
 #[derive(Clone, Serialize, schemars::JsonSchema)]

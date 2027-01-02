@@ -1,10 +1,10 @@
 import { useEffect, useState } from 'react'
 import { api, Status } from '../api'
 import { useCard } from '../pictureCard'
-import { ErrorLine, Switch, useAction } from './ui'
+import { ErrorLine, NumInput, Switch, useAction } from './ui'
 import { PictureCard } from './PictureCard'
 import { InlineConfirm } from './InlineConfirm'
-import { t as tx } from '../i18n'
+import { t as tx, fmtNumber } from '../i18n'
 
 const STEPS = [-90, -10, -1, 1, 10, 90] as const
 
@@ -93,7 +93,7 @@ export function RotatorBody({ status, ask }: { status: Status; ask?: boolean }) 
       </div>
       <form className="rot-go" onSubmit={(e) => { e.preventDefault(); if (Number.isFinite(toNum)) turn({ sky: norm(toNum) }) }}>
         <label htmlFor="rot-to">{tx('rotatorcard.angle_degrees')}</label>
-        <input id="rot-to" type="number" inputMode="decimal" step="0.1" min={0} max={360} value={to} placeholder={r.sky_pa_deg.toFixed(1)} onChange={(e) => setTo(e.target.value)} />
+        <NumInput id="rot-to" inputMode="decimal" step={0.1} min={0} max={360} value={to} placeholder={fmtNumber(r.sky_pa_deg, { minimumFractionDigits: 1, maximumFractionDigits: 1 })} onValue={setTo} />
         <button type="submit" className="primary" disabled={!!off || !Number.isFinite(toNum)}>{tx('rotatorcard.go_to_angle')}</button>
         <button type="button" className="danger" disabled={!r.moving} onClick={() => run(() => api('POST', '/rotator/halt'))}>{tx('rotatorcard.halt')}</button>
       </form>
@@ -110,7 +110,7 @@ export function RotatorBody({ status, ask }: { status: Status; ask?: boolean }) 
           <p className="hint-text">{tx('rotatorcard.tell_the_app_which_sky')}</p>
           <label htmlFor="rot-sync">{tx('rotatorcard.sky_angle_now_degrees')}</label>
           <div className="btnrow tight">
-            <input id="rot-sync" type="number" inputMode="decimal" step="0.1" min={0} max={360} value={sync} onChange={(e) => setSync(e.target.value)} />
+            <NumInput id="rot-sync" inputMode="decimal" step={0.1} min={0} max={360} value={sync} onValue={setSync} />
             <button type="submit" disabled={r.moving || !Number.isFinite(parseFloat(sync))}>{tx('rotatorcard.set_sky_angle_2')}</button>
           </div>
         </form>
