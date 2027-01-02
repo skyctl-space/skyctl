@@ -47,11 +47,11 @@ const NIGHT = {
 }
 
 /** A made-up scatter: 600 frames of a seeded generator, RA wider than Dec, and what the server would say about them (ellipse, histograms, bell). */
-function scatterAnswer() {
+function scatterAnswer(include: boolean) {
   let seed = 7
   const rnd = () => { seed = (seed * 1664525 + 1013904223) % 4294967296; return seed / 4294967296 }
   const gauss = () => Math.sqrt(-2 * Math.log(rnd() + 1e-12)) * Math.cos(2 * Math.PI * rnd())
-  const pts: [number, number][] = Array.from({ length: 600 }, () => [+(0.2 * gauss()).toFixed(3), +(0.17 * gauss()).toFixed(3)])
+  const pts: [number, number][] = Array.from({ length: 600 }, () => [+((include ? 0.32 : 0.2) * gauss()).toFixed(3), +((include ? 0.27 : 0.17) * gauss()).toFixed(3)])
   const rms = (i: 0 | 1) => Math.sqrt(pts.reduce((a, p) => a + p[i] * p[i], 0) / pts.length)
   const limit = 4 * Math.max(rms(0), rms(1)), bin = (2 * limit) / 31
   const hist = (i: 0 | 1) => {
@@ -60,12 +60,13 @@ function scatterAnswer() {
     const sd = rms(i), cdf = (x: number) => 0.5 * (1 + Math.tanh(0.79788 * (x / sd) * (1 + 0.044715 * (x / sd) ** 2)))
     return { counts, gauss: counts.map((_, k) => +(pts.length * (cdf(-limit + (k + 1) * bin) - cdf(-limit + k * bin))).toFixed(2)), rms_px: +sd.toFixed(3), mean_px: 0, outside: 0 }
   }
-  return { points: pts, frames: 600, decimated: false, method: 'every_nth', ellipse: { major_px: +rms(0).toFixed(3), minor_px: +rms(1).toFixed(3), angle_deg: 5, elongation: +(rms(0) / rms(1)).toFixed(3) }, limit_px: +limit.toFixed(3), bin_px: +bin.toFixed(6), ra: hist(0), dec: hist(1) }
+  const summaryRms = { total: +Math.hypot(rms(0), rms(1)).toFixed(3), ra: +rms(0).toFixed(3), dec: +rms(1).toFixed(3) }
+  return { summaryRms, points: pts, frames: 600, decimated: false, method: 'every_nth', ellipse: { major_px: +rms(0).toFixed(3), minor_px: +rms(1).toFixed(3), angle_deg: 5, elongation: +(rms(0) / rms(1)).toFixed(3) }, limit_px: +limit.toFixed(3), bin_px: +bin.toFixed(6), ra: hist(0), dec: hist(1) }
 }
 /** Twelve dithers every 17 minutes, each settling in 9 to 16 s; the seventh took 70 s of a 60 s rule and gave up. */
 const DITHER_ROWS = Array.from({ length: 12 }, (_, i) => {
   const bad = i === 6, settle = bad ? 60 : 9 + (i % 5) * 2, rule = { tolerance_px: 1.5, settle_s: 10, timeout_s: 60 }
-  const curve = Array.from({ length: Math.round(settle / 2) + 1 }, (_, k) => [2 * k, +(bad ? Math.max(1.6, 8.3 - k * 0.22) : 8.3 * Math.exp(-k / 2.2)).toFixed(2)])
+  const curve = Array.from({ length: Math.round(settle / 2) + 1 }, (_, k) => [2 * k, +(bad ? 2.2 + 6 * Math.exp(-k / 5) + 0.4 * Math.sin(k * 1.7) : 8.3 * Math.exp(-k / 2.2)).toFixed(2)])
   return { t_ms: G1.start + (10 + i * 17) * MIN, frame: 100 + i, dx_px: 6, dy_px: 5.7, amount_px: 8.3, outcome: bad ? 'gave_up' : 'settled', settle_s: settle, frames_to_settle: settle / 2, peak_px: 8.3, rule, met_rule: bad ? null : true, curve }
 })
 const ditherAnswer = (lo: number, hi: number) => {
@@ -116,11 +117,12 @@ async function guideLogs(page: Page, opts: { noDithers?: boolean } = {}) {
     const rms = { total: +(0.62 * k).toFixed(2), ra: +(0.41 * k).toFixed(2), dec: +(0.47 * k).toFixed(2) }
     const px = (x: typeof rms) => ({ total: x.total / 2, ra: x.ra / 2, dec: x.dec / 2 })
     const view = u.searchParams.get('view') ?? 'time'
+    const sc = view === 'scatter' ? scatterAnswer(include) : null
     return r.fulfill({ json: {
       file: FILE, view, settling: include ? 'include' : 'exclude', stretches: STRETCHES, selection: { stretch: id, from_ms: lo, to_ms: hi }, pixel_scale_arcsec: 2,
-      summary: { frames: s.open ? 1800 + live * 15 : Math.round((hi - lo) / 2000), measured: 0, lost: 20, dithers: nDith, settling_frames: include ? 0 : nDith * 30, duration_s: (hi - lo) / 1000, rms_px: px(rms), rms_arcsec: rms, peak: { total_px: 1.1, ra_px: 0.95, dec_px: 1.1, t_ms: lo }, snr_mean: 38 },
+      summary: { frames: s.open ? 1800 + live * 15 : Math.round((hi - lo) / 2000), measured: 0, lost: 20, dithers: nDith, settling_frames: include ? 0 : nDith * 30, duration_s: (hi - lo) / 1000, rms_px: sc ? sc.summaryRms : px(rms), rms_arcsec: sc ? { total: +(sc.summaryRms.total * 2).toFixed(3), ra: +(sc.summaryRms.ra * 2).toFixed(3), dec: +(sc.summaryRms.dec * 2).toFixed(3) } : rms, peak: { total_px: 1.1, ra_px: 0.95, dec_px: 1.1, t_ms: lo }, snr_mean: 38 },
       ...(view === 'time' ? { series: { unit: 'px', decimation: { method: 'min_max_per_column', columns: n, frames: Math.round((hi - lo) / 2000), decimated: true }, columns } } : {}),
-      ...(view === 'scatter' ? { scatter: scatterAnswer() } : {}), ...(view === 'dithers' ? { dithers: opts.noDithers ? ditherAnswer(0, -1) : ditherAnswer(lo, hi) } : {}),
+      ...(sc ? { scatter: { ...sc, summaryRms: undefined } } : {}), ...(view === 'dithers' ? { dithers: opts.noDithers ? ditherAnswer(0, -1) : ditherAnswer(lo, hi) } : {}),
       events, events_truncated: false,
     } })
   })
@@ -290,15 +292,32 @@ test('Scatter and Dithers: the view tabs, the ellipse and the histograms, every 
   await expect(g.getByTestId('ga-hist-dec')).toContainText('Dec · RMS')
   await expect(g.getByTestId('ga-sc-note')).toContainText('settling left out, 20 lost frames not drawn')
   // This stretch stays the same, and the switches apply: pixels change the histogram titles and the ring labels, counting the settling changes the note
-  await expect(g.getByTestId('ga-rms-total')).toHaveText('0.62″')
+  // every number of the page is of the same selection: the histograms' RMS are the RA and Dec of This stretch, in the unit shown
+  const same = async (unit: string) => {
+    const line = (await g.getByTestId('ga-rms-line').textContent())!
+    const [ra, dec] = [/RA (\d+\.\d+)/.exec(line)![1], /Dec (\d+\.\d+)/.exec(line)![1]]
+    await expect(g.getByTestId('ga-hist-ra')).toContainText(`RA · RMS ${ra}${unit}`)
+    await expect(g.getByTestId('ga-hist-dec')).toContainText(`Dec · RMS ${dec}${unit}`)
+  }
+  await same('″')
   await g.getByRole('radio', { name: 'px', exact: true }).click()
-  await expect(g.getByTestId('ga-hist-ra')).toContainText(/RMS \d\.\d\d px/)
-  await expect(g.getByTestId('ga-rms-total')).toHaveText('0.31 px')
+  await expect(g.getByTestId('ga-rms-total')).toContainText(' px')
+  await same(' px')
   await g.getByRole('radio', { name: '″', exact: true }).click()
-  await g.getByRole('switch', { name: 'Leave out settling' }).uncheck()
+  await expect(g.getByTestId('ga-rms-total')).toContainText('″')
+  // the switch, the caption and the note agree: counted, with the switch off
+  const leave = g.getByRole('switch', { name: 'Leave out settling' })
+  await leave.uncheck()
   await expect(g.getByTestId('ga-sc-note')).toContainText('settling counted')
+  await expect(g.getByTestId('ga-settle-note')).toContainText('Settling counted')
+  await expect(leave).not.toBeChecked()
+  await same('″')
   expect(log.asked.some((q) => q.includes('view=scatter') && q.includes('settling=include'))).toBe(true)
-  await g.getByRole('switch', { name: 'Leave out settling' }).check()
+  await leave.check()
+  await expect(g.getByTestId('ga-sc-note')).toContainText('settling left out')
+  await expect(g.getByTestId('ga-settle-note')).toContainText('frames of settling left out')
+  await expect(leave).toBeChecked()
+  await same('″')
   expect((await overflowing(page)).filter((o) => !o.clippedBy)).toEqual([])
   await shots(page, 'scatter-1', async () => { await openStretch(page, 'g1'); await g.getByRole('radio', { name: 'Scatter' }).click(); await expect(g.getByTestId('ga-scatter')).toBeVisible() })
   // Dithers: 11 of 12 settled within the rule, the curve of each, the odd one marked, Show picks one
@@ -312,7 +331,7 @@ test('Scatter and Dithers: the view tabs, the ellipse and the histograms, every 
   await expect(g.getByTestId('ga-drow')).toHaveCount(12)
   await expect(g.locator('[data-testid="ga-drow"][data-outcome="gave_up"]')).toContainText('gave up at 60 s')
   await expect(g.getByTestId('ga-dnote')).toContainText('does not change this view')
-  await expect(g.getByTestId('ga-rms-total')).toHaveText('0.62″')
+  await expect(g.getByTestId('ga-rms-total')).toContainText('″')
   await g.getByTestId('ga-dshow').nth(6).click()
   await expect(g.locator('[data-testid="ga-drow"][aria-selected="true"]')).toHaveCount(1)
   await expect(g.locator('.gx-curve.picked')).toHaveCount(1)

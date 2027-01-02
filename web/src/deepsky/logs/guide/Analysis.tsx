@@ -27,7 +27,8 @@ export function GuideAnalysis({ sel, setSel, nightStretches, title, onBack }: {
   useEffect(() => { setZoom(sel.zoom ?? null); setPicked(null); setDither(null) }, [key, sel.zoom])
   const { data: got, err } = useAnalysis({ ...sel, from: zoom?.[0] ?? null, to: zoom?.[1] ?? null, settling: leftOut ? 'exclude' : 'include', view })
   const a: A | null = got && got.file === sel.file && got.selection.stretch === sel.id && got.view === view ? got : null
-  const stale: A | null = got && got.file === sel.file && got.selection.stretch === sel.id ? got : null
+  // while another view is being read, This stretch keeps the last answer of the same stretch and the same settling choice (never one made with the other choice)
+  const stale: A | null = got && got.file === sel.file && got.selection.stretch === sel.id && got.settling === (leftOut ? 'exclude' : 'include') ? got : null
   const s = a?.stretches.find((x) => x.id === sel.id) ?? nightStretches.find((x) => x.file === sel.file && x.id === sel.id)?.s ?? null
   const scale = a?.pixel_scale_arcsec ?? s?.pixel_scale_arcsec ?? null
   const unit = unitOf(want, scale)

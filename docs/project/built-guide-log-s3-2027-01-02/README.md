@@ -45,7 +45,8 @@ The night is made up by the test (600 frames, twelve dithers every 17 minutes, t
 14. **A dither that gave up says "gave up at 60 s" only**, not "settled at 70 s": the guider's log has no later settle for it; the server does not guess one. A dither logged as settled whose frames do not hold the rule, and a dither with no end in the log, have their own wording and shape (▲, ●).
 15. **Show** draws that dither's curve in the accent and selects its row; it does not jump anywhere (the mockup's *Show* links are not specified beyond that).
 16. **The curves' axes are round**: seconds to the timeout or the longest settle, distance to a round number over the largest peak, in the unit chosen (the mockup's is 80 s and 8 px). Curves that ended well before the timeout simply stop; a settled curve is thin and blue, a bad one thick and warn (dashed in the red theme).
-17. **Time is said "1 min 0", "3 min 19"** like the mockup's "3 min 40"; a stretch's total as "3 h 36".
+17. **Time is said as the rest of the app says it** (`durationText`: "60 s", "3 min"; a whole stretch as "3 h 36"); the mockup's "3 min 40" keeps no seconds here.
+18. **Every curve is the server's own samples, one point per guide frame** after the dither (at most 150 per dither, evenly thinned). A dither that gave up is a real, noisy curve that stays above the tolerance; it is a straight line only when the log has two frames for it (the test's made-up night has a frame every 2 s). There is no interpolation between frames.
 
 ## Decisions taken overnight, for the owner's review
 
@@ -54,3 +55,8 @@ The night is made up by the test (600 frames, twelve dithers every 17 minutes, t
 - The histograms' bell has the axis's own RMS about zero, not about the mean, so a bias shows as a shifted histogram against a centred bell.
 - The views are one route with `view=`, not three routes; `series` is left out of the answers of the other views (the folded timeline and This stretch need only `summary` and `events`, which all views carry).
 - The zoom applies to all three views; its buttons (*Zoom in*) exist on Over time only, *Whole stretch* on every view while zoomed.
+
+## Consistency of the numbers (fixed after review)
+
+- **Every number of the Scatter page is of one selection.** The histograms' RMS, the ellipse's axes and *This stretch* are the same frames with the same settling choice: the server makes the histograms and the summary from the same counted frames, and `every_number_of_the_scatter_is_the_summary_of_the_same_selection` (`guideanalysis.rs`) checks, with settling left out and counted, that each axis's histogram RMS equals the summary's RA and Dec, that the ellipse's axes hold the summary's total, and that the frame counts agree. The test's made-up answers now derive the summary from the scatter's own points, and the browser test reads the histogram titles against *This stretch* in both units and with both settling choices.
+- **The first screenshots were wrong because of the screen, not the numbers**: while another view's answer was being read, *This stretch* kept the last answer of the stretch even when it had been read with the other settling choice, so the switch, the caption and the note could disagree. It now keeps a previous answer only when it was read with the same settling choice, and the browser test asserts the switch, the scatter's caption and the settling note together in both states.

@@ -9736,8 +9736,6 @@
   "deepsky.ga_log.dt_tol_px": "settled: within {tol} px for {settle} s",
   "deepsky.ga_log.dt_leg_ok": "settled",
   "deepsky.ga_log.dt_leg_bad": "gave up or did not hold the rule",
-  "deepsky.ga_log.dt_secs": "{value} s",
-  "deepsky.ga_log.dt_minsec": "{min} min {sec}",
   "deepsky.ga_log.dt_big": "{ok} of {count}",
   "deepsky.ga_log.dt_big_tail": "settled within {value} s",
   "deepsky.ga_log.dt_settle_time": "Settle time: median {median}, longest {longest}",

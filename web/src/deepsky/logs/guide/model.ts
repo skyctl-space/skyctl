@@ -180,11 +180,6 @@ export function ditherAxes(list: DitherRow[], timeout: number | null): { tMax: n
   const peak = Math.max(0, ...list.map((d) => d.peak_px ?? 0))
   return { tMax: Math.ceil(want / step) * step, yMax: niceLimit(peak) }
 }
-/** Seconds as the table says them: "9 s", "1 min 10", "3 min 40". */
-export function minSec(s: number): { min: number; sec: number } {
-  const r = Math.round(s)
-  return { min: Math.floor(r / 60), sec: r % 60 }
-}
 
 /** Did this dither settle, and (when a rule was logged) hold it? A dither with no end in the log is not counted as settled. */
 export const ditherOk = (r: DitherRow): boolean => r.outcome === 'settled' && r.met_rule !== false

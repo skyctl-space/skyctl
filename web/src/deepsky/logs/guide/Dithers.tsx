@@ -1,10 +1,12 @@
 import { Term } from '../../../components/Term'
 import { t } from '../../../i18n'
 import { timeOf } from '../Story'
-import { ditherAxes, ditherOk, minSec, toUnit, type Analysis, type DitherRow, type Unit } from './model'
+import { durationText } from '../../../calline'
+import { ditherAxes, ditherOk, toUnit, type Analysis, type DitherRow, type Unit } from './model'
 
 const W = 1000, H = 200
-const secs = (s: number): string => { const m = minSec(s); if (m.min >= 60) return t('deepsky.ga_log.duration', { hours: Math.floor(m.min / 60), minutes: m.min % 60 }); return m.min > 0 ? t('deepsky.ga_log.dt_minsec', { min: m.min, sec: m.sec }) : t('deepsky.ga_log.dt_secs', { value: m.sec }) }
+/** Seconds the way the rest of the app says them: "60 s", "3 min", and hours for a whole stretch. */
+const secs = (s: number): string => (s >= 3600 ? t('deepsky.ga_log.duration', { hours: Math.floor(s / 3600), minutes: Math.floor((s % 3600) / 60) }) : durationText(s))
 
 /** Every dither of the range: its settle as a curve against the rule, and a table with the verdict of each (visual mockup 05-dithers). */
 export function Dithers({ a, unit, picked, pick }: { a: Analysis; unit: Unit; picked: number | null; pick: (t_ms: number | null) => void }) {

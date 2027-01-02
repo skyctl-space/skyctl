@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { ditherAxes, ditherOk, ellipsePoints, guidingIn, histShape, linePath, minSec, niceLimit, pickStretch, plotLimit, ringRadii, scatterLimit, segmentStarts, settlingRuns, timeTicks, toUnit, unitOf, type Column, type DitherRow, type GLog, type GStretch } from '../src/deepsky/logs/guide/model'
+import { ditherAxes, ditherOk, ellipsePoints, guidingIn, histShape, linePath, niceLimit, pickStretch, plotLimit, ringRadii, scatterLimit, segmentStarts, settlingRuns, timeTicks, toUnit, unitOf, type Column, type DitherRow, type GLog, type GStretch } from '../src/deepsky/logs/guide/model'
 
 const st = (id: string, start: number, end: number | null, more: Partial<GStretch> = {}): GStretch => ({
   id, kind: 'guiding', start_utc: '', start_ms: start, end_utc: null, end_ms: end, open: end === null, frames: 10, lost: 0, dithers: 0, pier: null, pixel_scale_arcsec: 2,
@@ -129,10 +129,5 @@ describe('the dithers', () => {
     expect(ditherAxes([row({ settle_s: 70, curve: [[1, 5], [70, 0.2]] })], 60)).toEqual({ tMax: 80, yMax: 5 })
     expect(ditherAxes([], null)).toEqual({ tMax: 5, yMax: 1 })
     expect(ditherAxes([row({ peak_px: 8.3 })], 10).yMax).toBe(10)
-  })
-  it('seconds are said as minutes and seconds', () => {
-    expect(minSec(9)).toEqual({ min: 0, sec: 9 })
-    expect(minSec(220)).toEqual({ min: 3, sec: 40 })
-    expect(minSec(59.6)).toEqual({ min: 1, sec: 0 })
   })
 })

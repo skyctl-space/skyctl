@@ -1265,6 +1265,29 @@ mod tests {
         assert!(sc.points.contains(&[8.0, 6.0]), "the peak is kept");
     }
 
+    #[test]
+    fn every_number_of_the_scatter_is_the_summary_of_the_same_selection() {
+        // a made-up stretch with settling in it, read with the settling left out and counted
+        let mut w = writer();
+        begins(&mut w, "2027-01-01 21:00:00", 2.0);
+        for n in 1..=40u32 { frame(&mut w, n, 0.3 * ((n % 5) as f64 - 2.0), 0.2 * ((n % 3) as f64 - 1.0)); }
+        w.event(&LogEvent::SettleStart);
+        w.event(&LogEvent::Dither { dx: 3.0, dy: 4.0, lock_x: 1.0, lock_y: 1.0 });
+        for n in 41..=50u32 { frame(&mut w, n, 3.0 - 0.3 * (n - 41) as f64, 2.0); }
+        w.event(&LogEvent::SettleEnd { settled: true });
+        for n in 51..=90u32 { frame(&mut w, n, 0.25 * ((n % 4) as f64 - 1.5), 0.15 * ((n % 6) as f64 - 2.5)); }
+        let text = w.take();
+        for exclude in [true, false] {
+            let a = analyse(&text, &Query { exclude_settling: exclude, ..q() }, View::Scatter);
+            let (sm, sc) = (a.summary.rms_px.unwrap(), a.scatter.unwrap());
+            let (ra, dec) = (sc.ra.unwrap(), sc.dec.unwrap());
+            assert!((ra.rms_px - sm.ra).abs() < 1.5e-3 && (dec.rms_px - sm.dec).abs() < 1.5e-3, "exclude={exclude}: histograms {} {} against the summary {sm:?}", ra.rms_px, dec.rms_px);
+            let e = sc.ellipse.unwrap();
+            assert!(((e.major_px.powi(2) + e.minor_px.powi(2)).sqrt() - sm.total).abs() < 2e-3, "the ellipse's axes hold the same total RMS");
+            assert_eq!(sc.frames, a.summary.measured, "the same frames");
+        }
+    }
+
     // ---- dithers -----------------------------------------------------------------------------------------------------------------
 
     /// Three dithers 1 s per frame, rule 1.5 px for 2 s, timeout 5 s: the first settles in 3 s and holds, the second gives up at 5 s, the third never ends.

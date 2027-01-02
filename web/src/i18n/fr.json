@@ -9543,8 +9543,6 @@
   "deepsky.ga_log.dt_tol_px": "stabilisé : à moins de {tol} px pendant {settle} s",
   "deepsky.ga_log.dt_leg_ok": "stabilisé",
   "deepsky.ga_log.dt_leg_bad": "abandon ou règle non tenue",
-  "deepsky.ga_log.dt_secs": "{value} s",
-  "deepsky.ga_log.dt_minsec": "{min} min {sec}",
   "deepsky.ga_log.dt_big": "{ok} sur {count}",
   "deepsky.ga_log.dt_big_tail": "stabilisés en {value} s",
   "deepsky.ga_log.dt_settle_time": "Temps de stabilisation : médiane {median}, le plus long {longest}",
