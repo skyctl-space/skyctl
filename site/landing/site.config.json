@@ -17,6 +17,6 @@
   },
   "apps": {
     "testflightUrl": "",
-    "androidReleasesUrl": "https://github.com/skyctl-space/skyctl-android/releases/latest"
+    "androidReleasesUrl": "https://github.com/skyctl-space/skyctl-android/releases"
   }
 }
