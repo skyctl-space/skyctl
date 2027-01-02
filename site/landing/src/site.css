@@ -356,6 +356,10 @@ figure.round.small svg{display:block;width:100%;height:auto;border-radius:50%}
 
 /* ---- the contact form ---- */
 .cw{max-width:46rem}
+/* a page of text (/privacy/): space between paragraphs and lists, body colour throughout */
+.policy p,.policy ul{margin-top:14px;max-width:42em}
+.policy>.w>h2+p{color:inherit}
+.policy li+li{margin-top:8px}
 .cform{margin-top:22px;display:grid;gap:20px}
 .fld label{display:block;font-weight:600;margin-bottom:6px}
 .fld .opt{font-weight:400;color:var(--mu)}
