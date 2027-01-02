@@ -30,7 +30,7 @@ test.afterEach(async ({ page }, info) => {
   if (info.project.name.includes('phone')) return
   await page.request.post('/api/guide/assistant/stop')
   await page.request.post('/api/guide/stop')
-  await page.request.put('/api/guide/settings', { data: { dec_mode: 'both', backlash_ms: 0, backlash_adjust: true, min_move_auto: { ra: true, dec: true }, ra: { algorithm: 'hysteresis', aggression: 0.7, hysteresis: 0.1 }, dec: { algorithm: 'resist_switch', aggression: 1, fast_switch: true }, max_ra_ms: 2500, max_dec_ms: 2500, max_move_px: 10 } })
+  await page.request.put('/api/guide/settings', { data: { dec_mode: 'both', backlash_ms: 0, backlash_adjust: true, min_move_auto: { ra: true, dec: true }, ra: { algorithm: 'hysteresis', aggression: 0.7, hysteresis: 0.1 }, dec: { algorithm: 'resist_switch', aggression: 1, fast_switch: true }, max_ra_ms: 2500, max_dec_ms: 2500, max_move_px: 10, subframes: false } })
   await page.request.post('/api/mount/stop')
   await page.request.post('/api/guide-camera/disconnect')
   await page.request.post('/api/notices/ack')
@@ -53,6 +53,23 @@ test('the corrections are set in the guide camera Inspector, and a one-way mode 
   await box.getByTestId('eq-min-ra').fill('0.3')
   await box.getByTestId('eq-min-ra').press('Enter')
   await expect.poll(async () => (await settings(page)).min_move_px.ra).toBe(0.3)
+})
+
+test('Read only a box around the star is a switch under Advanced, on the simulated camera (which reports a region of interest), and the setting is kept', async ({ page }) => {
+  await connect(page)
+  await page.goto('/#/equipment')
+  await page.getByTestId('eq-co-guide_camera').click()
+  await openAdvanced(page.locator('[data-device="guide_camera"]'))
+  const flip = () => sw.click({ force: true })
+  const sw = page.getByRole('switch', { name: 'Read only a box around the star' })
+  await expect(sw).toBeEnabled()
+  await expect(sw).not.toBeChecked()
+  await expect(page.getByTestId('eq-sub-why')).toContainText('The whole frame is read at the start')
+  expect((await status(page)).guide_camera.roi_supported).toBe(true)
+  await flip()
+  await expect.poll(async () => (await settings(page)).subframes).toBe(true)
+  await flip()
+  await expect.poll(async () => (await settings(page)).subframes).toBe(false)
 })
 
 test('the min move is Auto and follows the scale until a number is typed, and Back to Auto undoes it', async ({ page }) => {
