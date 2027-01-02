@@ -487,6 +487,12 @@ plan:
   hotspot comes with a home network, the hotspot does not take the radio at boot**: it gets the helper's own rule *When no known Wi-Fi is found*
   (`StartRule::NoKnown`, the rescue): the home network is joined first, and the hotspot starts (for 30 minutes, repeating) only if nothing is
   connected 90 seconds after the start. Without a home network it starts at every boot (mode *Hotspot*, rule *Boot*).
+  **First start (2027-01-02):** the seed is adopted BEFORE the start unit waits (it used to wait on the configuration as it was before the seed,
+  which had no hotspot and so no rescue rule, and the rescue hotspot took the radio at the 9th second, before the home network was tried). The
+  helper now asks NetworkManager for the home network every few seconds for up to 60 seconds (`nmcli -w 15 connection up`), and records why it
+  did not come up in `state.json` (`client_join.reason`: `password`, `not_found`, `no_dhcp`, `never_tried`, `other`; no name, no password). The
+  answer of `GET /api/wifi` carries it as `client_join` while the network is still not joined, and Settings > Wi-Fi says it in one calm line; a
+  new change, a join, or a restart clears it.
 - **Joining another network replaces the profile**: the trial records the old client profile (`remove`), it stays on disk during the trial (the way
   back restores nothing because nothing changed) and is deleted when the change is **kept**; a failed join, *Go back* or the timer leave it as it
   was. The hotspot's profile is never touched, and profiles SkyCtl did not make (for example one added by hand over SSH) are left alone.

@@ -48,12 +48,15 @@ pub fn place_distance_deg(lat1: f64, lon1: f64, lat2: f64, lon2: f64) -> f64 {
     (2.0 * h.sqrt().min(1.0).asin()).to_degrees()
 }
 
-/// "3 min 12 s", "45 s", "2 h 5 min": a time difference in words.
+/// "3 min 12 s", "45 s", "2 h 5 min", then "about 199 days" and "about 27 years": a time difference in words.
 fn words(secs: f64) -> String {
     let s = secs.abs().round() as i64;
     match s {
         0..=59 => format!("{s} s"),
         60..=3599 => if s % 60 == 0 { format!("{} min", s / 60) } else { format!("{} min {} s", s / 60, s % 60) },
+        // a box with no clock battery can be years off: "236730 h 21 min" says nothing, "about 27 years" does
+        172_800..=63_071_999 => format!("about {} day{}", (s as f64 / 86400.0).round() as i64, if (s as f64 / 86400.0).round() as i64 == 1 { "" } else { "s" }),
+        63_072_000.. => format!("about {} years", (s as f64 / 31_557_600.0).round() as i64),
         _ => if s % 3600 / 60 == 0 { format!("{} h", s / 3600) } else { format!("{} h {} min", s / 3600, s % 3600 / 60) },
     }
 }
@@ -105,6 +108,14 @@ mod tests {
 
     fn mount(lat: f64, lon: f64, unix: i64) -> MountSiteTime {
         MountSiteTime { latitude_deg: Some(lat), longitude_east_deg: Some(lon), unix_secs: Some(unix), utc_offset_minutes: Some(-360) }
+    }
+
+    #[test]
+    fn a_huge_difference_is_said_in_days_or_years() {
+        assert_eq!(words(17_173_326.0), "about 199 days");
+        assert_eq!(words(-236_730.0 * 3600.0 - 1260.0), "about 27 years");
+        assert_eq!(words(2.0 * 86400.0), "about 2 days");
+        assert_eq!(words(47.0 * 3600.0), "47 h");
     }
 
     #[test]

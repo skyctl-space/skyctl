@@ -626,6 +626,7 @@ fn rescue_hotspot_comes_up_ninety_seconds_after_boot_when_nothing_is_connected()
     x.fake.reboot();
     x.run_bare("boot").unwrap();
     x.fake.w.borrow_mut().ethernet = false;
+    x.fake.w.borrow_mut().join_error = Some("Error: Connection activation failed: (53) The Wi-Fi network could not be found.".into()); // out of range
     let r = x.run_bare("start").unwrap();
     assert_eq!(r["rescue"], true);
     assert!(x.fake.mono.get() >= 90_000, "it waited for the 90 seconds");
@@ -869,6 +870,7 @@ fn dual_mode_with_the_network_out_of_range_serves_the_hotspot_on_the_radio() {
     x.fake.reboot();
     x.run_bare("boot").unwrap();
     x.fake.w.borrow_mut().ethernet = false; // nothing at all: the home network is out of range
+    x.fake.w.borrow_mut().join_error = Some("Error: Connection activation failed: (53) The Wi-Fi network could not be found.".into()); // out of range
     let r = x.run_bare("start").unwrap();
     assert_eq!((r["started"].clone(), r["rescue"].clone()), (json!(true), json!(true)));
     let run = load_state(&x.paths()).hotspot.unwrap();
@@ -1618,6 +1620,7 @@ fn with_a_home_network_the_installers_hotspot_is_the_rescue_and_never_takes_the_
     x.fake.reboot();
     x.run_bare("boot").unwrap();
     x.fake.w.borrow_mut().ethernet = false;
+    x.fake.w.borrow_mut().join_error = Some("Error: Connection activation failed: (53) The Wi-Fi network could not be found.".into()); // out of range
     let r = x.run_bare("start").unwrap();
     assert_eq!(r["rescue"], true);
     assert!(x.fake.mono.get() >= 90_000, "it waited for the home network first");
@@ -1732,4 +1735,84 @@ fn what_the_installer_gave_is_only_a_seed_and_settings_take_over_for_good() {
         assert!(the_hotspot(&x).contains("ssid=") && !the_hotspot(&x).contains(BASE_PSK));
     }
     assert!(!x.everything_but_keyfiles().contains(HOME_BASE_PSK) && !x.everything_but_keyfiles().contains("other-net-secret-55"));
+}
+
+// ---- the first boot: the home network is tried BEFORE the rescue hotspot may take the radio (found on a real box, 2027-01-02) ------------
+
+/// A fresh card: the installer's home network and hotspot, the box has just booted (8 seconds), no Ethernet.
+fn first_boot(name: &str) -> T {
+    let x = t(name);
+    hand_over(&x, true);
+    base_profile(&x);
+    base_home(&x, 1, "HomeOne", HOME_BASE_PSK);
+    x.fake.mono.set(8_000);
+    x
+}
+
+#[test]
+fn on_the_first_boot_the_home_network_is_joined_and_the_hotspot_never_takes_the_radio() {
+    let x = first_boot("first-join");
+    let r = x.run_bare("start").unwrap();
+    assert_eq!(r["started"], false, "a joined network leaves the radio alone");
+    assert!(load_state(&x.paths()).hotspot.is_none());
+    let home = skyctl_wifi_helper::keyfile::client_profile_name("HomeOne");
+    assert!(x.fake.called(&format!("nmcli -w 15 connection up id {home}")), "the adopted network was asked for");
+    assert!(!x.fake.called(&format!("nmcli connection up id {}", skyctl_wifi_helper::keyfile::HOTSPOT_PROFILE)), "no hotspot");
+    assert!(load_state(&x.paths()).client_join.is_none());
+    assert!(x.run_bare("status").unwrap()["client_join"].is_null());
+    assert!(x.fake.mono.get() < 60_000, "a join that works is not held up by the rescue's 90 seconds");
+}
+
+#[test]
+fn on_the_first_boot_a_home_network_that_fails_is_tried_for_a_while_then_the_rescue_starts_and_says_why() {
+    for (err, reason) in [
+        ("Error: Connection activation failed: (7) Secrets were required, but not provided.", "password"),
+        ("Error: Connection activation failed: (53) The Wi-Fi network could not be found.", "not_found"),
+        ("Error: Connection activation failed: (5) IP configuration could not be reserved (no available address, timeout, etc.).", "no_dhcp"),
+        ("Error: something nobody has seen", "other"),
+    ] {
+        let x = first_boot(&format!("first-fail-{reason}"));
+        x.fake.w.borrow_mut().join_error = Some(err.into());
+        let r = x.run_bare("start").unwrap();
+        assert_eq!((r["started"].clone(), r["rescue"].clone()), (json!(true), json!(true)), "{reason}: the hotspot comes up as the rescue");
+        assert!(x.fake.mono.get() >= 90_000, "{reason}: the home network had until the 90th second");
+        let home = skyctl_wifi_helper::keyfile::client_profile_name("HomeOne");
+        let tries = x.fake.calls().iter().filter(|c| c.starts_with(&format!("nmcli -w 15 connection up id {home}"))).count();
+        assert!(tries >= 3, "{reason}: tried again, not once ({tries})");
+        // and the page can say why: the reason, no name, no password
+        let st = x.run_bare("status").unwrap();
+        assert_eq!(st["client_join"]["reason"], reason);
+        assert_eq!(st["config"]["client"]["ssid"], "HomeOne");
+        assert!(!x.everything_but_keyfiles().contains(HOME_BASE_PSK));
+    }
+}
+
+#[test]
+fn the_reason_goes_when_the_network_is_joined_or_the_person_changes_it_or_the_box_restarts() {
+    let x = first_boot("first-fail-clears");
+    x.fake.w.borrow_mut().join_error = Some("Error: Connection activation failed: (7) Secrets were required, but not provided.".into());
+    x.run_bare("start").unwrap();
+    assert_eq!(x.run_bare("status").unwrap()["client_join"]["reason"], "password");
+    // the person fixes the password in Settings (the hotspot keeps the radio in the meantime)
+    x.fake.w.borrow_mut().join_error = None;
+    let plan = json!({"mode": "client", "network": {"ssid": "HomeOne", "password": "fixed-password-77"}});
+    x.run("apply", json!({"id": "f1", "plan": plan})).unwrap();
+    assert!(x.run_bare("status").unwrap()["client_join"].is_null(), "a new attempt is not the old news");
+    // a restart forgets a reason of the boot before
+    let y = first_boot("first-fail-reboot");
+    y.fake.w.borrow_mut().join_error = Some("Error: (53) The Wi-Fi network could not be found.".into());
+    y.run_bare("start").unwrap();
+    y.fake.reboot();
+    y.run_bare("boot").unwrap();
+    assert!(y.run_bare("status").unwrap()["client_join"].is_null());
+}
+
+#[test]
+fn the_seed_is_adopted_before_the_rescue_reads_its_start_rule() {
+    // the bug itself: the waiting read the config BEFORE the seed was adopted (no hotspot yet, so no rescue rule, so no waiting at all)
+    let x = first_boot("first-order");
+    x.fake.w.borrow_mut().join_error = Some("Error: (53) The Wi-Fi network could not be found.".into());
+    let r = x.run_bare("start").unwrap();
+    assert_eq!(r["rescue"], true);
+    assert!(x.fake.mono.get() >= 90_000, "the hotspot did not start at the 8th second");
 }

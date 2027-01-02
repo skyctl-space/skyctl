@@ -30,6 +30,8 @@ export interface WifiInfo {
   hotspot?: WifiHotspotRun | null
   hotspot_waiting?: import('../../api').HotspotWaiting | null
   last?: { kind: string; by: string } | null
+  /** Why the box did not join its network at this start (the helper's words), while it still is not joined. */
+  client_join?: { reason: 'password' | 'not_found' | 'no_dhcp' | 'never_tried' | 'other' } | null
 }
 export interface ScanNet { ssid: string; signal: number; security: string; channel: number; freq: string }
 /**
