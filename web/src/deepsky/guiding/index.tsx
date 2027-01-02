@@ -2,7 +2,7 @@ import { Badge } from '../../components/Badge'
 import { useEffect, useId, useState } from 'react'
 import { api, GuideCameraStatus, Status, StarGuideStatus } from '../../api'
 import { InlineConfirm } from '../../components/InlineConfirm'
-import { ErrorLine, NumInput, useAction } from '../../components/ui'
+import { ErrorLine, NumInput, ToneIcon, useAction } from '../../components/ui'
 import { t } from '../../i18n'
 import { formatTime } from '../../timeofday'
 import type { PanelCtx, PanelSpec } from '../../shell/types'
@@ -89,13 +89,34 @@ function Optics({ cam, mainFocal, busy, focal, pixel, setFocal, setPixel, put }:
   )
 }
 
+/** The chips of a guide camera that reads only a box: what it reads, how old the picture is, and the lost star (M4 of the PHD2 parity mockups). */
+function BoxChips({ cam }: { cam: GuideCameraStatus }) {
+  const s = cam.subframe
+  const age = s?.full_age_s
+  const mmss = (v: number) => `${Math.floor(v / 60)}:${String(Math.floor(v % 60)).padStart(2, '0')}`
+  if (!s && cam.whole_frame_because !== 'lost') return null
+  return (
+    <div className="ds-guide-chips" data-testid="ds-guide-chips">
+      {s && <span className="lv-chip" data-testid="ds-guide-box-chip">{t('deepsky.guiding.box_chip', { px: Math.max(s.width, s.height) })}</span>}
+      {s && age != null && <span className="lv-chip" data-testid="ds-guide-box-age">{t('deepsky.guiding.box_age', { age: mmss(age) })}</span>}
+      {!s && cam.whole_frame_because === 'lost' && <span className="lv-chip" data-testid="ds-guide-box-lost"><ToneIcon tone="warn" size={12} /> {t('deepsky.guiding.box_lost')}</span>}
+    </div>
+  )
+}
+
 /** The marked stars over the picture: the marks are in the guide picture's own pixels, so the overlay takes the picture's box and its size as the view box. */
 function Picture({ status, g }: { status: Status; g: G | null | undefined }) {
   const cam = status.guide_camera!
   const marks = g?.marks ?? []
   return (
-    <div className="ds-guide-frame">
+    <div className="ds-guide-frame" data-boxed={cam.subframe ? '' : undefined}>
       <GuidePicture g={cam} />
+      {cam.subframe && (
+        <svg className="ds-guide-box" data-testid="ds-guide-box" viewBox={`0 0 ${cam.subframe.full_width} ${cam.subframe.full_height}`} preserveAspectRatio="none" aria-hidden="true">
+          <rect x={cam.subframe.x} y={cam.subframe.y} width={cam.subframe.width} height={cam.subframe.height} />
+        </svg>
+      )}
+      <BoxChips cam={cam} />
       {cam.width != null && cam.height != null && marks.length > 0 && (
         <svg className="ds-guide-marks" data-testid="ds-guide-marks" viewBox={`0 0 ${cam.width} ${cam.height}`} preserveAspectRatio="none" aria-hidden="true">
           {marks.map(([x, y], i) => <circle key={i} cx={x} cy={y} r={Math.max(6, cam.width! / 60)} />)}

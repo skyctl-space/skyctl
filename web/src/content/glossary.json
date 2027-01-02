@@ -543,5 +543,10 @@
     "id": "settle-rule",
     "term": "Settle rule",
     "short": "When the guider calls a dither settled: the star stays within a tolerance (pixels) for a number of seconds, and if that does not happen within the timeout the run goes on anyway. The rule is in the plan (Night > All night > Advanced) and the guide log keeps the one in force."
+  },
+  {
+    "id": "subframes",
+    "term": "Read only a box (subframes)",
+    "short": "The guide camera reads only a small box around the guide star instead of the whole frame: faster frames and less USB traffic. The whole frame is read at the start, for a calibration, when the star is lost, after a dither that leaves the box, and once a minute for the guide picture. Off by default, as in PHD2; greyed for a camera that reports no region of interest."
   }
 ]
