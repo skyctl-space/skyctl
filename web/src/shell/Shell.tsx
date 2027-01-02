@@ -66,7 +66,15 @@ export function Shell(p: ShellProps) {
   const { status, connected, ctx, route, ws } = p
   const phone = ctx.size === 'phone'
   const portrait = phone && ctx.orientation === 'portrait'
-  const [dest, setDest] = useState<Destination>('glance')
+  // Scopes is the phone's form of `#fleet`, so the address and the tab go together: a reload there (adding a scope needs one) comes back to it
+  const fleet = route.at === 'fleet'
+  const [dest, setDest] = useState<Destination>(fleet ? 'scopes' : 'glance')
+  useEffect(() => { setDest((d) => (fleet ? 'scopes' : d === 'scopes' ? 'glance' : d)) }, [fleet])
+  const pick = (d: Destination) => {
+    setDest(d)
+    if (d === 'scopes') goTo('#fleet')
+    else if (fleet) goTo(`#/${ws}`)
+  }
   const mapLinks = useMapLinks()
   useEffect(() => { if (mapLinks > 0) setDest('glance') }, [mapLinks])
   // the "?": help for the panel the person was working in (a sheet), never a jump away from the work
@@ -115,7 +123,7 @@ export function Shell(p: ShellProps) {
   const nav = portrait ? null : (
     <nav className="rail" data-slot="rail" aria-label={t('shell.workspaces')} data-scrolls="">
       {phone
-        ? destinations.map((d) => navItem(d, t(`shell.dest_${d}`), dest === d, () => setDest(d)))
+        ? destinations.map((d) => navItem(d, t(`shell.dest_${d}`), dest === d, () => pick(d)))
         : WORKSPACES.map((w) => navItem(w, t(`shell.ws_${w}`), route.at === 'workspace' && ws === w, () => goTo(`#/${w}`)))}
     </nav>
   )
@@ -132,7 +140,7 @@ export function Shell(p: ShellProps) {
       {p.statusBar}
       {portrait && (
         <nav className="bottombar" data-slot="bottombar" aria-label={t('shell.workspaces')}>
-          {destinations.map((d) => navItem(d, t(`shell.dest_${d}`), dest === d, () => setDest(d)))}
+          {destinations.map((d) => navItem(d, t(`shell.dest_${d}`), dest === d, () => pick(d)))}
         </nav>
       )}
       {helpAt && <PanelHelp place={place} topic={helpAt.topic} onTopic={(id) => setHelpAt({ topic: id })} onClose={() => setHelpAt(null)} onGeneral={() => { setHelpAt(null); p.onSettings('help') }} />}

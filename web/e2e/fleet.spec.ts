@@ -252,6 +252,31 @@ test('a phone has a Scopes tab, by need', async ({ browser }) => {
   await context.close()
 })
 
+// Adding a scope reloads the page once: on a phone it came back at Glance, without the sheet.
+test('on a phone the sheet of Add a scope is still there after the reload', async ({ browser }) => {
+  const context = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, locale: 'en-US' })
+  const page = await context.newPage()
+  await page.goto(A)
+  await page.getByTestId('ds-nav-scopes').click()
+  await page.getByTestId('fleet-add-open').click()
+  const sheet = page.getByTestId('fleet-add')
+  await sheet.getByLabel('Address').fill(B.replace('http://', ''))
+  await sheet.getByRole('button', { name: 'Next' }).click()
+  await expect(sheet.getByText('dome-nuc at')).toBeVisible()
+  await expect(page.getByTestId('ds-nav-scopes')).toHaveAttribute('aria-current', 'page')
+  await sheet.getByRole('button', { name: 'Cancel' }).click()
+  // another tab leaves the address of the scopes too, and a reload stays away from them
+  await page.getByTestId('ds-nav-live').click()
+  await expect(page).not.toHaveURL(/#fleet/)
+  await page.reload()
+  await expect(page.getByTestId('phone-glance')).toBeVisible()
+  // All scopes in the switcher leads to the tab
+  await page.getByTestId('fleet-switcher').click()
+  await page.getByRole('button', { name: /All scopes/ }).click()
+  await expect(page.getByTestId('fleet-screen')).toBeVisible()
+  await context.close()
+})
+
 // The owner's decision of 2026-12-31: no flag, and the word Beta wherever the fleet is offered.
 test('the fleet is labelled Beta where it is offered', async ({ page, browser }) => {
   await page.goto(`${A}/#fleet`)
