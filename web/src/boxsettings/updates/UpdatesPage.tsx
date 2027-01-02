@@ -6,6 +6,7 @@ import { manualUrl } from '../../shell/helpTopics'
 import type { Ctx } from '../registry'
 import { useStatus } from '../../api'
 import { dismissInstall, postCheck, postGoBack, postInstall, putPin, putSettings, putVersion, type InstallInfo, type UpdatesInfo, type UpdateVersion } from './api'
+import { noteText as markNote } from './notesText'
 import { refreshUpdates, rememberUpdates, useUpdates, useUpdatesLost } from './store'
 
 const NOTE_MAX = 500
@@ -160,8 +161,8 @@ export function UpdatesPage({ c }: { c: Ctx }) {
                 )}
                 {(shown.in_short || shown.before) && (
                   <div className="upd-notes" data-testid="updates-release-notes">
-                    {shown.in_short && <><div className="upd-h">{t('updates.in_short')}</div><p className="upd-text">{shown.in_short}</p></>}
-                    {shown.before && <><div className="upd-h warn">{t('updates.before')}</div><p className="upd-text">{shown.before}</p></>}
+                    {shown.in_short && <><div className="upd-h">{t('updates.in_short')}</div><p className="upd-text">{markNote(shown.in_short)}</p></>}
+                    {shown.before && <><div className="upd-h warn">{t('updates.before')}</div><p className="upd-text">{markNote(shown.before)}</p></>}
                   </div>
                 )}
                 <label className="upd-h" htmlFor="updates-note">{t('updates.your_note')}</label>
@@ -219,8 +220,8 @@ function StateBox({ info, busy, onLook, onInstall }: { info: UpdatesInfo; busy: 
       {text && <p>{text}</p>}
       {!info.local_build && info.state === 'available' && c.latest_notes && (c.latest_notes.in_short || c.latest_notes.before) && (
         <div className="upd-notes" data-testid="updates-latest-notes">
-          {c.latest_notes.in_short && <><div className="upd-h">{t('updates.in_short')}</div><p className="upd-text">{c.latest_notes.in_short}</p></>}
-          {c.latest_notes.before && <><div className="upd-h warn">{t('updates.before')}</div><p className="upd-text">{c.latest_notes.before}</p></>}
+          {c.latest_notes.in_short && <><div className="upd-h">{t('updates.in_short')}</div><p className="upd-text">{markNote(c.latest_notes.in_short)}</p></>}
+          {c.latest_notes.before && <><div className="upd-h warn">{t('updates.before')}</div><p className="upd-text">{markNote(c.latest_notes.before)}</p></>}
         </div>
       )}
       {!info.local_build && info.state === 'available' && info.can_install && c.latest && (

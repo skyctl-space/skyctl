@@ -156,6 +156,14 @@ Passed at once: *Unit tests in another time zone* (five parts, `TZ=Pacific/Auckl
 * `flip-focus.sh`: the flip's autofocus span is what the focuser learned (100 steps on the simulator) since 2026-12-27, so a start 150 steps off was past its edge and the autofocus kept the position; the script asks for a span of 300 now.
 * `autoflip-moon.sh` (issue #1424): it places the site so that the Moon crosses the meridian in 0.6 minutes from the real clock and at the time of the run the Moon ended at -1 minute; it is listed as KNOWN in `scripts/sim/nightly.sh` (it runs, is printed, does not fail the run) until the scenario can fix its own sky.
 
+## PHD2's guide logs (stage 1.3 of the PHD2 parity plan)
+
+`crates/tracking/tests/phd2/logs/` holds PHD2's own 11 guide logs (gzipped, BSD-3-Clause, `LICENSE.phd2` beside them) and one `.expect.toml` per log. `phd2::log::import` reads them; `cargo test -p skyctl-tracking --test phd2_replay` replays each axis open loop through the guider's laws (one named test per fixture) and checks the expectations, today the baseline of the legacy guider per axis (the report of every run is written to `target/tmp/phd2-replay/`). A deliberate re-record: `PHD2_REPLAY_SCAFFOLD=<dir> cargo test ...` writes `<name>.expect.toml.new` files to review. The importer's fuzz corpus (`tests/phd2_log_fuzz.rs`) runs a smoke in the fast gate and thousands of mutations weekly (`phd2-log-fuzz.yml`).
+
+## Notes on testing the star guider (research, not built)
+
+Three dated notes describe how to prove the star guider behaves like PHD2 and how to test it from logs: [PHD2 port research](phd2-port-research-2026-12-14.md) (golden vectors from PHD2's own code, boundary vectors, replays of real guide logs), [round 2](phd2-port-research-2-2026-12-14.md) (calibration, pulse pipeline, flip, settle, the other algorithms) and [the guide log and test framework design](guide-log-and-test-framework-design-2026-12-14.md) (a log plus a file of expectations is a test). Each starts with what has been built since. The unguided deep-sky gap list of 2026-12-17 is [here](deep-sky-unguided-gaps-2026-12-17.md).
+
 ## Cost: where the time goes
 
 * **The browser suite is the critical path.** A full run is the app build (about 4.5 min) plus the slowest browser shard (17.5 to 24.5 min); the shards are unbalanced by 7 minutes. About 74 runner-minutes in all: phone 27, desktop 24, deep sky desktop 15, everything else under 6.

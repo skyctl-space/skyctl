@@ -30,6 +30,8 @@ export interface OpticalSetup {
   drawing_size?: { length_mm: number | null; diameter_mm: number | null } | null
   /** the person's own drawing (ADR 0091), as the server cleaned it */
   drawing?: Spec | null
+  /** where the main camera's centre is from the guide camera frame's centre, arcminutes (issue #1334), with the pier side it was measured on */
+  guide_offset?: { east_arcmin: number; north_arcmin: number; side?: 'east' | 'west'; measured_unix?: number } | null
 }
 interface SetupList { active: string | null; modified: boolean; setups: OpticalSetup[] }
 interface Snapshot { profile: string; focal_length_mm: number | null; effective_focal_mm: number | null; scale_arcsec_per_px: number | null; expected_radius_px: number | null; binning: number }
@@ -192,6 +194,8 @@ function SetupForm({ status, list, editing, onDone, onCancel, dirtyRef, held, wi
   const [aperture, setAperture] = useState((editing ? editing.aperture_mm : activeSetup?.aperture_mm)?.toString() ?? '')
   const [profile, setProfile] = useState<string>(editing ? editing.profile ?? '' : profileOf(status))
   const [notes, setNotes] = useState(editing?.notes ?? '')
+  const [goEast, setGoEast] = useState(editing?.guide_offset?.east_arcmin?.toString() ?? '')
+  const [goNorth, setGoNorth] = useState(editing?.guide_offset?.north_arcmin?.toString() ?? '')
   // New: store the flat and dark in use (on). Edit: keep the stored ones, or replace them with those in use.
   const [useCurrent, setUseCurrent] = useState(!editing)
   const [tried, setTried] = useState(false)
@@ -202,7 +206,7 @@ function SetupForm({ status, list, editing, onDone, onCancel, dirtyRef, held, wi
     length: editing?.drawing_size?.length_mm?.toString() ?? '', diameter: editing?.drawing_size?.diameter_mm?.toString() ?? '', mode: 'picture',
     guiding: isGuiding(editing?.guiding) ? editing!.guiding as DrawingChoice['guiding'] : isGuiding(own?.guiding?.kind) ? own!.guiding!.kind as DrawingChoice['guiding'] : 'guide_scope',
   }))
-  const mark = JSON.stringify([name, focal, mult, pixel, bin, aperture, profile, notes, useCurrent, drawing.chosen && drawing.type !== 'own' && drawing.type, drawing.length, drawing.diameter, drawing.guiding])
+  const mark = JSON.stringify([name, focal, mult, pixel, bin, aperture, profile, notes, useCurrent, drawing.chosen && drawing.type !== 'own' && drawing.type, drawing.length, drawing.diameter, drawing.guiding, goEast, goNorth])
   const first = useRef(mark)
   dirtyRef.current = mark !== first.current
   useEffect(() => () => { dirtyRef.current = false }, [dirtyRef])
@@ -223,11 +227,16 @@ function SetupForm({ status, list, editing, onDone, onCancel, dirtyRef, held, wi
     pixel: px != null && (!Number.isFinite(px) || px < 0.5 || px > 50) ? t('opticalsetups.the_pixel_size_is_0') : null,
     aperture: ap != null && (!Number.isFinite(ap) || ap < 5 || ap > 5000) ? t('opticalsetups.the_aperture_is_5_to') : null,
     notes: notes.trim().length > 500 ? t('opticalsetups.notes_are_at_most_500') : null,
+    guide_offset: (() => {
+      const e = num(goEast), n = num(goNorth)
+      if (e == null && n == null) return null
+      return e == null || n == null || !Number.isFinite(e) || !Number.isFinite(n) || Math.abs(e) > 300 || Math.abs(n) > 300 ? t('opticalsetups.guide_offset_range') : null
+    })(),
     tube_length: withDrawing && sizeError(drawing.length, 60, 3000) ? t('drawingform.size_range', { min: 60, max: 3000 }) : null,
     tube_diameter: withDrawing && sizeError(drawing.diameter, 10, 600) ? t('drawingform.size_range', { min: 10, max: 600 }) : null,
   }
   // an error shows when it is certain (the field has something in it) or once Save was pressed
-  const touched: Record<string, boolean> = { name: nm !== '', focal: focal.trim() !== '', mult: true, pixel: pixel.trim() !== '', aperture: aperture.trim() !== '', notes: true }
+  const touched: Record<string, boolean> = { name: nm !== '', focal: focal.trim() !== '', mult: true, pixel: pixel.trim() !== '', aperture: aperture.trim() !== '', notes: true, guide_offset: goEast.trim() !== '' || goNorth.trim() !== '' }
   const shown = (k: string) => (tried || touched[k] ? errors[k] : null)
   const firstBad = Object.keys(errors).find((k) => errors[k])
 
@@ -277,6 +286,10 @@ function SetupForm({ status, list, editing, onDone, onCancel, dirtyRef, held, wi
       await api('PUT', url(editing ? editing.name : nm), body)
       // a built-in tile chosen over a drawing of one's own: that one goes (Save is the confirmation; the tile says so)
       if (own && choice.type !== 'own') await api('DELETE', `${url(nm)}/drawing`)
+      // the offset of the guide camera from the main camera has a route of its own (it is measured, not part of the optics)
+      const ge = num(goEast), gn = num(goNorth), had = editing?.guide_offset
+      if (ge != null && gn != null && (ge !== had?.east_arcmin || gn !== had?.north_arcmin)) await api('PUT', `${url(nm)}/guide-offset`, { east_arcmin: ge, north_arcmin: gn, ...(had?.side ? { side: had.side } : {}) })
+      else if (ge == null && gn == null && had) await api('DELETE', `${url(nm)}/guide-offset`)
       const applies = use || isActive
       if (applies && !recording) await api('POST', `${url(nm)}/apply`)
       onDone(applies && recording ? t('opticalsetups.saved_nm_not_applied_a', { nm }) : applies ? t('opticalsetups.saved_nm_and_in_use', { nm }) : t('opticalsetups.saved_nm', { nm }))
@@ -333,6 +346,16 @@ function SetupForm({ status, list, editing, onDone, onCancel, dirtyRef, held, wi
             </select>
           )}
         </Row>
+        {(!withDrawing || drawing.guiding !== 'oag') && (
+          <Row k="guide_offset" label={t('opticalsetups.guide_offset')} error={shown('guide_offset')} hint={t('opticalsetups.guide_offset_hint')}>
+            {(id, d, bad) => (
+              <div className="grid2">
+                <input id={id} data-testid="guide-offset-east" aria-describedby={d} aria-invalid={bad} aria-label={t('opticalsetups.guide_offset_east')} inputMode="decimal" value={goEast} onChange={(e) => setGoEast(e.target.value)} placeholder={t('opticalsetups.guide_offset_east')} />
+                <input data-testid="guide-offset-north" aria-describedby={d} aria-invalid={bad} aria-label={t('opticalsetups.guide_offset_north')} inputMode="decimal" value={goNorth} onChange={(e) => setGoNorth(e.target.value)} placeholder={t('opticalsetups.guide_offset_north')} />
+              </div>
+            )}
+          </Row>
+        )}
         <Row k="notes" label={t('opticalsetups.notes')} error={shown('notes')}>{(id, d, bad) => <input id={id} aria-describedby={d} aria-invalid={bad} value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="optional" />}</Row>
         <p className="setup-calc" aria-live="polite">
           {effective ? t('opticalsetups.effective_mm_effective', { effective: r0(effective) }) : t('opticalsetups.no_focal_length_yet')}{scale ? t('opticalsetups.scale_px', { scale: r2(scale) }) : t('opticalsetups.scale_not_known_needs_a')}{radius ? t('opticalsetups.expected_profile_radius_radius_px', { profile: noun(profile ? (profile as ProfileId) : cur), radius: r0(radius) }) : ''}

@@ -235,6 +235,7 @@ impl Engine {
             pointing: self.mnt.pointing.filter(|(_, at)| at.elapsed() < Duration::from_secs(60)).map(|(p, _)| p),
             focus_pos: self.focus.focuser.as_ref().map(|f| f.state.position as f64),
             focus_temp_c: self.focus.focuser.as_ref().and_then(|f| f.state.temperature_c),
+            tag_source: Some(self.hk.frame_tags.clone()),
             ..Default::default()
         }
     }
@@ -1102,6 +1103,7 @@ impl Engine {
                                 st.dark_gain = Some(d.gain);
                             }
                             self.save_flat_choice();
+                            self.notice_key("info", "notice.the_dark_is_applied_to_the_live_view", &[]);
                         }
                         let sc = self.sidecar("darks", json!({ "frames": d.frames, "exposure_us": d.exposure_us, "gain": d.gain, "master": rel_png, "calibration_key": self.cal_key(), "flat_for": d.flat_for }));
                         self.write_sidecar(&d.stem, &sc);

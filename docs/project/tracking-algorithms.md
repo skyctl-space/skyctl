@@ -215,3 +215,7 @@ The simulator (`crates/camera/src/simulator.rs`) draws the Sun, a phased Moon an
 * **Short arcs, wrong radius.** Fits at a fixed radius from a short arc turn a radius error into a centre error; the Moon's radius comes from the ephemeris and the Sun's from the optics, and each is only as good as the focal length entered.
 * **The Moon's cut is for display.** The guider does not use it; it uses the Sun's centre.
 * **The vote fits use 8 px cells and a 13 x 13 sample window** (48 px): thin crescents near 0.05 and 0.95 give nothing, and the centre of a crescent near 0.8 to 0.9 was 9 px off in y in the simulation.
+
+## 11. Related research (star guiding)
+
+How PHD2's guiding works and how to prove a port equal to it: [round 1](phd2-port-research-2026-12-14.md), [round 2](phd2-port-research-2-2026-12-14.md); the guide log and replay-test design: [guide-log-and-test-framework-design-2026-12-14.md](guide-log-and-test-framework-design-2026-12-14.md). Round 2's section 11 compares our solar guider with PHD2 point by point.

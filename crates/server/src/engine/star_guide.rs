@@ -186,15 +186,58 @@ impl Engine {
         if !self.mnt.tracking { return Err(crate::msg::keyed("error.enable_the_mount_s_sky_tracking", &[])); }
         if !matches!(self.guide.state, GuideState::Off) { return Err(crate::msg::keyed("error.already_calibrating_guiding", &[])); }
         let cal = self.star.cal.ok_or_else(|| crate::msg::keyed("error.guide.calibrate_first", &[]))?;
+        // a calibration made on the other side of the pier is never used as it is (ADR 0037): judged as the restore judges it, by where the mount was last sent
+        // and, at rest, by its hour angle; within three minutes of the meridian nothing can be said, and the guider's divergence rule watches
+        match (self.star.cal_info.and_then(|i| i.side), self.star_side_now()) {
+            (Some(made), Some(now_side)) if made != now_side => {
+                self.event("guide_start_refused", json!({ "source": "guide_camera", "why": "calibration_other_side", "made": made.word(), "now": now_side.word() }));
+                return Err(crate::msg::keyed("error.guide.calibration_other_side", &[]));
+            }
+            (Some(_), None) => self.event("guide_side_unknown", json!({ "source": "guide_camera" })),
+            _ => {}
+        }
         let now = self.now();
         self.star.reset(now);
         let p = self.star_params();
-        self.star.guide = Some(StarGuide::new(cal, p));
+        self.star.guide = Some(self.new_star_guide(cal, p));
         self.star.phase = StarPhase::Selecting;
         self.event("guide_started", json!({ "source": "guide_camera", "dec_mode": crate::starsettings::word(p.dec_mode), "dec_backlash_ms": p.dec_backlash_ms }));
         self.refresh_star_status();
         self.publish();
         Ok(json!({}))
+    }
+
+    /// The side of the pier the mount is on, as the restore of a saved calibration judges it (`calstore::judge_side`): where it was last sent, else its hour angle.
+    /// `None` when it cannot be told (near the meridian, at home, parked, slewing, position unknown).
+    pub(super) fn star_side_now(&self) -> Option<crate::calstore::Side> {
+        if self.alt_az() || !self.mount_side_can_be_judged() { return None; }
+        let slewing = self.out.status.mount.as_ref().is_some_and(|m| m.slewing == Some(true));
+        match crate::calstore::judge_side(self.mnt.sync_ha_ref, self.mount_meridian().map(|v| v.0), slewing) {
+            crate::calstore::Judged::Side(s) => s,
+            crate::calstore::Judged::Wait => None,
+        }
+    }
+
+    /// A checked night flip turned the mount over: the loaded calibration is turned over (the Dec direction stays on a mount whose command follows the pier),
+    /// kept for the side the mount is on now and saved so, as the solar flip does (ADR 0037). Nothing to turn when none is loaded.
+    pub(super) fn cmd_star_guide_flipped(&mut self) -> Reply {
+        if self.star.active() { return Err(crate::msg::keyed("error.guide.already_running", &[])); }
+        let Some(cal) = self.star.cal else { return Ok(json!({ "turned": false })) };
+        let turned = crate::star_calstore::turned_over(&cal, self.mnt.mount.dec_guide_follows_pier());
+        let old = self.star.cal_info;
+        // the side it holds now: the judged one, else the opposite of the side it was made for
+        let side = self.star_side_now().or_else(|| old.and_then(|i| i.side).map(|s| match s { crate::calstore::Side::East => crate::calstore::Side::West, crate::calstore::Side::West => crate::calstore::Side::East }));
+        self.star.cal = Some(turned);
+        self.star.cal_info = Some(CalInfo { at: old.map_or_else(|| chrono::Utc::now().timestamp(), |i| i.at), side, restored: old.is_some_and(|i| i.restored), turned_over: true, backlash_ms: old.and_then(|i| i.backlash_ms) });
+        if let Some(ctx) = self.star_cal_context() {
+            let at = self.star.cal_info.map_or(0, |i| i.at);
+            if let Err(e) = crate::star_calstore::save(self.storage.config_file(), "guide_camera", &ctx, &turned, at, side, old.and_then(|i| i.backlash_ms)) { log::warn!("the turned-over star guiding calibration was not saved: {e}"); }
+            self.star.cal_ctx = Some(ctx);
+        }
+        self.event("guide_calibration_turned", json!({ "source": "guide_camera", "side": side.map(|s| s.word()) }));
+        self.refresh_star_status();
+        self.publish();
+        Ok(json!({ "turned": true }))
     }
 
     pub(super) fn cmd_star_guide_stop(&mut self) -> Reply {
@@ -262,7 +305,7 @@ impl Engine {
         self.star.reset(now);
         self.star.cal = cal;
         self.star.pulses = pulses;
-        if let Some(c) = cal { let p = self.star_params(); self.star.guide = Some(StarGuide::new(c, p)); }
+        if let Some(c) = cal { let p = self.star_params(); self.star.guide = Some(self.new_star_guide(c, p)); }
         self.star.phase = StarPhase::Selecting;
         self.star_log_guiding_ends();
         self.event("guide_resumed", json!({ "why": "guide_camera_back" }));
@@ -415,8 +458,16 @@ impl Engine {
         if self.star.confirmed < CONFIRM_FRAMES || !believable { return; }
         if self.guide.pulse.running() || self.guide.pulse.settling(now) { return; }
         let dec_deg = self.mnt.pointing.map(|((_, d), _)| d).unwrap_or(cal.dec_deg);
-        let step = match self.star.guide.as_mut() { Some(g) => g.step(off, dec_deg), None => return };
+        let unix = super::unix_now() as i64;
+        let step = match self.star.guide.as_mut() { Some(g) => { g.set_clock(unix); g.step(off, dec_deg) }, None => return };
         self.star.last_step = Some(step);
+        // PHD2's "limit reached": five pulses in a row cut to the cap in one direction (past its 30 s rate limit and its two minutes of grace): a journal event
+        for (axis, alert, ms) in [("ra", step.trace.ra_limit_alert, step.trace.ra_requested_ms), ("dec", step.trace.dec_limit_alert, step.trace.dec_requested_ms)] {
+            if let Some(a) = alert {
+                let cap = self.star.guide.as_ref().map_or(0.0, |g| if axis == "ra" { g.params.max_ra_ms } else { g.params.max_dec_ms });
+                self.event("guide_limit_reached", json!({ "source": "guide_camera", "axis": axis, "cap_ms": cap, "asked_ms": ms, "kind": format!("{:?}", a.kind) }));
+            }
+        }
         if step.backlash_adjusted != 0 {
             let ms = self.star.guide.as_ref().map_or(0.0, |g| g.backlash_ms());
             self.event("guide_backlash_adjusted", json!({ "source": "guide_camera", "backlash_ms": ms, "raised": step.backlash_adjusted > 0 }));
@@ -502,10 +553,24 @@ impl Engine {
         s
     }
 
-    /// The guider's parameters: the stored corrections, with the Dec mode as it applies on the side of the pier the telescope is on now.
+    /// The guider's parameters: the stored corrections, with the Dec mode as it applies on the side of the pier the telescope is on now, and the
+    /// longest pulse of each axis for the link to the mount (decision D4 of the PHD2 parity plan, issue #540: over Bluetooth every command takes about
+    /// 60 ms and a pulse cannot be cut short, so a pulse is at most 400 ms; over USB, or with no link to speak of, it has its real length, at most 2.5 s).
     pub(super) fn star_params(&mut self) -> StarParams {
         let s = self.star_settings();
-        s.params(self.pier_side_now(), self.mnt.mount.dec_guide_follows_pier())
+        let mut p = s.params(self.pier_side_now(), self.mnt.mount.dec_guide_follows_pier());
+        let cap = max_pulse_for_link(self.mnt.mount.link().map(|l| l.kind));
+        p.max_ra_ms = p.max_ra_ms.min(cap);
+        p.max_dec_ms = p.max_dec_ms.min(cap);
+        p
+    }
+
+    /// A guider with the clock of the limit alert running and its two minutes of grace started (PHD2 defers the alert when guiding starts).
+    fn new_star_guide(&self, cal: StarCalibration, p: StarParams) -> StarGuide {
+        let mut g = StarGuide::new(cal, p);
+        g.set_clock(super::unix_now() as i64);
+        g.defer_limit_alert();
+        g
     }
 
     pub(super) fn pier_side_now(&self) -> Option<crate::calstore::Side> { self.mount_meridian().and_then(|v| crate::calstore::Side::from_hour_angle_checked(v.0)) }
@@ -522,16 +587,20 @@ impl Engine {
             let p = self.star_params();
             if let Some(g) = self.star.guide.as_mut() { g.set_params(p); }
             if patch.dec_mode.is_some() { self.star.drift = DriftAgainst::new(DRIFT_AGAINST_S); self.star.drifting_against = false; }
-            self.event("guide_settings", json!({ "source": "guide_camera", "dec_mode": s.dec_mode, "backlash_ms": s.backlash_ms, "backlash_adjust": s.backlash_adjust, "min_move_px": s.min_move_px, "aggression": s.aggression }));
+            self.event("guide_settings", json!({ "source": "guide_camera", "dec_mode": s.dec_mode, "backlash_ms": s.backlash_ms, "backlash_adjust": s.backlash_adjust, "min_move_px": s.min_move_px, "ra": s.ra.effective(), "dec": s.dec.effective(), "max_ra_ms": p.max_ra_ms, "max_dec_ms": p.max_dec_ms }));
             self.refresh_star_status();
             self.publish();
         }
         let p = self.star_params();
-        Ok(json!({
-            "dec_mode": s.dec_mode, "backlash_ms": s.backlash_ms, "backlash_adjust": s.backlash_adjust, "min_move_px": s.min_move_px, "aggression": s.aggression, "advanced": s.advanced,
-            "effective_dec_mode": crate::starsettings::word(p.dec_mode), "backlash_in_use_ms": self.star.guide.as_ref().map_or(p.dec_backlash_ms, |g| g.backlash_ms()),
-            "measured_backlash_ms": self.star.cal_info.and_then(|i| i.backlash_ms), "can_save": ctx.is_some(),
-        }))
+        let mut doc = s.document();
+        doc["effective_dec_mode"] = json!(crate::starsettings::word(p.dec_mode));
+        doc["backlash_in_use_ms"] = json!(self.star.guide.as_ref().map_or(p.dec_backlash_ms, |g| g.backlash_ms()));
+        doc["measured_backlash_ms"] = json!(self.star.cal_info.and_then(|i| i.backlash_ms));
+        doc["can_save"] = json!(ctx.is_some());
+        // the longest pulse the link allows (Bluetooth 400 ms): what is in use is the smaller of it and the person's
+        doc["link_cap_ms"] = json!(max_pulse_for_link(self.mnt.mount.link().map(|l| l.kind)));
+        if patch.deprecated() { doc["deprecated"] = json!("aggression and advanced are the version 1 names; use ra and dec, with their own algorithm and values"); }
+        Ok(doc)
     }
 
     /// Test hook (G5): puts a calibration in place, as the calibration run of G6 will.
@@ -540,6 +609,15 @@ impl Engine {
         self.star.cal = Some(c);
         self.star.cal_ctx = self.star_cal_context();
         Ok(json!({}))
+    }
+}
+
+/// The longest pulse of one axis for the star guider (milliseconds), by how the mount is connected: 400 over Bluetooth, the 2.5 s the ZWO mounts hold
+/// over USB, for a serial or network link and for the simulator alike.
+pub(super) fn max_pulse_for_link(kind: Option<&str>) -> f64 {
+    match kind {
+        Some("ble") => 400.0,
+        _ => 2500.0,
     }
 }
 
@@ -558,6 +636,14 @@ mod tests {
     }
 
     #[test]
+    fn a_bluetooth_link_caps_the_star_guide_pulse_at_400_ms_and_any_other_keeps_the_real_length() {
+        assert_eq!(max_pulse_for_link(Some("ble")), 400.0);
+        for k in [Some("usb"), None] {
+            assert_eq!(max_pulse_for_link(k), 2500.0);
+        }
+    }
+
+    #[test]
     fn equal_or_tiny_pulses_make_one_part_or_none() {
         assert_eq!(plan_pulses(200.0, 200.0, 0.5).len(), 1);
         assert_eq!(plan_pulses(10.0, -10.0, 0.5).len(), 0);
@@ -569,7 +655,7 @@ mod tests {
 
     #[test]
     fn no_part_is_longer_than_the_chunk_the_mounts_hold() {
-        // the star guide's own limit is 2.5 s per axis (GuideParams::max_pulse_ms): a part never exceeds it
+        // the star guide's own limit is 2.5 s per axis (GuideParams::max_ra_ms, max_dec_ms): a part never exceeds it
         for (a, b) in [(2500.0, -2500.0), (2500.0, 100.0), (-60.0, 2400.0)] {
             assert!(plan_pulses(a, b, 0.5).iter().all(|s| s.dur <= Duration::from_millis(2500)));
         }

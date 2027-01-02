@@ -386,6 +386,23 @@ mod tests {
     use crate::starcal::CalParams;
     use crate::starguide::{GuideParams, StarGuide, StarTracker, TrackParams};
 
+    /// The log's distances are PHD2's numbers: the raw distance along the mount axis in PHD2's sign (positive is where the star has to go West or South) and
+    /// the algorithm's output, unclipped by the Dec mode or the cap, and the direction letters follow the pulse.
+    #[test]
+    fn the_log_writes_phd2s_raw_and_guide_distances() {
+        use crate::starguide::{AxisParams, Measurement, StarCalibration};
+        use skyctl_core::Vec2;
+        let cal = StarCalibration { ra_dir: Vec2::new(1.0, 0.0), dec_dir: Vec2::new(0.0, 1.0), ra_rate: 1.0, dec_rate: 1.0, dec_deg: 0.0 };
+        let ra = AxisParams { aggression: 0.5, hysteresis: 0.0, min_move_px: 0.1, ..AxisParams::ra() };
+        let mut g = StarGuide::new(cal, GuideParams { ra, max_ra_ms: 300.0, ..GuideParams::default() });
+        // the star is 2 px along RA+: PHD2's offset is -2 (where it has to go), the move -1, a pulse of 1000 ms cut to the cap of 300 ms, East
+        let step = g.step(Vec2::new(2.0, 0.0), 0.0);
+        let m = Measurement { offset: Some(Vec2::new(2.0, 0.0)), primary: None, snr: 20.0, mass: 1000.0, hfd: 2.0, used: 1, tracked: 1, quality: Default::default(), lost_frames: 0 };
+        let fr = FrameRecord::from_measurement(1, 2.0, &m, Some(&step));
+        assert_eq!((fr.ra_raw, fr.ra_guide, fr.ra_ms), (Some(-2.0), Some(-1.0), -300.0));
+        assert_eq!(dir_ra(fr.ra_ms), ("E", "300".to_string()));
+    }
+
     fn header() -> LogHeader {
         LogHeader { app_version: "0.26.0".into(), enabled_at: "2026-12-20 21:00:00".into(), profile: "Deep sky, \"C11\"".into(), camera: "Guide cam, mono".into(), mount: "Sim mount".into(), source: GuideSource::GuideCamera }
     }

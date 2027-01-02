@@ -209,6 +209,11 @@ impl Engine {
     }
 
     fn goto_point(&mut self, req: &GotoReq, name: Option<String>, near_sun_ok: bool) -> Reply {
+        self.goto_point_with(req, name, near_sun_ok, true)
+    }
+
+    /// A Go to a point. `with_offset` false leaves the learned pointing offset out: the hand search steps are relative to where the mount says it is.
+    pub(super) fn goto_point_with(&mut self, req: &GotoReq, name: Option<String>, near_sun_ok: bool, with_offset: bool) -> Reply {
         self.goto_preflight()?;
         let GotoWhat::Point { .. } = &req.what else { return Err("not a point".into()) };
         let site = self.site_time.site.ok_or("set your site first: Settings > Site and clock (latitude and longitude)")?;
@@ -224,7 +229,7 @@ impl Engine {
         self.limits_guard(j.ra, j.dec, j.now)?;
         self.stop_guiding_quietly();
         self.stop_tracker_for_goto(None, name.as_deref());
-        let ((ra, dec), pointing_used) = self.with_pointing_offset((j.ra, j.dec), j.now);
+        let ((ra, dec), pointing_used) = if with_offset { self.with_pointing_offset((j.ra, j.dec), j.now) } else { ((j.ra, j.dec), None) };
         let st = SiteTime { latitude_deg: site.latitude, longitude_east_deg: site.longitude, unix_secs: j.now as i64, utc_offset_minutes: chrono::Local::now().offset().local_minus_utc() / 60 };
         let mut m = self.mnt.mount.port().ok_or("no mount connected")?;
         let from = match self.mnt.pointing {

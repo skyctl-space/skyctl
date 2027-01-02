@@ -1355,6 +1355,20 @@
  },
  {
   "method": "POST",
+  "path": "/api/mount/hand-search/start",
+  "tag": "moves",
+  "summary": "Searches for a target by hand: a square spiral of small Go tos around where the mount points, a frame at each, stopping at the first with a target in it.",
+  "description": "Body `{max_looks?: 49 (1 to 121), radius_deg?: 3 (at most 3), allow_unsynced_clock?: false}`. For a target that is not in the picture at a long focal length, where the field is smaller than the mount's pointing error. The computer moves the mount a step at a time (the cell is 70 percent of the picture's short side, so the looks overlap), waits for it to arrive and settle, takes the next picture (an exposure in Still mode) and looks for a blob of several connected pixels well above the background in the full-resolution frame; it stops there, the mount tracking. Every step is a Go to to a coordinate under ADR 0070: the Sun guard, the horizon, the limits of the optical setup, the clock and the mount's state are judged for each one, a step they refuse is skipped and four in a row end the search; no learned pointing offset is added. It refuses to start during a recording, a Go to, a flip, a polar run, a solve or with the mount parked, and a recording cannot start while it runs. It ends by itself after its looks, ten minutes, a closed camera or a recording; `POST /api/mount/stop` or `/api/mount/hand-search/stop` ends it at once. Answers `{looks, field_deg}`; progress and the result are `status.hand_search` (`state`: searching, found, not_found, stopped, failed) and a notice."
+ },
+ {
+  "method": "POST",
+  "path": "/api/mount/hand-search/stop",
+  "tag": "session",
+  "summary": "Ends the search for a target by hand and stops the mount.",
+  "description": "Ends a running search at once and stops the mount where it is. Answers `{stopped}`: false when no search ran."
+ },
+ {
+  "method": "POST",
   "path": "/api/polar/start",
   "tag": "moves",
   "summary": "Polar alignment: start the run (three pictures with the right-ascension axis turned between them, the fit, then the live adjustment on the computer).",
@@ -1631,6 +1645,27 @@
   "description": "Removes the setup's own drawing, so the built-in one is drawn again. 404 for an unknown setup."
  },
  {
+  "method": "PUT",
+  "path": "/api/optics/setups/:name/guide-offset",
+  "tag": "settings",
+  "summary": "Keeps the offset between the guide camera and the main camera of an optical setup.",
+  "description": "Body `{east_arcmin, north_arcmin, side?}` (where the main camera's centre is from the guide frame's centre, arcminutes, east and north positive, at most 300 each) or `{guide: {ra_hours, dec_deg}, main: {ra_hours, dec_deg}, side?}` (two positions of the same equinox: the plate solve of the guide camera's frame and where the main camera looks, a star centred in it): the server measures the difference. `side` is the pier side (east or west) it was measured on: used on the other side it is turned by 180 degrees. Answers `{name, guide_offset}`; 404 for an unknown setup, 400 for numbers out of range. Moves and starts nothing."
+ },
+ {
+  "method": "DELETE",
+  "path": "/api/optics/setups/:name/guide-offset",
+  "tag": "settings",
+  "summary": "Forgets the guide camera offset of an optical setup.",
+  "description": "Removes the setup's guide camera offset. 404 for an unknown setup."
+ },
+ {
+  "method": "POST",
+  "path": "/api/optics/setups/:name/guide-offset/correct",
+  "tag": "read",
+  "summary": "Where the main camera looks when the guide camera's frame is centred at a position.",
+  "description": "Body `{ra_hours, dec_deg, side?}`: the plate solve of the guide camera's frame (centre, the same equinox as the offset was measured in). Answers `{name, ra_hours, dec_deg, offset_arcmin: {east, north}}`: the place the main camera looks at, the setup's offset applied (turned by 180 degrees for the other pier side). Changes and moves nothing; 400 when the setup has no offset yet."
+ },
+ {
   "method": "POST",
   "path": "/api/optics/setups/:name/apply",
   "tag": "settings",
@@ -1857,14 +1892,14 @@
   "path": "/api/security",
   "tag": "security",
   "summary": "The page origins an admin allowed to call this computer (CORS).",
-  "description": "`{allowed_origins: []}`."
+  "description": "`{allowed_origins: [], public_origins: []}`. `public_origins` are the listed origins that a save would now refuse (saved before the rule; still honoured, and a notice says so at start)."
  },
  {
   "method": "PUT",
   "path": "/api/security",
   "tag": "security",
   "summary": "Set the allowed page origins (`http://name:port` or `https://...`, at most 20).",
-  "description": "Body `{allowed_origins: [..]}`. A page at a listed origin gets CORS headers (never credentials: cookies do not cross origins) and can call with a token. Never list a public site or a demo page: a listed origin may call the whole API of this computer with a token it holds."
+  "description": "Body `{allowed_origins: [..]}`. A page at a listed origin gets CORS headers (never credentials: cookies do not cross origins) and can call with a token. A public address or name (anything but loopback, a private or link-local or 100.64/10 address, a `.local` or `.ts.net` name or a name of one word) is refused with 400 and the key `error.access.origin_public`, for http and https alike: a listed origin may call the whole API of this computer with a token it holds."
  },
  {
   "method": "GET",
@@ -2561,14 +2596,14 @@
   "path": "/api/guide/settings",
   "tag": "read",
   "summary": "Star guider: the corrections in use.",
-  "description": "The star guider's corrections for the guide camera and mount in use (the defaults while either is missing, `can_save` false then), with `effective_dec_mode`, `backlash_in_use_ms` and `measured_backlash_ms`. The shape is the one `PUT` takes."
+  "description": "The star guider's corrections for the guide camera and mount in use (the defaults while either is missing, `can_save` false then), as version 2: `dec_mode`, `backlash_ms`, `backlash_adjust`, `min_move_px` `{ra, dec}`, and for each axis `ra` and `dec` the chosen correction method with every value in use (`algorithm`, `hysteresis`, `aggression`, `slope_weight`, `aggressiveness`, `exp_factor`, `fast_switch`; only the chosen algorithm's values count), `max_ra_ms`, `max_dec_ms`, `max_move_px`, with `effective_dec_mode`, `backlash_in_use_ms`, `measured_backlash_ms` and `link_cap_ms` (the longest pulse the link allows: 400 over Bluetooth). The shape is the one `PUT` takes."
  },
  {
   "method": "PUT",
   "path": "/api/guide/settings",
   "tag": "settings",
-  "summary": "Star guider: change the corrections (Dec mode, backlash compensation, minimum move, aggressiveness).",
-  "description": "Star guider corrections (ADR 0083) for the guide camera (optics and binning) on the mount in use, kept like its calibration. Body, any subset: `{\"dec_mode\":\"both\"|\"north_only\"|\"south_only\"|\"off\",\"backlash_ms\":0..3000,\"backlash_adjust\":bool,\"min_move_px\":{\"ra\":0..5,\"dec\":0..5},\"aggression\":0.1..1,\"advanced\":{\"ra_hysteresis\":0..0.9,\"dec_resist_switch\":bool,\"max_move_px\":0.5..20}}`. Defaults: the guider as before (`both`, `backlash_ms` 0). `north_only` and `south_only` send Dec pulses of one sign only; on a mount whose Dec guide command changes sense with the side of the pier they swap by themselves on the other side from where they were chosen. With a one-way or off mode dithers move along RA only, and a drift the mode cannot correct is said once after 5 minutes. `backlash_ms` is added to the first Dec pulse after a reversal (once two frames agree; no pulse is over 2.5 s); with `backlash_adjust` it follows what the star does after it (0 to 1.5 times). The calibration does not set it: `measured_backlash_ms` in the answer is what it measured. A running guider takes the change at its next frame. Answers the settings plus `effective_dec_mode`, `backlash_in_use_ms`, `measured_backlash_ms`, `can_save`. 400 for a value out of range, an unknown field, or with no guide camera or mount."
+  "summary": "Star guider: change the corrections (Dec mode, backlash compensation, minimum move, each axis's correction method and its values, longest pulses).",
+  "description": "Star guider corrections (ADR 0083, PHD2 parity plan stage 2.4) for the guide camera (optics and binning) on the mount in use, kept like its calibration. Body, any subset: `{\"dec_mode\":\"both\"|\"north_only\"|\"south_only\"|\"off\",\"backlash_ms\":0..3000,\"backlash_adjust\":bool,\"min_move_px\":{\"ra\":0..20,\"dec\":0..20},\"ra\":{\"algorithm\":\"hysteresis\"|\"low_pass\"|\"low_pass_2\"|\"z_filter\",...},\"dec\":{\"algorithm\":\"hysteresis\"|\"resist_switch\"|\"low_pass\"|\"low_pass_2\"|\"z_filter\",...},\"max_ra_ms\":50..8000,\"max_dec_ms\":50..8000,\"max_move_px\":0.5..20}`. Each axis takes PHD2's ranges: `hysteresis` 0..0.99 (default 0.1; Hysteresis), `aggression` 0..2 for Hysteresis (0.7) and 0.01..1 for Resist Switch (1.0), `slope_weight` 0..20 (5; Low-pass), `aggressiveness` 0..100 percent (80; Low-pass 2), `exp_factor` 1..20 (2; Z-Filter), `fast_switch` bool (on; Resist Switch). Resist Switch is for Dec only, and needs a Dec `min_move_px` above 0. A value of an algorithm that is not chosen is kept for when it is chosen again; an absent value is PHD2's default. Defaults: RA Hysteresis, Dec Resist Switch, `max_ra_ms` and `max_dec_ms` 2500, `max_move_px` 10 (ours: a frame that says the star jumped further is not acted on). Over Bluetooth the computer cuts each pulse at 400 ms whatever is set (`link_cap_ms`). `north_only` and `south_only` send Dec pulses of one sign only; on a mount whose Dec guide command changes sense with the side of the pier they swap by themselves on the other side from where they were chosen. With a one-way or off mode dithers move along RA only, and a drift the mode cannot correct is said once after 5 minutes. `backlash_ms` is added to the first Dec pulse after a reversal (once two frames agree; no pulse is over the longest); with `backlash_adjust` it follows what the star does after it (0 to 1.5 times). The calibration does not set it: `measured_backlash_ms` in the answer is what it measured. A running guider takes the change at its next frame. Settings saved before version 2 are read as version 2 (a value equal to the old starting default follows PHD2's default now). The version 1 names `aggression` 0.01..1 (both axes) and `advanced` `{ra_hysteresis, dec_resist_switch, max_move_px}` are still read for one release, and the answer then has `deprecated`. Answers the settings plus `effective_dec_mode`, `backlash_in_use_ms`, `measured_backlash_ms`, `link_cap_ms`, `can_save`. 400 for a value out of range, an unknown field, or with no guide camera or mount."
  },
  {
   "method": "POST",

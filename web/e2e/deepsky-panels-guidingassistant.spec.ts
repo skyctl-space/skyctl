@@ -1,4 +1,5 @@
 import { expect, Page, test } from '@playwright/test'
+import { openAdvanced } from './equipment-list'
 import { resetSimulators } from './reset'
 
 // The Guiding Assistant and the guide corrections (docs/project/deep-sky/guiding-assistant), on the simulated guide camera and mount. The engine's own
@@ -29,7 +30,7 @@ test.afterEach(async ({ page }, info) => {
   if (info.project.name.includes('phone')) return
   await page.request.post('/api/guide/assistant/stop')
   await page.request.post('/api/guide/stop')
-  await page.request.put('/api/guide/settings', { data: { dec_mode: 'both', backlash_ms: 0, backlash_adjust: true, min_move_px: { ra: 0.15, dec: 0.15 }, aggression: 0.7 } })
+  await page.request.put('/api/guide/settings', { data: { dec_mode: 'both', backlash_ms: 0, backlash_adjust: true, min_move_px: { ra: 0.15, dec: 0.15 }, ra: { algorithm: 'hysteresis', aggression: 0.7, hysteresis: 0.1 }, dec: { algorithm: 'resist_switch', aggression: 1, fast_switch: true }, max_ra_ms: 2500, max_dec_ms: 2500, max_move_px: 10 } })
   await page.request.post('/api/mount/stop')
   await page.request.post('/api/guide-camera/disconnect')
   await page.request.post('/api/notices/ack')
@@ -52,6 +53,41 @@ test('the corrections are set in the guide camera Inspector, and a one-way mode 
   await box.getByTestId('eq-min-ra').fill('0.3')
   await box.getByTestId('eq-min-ra').press('Enter')
   await expect.poll(async () => (await settings(page)).min_move_px.ra).toBe(0.3)
+})
+
+test('each axis chooses how it corrects in Advanced, with only that method\'s values', async ({ page }) => {
+  await connect(page)
+  await page.goto('/#/equipment')
+  await page.getByTestId('eq-co-guide_camera').click()
+  await openAdvanced(page.locator('[data-device="guide_camera"]'))
+  const ra = page.getByTestId('eq-axis-ra')
+  const dec = page.getByTestId('eq-axis-dec')
+  // PHD2's defaults, our names first
+  await expect(ra.getByTestId('eq-ra-method')).toContainText('Smoothed')
+  await expect(ra.getByTestId('eq-ra-method')).toContainText('PHD2: Hysteresis')
+  await expect(dec.getByTestId('eq-dec-method')).toContainText('Resist a change of side')
+  await expect(dec.getByTestId('eq-dec-aggression')).toHaveValue('100')
+  await expect(ra.getByTestId('eq-ra-aggression')).toHaveValue('70')
+  // RA does not offer Resist Switch; a method has its own values only
+  await ra.getByTestId('eq-ra-method').click()
+  await expect(ra.getByTestId('eq-ra-resist_switch')).toHaveCount(0)
+  await ra.getByTestId('eq-ra-low_pass_2').click()
+  await expect.poll(async () => (await settings(page)).ra.algorithm).toBe('low_pass_2')
+  await expect(ra.getByTestId('eq-ra-hysteresis')).toHaveCount(0)
+  await ra.getByTestId('eq-ra-aggressiveness').fill('60')
+  await ra.getByTestId('eq-ra-aggressiveness').press('Enter')
+  await expect.poll(async () => (await settings(page)).ra.aggressiveness).toBe(60)
+  // a value out of PHD2's range is refused and the box goes back to what it held
+  await dec.getByTestId('eq-dec-aggression').fill('150')
+  await dec.getByTestId('eq-dec-aggression').press('Enter')
+  await expect.poll(async () => (await settings(page)).dec.aggression).toBe(1)
+  await page.getByTestId('eq-max-ra').fill('1200')
+  await page.getByTestId('eq-max-ra').press('Enter')
+  await expect.poll(async () => (await settings(page)).max_ra_ms).toBe(1200)
+  // Dec guiding Off greys the Dec box with its reason, never hides it
+  await page.getByTestId('eq-dec-off').click()
+  await expect(dec.getByTestId('eq-dec-method')).toBeDisabled()
+  await expect(dec).toContainText('Dec guiding is Off')
 })
 
 test('the Assistant opens from the Guiding menu, measures with corrections off, and its recommendations are applied', async ({ page }) => {

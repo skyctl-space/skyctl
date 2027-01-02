@@ -382,3 +382,20 @@ test('the Windows app: the same page, and the sheet says it downloads, installs 
   await expect(ask).toContainText('this app asks whether to go back to 1.0.1')
   await expect(ask).not.toContainText('kept on this computer')
 })
+
+test('release notes show their small markdown as text, with no asterisks and no markup from the note', async ({ page }) => {
+  await fake(page, {
+    version: '1.0.1',
+    versions: [ver('1.0.1', { running: true, in_short: '**A beta is offered** to you, see `the log` and [the page](https://example.com/x).', before: 'Stop <b>now</b>.' })],
+  })
+  await open(page)
+  const notes = page.getByTestId('updates-release-notes')
+  await expect(notes.locator('strong')).toHaveText('A beta is offered')
+  await expect(notes.locator('code')).toHaveText('the log')
+  await expect(notes).not.toContainText('**')
+  await expect(notes).toContainText('the page.')
+  await expect(notes.locator('a')).toHaveCount(0)
+  // somebody else's tags are only text
+  await expect(notes).toContainText('Stop <b>now</b>.')
+  await expect(notes.locator('b')).toHaveCount(0)
+})

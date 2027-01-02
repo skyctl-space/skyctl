@@ -70,6 +70,7 @@ mod power;
 mod plan;
 mod flip;
 mod goto;
+mod hand_search;
 mod polar;
 pub mod goto_point;
 mod pointing;
@@ -169,6 +170,8 @@ pub struct Engine {
     star_log: Option<star_log::StarLog>,
     goto: GotoUnit,
     polar: polar::PolarUnit,
+    /// The search for a target by hand, while one runs (issue #1333).
+    hand_search: Option<hand_search::HandSearch>,
     park: ParkUnit,
     flip: FlipUnit,
     sun: SunUnit,
@@ -224,6 +227,7 @@ impl Engine {
             self.step_after_restart();
             self.step_camera_away();
             self.step_goto();
+            self.step_hand_search();
             self.step_polar();
             self.step_park();
             self.step_solve();
@@ -536,6 +540,7 @@ impl Engine {
         // a command that moves, stops, points, connects or asks the mount (from a request or from the engine itself) finds a parked sync finished first
         if Self::touches_mount(&cmd) { self.settle_sync_readback(); }
         if let Some(busy) = self.polar_busy(&cmd) { return Err(busy); } // a polar turn owns the mount
+        if let Some(busy) = self.hand_search_busy(&cmd) { return Err(busy); } // so does a search by hand
         match cmd {
             Command::ListCameras => self.cmd_list_cameras(),
             Command::GuideCameraList => self.cmd_guide_camera_list(),
@@ -543,6 +548,7 @@ impl Engine {
             Command::GuideCameraDisconnect => self.cmd_guide_camera_disconnect(),
             Command::StarGuideStart { source } => self.cmd_star_guide_start(source),
             Command::StarGuideStop => self.cmd_star_guide_stop(),
+            Command::StarGuideFlipped => self.cmd_star_guide_flipped(),
             Command::StarGuideSettings(patch) => self.cmd_star_guide_settings(patch),
             Command::StarGuideCalibrate => self.cmd_star_guide_calibrate(),
             Command::GuideAssistantStart { seconds, backlash } => self.cmd_guide_assistant_start(seconds, backlash),
@@ -551,6 +557,13 @@ impl Engine {
             Command::StarGuideDither { arcsec, seed, tolerance_px, settle_s, timeout_s, restart_walk } => self.cmd_star_guide_dither(arcsec, seed, tolerance_px, settle_s, timeout_s, restart_walk),
             #[cfg(test)]
             Command::TestStarCalibration(c) => self.cmd_test_star_calibration(c),
+            #[cfg(test)]
+            Command::TestStarCalibrationSide(c, side) => {
+                let r = self.cmd_test_star_calibration(c);
+                let side = if side == "west" { crate::calstore::Side::West } else { crate::calstore::Side::East };
+                self.star.cal_info = Some(star_guide::CalInfo { at: chrono::Utc::now().timestamp(), side: Some(side), restored: false, turned_over: false, backlash_ms: None });
+                r
+            }
             #[cfg(test)]
             Command::TestSimGuideBacklash(px) => { self.guide_cam.sim.set_dec_backlash_px(px); Ok(json!({})) }
             #[cfg(test)]
@@ -585,6 +598,7 @@ impl Engine {
             Command::AutofocusStart { span, points, bursts, mode } => self.cmd_autofocus_start(span, points, bursts, mode),
             Command::AutofocusUndo => self.cmd_autofocus_undo(),
             Command::SetFocusRanges { find, refocus } => self.cmd_set_focus_ranges(find, refocus),
+            Command::StarFocusSpan { span } => self.cmd_star_focus_span(span),
             Command::SetRefocusRecording { enabled, trigger, interval_min, softer_pct, try_now } => self.cmd_set_refocus_recording(enabled, trigger, interval_min, softer_pct, try_now),
             Command::SetEclipse { mode, trace } => self.cmd_set_eclipse(mode, trace),
             Command::EclipseRehearsal { action, mode, totality_s, depth_pct, speed } => self.cmd_eclipse_rehearsal(action, mode, totality_s, depth_pct, speed),
@@ -790,6 +804,11 @@ impl Engine {
             Command::DeleteSetup { name } => self.cmd_delete_setup(name),
             Command::SaveDrawing { name, text } => self.cmd_save_drawing(name, text),
             Command::ResetDrawing { name } => self.cmd_reset_drawing(name),
+            Command::HandSearchStart { max_looks, radius_deg, allow_unsynced_clock } => self.cmd_hand_search_start(max_looks, radius_deg, allow_unsynced_clock),
+            Command::HandSearchStop => self.cmd_hand_search_stop(),
+            Command::SetGuideOffset { name, body } => self.cmd_set_guide_offset(name, body),
+            Command::ClearGuideOffset { name } => self.cmd_clear_guide_offset(name),
+            Command::CorrectGuideSolve { name, ra_hours, dec_deg, side } => self.cmd_correct_guide_solve(name, ra_hours, dec_deg, side),
             Command::ApplySetup { name } => self.apply_setup(&name),
             Command::CapturePause => self.cmd_capture_pause(),
             Command::CaptureResume => self.cmd_capture_resume(),

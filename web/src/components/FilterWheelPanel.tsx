@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { api, Status } from '../api'
 import { ErrorLine, useAction } from './ui'
+import { ShowSimulators, useDevicePicker } from './simulators'
 import { t, rich } from '../i18n'
 
 interface Found { driver: string; id: string; name: string }
@@ -13,7 +14,7 @@ export function FilterWheelPanel({ status, inList }: { status: Status | null; in
   const w = status?.filter_wheel ?? null
   const { err, run } = useAction()
   const [list, setList] = useState<Found[]>([])
-  const [sel, setSel] = useState('')
+  const { sel, setSel, visible } = useDevicePicker(list)
   const [names, setNames] = useState<string[]>([])
   const [editing, setEditing] = useState(false)
   useEffect(() => { if (w && !editing) setNames(w.filters.map((f, i) => (f === `Slot ${i + 1}` ? '' : f))) }, [w?.filters.join('|'), editing]) // eslint-disable-line react-hooks/exhaustive-deps
@@ -21,7 +22,6 @@ export function FilterWheelPanel({ status, inList }: { status: Status | null; in
   const rescan = () => run(async () => {
     const l = await api<Found[]>('GET', '/filter-wheels')
     setList(l)
-    setSel((cur) => (cur && l.some((d) => `${d.driver}|${d.id}` === cur) ? cur : l.length ? (([d]) => `${d.driver}|${d.id}`)([l.find((d) => d.driver !== 'simulator') ?? l[0]]) : ''))
   })
   const missing = !w
   useEffect(() => { if (missing) rescan() }, [missing]) // eslint-disable-line react-hooks/exhaustive-deps
@@ -33,10 +33,11 @@ export function FilterWheelPanel({ status, inList }: { status: Status | null; in
         <div className="field">
           <label htmlFor="efw-pick">{t('filterwheelpanel.filter_wheel')}</label>
           <select id="efw-pick" value={sel} onChange={(e) => setSel(e.target.value)}>
-            {list.length === 0 && <option value="">{t('filterwheelpanel.no_filter_wheels_found')}</option>}
-            {list.map((d) => <option key={d.driver + d.id} value={`${d.driver}|${d.id}`}>{d.name} [{d.driver}]</option>)}
+            {visible.length === 0 && <option value="">{t('filterwheelpanel.no_filter_wheels_found')}</option>}
+            {visible.map((d) => <option key={d.driver + d.id} value={`${d.driver}|${d.id}`}>{d.name} [{d.driver}]</option>)}
           </select>
         </div>
+        <ShowSimulators id="efw-sim" />
         <div className="btnrow">
           <button type="button" onClick={rescan}>{t('filterwheelpanel.rescan')}</button>
           <button type="button" className="primary grow" disabled={!sel} onClick={() => { const [driver, id] = sel.split('|'); run(() => api('POST', '/filter-wheel/open', { driver, id })) }}>{t('filterwheelpanel.connect_filter_wheel')}</button>

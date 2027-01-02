@@ -43,6 +43,10 @@ opt-level = 3
 [profile.dev.package.blake2]
 opt-level = 3
 
+# the PHD2 golden runner hashes about 50 MB of vectors (crates/tracking/tests/phd2_golden.rs)
+[profile.dev.package.sha2]
+opt-level = 3
+
 # the stacker's tests (tests/live.rs: 147 s unoptimised on a laptop, 146 s in CI) and the FFT they run on; the test profile inherits dev
 [profile.dev.package.skyctl-stack]
 opt-level = 3

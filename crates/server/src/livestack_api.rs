@@ -25,7 +25,8 @@ pub async fn picture(State(st): State<AppState>) -> Response {
 
 #[derive(Deserialize, Default)]
 /// `target_id`: a catalogue id (`dso:M 31`) the stack is named after; the mount is NOT moved by it.
-pub struct StartBody { exposure_s: Option<f64>, target_id: Option<String> }
+pub struct StartBody { exposure_s: Option<f64>, target_id: Option<String>, /// Leave out the frames that carry a tag (`SKYFLAGS`); off by default.
+    skip_tagged: Option<bool> }
 
 pub async fn start(State(st): State<AppState>, body: Option<Json<StartBody>>) -> Response {
     let b = body.map(|b| b.0).unwrap_or_default();
@@ -34,7 +35,7 @@ pub async fn start(State(st): State<AppState>, body: Option<Json<StartBody>>) ->
         Some(id) => match resolve_target(&st, id).await { Ok(t) => Some(t), Err(r) => return r },
         None => None,
     };
-    match livestack::start(&st, exposure, target).await {
+    match livestack::start(&st, exposure, target, b.skip_tagged.unwrap_or(false)).await {
         Ok(s) => Json(json!(s)).into_response(),
         Err(e) if crate::msg::lookup(&e).is_some_and(|(k, _)| k == "error.a_live_stack_is_already_running") => (StatusCode::CONFLICT, Json(error_body(&e))).into_response(),
         Err(e) => bad(e),

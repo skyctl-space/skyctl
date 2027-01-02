@@ -406,6 +406,51 @@ impl Engine {
         self.event("optics_drawing_reset", json!({ "name": name.trim() }));
         Ok(json!({ "name": name.trim(), "drawing": null }))
     }
+    /// Keeps the guide camera's offset from the main camera for a setup, given as numbers or measured from two positions (issue #1334). Moves nothing.
+    pub(super) fn cmd_set_guide_offset(&mut self, name: String, body: Value) -> Reply {
+        let side = match body.get("side") { None | Some(Value::Null) => None, Some(Value::String(s)) => Some(s.clone()), Some(_) => return Err("side must be east or west".into()) };
+        let pos = |k: &str| -> Result<Option<(f64, f64)>, String> {
+            match body.get(k) {
+                None | Some(Value::Null) => Ok(None),
+                Some(v) => match (v.get("ra_hours").and_then(|x| x.as_f64()), v.get("dec_deg").and_then(|x| x.as_f64())) {
+                    (Some(r), Some(d)) => Ok(Some((r, d))),
+                    _ => Err(format!("{k} needs ra_hours and dec_deg")),
+                },
+            }
+        };
+        let now = Some(unix_now());
+        let offset = match (pos("guide")?, pos("main")?) {
+            (Some(g), Some(m)) => crate::guideoffset::measure(g, m, side, now)?,
+            (None, None) => {
+                let num = |k: &str| body.get(k).and_then(|x| x.as_f64()).ok_or_else(|| format!("give {k}, or the guide and main positions"));
+                crate::guideoffset::GuideOffset { east_arcmin: num("east_arcmin")?, north_arcmin: num("north_arcmin")?, side, measured_unix: now }.validate()?
+            }
+            _ => return Err("give both guide and main positions, or east_arcmin and north_arcmin".into()),
+        };
+        let mut next = self.cam.setups.clone();
+        let kept = next.set_guide_offset(&name, Some(offset))?;
+        next.persist(self.storage.config_file())?;
+        self.cam.setups = next;
+        self.event("optics_guide_offset_set", json!({ "name": name.trim() }));
+        Ok(json!({ "name": name.trim(), "guide_offset": kept }))
+    }
+    pub(super) fn cmd_clear_guide_offset(&mut self, name: String) -> Reply {
+        let mut next = self.cam.setups.clone();
+        next.set_guide_offset(&name, None)?;
+        next.persist(self.storage.config_file())?;
+        self.cam.setups = next;
+        self.event("optics_guide_offset_cleared", json!({ "name": name.trim() }));
+        Ok(json!({ "name": name.trim(), "guide_offset": null }))
+    }
+    pub(super) fn cmd_correct_guide_solve(&mut self, name: String, ra_hours: f64, dec_deg: f64, side: Option<String>) -> Reply {
+        if !ra_hours.is_finite() || !(0.0..24.0).contains(&ra_hours) || !dec_deg.is_finite() || !(-90.0..=90.0).contains(&dec_deg) {
+            return Err("ra_hours is 0 to 24 and dec_deg -90 to 90".into());
+        }
+        let setup = self.cam.setups.get(&name)?;
+        let offset = setup.guide_offset.clone().ok_or_else(|| format!("the optical setup {} has no guide offset yet", setup.name))?;
+        let (ra, dec) = crate::guideoffset::correct(&offset, (ra_hours, dec_deg), side.as_deref());
+        Ok(json!({ "name": setup.name, "ra_hours": ra, "dec_deg": dec, "offset_arcmin": { "east": offset.for_side(side.as_deref()).0, "north": offset.for_side(side.as_deref()).1 } }))
+    }
     pub(super) fn cmd_set_profile(&mut self, id: String) -> Reply {
         let Some(p) = Profile::from_id(&id) else { return Err(format!("unknown profile {id} (use {})", crate::status::PROFILES.join(", "))) };
         if p != self.profile && !(p.is_sun() && self.profile.is_sun()) {

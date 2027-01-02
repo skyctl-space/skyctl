@@ -1,4 +1,5 @@
 import { ColdCameraAsk } from './ColdCameraAsk'
+import { ShowSimulators, deviceKey, firstChoice, useShowSimulators, visibleDevices } from './simulators'
 import { useEffect, useId, useRef, useState } from 'react'
 import { Term } from './Term'
 import { ProfilePicker } from './Profile'
@@ -184,6 +185,10 @@ const PRIMARY = ['exposure_us', 'gain']
 export function CameraTab({ status, region, openOptics, openCalibration }: { status: Status | null; region: RegionApi; /** opens Flats and darks */ openCalibration: () => void; /** opens the Optical setups dialog */ openOptics: () => void }) {
   const [list, setList] = useState<CameraInfo[]>([])
   const [sel, setSel] = useSetting('camera.selected', '')
+  const [showSim] = useShowSimulators()
+  const visible = visibleDevices(list, showSim, [sel])
+  // a real camera before a simulator; a simulator only while simulators are shown (or when it is the one that was chosen)
+  useEffect(() => { if (list.length && !list.some((c) => deviceKey(c) === sel)) setSel(firstChoice(list, showSim)) }, [list, showSim, sel]) // eslint-disable-line react-hooks/exhaustive-deps
   const { err, busy, run } = useAction()
   const cam = status?.camera
   const sheet = useDatasheet('camera', status, cam ? `${cam.driver}|${cam.id}` : null)
@@ -220,11 +225,10 @@ export function CameraTab({ status, region, openOptics, openCalibration }: { sta
   const refresh = () => run(async () => {
     const l = await api<CameraInfo[]>('GET', '/cameras')
     setList(l)
-    if (l.length && !l.some((c) => `${c.driver}|${c.id}` === sel)) setSel(`${l[0].driver}|${l[0].id}`)
   })
   useEffect(() => { refresh() }, []) // eslint-disable-line react-hooks/exhaustive-deps
   // a camera plugged in after the page was opened shows up by itself (the first real night: "no cameras found" until a reload)
-  useAgainWhileEmpty(!cam && list.length === 0, () => { void api<CameraInfo[]>('GET', '/cameras').then((l) => { setList(l); if (l.length && !l.some((c) => `${c.driver}|${c.id}` === sel)) setSel(`${l[0].driver}|${l[0].id}`) }).catch(() => {}) })
+  useAgainWhileEmpty(!cam && visible.length === 0, () => { void api<CameraInfo[]>('GET', '/cameras').then(setList).catch(() => {}) })
 
   // the filter wheel, the rotator and the flat cover connect on their own: they are shown with or without a camera
   const devices = (
@@ -256,10 +260,11 @@ export function CameraTab({ status, region, openOptics, openCalibration }: { sta
         <div className="field">
           <label htmlFor="cam-pick">{t('cameratab.camera')}</label>
           <select id="cam-pick" value={sel} onChange={(e) => setSel(e.target.value)}>
-            {list.length === 0 && <option value="">{t('cameratab.no_cameras_found')}</option>}
-            {list.map((c) => <option key={c.driver + c.id} value={`${c.driver}|${c.id}`}>{c.name} [{c.driver}]</option>)}
+            {visible.length === 0 && <option value="">{t('cameratab.no_cameras_found')}</option>}
+            {visible.map((c) => <option key={c.driver + c.id} value={`${c.driver}|${c.id}`}>{c.name} [{c.driver}]</option>)}
           </select>
         </div>
+        <ShowSimulators id="cam-sim" />
         <div className="btnrow">
           <button type="button" onClick={refresh}>{t('cameratab.rescan')}</button>
           <button type="button" className="primary grow" disabled={!sel || busy} onClick={() => { const [driver, id] = sel.split('|'); run(() => api('POST', '/camera/open', { driver, id })) }}>{t('cameratab.open_camera')}</button>

@@ -88,6 +88,7 @@ impl Engine {
         self.goto.state = None; // STOP also cancels a GoTo
         self.cancel_park();
         self.cancel_flip("stopped");
+        self.cancel_hand_search("stopped");
         // what a camera drop would put back by itself (tracking, guiding) is cancelled too, as by Stop guiding: guiding must not start again on its own
         // when the camera comes back, on a mount that was just stopped
         self.plan.resume_after_drop = None;
@@ -295,14 +296,14 @@ impl Engine {
     pub(super) fn touches_mount(cmd: &Command) -> bool {
         use Command::*;
         match cmd {
-            PolarTurn(_) | PolarStart(_) | PolarContinue | PolarReturn { .. } | PolarMeasureAgain { .. } | PolarUpdates { .. } | PolarFinish | PolarStop => true,
+            PolarTurn(_) | PolarStart(_) | PolarContinue | PolarReturn { .. } | PolarMeasureAgain { .. } | PolarUpdates { .. } | PolarFinish | PolarStop | HandSearchStart { .. } | HandSearchStop => true,
             MountSync { .. } | MountTracking { .. } | MountSlew { .. } | MountStop | MountHome { .. } | MountSearchHome | MountPark | MountUnpark | MountSetParkPosition | MountGoto { .. } | MountGotoSky(_) | ConnectMount { .. }
             | DisconnectMount | SyncSiteTime | SimMountClock { .. } | StartFlip { .. } | FlipAnswer { .. } | ClearFlipJump | SolveSync { .. } | PointingOffset { .. } | MountQuery { .. } | MountSpeedTest { .. }
             | StartTracking { .. } | StopTracking | Calibrate | StartGuiding { .. } | StopGuiding | StarGuideStart { .. } | StarGuideStop | StarGuideCalibrate | StarGuideDither { .. } | GuideAssistantStart { .. } | GuideAssistantStop | SetAutoFlip { .. } | CaptureStop | CloseCamera => true,
-            ListCameras | GuideCameraList | GuideCameraConnect { .. } | GuideCameraDisconnect | GuideCameraSettings { .. } | SimGuideCameraDrop | StarGuideSettings(_) | GuideAssistant | ListFilterWheels | OpenFilterWheel { .. } | CloseFilterWheel | FilterWheelSelect { .. } | FilterWheelSettings { .. } | ListRotators
+            ListCameras | GuideCameraList | GuideCameraConnect { .. } | GuideCameraDisconnect | GuideCameraSettings { .. } | SimGuideCameraDrop | StarGuideSettings(_) | StarGuideFlipped | GuideAssistant | ListFilterWheels | OpenFilterWheel { .. } | CloseFilterWheel | FilterWheelSelect { .. } | FilterWheelSettings { .. } | ListRotators
             | OpenRotator { .. } | CloseRotator | RotatorMove { .. } | RotatorHalt | RotatorSettings { .. } | RotatorSync { .. } | ListFlatCovers
             | OpenFlatCover { .. } | CloseFlatCover | FlatCoverCap { .. } | FlatCoverLight { .. } | ListFocusers | OpenFocuser { .. } | CloseFocuser
-            | FocuserMove { .. } | FocuserHalt | FocuserSavePosition | AutofocusStart { .. } | AutofocusStop | AutofocusUndo | SetFocusRanges { .. } | SetRefocusRecording { .. } | SetEclipse { .. } | EclipseNext { .. }
+            | FocuserMove { .. } | FocuserHalt | FocuserSavePosition | AutofocusStart { .. } | AutofocusStop | AutofocusUndo | SetFocusRanges { .. } | StarFocusSpan { .. } | SetRefocusRecording { .. } | SetEclipse { .. } | EclipseNext { .. }
             | PlateSolve { .. } | SolveCancel | SimSolveScale { .. } | SimSolveDelay { .. } | SimReset | SolverSettings { .. } | SolverDownload { .. } | SetPowerOff { .. } | PowerOffAfterRun
             | SetCoolerOffWhenDone { .. } | EclipseRehearsal { .. } | FocuserSettings { .. } | OpenCamera { .. } | SetControl { .. } | SetCooler { .. } | WarmUp { .. } | CancelWarmUp
             | SetSite { .. } | SetAutoSiteSync { .. } | SetGotoSpeed { .. } | SimCameraDrop | SimCameraSilent { .. } | SetSequenceResume { .. } | CancelSequenceResume
@@ -313,9 +314,9 @@ impl Engine {
             | SetFocus { .. } | Collimation(_) | RefreshCatalog { .. } | ExportCatalog { .. } | GetTags { .. } | SetTag { .. } | SetGuideParams { .. } | SetGuideRealPulses { .. } | SetFlatApplied { .. }
             | CaptureSingle { .. } | CaptureLanes { .. } | CaptureBursts { .. } | SetBuffer { .. } | SetAfterBurst { .. } | SetDirectIo { .. } | AckNotices { .. } | PostNotice { .. }
             | SetStartup { .. } | CaptureFlats { .. } | CapturePause | CaptureResume | SetOptics { .. } | ListSetups | OpticsSampling { .. } | SaveSetup { .. }
-            | DeleteSetup { .. } | SaveDrawing { .. } | ResetDrawing { .. } | ApplySetup { .. } => false,
+            | DeleteSetup { .. } | SaveDrawing { .. } | ResetDrawing { .. } | SetGuideOffset { .. } | ClearGuideOffset { .. } | CorrectGuideSolve { .. } | ApplySetup { .. } => false,
             #[cfg(test)]
-            TestStarCalibration(_) | TestSimGuideBacklash(_) | TestSimGuideHidePrimary | TestFlipSearch { .. } | TestFlipLevel { .. } | TestFlipHoldUntilSighted | TestFlipFraming { .. } | TestSliver { .. } | TestPointingStore(_) | TestHoldDrain(_) | TestCalibrateOverPulse | TestMotion { .. } | TestIntent => false,
+            TestStarCalibration(_) | TestStarCalibrationSide(..) | TestSimGuideBacklash(_) | TestSimGuideHidePrimary | TestFlipSearch { .. } | TestFlipLevel { .. } | TestFlipHoldUntilSighted | TestFlipFraming { .. } | TestSliver { .. } | TestPointingStore(_) | TestHoldDrain(_) | TestCalibrateOverPulse | TestMotion { .. } | TestIntent => false,
         }
     }
     /// The window after a sync in which nothing may talk to the mount (the read-back is parked and not yet due).

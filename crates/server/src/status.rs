@@ -238,6 +238,10 @@ pub struct MountStatus {
     pub goto_speed: Option<skyctl_core::GotoSpeed>,
     /// Whether the driver can search for the mechanical home position (`POST /api/mount/search-home`).
     pub can_search_home: bool,
+    /// Which of the telescope's two poses the mount is in (`1` or `-1`), where the driver can tell (Sky-Watcher: from the declination axis). It has no
+    /// east or west: it only changes when the mount turns over the pier, which is how the night flip checks that it did.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub pier_pose: Option<i8>,
     /// The driver can sync the mount's pointing model to a known object (the Aim tab's Sync).
     pub can_sync: bool,
     /// The driver can be sent the Pi's site and time (`POST /api/mount/sync-site-time`), whether or not it can report its own (`site_time`).
@@ -979,6 +983,9 @@ pub struct FocusRangesStatus {
     pub refocus_set: bool,
     /// The Refocus range comes from the width the last Find focus measured (not set, not the default).
     pub refocus_learned: bool,
+    /// The width (steps, end to end) the night's autofocus on stars learned for this optical setup, or `None` before a sweep worked: the plan's sweep
+    /// takes it, and borrows twice the Refocus range until it exists.
+    pub star_span: Option<u32>,
 }
 
 #[derive(Clone, Serialize, schemars::JsonSchema)]
@@ -1027,11 +1034,26 @@ pub struct StartupStatus {
     pub retrying: bool,
 }
 
+/// The search for a target by hand (issue #1333): `searching`, then `found`, `not_found`, `stopped` or `failed`. Kept after it ends until the next search.
+#[derive(Clone, Serialize, schemars::JsonSchema)]
+pub struct HandSearchStatus {
+    pub state: &'static str,
+    /// The look being made (or the one that found it), of `looks`.
+    pub look: u32,
+    pub looks: u32,
+    /// Where that look is from where the search started, arcminutes, east and north positive.
+    pub east_arcmin: f64,
+    pub north_arcmin: f64,
+}
+
 /// Observer site (east-positive longitude), as saved on the Pi.
 #[derive(Clone, Serialize, schemars::JsonSchema)]
 pub struct SiteStatus {
     pub latitude: f64,
     pub longitude: f64,
+    /// The magnetic declination here and now from the World Magnetic Model (degrees, magnetic north east of true north positive), rounded to a tenth; computed on the
+    /// box from the site, nothing is sent out. Information for a rough polar alignment with a compass; `null` outside the model's years. Never drives the mount.
+    pub magnetic_declination_deg: Option<f64>,
 }
 
 /// Where the Sun is in the sky now, for the saved site (shown next to Go to Sun).
@@ -1496,6 +1518,9 @@ pub struct Status {
     /// while no run exists. The shape is in `docs/reference/api.md`.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub polar: Option<serde_json::Value>,
+    /// The search for a target by hand, while it runs and after it ends (`null` before the first).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub hand_search: Option<HandSearchStatus>,
     pub flip: Option<FlipStatus>,
     /// Set while the flip waits for the owner after a framing that was not reached (ADR 0079): how far off and which way, and the seconds left.
     pub flip_ask: Option<FlipAskStatus>,
@@ -1693,6 +1718,7 @@ impl Default for Status {
             camera: None,
             guide_camera: None,
             polar: None,
+            hand_search: None,
             guide: None,
             sun: None,
             mount: None,

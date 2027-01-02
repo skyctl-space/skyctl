@@ -26,6 +26,9 @@ pub enum Command {
     /// Starts the star guider on the guide camera's pictures (ADR 0083, G5). `source`: `guide_camera` (the default; the main camera as a source is a later slice).
     StarGuideStart { source: Option<String> },
     StarGuideStop,
+    /// The mount was turned over the pier by a night flip that was checked (`Mount::pier_pose` changed): the loaded star calibration is turned over with it, kept
+    /// for the side it holds now and saved so (ADR 0037). Refused while the guider runs; nothing when no calibration is loaded.
+    StarGuideFlipped,
     /// The star guider's corrections (`/api/guide/settings`): any subset changes them, an empty one only reads.
     StarGuideSettings(crate::starsettings::Patch),
     /// Calibrates the star guider on the guide camera (ADR 0083, G6): pulses on each axis, the star's places, the fit.
@@ -41,6 +44,9 @@ pub enum Command {
     /// Test hook: a calibration for the star guider (the calibration run of G6 makes it in use).
     #[cfg(test)]
     TestStarCalibration(skyctl_tracking::starguide::StarCalibration),
+    /// Test hook: the same, made on this side of the pier (`east` or `west`), as a real calibration is.
+    #[cfg(test)]
+    TestStarCalibrationSide(skyctl_tracking::starguide::StarCalibration, &'static str),
     /// Test hook: Dec backlash (guide pixels) of the simulated guide camera's mount.
     #[cfg(test)]
     TestSimGuideBacklash(f64),
@@ -89,6 +95,8 @@ pub enum Command {
     AutofocusUndo,
     /// The ranges of Find focus and Refocus (steps either side); 0 clears one (back to the default, or what Find focus learned).
     SetFocusRanges { find: Option<u32>, refocus: Option<u32> },
+    /// The night's autofocus on stars learned this sweep width (steps, end to end) for the active optical setup (`focuscurve::sweep_span_for`).
+    StarFocusSpan { span: u32 },
     AutofocusStop,
     /// Refocus during a recording: on or off, the trigger ("interval" or "softer"), the interval in minutes, the threshold in percent.
     SetRefocusRecording { enabled: Option<bool>, trigger: Option<String>, interval_min: Option<u32>, softer_pct: Option<u32>, /** clear a stop and refocus at the next gap between bursts */ try_now: Option<bool> },
@@ -340,6 +348,16 @@ pub enum Command {
     /// Keeps the person's own telescope drawing for a setup (the validator of `drawing.rs`); `ResetDrawing` goes back to the built-in one.
     SaveDrawing { name: String, text: String },
     ResetDrawing { name: String },
+    /// A search for a target by hand at a long focal length: a square spiral of Go tos around where the mount points, a frame at each, stopping at the first
+    /// with a target in it (issue #1333). `HandSearchStop` ends it (and stops the mount).
+    HandSearchStart { max_looks: Option<usize>, radius_deg: Option<f64>, allow_unsynced_clock: bool },
+    HandSearchStop,
+    /// The offset between the guide camera and the main camera of a setup (issue #1334): stored from `{east_arcmin, north_arcmin}` or measured from
+    /// `{guide: {ra_hours, dec_deg}, main: {ra_hours, dec_deg}}` (`side` east or west optional); `ClearGuideOffset` forgets it. Moves nothing.
+    SetGuideOffset { name: String, body: Value },
+    ClearGuideOffset { name: String },
+    /// Read only: where the main camera looks when the guide camera's frame is centred at `ra_hours`, `dec_deg` (the setup's offset applied).
+    CorrectGuideSolve { name: String, ra_hours: f64, dec_deg: f64, side: Option<String> },
     /// Makes a setup the current optics and profile and re-selects its flat and dark. Moves and starts nothing.
     ApplySetup { name: String },
 }
@@ -369,6 +387,8 @@ pub struct Handle {
     pub journal: Arc<crate::journal::Journal>,
     /// The star guider's recent samples (`GET /api/guide/samples`): read without the engine thread.
     pub guide_samples: Arc<crate::guidesamples::GuideSamples>,
+    /// The tags the next frame written carries (`SKYFLAGS`): read and set by the night run without the engine thread.
+    pub frame_tags: Arc<skyctl_capture::FrameTags>,
 }
 
 impl Handle {

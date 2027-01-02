@@ -31,7 +31,9 @@ export interface StarGuideStatus {
   assistant?: { phase: 'measuring' | 'backlash'; elapsed_s: number; seconds: number; backlash: boolean } | null
 }
 export type DecModeWord = 'both' | 'north_only' | 'south_only' | 'off'
-export interface GuideSettingsDoc { dec_mode: DecModeWord; backlash_ms: number; backlash_adjust: boolean; min_move_px: { ra: number; dec: number }; aggression: number; advanced: { ra_hysteresis: number; dec_resist_switch: boolean; max_move_px: number }; effective_dec_mode: DecModeWord; backlash_in_use_ms: number; measured_backlash_ms: number | null; can_save: boolean }
+export type GuideAlgoWord = 'hysteresis' | 'resist_switch' | 'low_pass' | 'low_pass_2' | 'z_filter'
+export interface GuideAxisDoc { algorithm: GuideAlgoWord; hysteresis: number; aggression: number; slope_weight: number; aggressiveness: number; exp_factor: number; fast_switch: boolean }
+export interface GuideSettingsDoc { v: 2; dec_mode: DecModeWord; backlash_ms: number; backlash_adjust: boolean; min_move_px: { ra: number; dec: number }; ra: GuideAxisDoc; dec: GuideAxisDoc; max_ra_ms: number; max_dec_ms: number; max_move_px: number; effective_dec_mode: DecModeWord; backlash_in_use_ms: number; measured_backlash_ms: number | null; link_cap_ms: number; can_save: boolean }
 export interface AssistNumbers { frames: number; seconds: number; seeing_arcsec: number; hf_ra_arcsec: number; hf_dec_arcsec: number; ra_drift_arcsec_min: number; dec_drift_arcsec_min: number; dec_pull: 'north' | 'south'; ra_peak_arcsec: number; ra_rate_arcsec_s: number; polar_arcmin: number | null; dec_deg: number }
 export interface AssistTracePoint { leg: 'start' | 'clear' | 'north' | 'south' | 'return'; dec_arcsec: number }
 export interface AssistResult extends AssistNumbers {
@@ -98,7 +100,7 @@ export interface Autofocus { state: 'running' | 'done' | 'failed' | 'stopped' | 
 /** The last focus found with the active optical setup. */
 export interface FocusFound { at_unix: number; position: number; score: number; width?: number | null; mode: string }
 export interface FocusRefocus { enabled: boolean; trigger: 'interval' | 'softer'; interval_min: number; softer_pct: number; state: 'off' | 'idle' | 'waiting' | 'held' | 'running' | 'stopped'; next_unix?: number; hold?: string; softer_now_pct?: number; failures: number; last?: { at_unix: number; outcome: 'moved' | 'kept' | 'held' | 'failed' | 'stopped'; from: number; to: number } }
-export interface FocusRanges { find: number; find_set: boolean; refocus: number; refocus_set: boolean; refocus_learned: boolean }
+export interface FocusRanges { find: number; find_set: boolean; refocus: number; refocus_set: boolean; refocus_learned: boolean; star_span?: number | null }
 
 /** The search round the aim after a flip (while `flip.phase` is "searching"): the whole grid, the look the mount is at, and the numbers that make the grid. */
 export interface FlipSearch { look: number; of: number; step_deg: number; radius_deg: number; radius_deg_now: number | null; offsets: [number, number][] }
@@ -199,7 +201,9 @@ export interface Status {
   remote_run?: { origin: string; action: 'start' | 'resume'; at_unix: number }
   /** The software version (a local build adds its commit): shown in the corner of the status bar. */
   version?: string
-  site?: { latitude: number; longitude: number } | null
+  /** The search for a target by hand (issue #1333): absent before the first one. */
+  hand_search?: { state: 'searching' | 'found' | 'not_found' | 'stopped' | 'failed'; look: number; looks: number; east_arcmin: number; north_arcmin: number } | null
+  site?: { latitude: number; longitude: number; /** World Magnetic Model, degrees, magnetic north east of true north positive; null outside the model's years */ magnetic_declination_deg?: number | null } | null
   sky_targets?: { id: string; name: string; altitude_deg: number; azimuth_deg: number; ra_hours: number; dec_deg: number }[]
   /** In an eclipse: the Moon's disc against the Sun's, in picture pixels (`predicted`: carried on from earlier frames, as in totality). */
   /** What we believe about an eclipse and why: the ephemeris (when the site is set) and the picture. */
@@ -571,6 +575,8 @@ export type LiveStackStatus = {
   rejected_star_loss: number
   rejected_no_match: number
   rejected_in_a_row: number
+  frames_skipped_tagged?: number
+  skip_tagged?: boolean
   reset_suggested: boolean
   total_exposure_s: number
   stars: number

@@ -142,6 +142,8 @@ pub(super) struct FocusUnit {
     pub(super) state: Option<FocusState>,
     /// The last focus found when no optical setup is active (with one, it is kept in the setup).
     pub(super) found: Option<crate::setups::FocusFound>,
+    /// The star autofocus's learned width when no optical setup is active (with one, it is kept in the setup).
+    pub(super) star_span: Option<u32>,
     /// Where the focuser was before the last successful run: what Undo goes back to.
     pub(super) undo: Option<u32>,
     /// The ranges the person set (steps either side): Find focus's wide pass, Refocus. None: the default, or what the last Find focus learned.
@@ -519,6 +521,8 @@ pub(super) struct Housekeeping {
     pub(super) slog: crate::sessionlog::SessionLog,
     pub(super) journal: Arc<crate::journal::Journal>,
     pub(super) guide_samples: Arc<crate::guidesamples::GuideSamples>,
+    /// What was off while the frames were taken: the night run raises the tags, the FITS writer reads them (`skyctl_capture::FrameTags`).
+    pub(super) frame_tags: Arc<skyctl_capture::FrameTags>,
     /// Stamped on every turn of the loop and every publish; the HTTP side reads it to say the engine stalled (ADR 0052).
     pub(super) heartbeat: Arc<crate::heartbeat::Heartbeat>,
     pub(super) last_prune: Option<Instant>,

@@ -13,6 +13,12 @@
 //!
 //! * optionally (`dec_backlash_arcsec`, off by default) the Dec backlash: after a reversal the first part of a Dec pulse's travel is lost.
 //!
+//! * PHD2's simulator defaults ([`SimGuideConfig::phd2_defaults`], the scenario table [`phd2_scenarios`]): the same units as PHD2's
+//!   `gear_simulator.cpp`, so a comparison with PHD2 speaks one language; a second harmonic, gusts, stiction (a pulse below a length moves
+//!   nothing), independent seeing per frame;
+//! * pulses that take effect over their length ([`SimGuideCamera::queue_pulse_ra`]), the way a mount moves, which is what shows the
+//!   frame-after-pulse rule (the older [`SimGuideCamera::pulse_ra`] still applies a pulse at once).
+//!
 //! Not modelled: field rotation, star colour, hot columns, frame transfer time. Unverified against a
 //! real sky: the numbers are plausible, not measured.
 //!
@@ -111,6 +117,16 @@ pub struct SimGuideConfig {
     pub dec_backlash_ms: f64,
     /// Polar alignment error (arc minutes): a Dec drift of this error, added to `drift_dec_arcsec_s`.
     pub polar_error_arcmin: f64,
+    /// A second harmonic of the periodic error (arc seconds, period in seconds); 0 is none.
+    pub pe2_amp_arcsec: f64,
+    pub pe2_period_s: f64,
+    /// Gusts: the chance per frame of a jump of `gust_px` pixels along a random image axis (decaying by 0.9 per frame). 0 is none.
+    pub gust_prob: f64,
+    pub gust_px: f64,
+    /// A guide pulse shorter than this (milliseconds) moves nothing. 0 is none.
+    pub stiction_ms: f64,
+    /// Seeing as an independent draw per frame, not averaged by the exposure (PHD2's simulator): `seeing_arcsec` is then its sigma.
+    pub seeing_per_frame: bool,
     pub events: Vec<SimEvent>,
 }
 
@@ -149,6 +165,12 @@ impl Default for SimGuideConfig {
             dec_backlash_arcsec: 0.0,
             dec_backlash_ms: 0.0,
             polar_error_arcmin: 0.0,
+            pe2_amp_arcsec: 0.0,
+            pe2_period_s: 0.0,
+            gust_prob: 0.0,
+            gust_px: 0.0,
+            stiction_ms: 0.0,
+            seeing_per_frame: false,
             events: Vec::new(),
         }
     }
@@ -162,6 +184,93 @@ impl SimGuideConfig {
     pub fn scale(&self) -> f64 {
         arcsec_per_px(self.focal_mm, self.pixel_um)
     }
+
+    /// PHD2's simulator defaults (`gear_simulator.cpp` at the pinned commit, the plan's section 4.3) at an image scale of
+    /// `scale_arcsec_px`: seeing 2.0 arc seconds FWHM (sigma 0.85, independent per frame and axis), a periodic error of 5 arc seconds over
+    /// 480 s (PHD2's default worm), a Dec dead band of 3 arc seconds, a Dec drift of 0.5 arc seconds a minute and an RA drift of 0.2,
+    /// guide speed 0.5 x sidereal, on the celestial equator (so RA and Dec move at the same rate). The sensor is small (320 x 240, 30 stars)
+    /// so that a long run is quick; the star's flux gives a signal-to-noise ratio well above what guiding needs.
+    pub fn phd2_defaults(scale_arcsec_px: f64, seed: u64) -> SimGuideConfig {
+        let pixel_um = 3.75;
+        SimGuideConfig {
+            width: 320,
+            height: 240,
+            seed,
+            focal_mm: 206.264806 * pixel_um / scale_arcsec_px,
+            pixel_um,
+            dec_deg: 0.0,
+            camera_angle_deg: 20.0,
+            guide_rate: 0.5,
+            pe_amp_arcsec: 5.0,
+            pe_period_s: 480.0,
+            pe_phase: 0.7,
+            drift_ra_arcsec_s: 0.2 / 60.0,
+            drift_dec_arcsec_s: 0.5 / 60.0,
+            seeing_arcsec: 0.85,
+            seeing_per_frame: true,
+            star_count: 30,
+            star_sigma_px: 1.8,
+            faintest_flux_per_s: 6000.0,
+            hot_pixels: 4,
+            dec_backlash_arcsec: 3.0,
+            ..SimGuideConfig::default()
+        }
+    }
+}
+
+/// One row of the image world's scenario table (plan section 4.3): PHD2's defaults with what the row changes.
+#[derive(Clone, Debug)]
+pub struct Phd2Scenario {
+    pub name: &'static str,
+    pub exposure_s: f64,
+    pub scale_arcsec_px: f64,
+    /// 1 % gusts of 8 pixels.
+    pub wind: bool,
+    /// The second harmonic (2 arc seconds at 240 s): the "custom" periodic error.
+    pub custom_pe: bool,
+    pub backlash_arcsec: f64,
+    /// A pulse below this many milliseconds moves nothing.
+    pub stiction_ms: f64,
+    /// Dec drift in arc seconds a minute (0.5 by default; 2 is a bad polar alignment).
+    pub dec_drift_arcsec_min: f64,
+}
+
+impl Phd2Scenario {
+    pub fn config(&self, seed: u64) -> SimGuideConfig {
+        let mut c = SimGuideConfig::phd2_defaults(self.scale_arcsec_px, seed);
+        c.dec_backlash_arcsec = self.backlash_arcsec;
+        c.drift_dec_arcsec_s = self.dec_drift_arcsec_min / 60.0;
+        c.stiction_ms = self.stiction_ms;
+        if self.wind {
+            c.gust_prob = 0.01;
+            c.gust_px = 8.0;
+        }
+        if self.custom_pe {
+            c.pe2_amp_arcsec = 2.0;
+            c.pe2_period_s = 240.0;
+        }
+        c
+    }
+}
+
+/// The scenario table: the defaults at three exposures and three image scales, wind, a custom periodic error, three backlash sizes,
+/// stiction, and a bad polar alignment.
+pub fn phd2_scenarios() -> Vec<Phd2Scenario> {
+    let base = Phd2Scenario { name: "default", exposure_s: 2.0, scale_arcsec_px: 2.5, wind: false, custom_pe: false, backlash_arcsec: 3.0, stiction_ms: 0.0, dec_drift_arcsec_min: 0.5 };
+    vec![
+        base.clone(),
+        Phd2Scenario { name: "exposure-1s", exposure_s: 1.0, ..base.clone() },
+        Phd2Scenario { name: "exposure-4s", exposure_s: 4.0, ..base.clone() },
+        Phd2Scenario { name: "scale-1.2", scale_arcsec_px: 1.2, ..base.clone() },
+        Phd2Scenario { name: "scale-4", scale_arcsec_px: 4.0, ..base.clone() },
+        Phd2Scenario { name: "wind", wind: true, ..base.clone() },
+        Phd2Scenario { name: "custom-pe", custom_pe: true, ..base.clone() },
+        Phd2Scenario { name: "no-backlash", backlash_arcsec: 0.0, ..base.clone() },
+        Phd2Scenario { name: "backlash-10", backlash_arcsec: 10.0, ..base.clone() },
+        Phd2Scenario { name: "backlash-30", backlash_arcsec: 30.0, ..base.clone() },
+        Phd2Scenario { name: "stiction-50ms", stiction_ms: 50.0, ..base.clone() },
+        Phd2Scenario { name: "bad-polar", dec_drift_arcsec_min: 2.0, ..base },
+    ]
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -190,6 +299,20 @@ pub struct SimGuideCamera {
     /// Dec backlash still to be taken up (pixels), and the sign of the last Dec pulse (0 before the first).
     lash_left: f64,
     last_dec_sign: f64,
+    /// Pulses still in progress (queued with [`SimGuideCamera::queue_pulse_ra`]) and the time each axis is free again.
+    active: Vec<ActivePulse>,
+    axis_free: (f64, f64),
+    /// The decaying gust, in image pixels.
+    gust: Vec2,
+}
+
+/// A pulse that takes effect over its length: `dist` pixels along an axis, from `t0` for `dur` seconds.
+#[derive(Clone, Copy, Debug)]
+struct ActivePulse {
+    dec: bool,
+    t0: f64,
+    dur: f64,
+    dist: f64,
 }
 
 impl SimGuideCamera {
@@ -216,7 +339,7 @@ impl SimGuideCamera {
         }
         let seeing = (rng.gauss() * cfg.seeing_arcsec, rng.gauss() * cfg.seeing_arcsec);
         let cfg_lash = cfg.dec_backlash_arcsec.max(0.0) / cfg.scale();
-        SimGuideCamera { cfg, rng, stars, hot, t: 0.0, pulsed: (0.0, 0.0), flip: false, seeing, lash_left: cfg_lash, last_dec_sign: 0.0 }
+        SimGuideCamera { cfg, rng, stars, hot, t: 0.0, pulsed: (0.0, 0.0), flip: false, seeing, lash_left: cfg_lash, last_dec_sign: 0.0, active: Vec::new(), axis_free: (0.0, 0.0), gust: Vec2::new(0.0, 0.0) }
     }
 
     pub fn config(&self) -> &SimGuideConfig {
@@ -263,11 +386,23 @@ impl SimGuideCamera {
 
     /// The mount's guide pulse: signed milliseconds, positive is RA+ (or Dec+), moving the star along that axis. Applied at once.
     pub fn pulse_ra(&mut self, ms: f64) {
+        if ms.abs() < self.cfg.stiction_ms {
+            return;
+        }
         self.pulsed.0 += self.pulse_rates_px_s().0 * ms / 1000.0;
     }
     pub fn pulse_dec(&mut self, ms: f64) {
+        let d = self.dec_travel(ms);
+        self.pulsed.1 += d;
+    }
+
+    /// The travel of a Dec pulse (pixels) after the play in the gears, which is updated.
+    fn dec_travel(&mut self, ms: f64) -> f64 {
+        if ms.abs() < self.cfg.stiction_ms {
+            return 0.0;
+        }
         let dist = self.pulse_rates_px_s().1 * ms / 1000.0;
-        let sign = if dist > 0.0 { 1.0 } else if dist < 0.0 { -1.0 } else { return };
+        let sign = if dist > 0.0 { 1.0 } else if dist < 0.0 { -1.0 } else { return 0.0 };
         let lash = self.cfg.dec_backlash_arcsec.max(0.0) / self.cfg.scale() + self.pulse_rates_px_s().1 * self.cfg.dec_backlash_ms.max(0.0) / 1000.0;
         if self.last_dec_sign != 0.0 && sign != self.last_dec_sign {
             self.lash_left = lash;
@@ -275,7 +410,51 @@ impl SimGuideCamera {
         self.last_dec_sign = sign;
         let absorbed = dist.abs().min(self.lash_left);
         self.lash_left -= absorbed;
-        self.pulsed.1 += dist - sign * absorbed;
+        dist - sign * absorbed
+    }
+
+    /// Like [`Self::pulse_ra`], but the pulse takes effect over its length from now (or from when the axis is free, a mount does one
+    /// pulse at a time): a frame exposed meanwhile sees part of it.
+    pub fn queue_pulse_ra(&mut self, ms: f64) {
+        if ms.abs() < self.cfg.stiction_ms || ms == 0.0 {
+            return;
+        }
+        let dist = self.pulse_rates_px_s().0 * ms / 1000.0;
+        let t0 = self.t.max(self.axis_free.0);
+        self.axis_free.0 = t0 + ms.abs() / 1000.0;
+        self.active.push(ActivePulse { dec: false, t0, dur: ms.abs() / 1000.0, dist });
+    }
+    pub fn queue_pulse_dec(&mut self, ms: f64) {
+        let dist = self.dec_travel(ms);
+        if ms == 0.0 || ms.abs() < self.cfg.stiction_ms {
+            return;
+        }
+        let t0 = self.t.max(self.axis_free.1);
+        self.axis_free.1 = t0 + ms.abs() / 1000.0;
+        self.active.push(ActivePulse { dec: true, t0, dur: ms.abs() / 1000.0, dist });
+    }
+    /// When the last queued pulse ends (the simulated clock; a guider that waits for its pulses advances to this before the next exposure).
+    pub fn pulses_end_at(&self) -> f64 {
+        self.axis_free.0.max(self.axis_free.1).max(self.t)
+    }
+    /// The part of the queued pulses that has taken effect at `t`, along RA and Dec (pixels), and the finished ones folded in.
+    fn queued_at(&self, t: f64) -> (f64, f64) {
+        let (mut a, mut b) = (0.0, 0.0);
+        for p in &self.active {
+            let f = if p.dur <= 0.0 { 1.0 } else { ((t - p.t0) / p.dur).clamp(0.0, 1.0) };
+            if p.dec { b += p.dist * f } else { a += p.dist * f }
+        }
+        (a, b)
+    }
+    fn fold_finished(&mut self) {
+        let t = self.t;
+        let (mut keep, mut done) = (Vec::new(), (0.0, 0.0));
+        for p in self.active.drain(..) {
+            if p.t0 + p.dur <= t { if p.dec { done.1 += p.dist } else { done.0 += p.dist } } else { keep.push(p) }
+        }
+        self.active = keep;
+        self.pulsed.0 += done.0;
+        self.pulsed.1 += done.1;
     }
     /// The mount flipped over the pier: the picture turns by 180 degrees (the motions reverse).
     pub fn flip_pier(&mut self) {
@@ -298,15 +477,17 @@ impl SimGuideCamera {
         // The error is measured from where the camera started, so a fresh camera has every star at its catalogue place.
         // PHD2's published relation: error (arc minutes) = 3.81 x drift (arc seconds a minute) / cos(dec)
         let polar = self.cfg.polar_error_arcmin * c / 3.81 / 60.0;
-        ((pe - pe0 + self.cfg.drift_ra_arcsec_s * t) * c / s, (self.cfg.drift_dec_arcsec_s + polar) * t / s)
+        let pe2 = if self.cfg.pe2_period_s > 0.0 { self.cfg.pe2_amp_arcsec * (std::f64::consts::TAU * t / self.cfg.pe2_period_s).sin() } else { 0.0 };
+        ((pe + pe2 - pe0 + self.cfg.drift_ra_arcsec_s * t) * c / s, (self.cfg.drift_dec_arcsec_s + polar) * t / s)
     }
 
     /// Where the picture is now (image pixels from the catalogue places), without seeing: pulses, periodic error and drift, at `t`.
     pub fn offset_at(&self, t: f64) -> Vec2 {
         let (ra, dec) = self.dirs();
         let (me_ra, me_dec) = self.mount_error_px(t);
-        let a = self.pulsed.0 + me_ra;
-        let b = self.pulsed.1 + me_dec;
+        let (qa, qb) = self.queued_at(t);
+        let a = self.pulsed.0 + qa + me_ra;
+        let b = self.pulsed.1 + qb + me_dec;
         Vec2::new(ra.x * a + dec.x * b, ra.y * a + dec.y * b)
     }
 
@@ -335,6 +516,7 @@ impl SimGuideCamera {
     /// Lets time pass with no exposure.
     pub fn advance(&mut self, secs: f64) {
         self.t += secs.max(0.0);
+        self.fold_finished();
     }
 
     fn step_seeing(&mut self, dt: f64) {
@@ -353,11 +535,27 @@ impl SimGuideCamera {
     pub fn expose(&mut self, secs: f64) -> Vec<u16> {
         let secs = secs.max(1e-3);
         let mid = self.t + 0.5 * secs;
-        self.step_seeing(secs);
-        // A long exposure averages the jitter: about sqrt(tau / exposure) of it is left.
-        let avg = if secs > self.cfg.seeing_tau_s { (self.cfg.seeing_tau_s / secs).sqrt() } else { 1.0 };
+        let avg;
+        if self.cfg.seeing_per_frame {
+            // PHD2's simulator: an independent draw per frame and axis, whatever the exposure
+            let sg = self.cfg.seeing_arcsec;
+            self.seeing = (self.rng.gauss() * sg, self.rng.gauss() * sg);
+            avg = 1.0;
+        } else {
+            self.step_seeing(secs);
+            // A long exposure averages the jitter: about sqrt(tau / exposure) of it is left.
+            avg = if secs > self.cfg.seeing_tau_s { (self.cfg.seeing_tau_s / secs).sqrt() } else { 1.0 };
+        }
         let s = self.cfg.scale();
-        let shake = Vec2::new(self.seeing.0 * avg / s, self.seeing.1 * avg / s);
+        let mut shake = Vec2::new(self.seeing.0 * avg / s, self.seeing.1 * avg / s);
+        if self.cfg.gust_prob > 0.0 {
+            self.gust = Vec2::new(self.gust.x * 0.9, self.gust.y * 0.9);
+            if self.rng.uniform() < self.cfg.gust_prob {
+                let v = if self.rng.uniform() < 0.5 { -self.cfg.gust_px } else { self.cfg.gust_px };
+                if self.rng.uniform() < 0.5 { self.gust.x += v } else { self.gust.y += v }
+            }
+            shake = Vec2::new(shake.x + self.gust.x, shake.y + self.gust.y);
+        }
         let off = self.offset_at(mid);
         let (w, h) = (self.cfg.width, self.cfg.height);
 
@@ -423,6 +621,7 @@ impl SimGuideCamera {
             out[i] = (out[i] as f64 + self.cfg.hot_height).clamp(0.0, self.cfg.full_scale) as u16;
         }
         self.t += secs;
+        self.fold_finished();
         out
     }
 }
@@ -672,5 +871,66 @@ mod tests {
         assert!((on.truth().len() - (2.0 * rate - lash_px)).abs() < 1e-9, "the same direction loses nothing more");
         on.pulse_dec(-1000.0);
         assert!((on.truth().len() - rate).abs() < 1e-9, "a reversal loses the lash again");
+    }
+
+    /// No noise and a mount that does not move by itself.
+    fn still() -> SimGuideConfig {
+        SimGuideConfig { pe_amp_arcsec: 0.0, drift_ra_arcsec_s: 0.0, drift_dec_arcsec_s: 0.0, ..SimGuideConfig::perfect() }
+    }
+
+    #[test]
+    fn a_queued_pulse_takes_effect_over_its_length_and_ends_where_the_instant_one_does() {
+        let mut timed = SimGuideCamera::new(still());
+        let mut instant = SimGuideCamera::new(still());
+        timed.queue_pulse_ra(2000.0);
+        instant.pulse_ra(2000.0);
+        assert!(timed.truth().len() < 1e-12, "nothing has happened at the start of the pulse");
+        timed.advance(1.0);
+        let half = timed.truth().len();
+        assert!((half / instant.truth().len() - 0.5).abs() < 1e-9, "half way after half of its length: {half}");
+        timed.advance(1.0);
+        assert!((timed.truth() - instant.truth()).len() < 1e-9);
+        assert!(timed.pulses_end_at() <= timed.time() + 1e-12);
+    }
+
+    #[test]
+    fn a_second_pulse_waits_for_the_first_on_the_same_axis() {
+        let mut cam = SimGuideCamera::new(still());
+        cam.queue_pulse_ra(1000.0);
+        cam.queue_pulse_ra(1000.0);
+        assert!((cam.pulses_end_at() - 2.0).abs() < 1e-12);
+    }
+
+    #[test]
+    fn stiction_drops_a_short_pulse() {
+        let mut cam = SimGuideCamera::new(SimGuideConfig { stiction_ms: 50.0, ..still() });
+        cam.pulse_ra(49.0);
+        cam.queue_pulse_dec(20.0);
+        cam.advance(1.0);
+        assert!(cam.truth().len() < 1e-12);
+        cam.pulse_ra(50.0);
+        assert!(cam.truth().len() > 0.0);
+    }
+
+    #[test]
+    fn phd2_defaults_and_the_scenario_table() {
+        let c = SimGuideConfig::phd2_defaults(2.5, 3);
+        assert!((c.scale() - 2.5).abs() < 1e-9);
+        assert!((c.seeing_arcsec * 2.3548 - 2.0).abs() < 0.01, "2.0 arc seconds FWHM");
+        assert_eq!((c.pe_amp_arcsec, c.pe_period_s, c.dec_backlash_arcsec), (5.0, 480.0, 3.0));
+        assert!((c.drift_dec_arcsec_s * 60.0 - 0.5).abs() < 1e-12 && (c.drift_ra_arcsec_s * 60.0 - 0.2).abs() < 1e-12);
+        let table = phd2_scenarios();
+        assert_eq!(table.len(), 12);
+        let names: std::collections::HashSet<_> = table.iter().map(|s| s.name).collect();
+        assert_eq!(names.len(), table.len(), "names are unique");
+        for e in [1.0, 2.0, 4.0] {
+            assert!(table.iter().any(|s| s.exposure_s == e));
+        }
+        for sc in [1.2, 2.5, 4.0] {
+            assert!(table.iter().any(|s| s.scale_arcsec_px == sc));
+        }
+        let wind = table.iter().find(|s| s.name == "wind").unwrap().config(1);
+        assert_eq!((wind.gust_prob, wind.gust_px), (0.01, 8.0));
+        assert_eq!(table.iter().find(|s| s.name == "bad-polar").unwrap().config(1).drift_dec_arcsec_s * 60.0, 2.0);
     }
 }

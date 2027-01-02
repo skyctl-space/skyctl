@@ -247,6 +247,15 @@ async fn the_guide_settings_are_the_old_guider_by_default_kept_per_rig_and_refus
     let r = h.call(set(r#"{"dec_mode":"north_only","backlash_ms":300,"min_move_px":{"dec":0.3}}"#)).await.unwrap();
     assert_eq!((r["effective_dec_mode"].as_str(), r["backlash_in_use_ms"].as_f64(), r["min_move_px"]["dec"].as_f64()), (Some("north_only"), Some(300.0), Some(0.3)));
     until(&h, 10.0, "the status says it", |s| s.guide.as_ref().is_some_and(|g| g.dec.mode == "north_only" && g.dec.backlash_set_ms == 300.0)).await;
+    // each axis chooses its algorithm (stage 2.4): taken while it guides, refused out of PHD2's ranges, the version 1 names read and said to be old
+    assert_eq!((r["ra"]["algorithm"].as_str(), r["dec"]["algorithm"].as_str(), r["dec"]["aggression"].as_f64(), r["max_ra_ms"].as_f64()), (Some("hysteresis"), Some("resist_switch"), Some(1.0), Some(2500.0)));
+    let r = h.call(set(r#"{"ra":{"algorithm":"low_pass_2","aggressiveness":60},"dec":{"algorithm":"z_filter","exp_factor":3},"max_ra_ms":1500}"#)).await.unwrap();
+    assert_eq!((r["ra"]["algorithm"].as_str(), r["ra"]["aggressiveness"].as_f64(), r["dec"]["algorithm"].as_str(), r["max_ra_ms"].as_f64(), r["deprecated"].is_null()), (Some("low_pass_2"), Some(60.0), Some("z_filter"), Some(1500.0), true));
+    assert!(h.call(set(r#"{"ra":{"algorithm":"resist_switch"}}"#)).await.unwrap_err().contains("Dec algorithm"));
+    assert!(h.call(set(r#"{"dec":{"exp_factor":21}}"#)).await.unwrap_err().contains("between 1 and 20"));
+    let r = h.call(set(r#"{"aggression":0.5}"#)).await.unwrap();
+    assert_eq!((r["ra"]["aggression"].as_f64(), r["dec"]["aggression"].as_f64(), r["deprecated"].is_null()), (Some(0.5), Some(0.5), false));
+    h.call(set(r#"{"ra":{"algorithm":"hysteresis"},"dec":{"algorithm":"resist_switch"}}"#)).await.unwrap();
     // a dither with Dec guided one way is along RA only
     for index in 1..=3 {
         let r = h.call(Command::StarGuideDither { arcsec: 20.0, seed: 3, tolerance_px: Some(3.0), settle_s: Some(0.2), timeout_s: Some(1.0), restart_walk: false }).await.unwrap();

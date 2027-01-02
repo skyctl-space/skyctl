@@ -1479,6 +1479,11 @@ mod tests {
                     assert_eq!(text.matches("skyctl_sky").count(), 1, "goto_point.rs may name skyctl_sky once, for the precession");
                     continue;
                 }
+                // #1395: the magnetic declination of the site is pure arithmetic of `skyctl_sky::magnetic` (no pool, no I/O), one line of `engine/publish.rs`
+                if word == "skyctl_sky" && f.ends_with("engine/publish.rs") {
+                    assert_eq!(text.replace("skyctl_sky::magnetic", "").matches("skyctl_sky").count(), 0, "publish.rs may name only skyctl_sky::magnetic");
+                    continue;
+                }
                 // PA-3: the polar run's test scenarios build their sky positions with `skyctl_sky::setup` and `horizon` (test code, not the engine)
                 if word == "skyctl_sky" && f.ends_with("scenarios/polar_run.rs") { continue; }
                 // PA-2: the polar turn's planner is pure arithmetic of `skyctl_sky::polar` (no pool, no I/O) and its `Site`: these two paths only, in `engine/polar.rs`

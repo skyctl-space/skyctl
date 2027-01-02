@@ -58,7 +58,7 @@ SkyCtl is a small observatory computer for the Sun, the Moon and the planets. It
 - **A documented HTTP API** with an OpenAPI description served by the computer and a safety tag on every operation. [API](../reference/api.md)
 - **An event journal.** Every event has a position, so a page or script that was away asks for what it missed and knows whether anything was lost. [API](../reference/api.md)
 - **An MCP server** so assistants and scripts can read state and, with permission, act. [Agents](../reference/agents.md)
-- **Built-in simulators** for the camera and the mount (including a Moon, a planet and a cooled colour camera), so you can try everything with nothing connected.
+- **Built-in simulators** for the camera and the mount (including a Moon, a planet and a cooled colour camera), so you can try everything with nothing connected (they are hidden in the device lists until you tick **Show simulators**).
 - **Guided tours and a glossary.** The first run asks what you want to do and lights up the controls that matter; a small **i** after a word opens its meaning. [Walkthrough](walkthrough.md), [Glossary](glossary.md)
 
 Based on ideas and code from [Vidoxide](https://github.com/GreatAttractor/vidoxide) (MIT), see [NOTICE.md](https://github.com/skyctl-space/skyctl/blob/main/NOTICE.md).

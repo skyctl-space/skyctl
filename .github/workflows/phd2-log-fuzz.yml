@@ -1,0 +1,29 @@
+name: PHD2 log importer fuzz
+
+# Weekly (and by hand), never part of "CI passed": the PHD2 guide-log importer against thousands of damaged copies of the eleven
+# fixtures (crates/tracking/tests/phd2_log_fuzz.rs). It must never panic. A failure prints the seed; PHD2_FUZZ_SEED reproduces it.
+on:
+  schedule:
+    - cron: '17 4 * * 1'
+  workflow_dispatch:
+    inputs:
+      rounds:
+        description: Mutations per fixture
+        default: '3000'
+
+permissions:
+  contents: read
+
+jobs:
+  fuzz:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - name: Fuzz the importer
+        env:
+          PHD2_FUZZ_ROUNDS: ${{ github.event.inputs.rounds || '3000' }}
+          PHD2_FUZZ_SEED: ${{ github.run_id }}
+        run: cargo test -p skyctl-tracking --test phd2_log_fuzz -- --ignored --nocapture

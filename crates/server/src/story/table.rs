@@ -136,6 +136,8 @@ pub(super) const ROWS: &[Row] = &[
     r("guide_calibration_failed", None, "story.guide_calibration_failed", Lane::Guiding, true, &[P("why", "reason", F::Text)]),
     r("guide_calibration_restored", None, "story.guide_calibration_restored", Lane::Guiding, false, &[]),
     r("guide_calibration_not_restored", None, "story.guide_calibration_not_restored", Lane::Guiding, true, &[]),
+    r("guide_calibration_turned", None, "story.guide_calibration_turned", Lane::Guiding, false, &[]),
+    r("guide_start_refused", None, "story.guide_start_refused", Lane::Guiding, true, &[]),
     r("calibration_started", None, "story.calibration_started", Lane::Guiding, false, &[]),
     r("calibration_done", None, "story.calibration_done", Lane::Guiding, false, &[]),
     r("calibration_failed", None, "story.calibration_failed", Lane::Guiding, true, &[P("why", "why", F::Text)]),
@@ -184,10 +186,14 @@ pub(super) const ROWS: &[Row] = &[
 /// Kinds that are never a sentence (debugging detail: the page shows them only with the event names).
 #[cfg(test)]
 pub(super) const QUIET: &[&str] = &[
+    // the search for a target by hand (#1333) says its result in a notice and `status.hand_search`; a guide camera offset (#1334) is a setting the form shows
+    "hand_search", "optics_guide_offset_set", "optics_guide_offset_cleared",
+    // a guider whose side of the pier cannot be judged near the meridian starts anyway: the divergence rule watches, and the events carry the detail
+    "guide_side_unknown",
     // a copy or move between drives (ADR 0096): the status bar and the Files job line say it; the events carry the detail
     "transfer_planned", "transfer_started", "transfer_paused", "transfer_resumed", "transfer_interrupted", "transfer_file_mismatch", "transfer_unit_moved", "transfer_cancelled", "transfer_failed",
     // focus after a flip: its sweep is told by `autofocus_start` and `autofocus_end`, and the status bar says what it did
-    "autofocus_baseline", "refocus_start", "refocus_end", "refocus_held", "refocus_skipped", "refocus_settings", "autofocus_exposure", "autofocus_found", "autofocus_pass", "autofocus_undo", "focus_ranges", "autofocus_verify", "flip_autofocus_end", "flip_autofocus_settings", "flip_autofocus_skipped", "flip_autofocus_start",
+    "autofocus_baseline", "refocus_start", "refocus_end", "refocus_held", "refocus_skipped", "refocus_settings", "autofocus_exposure", "autofocus_found", "autofocus_pass", "autofocus_undo", "focus_ranges", "star_focus_span", "autofocus_verify", "flip_autofocus_end", "flip_autofocus_settings", "flip_autofocus_skipped", "flip_autofocus_start",
     // a device that came back, found again or reached by the hot-plug: the notice says it, the event carries the detail
     "qhy_firmware_uploaded",
     // what a restart did not put back (#771): the notice says it, the event carries the detail
@@ -204,7 +210,7 @@ pub(super) const QUIET: &[&str] = &[
     "flip_afterwards_gave_up", "flip_asked", "flip_jump_cleared", "flip_jump_learned", "flip_jump_refused", "flip_jump_used",
     "flip_calibration_from_centring", "flip_calibration_from_centring_dropped", "flip_nudge", "flip_nudge_given_up", "flip_nudge_refused", "flip_nudge_skipped", "flip_pointing_offset", "flip_rotation_applied",
     "flip_rotation_dropped_frames", "flip_rotation_settings", "flip_search_sighted", "frame_gap", "frames_dropped", "guide_boost",
-    "guide_assistant_backlash", "guide_assistant_measured", "guide_backlash_adjusted", "guide_centring", "guide_correction", "guide_frames_late_during_stack", "guide_mass_changed", "guide_params_set", "guide_response", "guide_settings",
+    "guide_assistant_backlash", "guide_assistant_measured", "guide_backlash_adjusted", "guide_centring", "guide_correction", "guide_frames_late_during_stack", "guide_limit_reached", "guide_mass_changed", "guide_params_set", "guide_response", "guide_settings",
     "guide_star_replaced", "guide_stars_reselected", "guiding_backoff", "guiding_held_wrong_radius", "guiding_pulse_forced_during_capture", "job",
     "lane", "memory", "motion_intent_bounded_found", "motion_intent_other_mount", "motion_intent_recovered", "motion_intent_write_failed",
     "mount_goto_speed", "mount_goto_speed_loaded", "mount_home_changed", "mount_position_untrusted", "mount_rate_at_connect", "mount_rate_from_record", "mount_reconnect_discarded", "mount_reconnect_failed",

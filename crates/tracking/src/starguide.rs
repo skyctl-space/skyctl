@@ -2,7 +2,7 @@
 //!
 //! Pixels in, pulses out: no I/O, no clock (times are passed in as seconds), no engine. Written from the published description of how
 //! PHD2 finds, measures and tracks stars and corrects the mount (the idea of `AutoFind`, of `Star::Find` with a local background and a
-//! mass check, of multistar, of the Hysteresis and Resist Switch algorithms); none of PHD2's source is copied. Unverified on real star
+//! mass check, of multistar, of the Hysteresis and Resist Switch algorithms); none of PHD2's source is copied here (the algorithms themselves are ported in `crate::phd2`, each file with PHD2's notice). Unverified on real star
 //! fields: every test here runs on synthetic frames.
 //!
 //! The pieces, in the order a frame goes through them:
@@ -17,6 +17,8 @@
 //!    per axis (aggression, hysteresis, minimum move, resist switch, declination compensation).
 //! 6. [`SettleTracker`]: when has a move (a dither) settled.
 
+use crate::phd2::algo::{AlgoTrace, AxisAlgorithm, Hysteresis, LowPass, LowPass2, ResistSwitch, ZFilter};
+use crate::phd2::output::{LimitAlert, AxisMove, Direction, MountCal, MoveOptions, MoveResult, Offset, OutputStage};
 use skyctl_core::Vec2;
 
 // ---------------------------------------------------------------------------------------------------------------------------------
@@ -726,7 +728,7 @@ impl StarCalibration {
     }
 }
 
-/// The longest Dec backlash compensation, milliseconds. One pulse with its share is also never longer than `max_pulse_ms`; the rest goes with the next.
+/// The longest Dec backlash compensation, milliseconds. One pulse with its share is also never longer than `max_dec_ms`; the rest goes with the next.
 pub const MAX_BACKLASH_MS: f64 = 3000.0;
 
 /// The backlash of a calibration that compensation may use (milliseconds). A lost travel that is inside the noise of the measurement (under
@@ -745,89 +747,172 @@ pub enum DecMode {
     Off,
 }
 
+/// Which PHD2 algorithm an axis runs when it is not the one `resist_switch` picks (stage 2.2; the settings and the screen that choose it come
+/// in stage 2.4, so nothing in the product sets it yet).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum AxisAlgo {
+    /// Resist Switch when `resist_switch` is set, Hysteresis when not.
+    #[default]
+    Standard,
+    /// PHD2's Low-pass (`min_move_px` and `slope_weight`).
+    LowPass,
+    /// PHD2's Low-pass 2 (`min_move_px` and `aggressiveness`, a percentage).
+    LowPass2,
+    /// PHD2's ZFilter (`min_move_px` and `exp_factor`).
+    ZFilter,
+}
+
+/// One axis's settings (PHD2's parameter names in brackets). The algorithm is chosen by `algorithm`; with `Standard` by `resist_switch`:
+/// Resist Switch (PHD2's default for Dec) when set, Hysteresis (its default for RA) when not.
 #[derive(Clone, Copy, Debug)]
 pub struct AxisParams {
-    /// The fraction of the error to correct (PHD2: aggression).
+    /// The fraction of the error to correct (PHD2: `aggression`).
     pub aggression: f64,
-    /// How much of the last move is carried into this one (0 to 1; PHD2's hysteresis).
+    /// How much of the last move is carried into this one, 0 to 0.99 (PHD2: `hysteresis`; Hysteresis only).
     pub hysteresis: f64,
-    /// An error below this (pixels) is left alone.
+    /// An error below this (pixels) is left alone (PHD2: `minMove`).
     pub min_move_px: f64,
-    /// A move is never larger than this (pixels).
+    /// The safety layer's outlier guard, not PHD2's: an error beyond this (pixels) is cut to it before the algorithm sees it, so one wild
+    /// measurement never moves the mount by more than this. Off in a `faithful` guider.
     pub max_move_px: f64,
-    /// A change of direction waits until the last three errors agree, unless the error is above `fast_switch_px` (PHD2's Resist Switch).
+    /// Resist Switch instead of Hysteresis: a change of direction waits until the last ten errors agree, unless the error is large.
     pub resist_switch: bool,
-    pub fast_switch_px: f64,
+    /// Resist Switch's fast switch: an error of more than three times the minimum move switches at once (PHD2: `fastSwitch`, default on).
+    pub fast_switch: bool,
+    /// Low-pass or Low-pass 2 instead of the standard pair.
+    pub algorithm: AxisAlgo,
+    /// Low-pass's weight of the window's slope, 0 or more (PHD2: `slopeWeight`, default 5).
+    pub slope_weight: f64,
+    /// Low-pass 2's percentage of the computed correction that is applied, 0 or more (PHD2: `aggressiveness`, default 80).
+    pub aggressiveness: f64,
+    /// ZFilter's exposure factor, 1 or more: the corner period of the filter is four times it (PHD2: `expFactor`, default 2).
+    pub exp_factor: f64,
 }
 
 impl AxisParams {
     pub fn ra() -> AxisParams {
-        AxisParams { aggression: 0.7, hysteresis: 0.1, min_move_px: 0.15, max_move_px: 5.0, resist_switch: false, fast_switch_px: 3.0 }
+        AxisParams { aggression: 0.7, hysteresis: 0.1, min_move_px: 0.15, max_move_px: 5.0, resist_switch: false, fast_switch: true, algorithm: AxisAlgo::Standard, slope_weight: 5.0, aggressiveness: 80.0, exp_factor: 2.0 }
     }
     pub fn dec() -> AxisParams {
-        AxisParams { aggression: 0.7, hysteresis: 0.0, min_move_px: 0.15, max_move_px: 5.0, resist_switch: true, fast_switch_px: 3.0 }
+        AxisParams { aggression: 0.7, hysteresis: 0.0, min_move_px: 0.15, max_move_px: 5.0, resist_switch: true, fast_switch: true, algorithm: AxisAlgo::Standard, slope_weight: 5.0, aggressiveness: 80.0, exp_factor: 2.0 }
     }
 }
 
-/// One axis's correction law.
-#[derive(Clone, Debug)]
-pub struct AxisCorrector {
-    pub params: AxisParams,
-    last_move: f64,
-    signs: [i8; 3],
-    direction: i8,
+/// The algorithm of an axis with these settings, set in PHD2's order.
+fn build_axis(p: &AxisParams) -> Box<dyn AxisAlgorithm> {
+    if p.algorithm == AxisAlgo::LowPass {
+        let mut a = LowPass::new();
+        a.set_param("minMove", p.min_move_px);
+        a.set_param("slopeWeight", p.slope_weight);
+        Box::new(a)
+    } else if p.algorithm == AxisAlgo::LowPass2 {
+        let mut a = LowPass2::new();
+        a.set_param("minMove", p.min_move_px);
+        a.set_param("aggressiveness", p.aggressiveness);
+        Box::new(a)
+    } else if p.algorithm == AxisAlgo::ZFilter {
+        let mut a = ZFilter::new();
+        a.set_param("minMove", p.min_move_px);
+        a.set_param("expFactor", p.exp_factor);
+        Box::new(a)
+    } else if p.resist_switch {
+        let mut a = ResistSwitch::new();
+        a.set_param("minMove", p.min_move_px);
+        a.set_param("aggression", p.aggression);
+        a.set_param("fastSwitch", if p.fast_switch { 1.0 } else { 0.0 });
+        Box::new(a)
+    } else {
+        let mut a = Hysteresis::new();
+        a.set_param("minMove", p.min_move_px);
+        a.set_param("hysteresis", p.hysteresis);
+        a.set_param("aggression", p.aggression);
+        Box::new(a)
+    }
 }
 
-impl AxisCorrector {
-    pub fn new(params: AxisParams) -> AxisCorrector {
-        AxisCorrector { params, last_move: 0.0, signs: [0; 3], direction: 0 }
+/// A changed setting goes to the running algorithm by PHD2's setters (which forget what PHD2 forgets: the last move of Hysteresis when the
+/// aggressiveness is set, Resist Switch's side when the minimum move is). A changed algorithm is built new.
+fn update_axis(algo: &mut Box<dyn AxisAlgorithm>, old: &AxisParams, new: &AxisParams) {
+    if old.resist_switch != new.resist_switch || old.algorithm != new.algorithm {
+        *algo = build_axis(new);
+        return;
     }
-
-    pub fn reset(&mut self) {
-        self.last_move = 0.0;
-        self.signs = [0; 3];
-        self.direction = 0;
+    if old.min_move_px != new.min_move_px {
+        algo.set_param("minMove", new.min_move_px);
     }
-
-    /// The part of `error` (pixels along the axis) to correct now, with the sign of the error. The caller moves the star back by it.
-    pub fn correct(&mut self, error: f64) -> f64 {
-        let p = self.params;
-        let sign = if error > 0.0 { 1 } else if error < 0.0 { -1 } else { 0 };
-        self.signs = [self.signs[1], self.signs[2], sign];
-        let mut out = (1.0 - p.hysteresis) * error + p.hysteresis * self.last_move;
-        out *= p.aggression;
-        if error.abs() < p.min_move_px {
-            out = 0.0;
-        }
-        if p.resist_switch && out != 0.0 {
-            let dir = if out > 0.0 { 1 } else { -1 };
-            if self.direction != 0 && dir != self.direction && error.abs() < p.fast_switch_px && !self.signs.iter().all(|&s| s == dir) {
-                out = 0.0;
-            } else {
-                self.direction = dir;
+    match new.algorithm {
+        AxisAlgo::LowPass => {
+            if old.slope_weight != new.slope_weight {
+                algo.set_param("slopeWeight", new.slope_weight);
             }
+            return;
         }
-        out = out.clamp(-p.max_move_px, p.max_move_px);
-        self.last_move = out;
-        out
+        AxisAlgo::LowPass2 => {
+            if old.aggressiveness != new.aggressiveness {
+                algo.set_param("aggressiveness", new.aggressiveness);
+            }
+            return;
+        }
+        AxisAlgo::ZFilter => {
+            if old.exp_factor != new.exp_factor {
+                algo.set_param("expFactor", new.exp_factor);
+            }
+            return;
+        }
+        AxisAlgo::Standard => {}
+    }
+    if !new.resist_switch && old.hysteresis != new.hysteresis {
+        algo.set_param("hysteresis", new.hysteresis);
+    }
+    if old.aggression != new.aggression {
+        algo.set_param("aggression", new.aggression);
+    }
+    if new.resist_switch && old.fast_switch != new.fast_switch {
+        algo.set_param("fastSwitch", if new.fast_switch { 1.0 } else { 0.0 });
     }
 }
 
-/// The correction for one frame.
+/// The correction for one frame. The errors and the moves are PHD2's numbers in PHD2's sign (what its guide log writes as `RARawDistance`
+/// and `RAGuideDistance`): along each mount axis, the distance the star has to go, positive for West and for South.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct GuideStep {
-    /// The error along each axis (pixels) and the part of it being corrected.
+    /// The distance along each axis (pixels) before the algorithm: `RARawDistance`, `DECRawDistance`.
     pub ra_error_px: f64,
     pub dec_error_px: f64,
+    /// What the algorithm made of it (pixels): `RAGuideDistance`, `DECGuideDistance`. The Dec mode and the caps do not change them.
     pub ra_move_px: f64,
     pub dec_move_px: f64,
-    /// Signed pulse lengths in milliseconds: positive is RA+ (or Dec+). Zero is no pulse.
+    /// Signed pulse lengths in milliseconds as sent: positive is RA+ (West) and Dec+ (North). Zero is no pulse.
     pub ra_ms: f64,
     pub dec_ms: f64,
     /// The backlash take up that is part of `dec_ms` (milliseconds; 0 when none was added).
     pub dec_backlash_ms: f64,
     /// The amount was just moved by what the star did: -1 lowered (it overshot), 1 raised (nothing moved), 0 not.
     pub backlash_adjusted: i8,
+    /// What the algorithms remembered, and what the output stage and the safety layer did.
+    pub trace: StepTrace,
+}
+
+/// The inside of one step, for the log and the tests.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct StepTrace {
+    pub ra: AlgoTrace,
+    pub dec: AlgoTrace,
+    /// The pulse the algorithm asked for, in milliseconds, before the Dec mode and the cap (PHD2 computes it the same way).
+    pub ra_requested_ms: i32,
+    pub dec_requested_ms: i32,
+    /// The pulse was cut to the cap of its axis (`max_ra_ms`, `max_dec_ms`).
+    pub ra_limited: bool,
+    pub dec_limited: bool,
+    /// Five limited moves in a row in one direction, past PHD2's rate limit and grace period (its "limit reached" alert): the person is told.
+    pub ra_limit_alert: Option<LimitAlert>,
+    pub dec_limit_alert: Option<LimitAlert>,
+    /// The safety layer cut this axis's error to its outlier guard before the algorithm saw it.
+    pub ra_guarded: bool,
+    pub dec_guarded: bool,
+    /// The safety layer dropped a pulse shorter than `min_pulse_ms` (the length PHD2 would have sent is in `*_requested_ms`).
+    pub ra_too_short: bool,
+    pub dec_too_short: bool,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -835,28 +920,39 @@ pub struct GuideParams {
     pub ra: AxisParams,
     pub dec: AxisParams,
     pub dec_mode: DecMode,
-    /// A pulse is never longer than this (milliseconds), and never shorter than `min_pulse_ms` (shorter is not sent).
-    pub max_pulse_ms: f64,
+    /// The longest pulse on each axis, in milliseconds (PHD2: Max RA and Max Dec Duration, 2500 each). A longer move is cut to it and the
+    /// cut is counted. The engine lowers them over Bluetooth (issue #540, decision D4 of the plan).
+    pub max_ra_ms: f64,
+    pub max_dec_ms: f64,
+    /// A pulse shorter than this is not sent (the safety layer; PHD2 sends any pulse of 1 ms or more).
     pub min_pulse_ms: f64,
     /// Added to the first Dec pulse after a change of direction, to take up the play in the gears (milliseconds; 0 is off, the default).
     pub dec_backlash_ms: f64,
     /// Move the amount by what the star does after a compensated pulse: less on an overshoot, more when nothing moved.
     pub dec_backlash_adjust: bool,
+    /// Tests only: the safety layer is off (no outlier guard, no minimum pulse), so the core can be proven identical to PHD2. The engine
+    /// never sets it and it is not a setting.
+    pub faithful: bool,
 }
 
 impl Default for GuideParams {
     fn default() -> Self {
-        GuideParams { ra: AxisParams::ra(), dec: AxisParams::dec(), dec_mode: DecMode::Both, max_pulse_ms: 2500.0, min_pulse_ms: 20.0, dec_backlash_ms: 0.0, dec_backlash_adjust: true }
+        GuideParams { ra: AxisParams::ra(), dec: AxisParams::dec(), dec_mode: DecMode::Both, max_ra_ms: 2500.0, max_dec_ms: 2500.0, min_pulse_ms: 20.0, dec_backlash_ms: 0.0, dec_backlash_adjust: true, faithful: false }
     }
 }
 
 /// The correction law of both axes with a calibration. Feed it the measured offset of each frame.
+///
+/// The core is PHD2's: the angle decomposition of the offset, the two axis algorithms ([`crate::phd2::algo`]), and the output stage
+/// ([`crate::phd2::output`]: `floor(x + 0.5)` milliseconds, the cap of each axis, the Dec mode after the algorithm). Around it is the
+/// safety layer, which PHD2 does not have: the outlier guard on the error, the minimum pulse, and the Dec backlash take up.
 #[derive(Clone, Debug)]
 pub struct StarGuide {
     pub cal: StarCalibration,
     pub params: GuideParams,
-    ra: AxisCorrector,
-    dec: AxisCorrector,
+    ra: Box<dyn AxisAlgorithm>,
+    dec: Box<dyn AxisAlgorithm>,
+    stage: OutputStage,
     backlash: Backlash,
 }
 
@@ -896,29 +992,47 @@ impl Default for Backlash {
     fn default() -> Self { Backlash { last_sign: 0, due: false, taken_ms: 0.0, watch: None, last_error: 0.0, scale: 1.0 } }
 }
 
+/// PHD2's whole milliseconds of a maximum duration.
+fn ms_of(v: f64) -> i32 { v.round() as i32 }
+
 fn sign_of(v: f64) -> i8 { if v > 0.0 { 1 } else if v < 0.0 { -1 } else { 0 } }
 
 impl StarGuide {
     pub fn new(cal: StarCalibration, params: GuideParams) -> StarGuide {
-        StarGuide { cal, params, ra: AxisCorrector::new(params.ra), dec: AxisCorrector::new(params.dec), backlash: Backlash::default() }
+        StarGuide { cal, params, ra: build_axis(&params.ra), dec: build_axis(&params.dec), stage: OutputStage::new(ms_of(params.max_ra_ms), ms_of(params.max_dec_ms), params.dec_mode), backlash: Backlash::default() }
     }
 
+    /// Forget what the algorithms and the backlash take up remember (a dither, a new lock, a resume). PHD2 resets its algorithms the same way.
     pub fn reset(&mut self) {
         self.ra.reset();
         self.dec.reset();
+        self.stage.reset_limits();
         self.backlash = Backlash::default();
     }
 
-    /// Changes the parameters of a running guider; they hold from the next frame. A new backlash amount starts again from its full value.
+    /// Changes the parameters of a running guider; they hold from the next frame. A setting goes to the algorithm by PHD2's setter (so what
+    /// PHD2 forgets on that setting is forgotten); one that did not change is not touched. A new backlash amount starts again from its full value.
     pub fn set_params(&mut self, params: GuideParams) {
         if (params.dec_backlash_ms - self.params.dec_backlash_ms).abs() > 1e-9 || params.dec_backlash_adjust != self.params.dec_backlash_adjust {
             self.backlash.scale = 1.0;
             self.backlash.watch = None;
         }
+        update_axis(&mut self.ra, &self.params.ra, &params.ra);
+        update_axis(&mut self.dec, &self.params.dec, &params.dec);
+        self.stage.max_ra_ms = ms_of(params.max_ra_ms);
+        self.stage.max_dec_ms = ms_of(params.max_dec_ms);
+        self.stage.dec_mode = params.dec_mode;
         self.params = params;
-        self.ra.params = params.ra;
-        self.dec.params = params.dec;
     }
+
+    /// The clock of the limit alert's rate limit (unix seconds), set by the caller before each step.
+    pub fn set_clock(&mut self, now_s: i64) { self.stage.now_s = now_s; }
+
+    /// Guiding starts (or starts again): no limit alert for two minutes (PHD2's `DeferPulseLimitAlertCheck`).
+    pub fn defer_limit_alert(&mut self) { self.stage.defer_limit_alert(); }
+
+    /// Whether the mount takes guide pulses (it only changes the wording of the limit alert).
+    pub fn set_can_pulse_guide(&mut self, yes: bool) { self.stage.can_pulse_guide = yes; }
 
     /// The lock position was moved on purpose (a dither): the error that follows is not the last pulse's doing.
     pub fn lock_moved(&mut self) { self.backlash.watch = None; }
@@ -926,30 +1040,50 @@ impl StarGuide {
     /// The compensation in use now (milliseconds): the chosen amount as adjusted.
     pub fn backlash_ms(&self) -> f64 { (self.params.dec_backlash_ms.min(MAX_BACKLASH_MS) * self.backlash.scale).clamp(0.0, MAX_BACKLASH_MS) }
 
+    /// The calibration in PHD2's form at the declination now: the direction of the star's motion under a West and a South pulse, and pixels
+    /// per millisecond. Our RA+ pulse is PHD2's West and our Dec+ is its North, so PHD2's South moves the star against our `dec_dir`.
+    fn mount_cal(&self, dec_deg: f64) -> MountCal {
+        let ra_rate = self.cal.ra_rate_at(dec_deg).max(1e-6);
+        MountCal {
+            x_angle: self.cal.ra_dir.y.atan2(self.cal.ra_dir.x),
+            y_angle: (-self.cal.dec_dir.y).atan2(-self.cal.dec_dir.x),
+            x_rate: ra_rate / 1000.0,
+            y_rate: self.cal.dec_rate.max(1e-6) / 1000.0,
+        }
+    }
+
     /// One frame's correction. `offset` is the star's offset from the lock position in image pixels, `dec_deg` the declination now.
     pub fn step(&mut self, offset: Vec2, dec_deg: f64) -> GuideStep {
-        let (ra_err, dec_err) = self.cal.to_axes(offset);
-        let ra_move = self.ra.correct(ra_err);
-        let mut dec_move = self.dec.correct(dec_err);
-        // A star displaced along +Dec is brought back by guiding Dec-: the pulse has the sign opposite to the move.
-        let allowed = match self.params.dec_mode {
-            DecMode::Both => true,
-            DecMode::Off => false,
-            DecMode::NorthOnly => dec_move < 0.0,
-            DecMode::SouthOnly => dec_move > 0.0,
+        let mc = self.mount_cal(dec_deg);
+        // PHD2's offset is where the star has to go: the other way from where it is.
+        let (x, y) = mc.camera_to_mount((-offset.x, -offset.y)).unwrap_or((0.0, 0.0));
+        // The safety layer's guard: an error this large is more likely a wild measurement than the sky.
+        let (gx, gy) = if self.params.faithful { (x, y) } else { (x.clamp(-self.params.ra.max_move_px, self.params.ra.max_move_px), y.clamp(-self.params.dec.max_move_px, self.params.dec.max_move_px)) };
+        // the pulse itself is sent by the engine, after the safety layer's last word
+        let out = self.stage.move_offset(&mc, Offset::Mount(gx, gy), MoveOptions::GUIDE_STEP, self.ra.as_mut(), self.dec.as_mut(), &mut |_, _| MoveResult::Ok);
+        let st = out.step.expect("a guide step always has a step record");
+        let signed = |m: &AxisMove, plus: Direction| if m.duration_ms == 0 { 0.0 } else if m.direction == plus { m.duration_ms as f64 } else { -(m.duration_ms as f64) };
+        let (mut ra_ms, mut dec_ms) = (signed(&st.ra, Direction::West), signed(&st.dec, Direction::North));
+        let too_short = |ms: f64| !self.params.faithful && ms != 0.0 && ms.abs() < self.params.min_pulse_ms;
+        let (ra_short, dec_short) = (too_short(ra_ms), too_short(dec_ms));
+        if ra_short { ra_ms = 0.0; }
+        if dec_short { dec_ms = 0.0; }
+        let (dec_backlash_ms, backlash_adjusted) = if self.params.faithful { (0.0, 0) } else { self.compensate(y, &mut dec_ms) };
+        let trace = StepTrace {
+            ra: self.ra.trace(),
+            dec: self.dec.trace(),
+            ra_requested_ms: st.ra.requested_ms,
+            dec_requested_ms: st.dec.requested_ms,
+            ra_limited: st.ra.limited,
+            dec_limited: st.dec.limited,
+            ra_limit_alert: st.ra.alert,
+            dec_limit_alert: st.dec.alert,
+            ra_guarded: gx != x,
+            dec_guarded: gy != y,
+            ra_too_short: ra_short,
+            dec_too_short: dec_short,
         };
-        if !allowed {
-            dec_move = 0.0;
-        }
-        let ra_rate = self.cal.ra_rate_at(dec_deg).max(1e-6);
-        let to_ms = |mv: f64, rate: f64| {
-            let ms = -mv / rate * 1000.0;
-            if ms.abs() < self.params.min_pulse_ms { 0.0 } else { ms.clamp(-self.params.max_pulse_ms, self.params.max_pulse_ms) }
-        };
-        let ra_ms = to_ms(ra_move, ra_rate);
-        let mut dec_ms = to_ms(dec_move, self.cal.dec_rate.max(1e-6));
-        let (dec_backlash_ms, backlash_adjusted) = self.compensate(dec_err, &mut dec_ms);
-        GuideStep { ra_error_px: ra_err, dec_error_px: dec_err, ra_move_px: ra_move, dec_move_px: dec_move, ra_ms, dec_ms, dec_backlash_ms, backlash_adjusted }
+        GuideStep { ra_error_px: x, dec_error_px: y, ra_move_px: st.guide_distance.0, dec_move_px: st.guide_distance.1, ra_ms, dec_ms, dec_backlash_ms, backlash_adjusted, trace }
     }
 
     /// The backlash take up of one frame: what is added to `dec_ms` and how the amount was just adjusted. Nothing here acts on one frame: it
@@ -996,7 +1130,7 @@ impl StarGuide {
         if !self.backlash.due { return (0.0, adjusted); }
         let left = self.backlash_ms() - self.backlash.taken_ms;
         if left <= 0.0 { self.backlash.due = false; return (0.0, adjusted); }
-        let room = (self.params.max_pulse_ms - dec_ms.abs()).max(0.0);
+        let room = (self.params.max_dec_ms - dec_ms.abs()).max(0.0);
         let add = left.min(room);
         // not confirmed yet (or no room): this pulse goes as it is, and what it takes up is counted
         if !agree(-s) || add <= 0.0 { self.backlash.taken_ms += dec_ms.abs(); return (0.0, adjusted); }
@@ -1391,31 +1525,135 @@ mod tests {
 
     // --- the correction law ---
 
+    fn square_cal() -> StarCalibration {
+        StarCalibration { ra_dir: Vec2::new(1.0, 0.0), dec_dir: Vec2::new(0.0, 1.0), ra_rate: 1.0, dec_rate: 1.0, dec_deg: 0.0 }
+    }
+
+    /// PHD2's Hysteresis on RA, through the whole guider (no safety layer): the documented formula, in milliseconds at 1 px per second.
     #[test]
     fn the_hysteresis_law_is_the_documented_formula() {
-        let mut a = AxisCorrector::new(AxisParams { aggression: 0.8, hysteresis: 0.3, min_move_px: 0.2, max_move_px: 5.0, resist_switch: false, fast_switch_px: 3.0 });
-        let m1 = a.correct(1.0);
-        assert!((m1 - 0.8 * (0.7 * 1.0)).abs() < 1e-12);
-        let m2 = a.correct(2.0);
-        assert!((m2 - 0.8 * (0.7 * 2.0 + 0.3 * m1)).abs() < 1e-12);
-        assert_eq!(a.correct(0.1), 0.0, "below the minimum move");
-        // The last move is now 0: nothing is carried.
-        let m4 = a.correct(-1.0);
-        assert!((m4 - -(0.8 * 0.7)).abs() < 1e-12);
-        assert_eq!(a.correct(100.0), 5.0, "limited");
+        let ra = AxisParams { aggression: 0.8, hysteresis: 0.3, min_move_px: 0.2, ..AxisParams::ra() };
+        let mut g = StarGuide::new(square_cal(), GuideParams { ra, faithful: true, ..GuideParams::default() });
+        // the star is 1 px along RA+: PHD2's offset is -1 (where it has to go), the move is 0.8 * (0.7 * -1)
+        let s1 = g.step(Vec2::new(1.0, 0.0), 0.0);
+        assert!((s1.ra_move_px - 0.8 * (0.7 * -1.0)).abs() < 1e-12, "{s1:?}");
+        assert_eq!(s1.ra_error_px, -1.0);
+        let s2 = g.step(Vec2::new(2.0, 0.0), 0.0);
+        assert!((s2.ra_move_px - 0.8 * (0.7 * -2.0 + 0.3 * s1.ra_move_px)).abs() < 1e-12);
+        // below the minimum move: no move, and the memory is gone
+        let s3 = g.step(Vec2::new(0.1, 0.0), 0.0);
+        assert_eq!((s3.ra_move_px, s3.ra_ms), (0.0, 0.0));
+        let s4 = g.step(Vec2::new(-1.0, 0.0), 0.0);
+        assert!((s4.ra_move_px - 0.8 * 0.7).abs() < 1e-12);
+        assert!(s4.ra_ms > 0.0, "a star on the RA- side is brought back by RA+ (West)");
+    }
+
+    /// Low-pass and Low-pass 2 run the whole guider as PHD2 runs them: the first frames of Low-pass 2 are the attenuated error, Low-pass never
+    /// exceeds the error and nothing moves under the minimum move; a change of algorithm builds the new one and a change of a value goes to the setter.
+    #[test]
+    fn low_pass_and_low_pass_2_run_in_the_guider() {
+        let mut ra = AxisParams { min_move_px: 0.2, algorithm: AxisAlgo::LowPass2, aggressiveness: 50.0, ..AxisParams::ra() };
+        let mut g = StarGuide::new(square_cal(), GuideParams { ra, faithful: true, ..GuideParams::default() });
+        let s1 = g.step(Vec2::new(1.0, 0.0), 0.0);
+        assert_eq!((s1.ra_error_px, s1.ra_move_px), (-1.0, -0.5), "{s1:?}");
+        assert_eq!(s1.trace.ra.window, Some(1));
+        let s2 = g.step(Vec2::new(0.1, 0.0), 0.0);
+        assert_eq!((s2.ra_move_px, s2.ra_ms), (0.0, 0.0), "under the minimum move");
+        // the value changes in place, the algorithm is replaced
+        let old = ra;
+        ra.aggressiveness = 100.0;
+        g.set_params(GuideParams { ra, faithful: true, ..GuideParams::default() });
+        assert_eq!(g.step(Vec2::new(1.0, 0.0), 0.0).ra_move_px, -1.0);
+        ra = AxisParams { algorithm: AxisAlgo::LowPass, slope_weight: 5.0, ..old };
+        g.set_params(GuideParams { ra, faithful: true, ..GuideParams::default() });
+        let s = g.step(Vec2::new(1.0, 0.0), 0.0);
+        assert!(s.ra_move_px.abs() <= 1.0 && s.ra_move_px < 0.0, "{s:?}");
+        assert_eq!(s.trace.ra.window, Some(10), "Low-pass keeps a window of ten");
+    }
+
+    /// ZFilter in the guider: a steady error is corrected over the filter's delay and the sum of the corrections is in the trace.
+    #[test]
+    fn zfilter_runs_in_the_guider() {
+        let ra = AxisParams { min_move_px: 0.05, algorithm: AxisAlgo::ZFilter, exp_factor: 2.0, max_move_px: 99.0, ..AxisParams::ra() };
+        let mut g = StarGuide::new(square_cal(), GuideParams { ra, faithful: true, ..GuideParams::default() });
+        let first = g.step(Vec2::new(1.0, 0.0), 0.0);
+        assert_eq!(first.ra_error_px, -1.0);
+        assert_eq!(first.trace.ra.sum_corr, Some(first.ra_move_px));
+        // the star stays 1 px off as long as nothing is sent; the corrections add up to about 1 px
+        let mut total = first.ra_move_px;
+        for _ in 0..60 {
+            let off = 1.0 + total; // the star's distance from its place after the corrections made so far (move -1 brings it home)
+            let s = g.step(Vec2::new(off, 0.0), 0.0);
+            total += s.ra_move_px;
+        }
+        assert!((total + 1.0).abs() < 0.06, "within the minimum move of the end: {total}");
+        // a change of the exposure factor rebuilds the filter and so forgets the sum
+        let mut ra2 = ra;
+        ra2.exp_factor = 4.0;
+        g.set_params(GuideParams { ra: ra2, faithful: true, ..GuideParams::default() });
+        let s = g.step(Vec2::new(0.0, 0.0), 0.0);
+        assert_eq!(s.trace.ra.sum_corr, Some(s.ra_move_px));
+    }
+
+    #[test]
+    fn a_large_error_is_cut_by_the_guard_before_the_algorithm_and_not_in_a_faithful_guider() {
+        let ra = AxisParams { aggression: 1.0, hysteresis: 0.0, min_move_px: 0.1, max_move_px: 5.0, ..AxisParams::ra() };
+        let params = GuideParams { ra, ..GuideParams::default() };
+        let mut g = StarGuide::new(square_cal(), params);
+        let s = g.step(Vec2::new(40.0, 0.0), 0.0);
+        assert_eq!((s.ra_error_px, s.ra_move_px, s.ra_ms, s.trace.ra_guarded), (-40.0, -5.0, -2500.0, true), "the error is logged as it was, the algorithm saw 5 px, the pulse is the cap of 2.5 s");
+        let mut f = StarGuide::new(square_cal(), GuideParams { faithful: true, max_ra_ms: 100000.0, ..params });
+        let s = f.step(Vec2::new(40.0, 0.0), 0.0);
+        assert_eq!((s.ra_move_px, s.ra_ms, s.trace.ra_guarded), (-40.0, -40000.0, false));
+    }
+
+    #[test]
+    fn a_pulse_under_the_minimum_is_dropped_by_the_guider_but_is_phd2s_pulse_in_the_trace() {
+        let ra = AxisParams { aggression: 1.0, hysteresis: 0.0, min_move_px: 0.0, ..AxisParams::ra() };
+        let mut g = StarGuide::new(square_cal(), GuideParams { ra, ..GuideParams::default() });
+        let s = g.step(Vec2::new(0.01, 0.0), 0.0);
+        assert_eq!((s.ra_ms, s.trace.ra_requested_ms, s.trace.ra_too_short), (0.0, 10, true));
+        let mut f = StarGuide::new(square_cal(), GuideParams { ra, faithful: true, ..GuideParams::default() });
+        assert_eq!(f.step(Vec2::new(0.01, 0.0), 0.0).ra_ms, -10.0, "PHD2 sends it");
+    }
+
+    #[test]
+    fn the_algorithm_keeps_its_unclipped_output_when_the_dec_mode_or_the_cap_cuts_the_pulse() {
+        let dec = AxisParams { aggression: 1.0, resist_switch: false, hysteresis: 0.0, ..AxisParams::dec() };
+        let mut g = StarGuide::new(square_cal(), GuideParams { dec, dec_mode: DecMode::NorthOnly, ..GuideParams::default() });
+        // the star is displaced to Dec+: it needs Dec- (South), which North-only refuses
+        let s = g.step(Vec2::new(0.0, 2.0), 0.0);
+        assert_eq!((s.dec_ms, s.dec_move_px, s.trace.dec_requested_ms), (0.0, 2.0, 2000));
+        assert_eq!(g.step(Vec2::new(0.0, -2.0), 0.0).dec_ms, 2000.0);
+    }
+
+    #[test]
+    fn five_limited_moves_in_a_row_raise_the_limit_alert_and_a_setting_reaches_the_running_guider() {
+        let ra = AxisParams { aggression: 1.0, hysteresis: 0.0, min_move_px: 0.1, max_move_px: 99.0, ..AxisParams::ra() };
+        let mut g = StarGuide::new(square_cal(), GuideParams { ra, max_ra_ms: 400.0, ..GuideParams::default() });
+        let alerts: Vec<bool> = (0..7).map(|_| g.step(Vec2::new(3.0, 0.0), 0.0).trace.ra_limit_alert.is_some()).collect();
+        assert_eq!(alerts, vec![false, false, false, false, false, true, true]);
+        let s = g.step(Vec2::new(3.0, 0.0), 0.0);
+        assert_eq!((s.ra_ms, s.trace.ra_requested_ms, s.trace.ra_limited), (-400.0, 3000, true));
+        g.set_params(GuideParams { max_ra_ms: 2500.0, ..g.params });
+        let s = g.step(Vec2::new(3.0, 0.0), 0.0);
+        assert_eq!((s.ra_ms, s.trace.ra_limited, s.trace.ra_limit_alert.is_some()), (-2500.0, true, true), "the cap of 2.5 s cuts 3 s; the run of limited moves goes on");
     }
 
     #[test]
     fn resist_switch_holds_a_change_of_direction_until_it_is_real() {
-        let mut a = AxisCorrector::new(AxisParams { resist_switch: true, hysteresis: 0.0, aggression: 1.0, min_move_px: 0.1, max_move_px: 9.0, fast_switch_px: 3.0 });
-        assert!(a.correct(1.0) > 0.0);
-        assert!(a.correct(1.0) > 0.0);
-        assert_eq!(a.correct(-0.5), 0.0, "one frame the other way is seeing");
-        assert!(a.correct(1.0) > 0.0, "back on course");
-        assert_eq!(a.correct(-0.5), 0.0);
-        assert_eq!(a.correct(-0.5), 0.0);
-        assert!(a.correct(-0.5) < 0.0, "three in a row: it is real");
-        assert!(a.correct(5.0) > 0.0, "a large error switches at once");
+        let dec = AxisParams { resist_switch: true, aggression: 1.0, min_move_px: 0.1, ..AxisParams::dec() };
+        let mut g = StarGuide::new(square_cal(), GuideParams { dec, faithful: true, ..GuideParams::default() });
+        // the star is displaced to Dec+: PHD2's y is + (the move is South)
+        let mut y = |g: &mut StarGuide, v: f64| g.step(Vec2::new(0.0, v), 0.0).dec_move_px;
+        assert!(y(&mut g, 1.0) > 0.0);
+        assert!(y(&mut g, 1.0) > 0.0);
+        assert_eq!(y(&mut g, -0.2), 0.0, "one frame the other way is seeing");
+        assert!(y(&mut g, 1.0) > 0.0, "back on course");
+        assert_eq!(y(&mut g, -0.2), 0.0);
+        assert_eq!(y(&mut g, -0.2), 0.0);
+        // a large error (more than three times the minimum move) switches at once
+        assert!(y(&mut g, -5.0) < 0.0);
     }
 
     #[test]
@@ -1454,7 +1692,7 @@ mod tests {
         assert!(north.step(Vec2::new(0.0, -1.0), 0.0).dec_ms > 0.0, "star displaced to Dec- needs a Dec+ pulse: allowed");
         let mut off = StarGuide::new(cal, GuideParams { dec_mode: DecMode::Off, ..params });
         assert_eq!(off.step(Vec2::new(0.0, 3.0), 0.0).dec_ms, 0.0);
-        let mut capped = StarGuide::new(cal, GuideParams { max_pulse_ms: 100.0, ra: AxisParams { max_move_px: 99.0, ..params.ra }, ..params });
+        let mut capped = StarGuide::new(cal, GuideParams { max_ra_ms: 100.0, ra: AxisParams { max_move_px: 99.0, ..params.ra }, ..params });
         assert_eq!(capped.step(Vec2::new(4.0, 0.0), 0.0).ra_ms, -100.0);
     }
 

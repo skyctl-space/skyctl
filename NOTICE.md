@@ -7,7 +7,7 @@ SkyCtl's own code is MIT: the engine, the server, the web interface (all of `web
 - The camera, filter wheel and focuser SDK libraries in `/opt/skyctl/lib/` (ZWO, Player One, ToupTek, QHY, SVBONY) and QHY's firmware files, which travel in the packages `skyctl-driver-zwo`, `-playerone`, `-toupcam`, `-qhy` and `-svbony` (one per maker, each with its own licence or notice under `/usr/share/doc/<package>/`, [ADR 0090](docs/adr/0090-the-vendor-libraries-are-packages-of-their-own-one-per-vendor.md)): proprietary, redistributed as described in their own sections here and in [ADR 0043](docs/adr/0043-bundle-zwo-sdk-libraries.md) and [ADR 0055](docs/adr/0055-qhy-cameras-filter-wheels-and-focuser.md). ToupTek's, QHY's and SVBONY's SDKs have no licence text.
 - The sky data in `/opt/skyctl/sky/` (see "Sky data" below): the star files (ESA Hipparcos and Tycho-2, CC BY-NC 3.0 IGO) and the DSS2 pictures (CC BY-NC-SA) are for non-commercial use only; OpenNGC is CC BY-SA 4.0; the all-sky picture is CC BY-SA 3.0 IGO; and so on, one file each.
 - The manufacturers' product photos in `web/public/devices`.
-- Every dependency under its own licence (checked by `scripts/check-licences.mjs`), and the code ported from Vidoxide (MIT, its own copyright, below).
+- Every dependency under its own licence (checked by `scripts/check-licences.mjs`), the code ported from Vidoxide (MIT, its own copyright, below), and PHD2 (BSD-3-Clause, below).
 
 ## Vidoxide (MIT)
 
@@ -21,6 +21,28 @@ SkyCtl's own code is MIT: the engine, the server, the web interface (all of `web
 | `crates/tracking/src/guiding.rs` | `guiding.rs` | Direction maths and guide loop kept; timing restructured as pure state machines; automatic calibration is new |
 | `crates/capture/src/ser.rs` | `output/ser.rs` | Timestamp trailer, standard signature, tests |
 | `crates/core/src/camera.rs` | `camera/mod.rs` | Control model simplified to a list of `ControlDesc` |
+
+## PHD2 (BSD-3-Clause)
+
+<https://github.com/OpenPHDGuiding/phd2>, commit `9174a180`. Copyright (c) 2006-2010 Craig Stark; (c) 2012 Bret McKee; (c) 2013-2019 Open PHD Guiding development team; (c) 2013-2020 Bruce Waddington; (c) 2014-2017 Max Planck Society; (c) 2018 Ken Self. Licence text: `LICENSE.phd2`. The star guider's axis algorithms, output stage, calibration checks, smart min move, spiral dither and subframe rule in `crates/tracking/src/phd2/` are ported from PHD2's `src/guide_algorithm*.cpp`, `guiding_stats.cpp`, `zfilterfactory.cpp` (itself based on A. J. Fisher's mkfilter; SkyCtl derives its own filter coefficients and uses no mkfilter code and no table from it, `zfilter_design.rs`), `mount.cpp`, `scope.cpp`, `calstep_dialog.cpp`, `guiding_assistant.cpp`, `myframe.cpp` and `guider.cpp`. The test fixtures in `crates/tracking/tests/phd2/logs/` are the 11 guide logs of PHD2's repository (its Gaussian-process tests, Copyright (c) 2014-2017 Max Planck Society, BSD-3-Clause), gzipped and unchanged, with `LICENSE.phd2` beside them; `crates/tracking/tests/phd2_replay/transform.rs` is a test helper derived from `Mount::TransformCameraCoordinatesToMountCoordinates` in `mount.cpp` and carries PHD2's notice. The log reader `crates/tracking/src/phd2/log.rs` parses PHD2's published text format and holds no PHD2 code. The golden-vector harness in `tools/phd2-golden/` compiles PHD2's files, fetched at that commit and never committed. SkyCtl is not affiliated with or endorsed by the PHD2 project.
+
+Ported so far (stage 2 of [the plan](docs/project/phd2-parity-plan-2027-01-01.md)); each file carries PHD2's notice in its header. The rest of the list above arrives with the later stages of the plan and is added to this table as each file is merged.
+
+| SkyCtl file | Derived from (PHD2 at `9174a180`) | What is changed |
+|---|---|---|
+| `crates/tracking/src/phd2/algo/hysteresis.rs` | `src/guide_algorithm_hysteresis.cpp` | Rust; the parameter ranges and the clipping are PHD2's; no settings dialog, no configuration profile. |
+| `crates/tracking/src/phd2/algo/resist_switch.rs` | `src/guide_algorithm_resistswitch.cpp` | Rust; the ten-entry history, the fast switch and the vetoes are PHD2's; the reason for a veto is kept for the log. |
+| `crates/tracking/src/phd2/algo/lowpass.rs` | `src/guide_algorithm_lowpass.cpp` | Rust; the window of ten zeros, the median of eleven, the slope weight, the cap at the input and the ranges are PHD2's; no settings dialog, no configuration profile. |
+| `crates/tracking/src/phd2/algo/lowpass2.rs` | `src/guide_algorithm_lowpass2.cpp` | Rust; the four-point start, the outlier rule, the reject count and the ranges are PHD2's (including its `SetAggressiveness`, which keeps the value in use when it refuses one); no settings dialog, no configuration profile. |
+| `crates/tracking/src/phd2/stats.rs` | `src/guiding_stats.cpp` and `.h` (`WindowedAxisStats`) | Rust; only what Low-pass and Low-pass 2 read (the window, the running sums added and subtracted in PHD2's order, the median, the slope and the intercept); the minimum, maximum, reversal and sigma statistics are not ported. |
+| `crates/tracking/src/phd2/algo/zfilter.rs` | `src/guide_algorithm_zfilter.cpp` | Rust; the running of the filter (`result`), `BuildFilter`'s choice of design (Butterworth under a corner period of 6, else Bessel, always order 4), the setters with their ranges and the reset on every setter are PHD2's. The filter coefficients are not (next row); no settings dialog, no configuration profile. |
+| `crates/tracking/src/phd2/zfilter_design.rs` | none (SkyCtl's own) | The Bessel and Butterworth filters derived from their definitions (the roots of the reverse Bessel polynomial, the bilinear transform with pre-warp); no table of poles or coefficients from PHD2 or mkfilter, no code from either. PHD2's values are used only to check it, from the golden vectors. |
+| `crates/tracking/src/phd2/algo/identity.rs` | `src/guide_algorithm_identity.cpp` | Rust. |
+| `crates/tracking/src/phd2/algo/mod.rs` | `src/guide_algorithm.h` | The interface of an axis algorithm as a Rust trait. |
+| `crates/tracking/src/phd2/output.rs` | `src/mount.cpp` (`Mount::MoveOffset`, `TransformCameraCoordinatesToMountCoordinates`, the orthogonality error of `SetCalibration`), `src/scope.cpp` (`Scope::MoveAxis`, `AlertLimitReached`, `DeferPulseLimitAlertCheck`), `src/phd.h` (`ROUND`) | Rust; the pulse is a closure the caller gives, the alert's wording is left to the caller, no backlash compensation (SkyCtl has its own, after this stage), no adaptive optics. |
+| `crates/tracking/tests/phd2/legacy_axis.rs`, `crates/tracking/tests/phd2/output_replay.rs`, `crates/tracking/tests/phd2_replay/ported.rs` | none | SkyCtl's own test code; they read PHD2's numbers from the golden vectors and the logs, never its source. |
+
+`crates/tracking/src/starguide.rs` uses these files for the star guider's correction (the transform of the offset, the algorithms, the output stage); what it adds around them (the outlier guard, the minimum pulse, the Dec backlash take up, the calibration, the tracker) is SkyCtl's own.
 
 ## Other references (no code copied)
 
@@ -62,6 +84,10 @@ The server also uses the Rust crate `btleplug` (MIT OR Apache-2.0 OR BSD-3-Claus
 ## Sun and Moon positions (VSOP87 and ELP2000-82B)
 
 The eclipse support computes the Sun from **VSOP87** (Bretagnon P., Francou G., *Planetary theories in rectangular and spherical variables: VSOP87 solution*, Astronomy and Astrophysics 202, 309, 1988) and the Moon from **ELP2000-82B** (Chapront-Touze M., Chapront J., *The lunar ephemeris ELP 2000*, Astronomy and Astrophysics 124, 50, 1983; *ELP 2000-85*, A&A 190, 342, 1988). The numeric tables are as distributed by IMCCE (Observatoire de Paris, Bureau des longitudes), taken on 2026-12-14 from https://ftp.imcce.fr/pub/ephem/planets/vsop87/ and https://ftp.imcce.fr/pub/ephem/moon/elp82b/, truncated by amplitude (917 of 3538 VSOP87A terms for the Earth, 2282 of 37872 ELP2000-82B terms). Only the numbers were taken; the code that uses them is our own. They are in `crates/tracking/data/` with their credit, and acknowledged in More, Settings, *Help and records*, *Version and acknowledgements* ([ADR 0058](docs/adr/0058-the-sun-from-vsop87-and-the-moon-from-elp2000-82b.md)).
+
+## World Magnetic Model (`crates/sky/src/magnetic.rs`)
+
+The magnetic declination shown for the site is computed from the coefficients of the World Magnetic Model 2025 (WMM2025), developed by the US National Centers for Environmental Information (NOAA/NCEI) and the British Geological Survey, a work of the US Government and in the public domain (<https://www.ncei.noaa.gov/products/world-magnetic-model>). `crates/sky/data/WMM2025.COF` and `WMM2025_TestValues.txt` are NOAA's files, unchanged; the code that evaluates the model is SkyCtl's own (MIT) and is tested against all 100 of NOAA's test values. The coefficients are valid until 2030; a unit test fails a year before they expire as a reminder to take the next model. The idea of showing the declination came from the MIT-licensed project roofless (<https://github.com/SeeSharpist/roofless>); no code was copied.
 
 ## qrcode-generator (MIT)
 

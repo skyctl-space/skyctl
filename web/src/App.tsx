@@ -97,6 +97,11 @@ export function App() {
   useEffect(() => { if (!tourSeen && status && guide === 'none' && !tour) setGuide('first') }, [status !== null]) // eslint-disable-line react-hooks/exhaustive-deps
   const markSeen = () => { setTourSeen(true); api('PUT', '/ui', { key: 'ui.tour_seen', value: true }).catch(() => {}) } // at once: the usual save waits a moment
   const wizardOpen = useWizardOpen(status) // the first-run wizard comes before the tour's question
+  // one pop-up on a first visit: a wizard that was on screen in this visit (finished or "Not now") is the one, and the tour's question waits for a later visit,
+  // unless the person asked for the tour on the wizard's last screen
+  const wizardShown = useRef(false)
+  if (wizardOpen) wizardShown.current = true
+  const [tourAsked, setTourAsked] = useState(false)
   useFollowBoxMode(status, wizardOpen)
   const startTour = (levels: TourLevel[]) => { markSeen(); setGuide('none'); setFull(false); setTour(levels) }
   const finishLevel = (id: string) => setTourDone(tourDone.includes(id) ? tourDone : [...tourDone, id])
@@ -248,10 +253,10 @@ export function App() {
         <FullRecStop status={status} onStop={() => api('POST', '/capture/stop').catch((e) => reportError(e, tx('app.stop')))} />
       )}
       {full && <button type="button" className="fullbtn" aria-pressed onClick={() => setFull(false)}>{tx('app.show_controls')}</button>}
-      {guide === 'first' && !wizardOpen && <FirstRun onPick={startTour} onSkip={() => { markSeen(); setGuide('none') }} />}
+      {guide === 'first' && !wizardOpen && (tourAsked || !wizardShown.current) && <FirstRun onPick={startTour} onSkip={() => { markSeen(); setGuide('none') }} />}
       {guide === 'menu' && <GuidesMenu done={tourDone} onStart={startTour} onClose={() => setGuide('none')} />}
       {tour && <Tour levels={tour} setTab={setTab} onLevelDone={finishLevel} onClose={() => setTour(null)} />}
-      <Wizard status={status} onTour={() => setGuide('first')} onCamera={() => { markSeen(); setGuide('none'); if (status?.box?.mode === 'deepsky') goTo('#/equipment'); else setTab('camera') }} />
+      <Wizard status={status} onTour={() => { setTourAsked(true); setGuide('first') }} onCamera={() => { markSeen(); setGuide('none'); if (status?.box?.mode === 'deepsky') goTo('#/equipment'); else setTab('camera') }} />
       <AccessLayer status={status} />
       {sky.open && <Suspense fallback={null}><SkySheet status={status} connected={connected} toCamera={() => { closeSky(); setTab('camera') }} toAim={() => { closeSky(); setTab('aim') }} openGuides={() => startTour(levelsFor(['sky']))} /></Suspense>}
       <SettingsShell mode="solar" status={status} storage={storage} openFiles={openFiles} />

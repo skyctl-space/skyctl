@@ -15,6 +15,7 @@ pub mod galilean;
 pub mod horizon;
 pub mod look;
 pub mod mars;
+pub mod magnetic;
 pub mod moonterm;
 pub mod moonview;
 pub mod mosaic;

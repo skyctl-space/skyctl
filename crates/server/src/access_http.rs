@@ -1880,9 +1880,63 @@ pub fn valid_origin(o: &str) -> Option<String> {
     Some(o)
 }
 
-/// `GET /api/security`: `{allowed_origins}`.
+/// The host of a page origin (`http://[fe80::1]:8080` gives `fe80::1`, `https://Box.local` gives `box.local`), without port, brackets or a final dot.
+fn origin_host(o: &str) -> Option<String> {
+    let o = o.trim().trim_end_matches('/').to_ascii_lowercase();
+    let rest = o.strip_prefix("http://").or_else(|| o.strip_prefix("https://"))?;
+    let host = if let Some(v6) = rest.strip_prefix('[') {
+        v6.split(']').next()?.to_string()
+    } else {
+        rest.rsplit_once(':').map_or(rest, |(h, port)| if port.chars().all(|c| c.is_ascii_digit()) { h } else { rest }).to_string()
+    };
+    let host = host.trim_end_matches('.').to_string();
+    (!host.is_empty()).then_some(host)
+}
+
+fn ipv4_is_private(a: std::net::Ipv4Addr) -> bool {
+    let [b0, b1, ..] = a.octets();
+    a.is_loopback() || a.is_private() || a.is_link_local() || (b0 == 100 && (64..128).contains(&b1))
+}
+
+/// Is this page origin on the user's own side of the router (F18 of #656: owner's decision of 2026-12-31)? Allowed: loopback, private ranges (RFC 1918,
+/// link-local, CGNAT 100.64/10 for Tailscale, IPv6 unique-local and link-local), `.local`, `.ts.net` and a name of one label. Anything else, a public
+/// IP or a name that resolves through the public DNS, is refused: a listed origin may call the whole API with a token, and a public site is somebody else's page.
+pub fn origin_is_private(o: &str) -> bool {
+    let Some(h) = origin_host(o) else { return false };
+    if let Ok(a) = h.parse::<std::net::Ipv4Addr>() {
+        return ipv4_is_private(a);
+    }
+    if let Ok(a) = h.parse::<std::net::Ipv6Addr>() {
+        if let Some(v4) = a.to_ipv4_mapped() {
+            return ipv4_is_private(v4);
+        }
+        let s = a.segments()[0];
+        return a.is_loopback() || (s & 0xfe00) == 0xfc00 || (s & 0xffc0) == 0xfe80;
+    }
+    if h.contains(':') || h.contains('[') || h.contains(']') {
+        return false;
+    }
+    if h.ends_with(".local") || h.ends_with(".ts.net") {
+        return h.split('.').all(|l| !l.is_empty());
+    }
+    // one label: a name on the local network, unless a browser would read it as a number ("16843009" and "0x01010101" are 1.1.1.1)
+    !h.contains('.') && !h.is_empty() && !h.chars().all(|c| c.is_ascii_digit()) && !h.starts_with("0x")
+}
+
+/// The listed origins that are not private: kept loaded and honoured (a box that had one must not lose a client silently), reported, never accepted again.
+fn public_origins(list: &[String]) -> Vec<String> {
+    list.iter().filter(|o| !origin_is_private(o)).cloned().collect()
+}
+
+/// `GET /api/security`: `{allowed_origins, public_origins}` (`public_origins` are the listed origins that a save would now refuse).
 pub async fn security_get(State(st): State<AppState>) -> Response {
-    no_store(Json(json!({ "allowed_origins": st.access.store.allowed_origins() })).into_response())
+    let list = st.access.store.allowed_origins();
+    no_store(Json(json!({ "public_origins": public_origins(&list), "allowed_origins": list })).into_response())
+}
+
+/// The listed origins of a box that is starting that are public, for the notice (none on a box that never listed one).
+pub fn public_origins_at_start(acc: &Access) -> Vec<String> {
+    public_origins(&acc.store.allowed_origins())
 }
 
 /// `PUT /api/security {allowed_origins}`.
@@ -1906,10 +1960,13 @@ pub async fn security_put(State(st): State<AppState>, Extension(conn): Extension
             None => return deny(StatusCode::BAD_REQUEST, "error.access.origin_invalid", &[("origin", o.chars().take(80).collect())]),
         }
     }
+    if let Some(p) = public_origins(&list).into_iter().next() {
+        return deny(StatusCode::BAD_REQUEST, "error.access.origin_public", &[("origin", p.chars().take(80).collect())]);
+    }
     match acc.store.set_allowed_origins(list.clone()) {
         Ok(()) => {
             acc.record("security.allowed_origins_changed", who.actor().as_ref(), Some(&conn.address), json!({ "count": list.len() }));
-            no_store(Json(json!({ "allowed_origins": list })).into_response())
+            no_store(Json(json!({ "public_origins": Vec::<String>::new(), "allowed_origins": list })).into_response())
         }
         Err(e) => save_failed(e),
     }

@@ -42,6 +42,7 @@ nav:
       - Hardware: reference/hardware.md
       - Capture formats and storage: reference/capture-formats.md
       - File formats: reference/file-formats.md
+      - Frame tags (what was off): reference/frame-tags.md
       - Device images: reference/device-images.md
       - Tracking and guiding: reference/tracking-and-guiding.md
       - How accurate the eclipse times are: reference/eclipse-accuracy.md
