@@ -2,7 +2,7 @@
 
 Status: **built, not yet run with a real Apple account.** Until the secrets below exist, every build is exactly what it was: signed ad hoc, not notarized, with a warning in the log (`Apple signing secrets are not set: signing was skipped`). With all of them set, the macOS app workflow signs every Mach-O in `SkyCtl.app` with the Developer ID Application certificate (hardened runtime, secure timestamp), notarizes the app and the disk image with Apple, staples both, and makes the updater archive from the stapled app. Notarization itself could not be tried without the account; the rest was tried with a throwaway self-signed certificate (see [Tested and not tested](#tested-and-not-tested)).
 
-The same scaffolding, with the same secret names, is in `skyctl-space/skyctl-imager` (its own `docs/releasing-macos-signing.md`). One Apple Developer account serves both, and later the iOS app.
+The same scaffolding, with the same secret names, is in `skyctl-space/skyctl-imager` and `skyctl-space/sunlapse` (their own `docs/releasing-macos-signing.md`). One Apple Developer account serves all three, and later the iOS app.
 
 ## What the owner does
 
@@ -14,10 +14,10 @@ One time, on the Mac, as the account holder.
 4. **Export it as .p12.** In Keychain Access, *My Certificates*, expand "Developer ID Application: Your Name (TEAMID)" so the private key shows under it, select the certificate row, *File > Export Items*, format *Personal Information Exchange (.p12)*, set a strong password. Keep the file out of the repository.
 5. **Make the App Store Connect API key.** appstoreconnect.apple.com > *Users and Access > Integrations > App Store Connect API > Team Keys > +*. Name `SkyCtl notary`, access **Developer** (or *App Manager*). Download the `AuthKey_XXXXXXXXXX.p8` (it can be downloaded once only). Note the **Key ID** (ten characters) and, at the top of the page, the **Issuer ID** (a UUID).
 6. **Find the identity name and the team id:** `security find-identity -v -p codesigning` shows `"Developer ID Application: Your Name (ABCDE12345)"`; `ABCDE12345` is the team id.
-7. **Set the secrets** in both repositories (the names are the same in both):
+7. **Set the secrets** in all three repositories (the names are the same in all of them):
 
 ```sh
-for R in skyctl-space/skyctl skyctl-space/skyctl-imager; do
+for R in skyctl-space/skyctl skyctl-space/skyctl-imager skyctl-space/sunlapse; do
   base64 -i cert.p12 | gh secret set APPLE_CERTIFICATE -R "$R"
   gh secret set APPLE_CERTIFICATE_PASSWORD -R "$R"          # paste the .p12 password
   gh secret set APPLE_SIGNING_IDENTITY -R "$R" --body 'Developer ID Application: Your Name (ABCDE12345)'
