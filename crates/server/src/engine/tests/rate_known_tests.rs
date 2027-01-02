@@ -130,6 +130,20 @@ async fn a_mount_that_is_not_tracking_shows_the_rate_the_app_will_send() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+/// The Aim tab's advice on the rate ("Use Solar rate") for a mount that is not tracking (at home, say): the rate is stored and sent, no tracking command
+/// is, and the next tracking switch uses it.
+#[tokio::test]
+async fn a_rate_only_request_on_an_idle_mount_sets_the_rate_and_starts_nothing() {
+    let (h, script, dir) = connected("rate-only-idle", Script::default(), None).await;
+    h.call(Command::MountTracking { enabled: None, rate: Some(TrackingRate::Solar) }).await.unwrap();
+    until(&h, 10.0, "the rate", |s| s.mount.as_ref().is_some_and(|m| m.rate == TrackingRate::Solar && !m.tracking)).await;
+    assert!(script.lock().unwrap().tracking_sets.is_empty() || script.lock().unwrap().tracking_sets == vec![false], "no tracking start");
+    assert!(!script.lock().unwrap().tracking_sets.contains(&true));
+    h.call(Command::MountTracking { enabled: Some(true), rate: None }).await.unwrap();
+    assert_eq!(script.lock().unwrap().rate_sets.last(), Some(&TrackingRate::Solar), "the next tracking start uses the chosen rate");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 /// Deep sky: the Star rate is shown and goes with the person's tracking switch; connecting sends nothing, a rate chosen afterwards stands, a mount
 /// found tracking is left as it is, and the Sun profiles are not touched.
 #[tokio::test]

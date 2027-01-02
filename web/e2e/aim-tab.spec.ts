@@ -186,12 +186,48 @@ test.describe('Aim tab', () => {
     await put(page, '/profile', { id: 'moon' })
     await page.goto('/')
     await tab(page, 'Aim')
-    const advice = page.locator('.needs', { hasText: 'Switch to Lunar' })
+    const advice = page.locator('.needs', { hasText: 'Use Lunar rate' })
     await expect(advice).toBeVisible()
     const [r, a, g] = [(await page.getByRole('switch', { name: /tracking$/ }).boundingBox())!, (await advice.boundingBox())!, (await page.getByTestId('goto-launch-btn').boundingBox())!]
     expect(a.y).toBeGreaterThanOrEqual(r.y + r.height - 1)
     expect(a.y + a.height).toBeLessThanOrEqual(g.y + 1)
     await expect(page.getByTestId('goto-launch-btn')).toHaveText(/^Go to the Moon/)
+  })
+
+  test('at home with the Sun profile and the Star rate the card offers only the rate: it sets it, starts no tracking and the mount does not move', async ({ page }) => {
+    const mount = async () => (await (await page.request.get('/api/status')).json()).mount
+    expect((await page.request.post('/api/mount/home', { data: { confirm: true } })).ok()).toBe(true)
+    await expect.poll(async () => (await mount()).at_home).toBe(true)
+    expect((await page.request.post('/api/mount/tracking', { data: { rate: 'sidereal' } })).ok()).toBe(true)
+    await expect.poll(async () => (await mount()).rate).toBe('sidereal')
+    expect((await mount()).tracking).toBe(false)
+    await page.goto('/')
+    await tab(page, 'Aim')
+    const card = page.locator('.needs', { hasText: 'Solar (Sun) suits' })
+    await expect(card).toContainText('The tracking rate is Star; Solar (Sun) suits this profile. Tracking stays off.')
+    await expect(page.getByRole('button', { name: /and track/ })).toHaveCount(0)
+    const before = (await mount()).pointing
+    await card.getByRole('button', { name: 'Use Solar rate' }).click()
+    await expect.poll(async () => (await mount()).rate).toBe('solar')
+    await expect(card).toHaveCount(0)
+    const after = await mount()
+    expect(after.tracking).toBe(false)
+    expect(after.at_home).toBe(true)
+    expect(after.slewing).toBeFalsy()
+    expect([after.pointing.ra_hours, after.pointing.dec_deg]).toEqual([before.ra_hours, before.dec_deg]) // the sky's own numbers (age, altitude) move with the clock
+    await expect(page.getByRole('switch', { name: /tracking$/ })).not.toBeChecked()
+  })
+
+  test('already tracking at the wrong rate the card says so and the button changes only the rate', async ({ page }) => {
+    await put(page, '/profile', { id: 'moon' })
+    expect((await page.request.post('/api/mount/tracking', { data: { enabled: true, rate: 'solar' } })).ok()).toBe(true)
+    await page.goto('/')
+    await tab(page, 'Aim')
+    const card = page.locator('.needs', { hasText: 'Tracking is Solar' })
+    await expect(card).toContainText('Switch to Lunar (Moon)?')
+    await card.getByRole('button', { name: 'Switch to Lunar' }).click()
+    await expect.poll(async () => (await (await page.request.get('/api/status')).json()).mount.rate).toBe('lunar')
+    expect((await (await page.request.get('/api/status')).json()).mount.tracking).toBe(true)
   })
 
   test('the Meridian flip row has a summary and holds the automatic flip in a second row', async ({ page }) => {
