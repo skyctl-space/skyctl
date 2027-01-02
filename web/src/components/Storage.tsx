@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { api, Status, StorageInfo, reportError } from '../api'
-import { ErrorLine, Field, Switch, useAction } from './ui'
-import { t as tx, rich } from '../i18n'
+import { ErrorLine, Field, NumInput, Switch, useAction } from './ui'
+import { t as tx, rich, parseNumber } from '../i18n'
 import { onWindows, onDesktop, onMac } from '../platform'
 import { useDevices } from '../filemanager/hooks'
 import { CaptureSheet } from '../filemanager/CaptureSheet'
@@ -144,7 +144,7 @@ export function StorageSettings({ status, deepSky, openFiles }: { status: Status
       <InternalNote cur={cur} />
       {cur.internal && (
         <Field label={tx('storage.keep_this_much_free_gb')} hint={cur.sd_card ? tx('storage.what_a_recording_to_the') : tx('storage.what_a_recording_to_the_disk')}>
-          {(id) => <input id={id} type="number" inputMode="numeric" min={2} max={100} step={1} defaultValue={Math.round((cur.reserve_bytes ?? 8e9) / 1e9)} key={cur.reserve_bytes} onBlur={(e) => { const n = parseFloat(e.target.value); if (n >= 2 && n <= 100 && Math.abs(n * 1e9 - (cur.reserve_bytes ?? 0)) > 1e6) run(async () => { await api('PUT', '/storage/reserve', { gb: n }); await load() }) }} />}
+          {(id) => <NumInput id={id} inputMode="numeric" min={2} max={100} step={1} value={Math.round((cur.reserve_bytes ?? 8e9) / 1e9)} onValue={() => {}} onBlur={(e) => { const n = parseNumber(e.currentTarget.value); if (n >= 2 && n <= 100 && Math.abs(n * 1e9 - (cur.reserve_bytes ?? 0)) > 1e6) run(async () => { await api('PUT', '/storage/reserve', { gb: n }); await load() }) }} />}
         </Field>
       )}
       <div className="lbl-row">{tx('fm.settings_other_drives')}</div>

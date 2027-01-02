@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { api, Status } from '../api'
-import { ErrorLine, useAction } from './ui'
+import { ErrorLine, NumInput, useAction } from './ui'
 import { t, rich } from '../i18n'
 import { Term } from './Term'
 import { onDesktop, onMac } from '../platform'
@@ -38,8 +38,8 @@ export function PlateSolveSettings({ status }: { status: Status | null }) {
       )}
       {!sv.program && <p className="gate-why hint-text" role="note">{rich(onDesktop(status) ? (onMac(status) ? 'macos.solver' : 'windows.solver') : 'platesolvesettings.the_solver_is_not_installed')}</p>}
       <div className="solver-fields">
-        <label><span>{t('platesolvesettings.longest_focal_length_mm')}</span><input type="number" inputMode="decimal" min={100} max={20000} step={100} value={fl} onChange={(e) => setFl(e.target.value)} aria-label={t('platesolvesettings.longest_focal_length_for_plate')} /></label>
-        <label><span>{t('platesolvesettings.storage_for_index_files_gb')}</span><input type="number" inputMode="decimal" min={0.1} max={200} step={1} value={st} onChange={(e) => setSt(e.target.value)} aria-label={t('platesolvesettings.storage_for_plate_solving_index')} /></label>
+        <label><span>{t('platesolvesettings.longest_focal_length_mm')}</span><NumInput  inputMode="decimal" min={100} max={20000} step={100} value={fl} onValue={setFl} aria-label={t('platesolvesettings.longest_focal_length_for_plate')} /></label>
+        <label><span>{t('platesolvesettings.storage_for_index_files_gb')}</span><NumInput  inputMode="decimal" min={0.1} max={200} step={1} value={st} onValue={setSt} aria-label={t('platesolvesettings.storage_for_plate_solving_index')} /></label>
       </div>
       <div className="btnrow"><button type="button" disabled={!dirty || !valid || busy || onDesktop(status)} onClick={() => void save()}>{t('platesolvesettings.save')}</button></div>
       <p className="hint-text" role="status">

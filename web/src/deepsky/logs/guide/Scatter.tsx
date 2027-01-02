@@ -1,5 +1,5 @@
 import { Term } from '../../../components/Term'
-import { rich, t } from '../../../i18n'
+import { fmtNumber, rich, t } from '../../../i18n'
 import { ellipsePoints, histShape, linePath, ringRadii, scatterLimit, toUnit, type Analysis, type Hist, type Unit } from './model'
 
 const S = 200
@@ -16,7 +16,7 @@ export function Scatter({ a, unit }: { a: Analysis; unit: Unit }) {
   const rings = ringRadii(lim)
   const say = (v: number) => t(unit === 'arcsec' ? 'deepsky.ga_log.big_arcsec' : 'deepsky.ga_log.big_px', { value: String(Number(v.toPrecision(3))) })
   const e = sc.ellipse
-  const note = sc.decimated ? t('deepsky.ga_log.sc_decimated', { shown: new Intl.NumberFormat().format(sc.points.length), frames: new Intl.NumberFormat().format(sc.frames) })
+  const note = sc.decimated ? t('deepsky.ga_log.sc_decimated', { shown: fmtNumber(sc.points.length, { useGrouping: true }), frames: fmtNumber(sc.frames, { useGrouping: true }) })
     : t(a.settling === 'exclude' ? 'deepsky.ga_log.sc_note_out' : 'deepsky.ga_log.sc_note_in', { count: a.summary.lost })
   return (
     <div className="gx-scatter" data-testid="ga-scatter" data-points={sc.points.length} data-frames={sc.frames} data-elongation={e.elongation ?? ''} data-angle={e.angle_deg}>

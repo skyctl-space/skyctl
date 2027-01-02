@@ -1,8 +1,8 @@
 import { api, Status } from '../api'
 import { useEffect, useId, useRef, useState } from 'react'
-import { ErrorLine, Segmented, useAction } from './ui'
+import { ErrorLine, NumInput, Segmented, useAction } from './ui'
 import { profileOf } from '../profile'
-import { t } from '../i18n'
+import { t, parseNumber } from '../i18n'
 
 /** White balance of a one-shot-colour camera. It colours the live view and the single-frame PNG; recordings stay raw. */
 export function ColourControl({ status }: { status: Status | null }) {
@@ -46,7 +46,7 @@ function Gain({ label, value, onChange }: { label: string; value: number; onChan
   return (
     <div className="ctl">
       <div className="ctl-head"><label htmlFor={id}>{label}</label>
-        <input type="number" className="ctl-num" aria-label={t('colourcontrol.label_value', { label })} min="0.25" max="4" step="0.01" value={Number.isFinite(v) ? v : ''} onChange={(e) => put(parseFloat(e.target.value))} />
+        <NumInput className="ctl-num" aria-label={t('colourcontrol.label_value', { label })} min={0.25} max={4} step={0.01} value={Number.isFinite(v) ? v : ''} onValue={(s) => put(parseNumber(s))} />
       </div>
       <input id={id} type="range" min="0.25" max="4" step="0.01" value={Math.min(4, Math.max(0.25, v || 1))} onChange={(e) => put(parseFloat(e.target.value))} />
     </div>

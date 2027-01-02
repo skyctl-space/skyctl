@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { Status } from '../../api'
-import { ErrorLine, Field } from '../../components/ui'
+import { ErrorLine, Field, NumInput } from '../../components/ui'
 import { t } from '../../i18n'
 import { clock } from '../../sky/skyCard'
 import { startPlans, usePlans } from '../plan/api'
@@ -259,8 +259,8 @@ export function HorizonEditor({ status, done }: { status: Status | null; done: (
         )}
         <div className="hz-fields">
           {sel && <>
-            <Field label={t('limits.azimuth')}>{(id) => <input id={id} type="number" min={0} max={359} data-testid="horizon-az" value={sel.az_deg} onChange={(e) => { const v = clampAz(Number(e.target.value)); if (!points.some((q, i) => i !== selected && q.az_deg === v)) patch({ az_deg: v }) }} />}</Field>
-            <Field label={t('limits.altitude')}>{(id) => <input id={id} type="number" min={0} max={89} data-testid="horizon-alt" value={sel.alt_deg} onChange={(e) => patch({ alt_deg: clampAlt(Number(e.target.value)) })} />}</Field>
+            <Field label={t('limits.azimuth')}>{(id) => <NumInput id={id} inputMode="numeric" min={0} max={359} data-testid="horizon-az" value={sel.az_deg} onValue={(s) => { if (s.trim() === '' || !Number.isFinite(Number(s))) return; const v = clampAz(Number(s)); if (!points.some((q, i) => i !== selected && q.az_deg === v)) patch({ az_deg: v }) }} />}</Field>
+            <Field label={t('limits.altitude')}>{(id) => <NumInput id={id} inputMode="numeric" min={0} max={89} data-testid="horizon-alt" value={sel.alt_deg} onValue={(s) => { if (s.trim() !== '' && Number.isFinite(Number(s))) patch({ alt_deg: clampAlt(Number(s)) }) }} />}</Field>
           </>}
           <button type="button" data-testid="horizon-aim" disabled={!aim} aria-describedby={aim ? undefined : 'hz-aim-why'} onClick={toAim}>{t('limits.aim')}</button>
           {!aim && <p className="hint-text gate-why" id="hz-aim-why">{t('limits.aim_why')}</p>}
