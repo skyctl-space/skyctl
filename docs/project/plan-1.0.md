@@ -198,6 +198,7 @@ Open: [#90](https://github.com/skyctl-space/skyctl/issues/90) stacker speed whil
 ## Decisions log
 
 Newest first. One line each: date, what, why.
+- 2027-01-02: Wi-Fi: **a box knows one client network and its hotspot, never a list**: no saved networks, *Forget* or join order, ever (this supersedes the 2026-12-21 "not for 1.0" below); the installer sends one home network; joining another network replaces the current one; everything from the Imager is only a seed that Settings takes over ([ADR 0103](../adr/0103-a-box-knows-one-client-network-and-its-hotspot-never-a-list.md)). Why: the owner's decision, so that where the box attaches is predictable.
 
 - 2027-01-02: **SignPath** (Windows code signing) declined the project for not having enough visibility yet: shelved, to reapply later; Windows builds stay unsigned. The owner's **Apple Developer account is approved**; his next step is the Developer ID certificate, the API key and the secrets, following `docs/releasing-macos-signing.md` (the scaffolding is [#1324](https://github.com/skyctl-space/skyctl/pull/1324)). Why: the owner's news.
 - 2027-01-02: **the red theme's text**: after pure red topped out at 5.2:1, the owner's answer is to back greyed text off to about 3:1 (greyed controls stay told apart by a dashed border and the reason under them); dim text is raised ([#1481](https://github.com/skyctl-space/skyctl/pull/1481) to follow the answer). Why: the owner's answer; it refines his earlier "raise both to 4.5:1".

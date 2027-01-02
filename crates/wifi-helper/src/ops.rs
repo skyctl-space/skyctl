@@ -378,6 +378,7 @@ fn begin_change(ctx: &Ctx, id: &str, summary: &str, names: &[String], minutes: u
         planned_up,
         created_ap0: false,
         new_config,
+        remove: vec![],
     };
     st.trial = Some(trial.clone());
     save_state(&ctx.paths, &st)?;
@@ -456,7 +457,18 @@ fn apply(ctx: &Ctx, plan: &Plan, req_id: Option<String>) -> Result<Value> {
     }
     let summary = format!("mode {:?}", eff.mode);
     let tid = new_trial_id(ctx, req_id);
-    let trial = begin_change(ctx, &tid, &summary, &names, eff.confirm_minutes, new_cfg, finalize, planned_up)?;
+    // a box knows one client network: joining another one replaces the old profile (deleted when the change is kept, not before)
+    let replaced: Vec<String> = match (&old.client, &new_cfg.client) {
+        (Some(o), Some(n)) if o.profile != n.profile && o.profile != HOTSPOT_PROFILE && o.profile != keyfile::HOTSPOT_RADIO_PROFILE && check_name(&o.profile).is_ok() => vec![o.profile.clone()],
+        _ => vec![],
+    };
+    let mut trial = begin_change(ctx, &tid, &summary, &names, eff.confirm_minutes, new_cfg, finalize, planned_up)?;
+    if !replaced.is_empty() {
+        trial.remove = replaced;
+        let mut st = load_state(&ctx.paths);
+        st.trial = Some(trial.clone());
+        save_state(&ctx.paths, &st)?;
+    }
 
     let result = (|| -> Result<()> {
         for (n, c) in &files {
@@ -699,6 +711,13 @@ fn confirm(ctx: &Ctx, req: Option<&Request>) -> Result<Value> {
     ctx.step("timer-off")?;
     cancel(ctx, REVERT_TIMER);
     drop_lkg(&ctx.paths);
+    // the network this change replaced goes only now that the new one is kept (a kill before this leaves a harmless unused profile)
+    let keep_names: Vec<&str> = trial.new_config.client.iter().map(|c| c.profile.as_str()).chain(trial.new_config.hotspot.iter().map(|h| h.profile.as_str())).collect();
+    for n in &trial.remove {
+        if n != HOTSPOT_PROFILE && !keep_names.contains(&n.as_str()) {
+            delete_profile(ctx, n)?;
+        }
+    }
     let _ = nm_reload(ctx);
     Ok(json!({"ok": true, "kept": true}))
 }
@@ -735,6 +754,7 @@ fn do_revert(ctx: &Ctx, by: &str, nm_running: bool) -> Result<bool> {
             planned_up: vec![],
             created_ap0: false,
             new_config: load_config(&ctx.paths),
+            remove: vec![],
         },
         (None, None) => {
             cancel(ctx, REVERT_TIMER);
@@ -922,9 +942,8 @@ fn base_home_networks(ctx: &Ctx) -> Vec<(String, String, String)> {
 
 /// The layer contract's handover (Nightbase `docs/layer-contract.md`), once, at the first start, when this box has no settings of its own yet:
 ///
-/// - **Home networks**: the `nightbase-wifi-<n>` profiles of the seed become this helper's own saved networks (the same profile a plan would write for
-///   that name, joined by itself). The first is the network Settings shows and can change; the others are kept for NetworkManager to join. The
-///   base profiles are deleted, so there are never two.
+/// - **Home network**: the FIRST `nightbase-wifi-<n>` profile of the seed becomes this helper's one client network (the same profile a plan would write
+///   for that name, joined by itself); the others are deleted (ADR 0103: a box knows one network). The base profiles are deleted, so there are never two.
 /// - **The installer's hotspot**: when the base hotspot is handed over (`hotspot.enabled` is `false`), `nightbase-hotspot` (name, password, band,
 ///   channel) becomes this helper's hotspot and the base profile is deleted. With a home network the hotspot follows the helper's own rule for it,
 ///   *when no known Wi-Fi is found* (`StartRule::NoKnown`, the rescue: the home network first, the hotspot only if nothing is joined 90 seconds
@@ -939,6 +958,15 @@ fn adopt_installer_hotspot(ctx: &Ctx) -> Result<()> {
     let mut cfg = load_config(&ctx.paths);
     let want_homes = cfg.client.is_none() && !homes.is_empty();
     let want_hotspot = cfg.hotspot.is_none() && base_hotspot.is_some();
+    // the seed is only a seed: a box that already has its own network never takes a second one from it, and a seed that arrives later is dropped
+    if cfg.client.is_some() && !homes.is_empty() && load_state(&ctx.paths).trial.is_none() {
+        for (base, _, psk) in &homes {
+            ctx.add_secrets(vec![psk.clone()]);
+            delete_profile(ctx, base)?;
+        }
+        ctx.log(&format!("{} home network(s) of the installer dropped: this box already has its own network (a box knows one)", homes.len()));
+        nm_reload(ctx)?;
+    }
     if !(want_homes || want_hotspot) || load_state(&ctx.paths).trial.is_some() {
         return Ok(());
     }
@@ -976,7 +1004,8 @@ fn adopt_installer_hotspot(ctx: &Ctx) -> Result<()> {
     };
     let _ = std::fs::create_dir_all(ctx.paths.state_dir());
     if want_homes {
-        for (i, (_, ssid, psk)) in homes.iter().enumerate() {
+        // a box knows ONE client network (ADR 0103): only the first of the seed is adopted, the others are dropped
+        for (i, (_, ssid, psk)) in homes.iter().enumerate().take(1) {
             let name = keyfile::client_profile_name(ssid);
             let content = keyfile::client_keyfile(&ClientProfile { name: &name, ssid, security: Security::Psk(psk), autoconnect: true, priority: 0, lock_24: false, fixed: None, mac: radio.mac.as_deref() });
             write_profile(ctx, &name, &content)?;
@@ -1003,7 +1032,7 @@ fn adopt_installer_hotspot(ctx: &Ctx) -> Result<()> {
         for (base, _, _) in &homes {
             delete_profile(ctx, base)?;
         }
-        ctx.log("the home networks of the installer are now this box's saved networks (the base profiles are gone)");
+        ctx.log(&format!("the first home network of the installer is now this box's network (the base profiles are gone; {} more dropped: a box knows one network)", homes.len() - 1));
     }
     if adopted_hotspot {
         delete_profile(ctx, BASE_HOTSPOT_PROFILE)?;

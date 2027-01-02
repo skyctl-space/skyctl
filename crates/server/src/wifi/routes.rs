@@ -276,7 +276,7 @@ post!(country, COUNTRY);
 post!(unblock, UNBLOCK);
 post!(adopt, ADOPT);
 
-/// `GET /api/wifi`: `{available, reason?, backend, ...the helper's status}` (Admin only: it names the saved networks). A box without the helper answers
+/// `GET /api/wifi`: `{available, reason?, backend, ...the helper's status}` (Admin only: it names the network). A box without the helper answers
 /// 200 `{available: false, reason: {key, text}}`: that is an answer, not a failure.
 pub async fn get(State(st): State<AppState>) -> Response {
     let wifi = st.opts.wifi.clone();

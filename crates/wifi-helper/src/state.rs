@@ -59,6 +59,10 @@ pub struct Trial {
     pub created_ap0: bool,
     /// The configuration that becomes the saved one when kept.
     pub new_config: Config,
+    /// The client profile this change replaces (a box knows ONE network, ADR 0103): deleted once the change is kept, never before, so a way back
+    /// finds it as it was. Never the hotspot's profile.
+    #[serde(default)]
+    pub remove: Vec<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
