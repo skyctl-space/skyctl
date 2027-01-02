@@ -82,6 +82,9 @@ The words the app uses, in the same wording as the **i** bubbles in the app (the
 **Dither**
 :   A small move of the mount between frames, to a new place within a few arcseconds of where the plan began, so that hot pixels and noise do not fall on the same pixels in every frame. It waits for the mount to settle and never moves during a frame; the same seed gives the same moves.
 
+**Dither pattern**
+:   How the places of the dithers are chosen. Walk (ours, the default): a short step from the last, never far from the start, the same order every night. Random and Spiral are PHD2's: the step is the dither distance along the mount's axes, the spiral going round and out from the start and starting again when guiding starts; near the edge of the guide picture a step is turned back inside. They are for the star guider.
+
 **Eclipse mode**
 :   Auto fits the Moon across the Sun and draws it once three fits agree; Off never does; Force draws from the first fit, for a filter, a partial Moon or a test.
 

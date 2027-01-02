@@ -380,6 +380,11 @@
     "short": "A small move of the mount between frames, to a new place within a few arcseconds of where the plan began, so that hot pixels and noise do not fall on the same pixels in every frame. It waits for the mount to settle and never moves during a frame; the same seed gives the same moves."
   },
   {
+    "id": "dither-pattern",
+    "term": "Dither pattern",
+    "short": "How the places of the dithers are chosen. Walk (ours, the default): a short step from the last, never far from the start, the same order every night. Random and Spiral are PHD2's: the step is the dither distance along the mount's axes, the spiral going round and out from the start and starting again when guiding starts; near the edge of the guide picture a step is turned back inside. They are for the star guider."
+  },
+  {
     "id": "map-only",
     "term": "Map only",
     "short": "A deep-sky screen option that hides the column beside the map so the map takes the whole width. No screen offers it at the moment (Sequence has no map), so there is no button to look for."

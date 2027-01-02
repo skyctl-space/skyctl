@@ -536,6 +536,7 @@ impl Engine {
         let dither = self.star.dither.as_ref().map(|(p, _, _)| StarDitherStatus {
             count: p.count(), not_settled: p.failed(), settling: p.settling(),
             at_ra_arcsec: scale.map(|s| (p.at().0 * s * 10.0).round() / 10.0), at_dec_arcsec: scale.map(|s| (p.at().1 * s * 10.0).round() / 10.0),
+            mode: p.pattern().word().to_string(), arcsec: scale.map(|s| (p.amplitude_px() * s * 10.0).round() / 10.0),
         });
         let chosen = self.star_settings();
         let params = self.star_params();

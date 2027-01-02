@@ -7719,6 +7719,13 @@
       "StarDitherStatus": {
         "description": "The dither through the star guider: the walk so far and whether the last one is still settling.",
         "properties": {
+          "arcsec": {
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
           "at_dec_arcsec": {
             "format": "double",
             "type": [
@@ -7739,6 +7746,10 @@
             "minimum": 0.0,
             "type": "integer"
           },
+          "mode": {
+            "description": "`walk`, `random` or `spiral`: the pattern of this run's dithers, and the amount of a step (arcseconds of sky).",
+            "type": "string"
+          },
           "not_settled": {
             "description": "Dithers whose settle ran out of time (the run went on).",
             "format": "uint32",
@@ -7751,6 +7762,7 @@
         },
         "required": [
           "count",
+          "mode",
           "not_settled",
           "settling"
         ],
@@ -16122,7 +16134,7 @@
     },
     "/api/guide/dither": {
       "post": {
-        "description": "Dither through the star guider (ADR 0083, G7; ADR 0077 item 5 as amended). Body, all optional: `{\"arcsec\":1..60 (default 10),\"seed\":1,\"tolerance_px\":1.5,\"settle_s\":10,\"timeout_s\":60,\"restart_walk\":false}`. The guider moves its lock position by the next step of the seeded walk (a disc of that radius around where the run began; the same seed gives the same places) and its pulses bring the picture there. Answers at once with `{index, ra_px, dec_px}`; `status.guide.dither` (`count`, `not_settled`, `settling`, `at_ra_arcsec`, `at_dec_arcsec`) says when it has settled (the error stays within `tolerance_px` for `settle_s`) or timed out (the run goes on; event `dither_not_settled`). 400 when the star guider is not guiding, has lost its stars, has no guide optics, the radius is out of range, or the last dither is still settling. Events `dither_started`, `dither_settled`, `dither_not_settled`. The night plan's dither uses it when the star guider is guiding, and the pad's nudge otherwise.",
+        "description": "Dither through the star guider (ADR 0083, G7; ADR 0077 item 5 as amended). Body, all optional: `{\"arcsec\":1..60 (default 10),\"seed\":1,\"tolerance_px\":1.5,\"settle_s\":10,\"timeout_s\":60,\"restart_walk\":false,\"mode\":\"walk\"|\"random\"|\"spiral\",\"ra_only\":false}`. The guider moves its lock position by the next step of the pattern and its pulses bring the picture there. `walk` (the default) is the seeded walk (a disc of that radius around where the run began; the same seed gives the same places). `spiral` and `random` are PHD2's (`arcsec` is the step, or the largest draw on an axis; the spiral starts again when guiding starts and a random draw comes from the seeded stream): the step is along the mount's axes, the lock is kept inside the guide frame by trying the four reflections of the step, and with Dec guided one way the step still has a Dec part and Dec is guided both ways until the settle ends (with Dec off, or `ra_only`, it is along RA only). Without `mode` the pattern of the run's last dither goes on (Dither now), else the walk. Every dither resets both axis algorithms. 400 for another `mode`. Answers at once with `{index, ra_px, dec_px}`; `status.guide.dither` (`count`, `not_settled`, `settling`, `at_ra_arcsec`, `at_dec_arcsec`, `mode`, `arcsec`) says when it has settled (the error stays within `tolerance_px` for `settle_s`) or timed out (the run goes on; event `dither_not_settled`). 400 when the star guider is not guiding, has lost its stars, has no guide optics, the radius is out of range, or the last dither is still settling. Events `dither_started`, `dither_settled`, `dither_not_settled`. The night plan's dither uses it when the star guider is guiding, and the pad's nudge otherwise.",
         "operationId": "post_api_guide_dither",
         "requestBody": {
           "content": {

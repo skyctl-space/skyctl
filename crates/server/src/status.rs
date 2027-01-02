@@ -805,6 +805,9 @@ pub struct StarDitherStatus {
     /// Where the picture sits relative to where the walk began, arcseconds of sky along RA and Dec (when the scale is known).
     pub at_ra_arcsec: Option<f64>,
     pub at_dec_arcsec: Option<f64>,
+    /// `walk`, `random` or `spiral`: the pattern of this run's dithers, and the amount of a step (arcseconds of sky).
+    pub mode: String,
+    pub arcsec: Option<f64>,
 }
 
 /// What the calibration of the star guider says (the angles are where RA+ and Dec+ move the star in the guide picture, degrees, x right and y down).
