@@ -173,7 +173,7 @@ function footer() {
 <div><a class="brand" href="/" aria-label="SkyCtl, home">${mark(26)}<span>SkyCtl</span></a><p class="mu" style="margin-top:10px;font-size:.95rem;max-width:22em">${TAGLINE}</p></div>
 <nav aria-label="Modes (footer)"><h2>Modes</h2><ul>${li('/solar/', 'Sun')}${li('/moon/', 'Moon')}${li('/planetary/', 'Planets')}${li('/deep-sky/', 'Deep sky (preview)')}</ul></nav>
 <nav aria-label="Learn"><h2>Learn</h2><ul>${li('/features/', 'Features')}${li('/how-it-works/', 'How it works')}${li('/#sky', 'Sky map')}${li('/hardware/', 'What you need')}${li('/install/', 'Install')}${li(MANUAL, 'The manual')}</ul></nav>
-<nav aria-label="Project"><h2>Project</h2><ul>${li('/tinkerers/', 'For tinkerers')}${li(REPO, 'GitHub')}${li(REPO + '/releases', 'Release notes')}${li(REPO + '/issues/new/choose', 'Report a problem')}${li('/contact/', 'Contact')}${li('/privacy/', 'Privacy')}${li('https://github.com/sponsors/skyctl-space', 'Sponsor on GitHub')}</ul></nav></div>
+<nav aria-label="Project"><h2>Project</h2><ul>${li('/tinkerers/', 'For tinkerers')}${li(REPO, 'GitHub')}${li(REPO + '/releases', 'Release notes')}${li(REPO + '/issues/new/choose', 'Report a problem')}${li('/support/', 'Support')}${li('/contact/', 'Contact')}${li('/privacy/', 'Privacy')}${li('https://github.com/sponsors/skyctl-space', 'Sponsor on GitHub')}</ul></nav></div>
 <div class="fine">
 <p>SkyCtl is MIT licensed (<a class="lk" href="${REPO}/blob/main/docs/adr/0086-the-whole-project-is-mit.md">the decision</a>, <a class="lk" href="${REPO}/blob/main/LICENSE">the licence</a>). The camera libraries and the sky data that come with it keep their own licences: see the <a class="lk" href="${REPO}/blob/main/NOTICE.md">notices</a>.</p>
 <p>Some features have so far run only on the simulators that come with SkyCtl; <a class="lk" href="${MANUAL}project/hardware-checklist/">the manual’s checklist</a> says what has been tried on real equipment.</p>
@@ -624,9 +624,46 @@ pages.push({ path: '/contact/sent/', file: 'contact/sent/index.html', cur: 'cont
   desc: 'Your message was sent.',
   body: `<section class="sec"><div class="w cw"><h1>Thank you</h1><p class="lead" style="margin-top:20px">Your message was sent. If you left an email address, we will answer there.</p><div class="actions" style="margin-top:26px"><a class="btn" href="/">Back to SkyCtl</a></div></div></section>` });
 
+/* SUPPORT: where to get help, and a short FAQ for the phone apps (App Store Connect asks for a support address). */
+const IOS_REPO = 'https://github.com/skyctl-space/skyctl-ios';
+const ANDROID_REPO = 'https://github.com/skyctl-space/skyctl-android';
+const sh2 = (id, t) => `<h2 id="${id}" style="margin-top:48px;font-size:1.9rem">${t}</h2>`;
+const sq = (q, a) => `<h3 style="margin-top:28px">${q}</h3>${a}`;
+pages.push({ path: '/support/', file: 'support/index.html', cur: '', title: 'Support: SkyCtl',
+  desc: 'How to get help with SkyCtl and the SkyCtl apps for iPhone, iPad and Android: GitHub issues, the contact form, the manual, and answers to the questions people ask first.',
+  body: `<section class="sec policy"><div class="w cw"><h1>Support</h1>
+<p class="lead" style="margin-top:20px">SkyCtl is built by a small open-source team. Most questions are answered in the manual; if yours is not, write to us and we will look at it.</p>
+
+${sh2('help', 'How to get help')}
+<ul>
+<li><strong>The manual</strong> has a guide for every screen and a page for every kind of trouble: <a class="lk" href="${MANUAL}">open the manual</a>. The page about <a class="lk" href="${MANUAL}guide/remote-control-apps/">the apps for iPhone, iPad and Android</a> says how they find a box. The <a class="lk" href="/install/">install guide</a> says how to set a box up.</li>
+<li><strong>A problem with the SkyCtl app on a computer or a Raspberry Pi</strong> (or a camera or mount that does not work): <a class="lk" href="${ISSUE_NEW}">open an issue on skyctl</a>. Say which model you have; others with the same gear can then find the answer.</li>
+<li><strong>A problem with the iPhone and iPad app</strong>: <a class="lk" href="${IOS_REPO}/issues/new">open an issue on skyctl-ios</a>. Please say the iOS version, the app version (TestFlight or the App Store shows it) and whether the same page opens in Safari.</li>
+<li><strong>A problem with the Android app</strong>: <a class="lk" href="${ANDROID_REPO}/issues/new">open an issue on skyctl-android</a>.</li>
+<li><strong>Anything else</strong>, or if you would rather not use GitHub: <a class="lk" href="/contact/">the contact form</a>. Leave an email address, or we cannot answer.</li>
+</ul>
+<p>Please do not put passwords, your site's coordinates or other private details in a public issue.</p>
+
+${sh2('apps', 'Questions about the iPhone and iPad app')}
+<p>The app is the remote control for a SkyCtl box, the computer at your telescope (a Raspberry Pi, a Linux computer, or SkyCtl on a Mac or a Windows PC). It needs a box that is already running.</p>
+${sq('The app does not find my box', `<p>Check these, in this order.</p>
+<ul>
+<li>The iPhone or iPad must be on the <strong>same Wi-Fi network</strong> as the box (or on the box’s own hotspot). A guest network, or mobile data, cannot see it.</li>
+<li>When iOS asks whether SkyCtl may find devices on your local network, answer <strong>Allow</strong>. If you said no, open Settings, Privacy &amp; Security, Local Network, and switch SkyCtl on.</li>
+<li>Make sure the box is on and has finished starting (a Raspberry Pi takes about a minute).</li>
+<li>Some routers stop devices from seeing each other (“client isolation” or “AP isolation”). Turn that off, or use the box’s own hotspot.</li>
+<li>SkyCtl on a Mac or a Windows computer does not announce itself. Add it with the <strong>+</strong> button, by its address or by the QR code that SkyCtl shows in Settings.</li>
+</ul>`)}
+${sq('Do both have to be on the same network?', `<p>At home or in the field, yes: the app talks to the box directly over your local network, and nothing goes through our servers. To reach a box from somewhere else, install Tailscale on the box and on the iPhone, connect both, and add the box by its Tailscale name (ending in <code>.ts.net</code>): <a class="lk" href="${MANUAL}guide/remote-access/">Remote access with Tailscale</a>.</p>`)}
+${sq('How do I use the box’s own hotspot?', `<p>A SkyCtl box can make its own Wi-Fi network for use in the field, where there is no router. Turn it on in the box’s Settings, Wi-Fi (<a class="lk" href="${MANUAL}guide/hotspot/">Field networking</a>). Then on the iPhone open Settings, Wi-Fi, and join the hotspot by the name and password shown there (the box can show a QR code that joins it). Open SkyCtl: the box appears in the list. iOS may say “No Internet Connection”: that is expected, the hotspot reaches only the box.</p>`)}
+${sq('It asks for a password', `<p>The box has a password, set in its Settings, Security. The app never stores it: type it on the box’s own sign-in page when it shows up, and choose “Remember this phone” if the phone is yours. To add a phone without typing a password, open Settings, Security on another device that is already signed in, and scan the pairing QR code with <strong>+</strong>, Scan a QR code. If you forgot the password, see <a class="lk" href="${MANUAL}guide/passwords-and-devices/">Passwords, devices and who can do what</a>, section “If you forget it”.</p>`)}
+${sq('A box I added before does not open', `<p>Its address may have changed (a router gives out new addresses). The app keeps every address a box has and tries them all; if none answers, remove the box (open it in the list, Details, Forget this box) and add it again.</p>`)}
+${sq('What does the app send about me?', `<p>Nothing. It talks only to the boxes you add. The <a class="lk" href="/privacy/#mobile">privacy page</a> lists everything.</p>`)}
+</div></section>` });
+
 /* PRIVACY: what each product sends, to whom, and what stays on your own hardware. Every line is backed by the code (the pull request that added it lists
    the file and line for each). When a product starts sending something new, this page changes in the same pull request, with a new date. */
-const PRIV_UPDATED = '2027-01-01';
+const PRIV_UPDATED = '2027-01-02';
 const ph2 = (id, t) => `<h2 id="${id}" style="margin-top:48px;font-size:1.9rem">${t}</h2>`;
 const ph3 = (t) => `<h3 style="margin-top:28px">${t}</h3>`;
 pages.push({ path: '/privacy/', file: 'privacy/index.html', cur: '', title: 'Privacy: SkyCtl',
@@ -674,7 +711,8 @@ ${ph2('imager', 'SkyCtl Imager')}
 <p>Everything else stays on your computer: the library folder you choose (with the backups it makes of your own device, which can include the system that came on it), and the settings it remembers for next time (time zone, country, hotspot name, host name, SSH public keys, folders). It never remembers a password. The settings it writes to the card for the first start (your hotspot name and password, the host name, a hashed login password, your SSH public key) go only onto that card, and the system erases them after it has applied them.</p>
 
 ${ph2('mobile', 'The apps for iPhone, iPad and Android')}
-<p>The apps find SkyCtl boxes on your local network, remember the boxes you added, and show each box’s own page. They talk only to your boxes: on your network, through your Tailscale network, or at the box’s Secure address. The list of boxes holds no password. The camera is used only to scan a QR code that a box shows. Your location is read only when you ask your box to use this device’s location, and it goes only to your box. The apps collect no data, have no analytics or tracking, and contain no third-party services.</p>
+<p>The apps find SkyCtl boxes on your local network, remember the boxes you added, and show each box’s own page. They talk only to your boxes: on your network, through your Tailscale network, or at the box’s Secure address. The list of boxes holds no password. The camera is used only to scan a QR code that a box shows. Your location is read only when you ask your box to use this device’s location, and it goes only to your box. Files you download from a box (a picture, a recording) are saved on your phone or tablet, and only you choose where they go next, through the system share sheet (Files, Photos, AirDrop and so on). The apps collect no data, have no analytics, crash reporting or tracking, and contain no third-party services.</p>
+<p><strong>The news feed (iPhone and iPad app, off until you say yes).</strong> On the first start the app asks whether it may show SkyCtl news. Only if you answer yes, it fetches one small file, ${ic('skyctl.app/news.json')}, at most once a day, with a plain request that carries no cookie, no identifier and nothing about you or your boxes (the app’s name and version are the only details, in the request’s User-Agent line). Like any web request it shows your IP address to our host (see the website section below). You can turn it off in the app’s menu, which also deletes its copy of the file. The news items only link out to a page when you tap them. The Android app has no news feed.</p>
 
 ${ph2('site', 'This website and the contact form')}
 <p>This site is plain pages, hosted on GitHub Pages and served through Cloudflare. It sets no cookies, runs no analytics and loads nothing from other sites: the fonts and pictures are all here. GitHub and Cloudflare, like any web host, see the IP address and browser details of each request: see <a class="lk" href="https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement">GitHub’s privacy statement</a> and <a class="lk" href="https://www.cloudflare.com/privacypolicy/">Cloudflare’s privacy policy</a>.</p>
