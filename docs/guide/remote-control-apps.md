@@ -42,7 +42,7 @@ The app remembers every address of a box and opens the best one that answers: th
 - Both apps keep the screen awake while a box is open (a switch in the app turns that off). On an iPhone held sideways, the app moves its two buttons into the empty margin so the page gets the whole screen.
 - Files the page saves (a recording's frames, an export) go to the phone's Downloads on Android and are offered in a strip with a progress bar on iPhone.
 - The Home Screen steps of [Phone setup](phone-setup.md) are not needed in the apps, because the page is already inside one.
-- On a phone over plain `http`, a browser will not share its location; the app does not change that, so type the latitude and longitude in Settings (or use the Secure address).
+- On a phone over plain `http`, a browser will not share its location. The iPhone and iPad app can: it shows the box's page from the app itself, which counts as secure, so *Use this device's location* works (iOS asks once for the app; from iOS 27 it asks in the box's name, before that it names `127.0.0.1`, which is the app's own door: answer Allow). The Android app does not change this: type the latitude and longitude in Settings (or use the Secure address).
 
 ## What they do not do yet
 
