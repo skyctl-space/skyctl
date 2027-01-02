@@ -1749,7 +1749,7 @@ fieldset.locked:disabled { opacity: .55; }
 :root[data-theme='red'] {
   color-scheme: dark;
   --bg: #060000; --surface: #0e0000; --raised: #160000; --line: #5c0000; --line-soft: #2a0000;
-  --fg: #ff0000; --muted: #e00000; --faint: #e00000;       /* two ink levels: text (#ff0000) and dim (#e00000) */
+  --fg: #ff0000; --muted: #f40000; --faint: #f40000;       /* two ink levels: text (#ff0000) and dim (#f40000, 4.5:1 or more on every ground, owner's decision 2027-01-02) */
   --accent: #ff0000; --accent-ink: #060000; --accent-hover: #ff0000;
   --control-line: #c00000; --track: #c00000; --disabled-fg: #c00000; --link: #ff0000; /* links are underlined */
   --ok: #ff0000; --warn: #ff0000; --bad: #ff0000; --info: #ff0000; --danger: #ff0000;
