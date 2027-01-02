@@ -477,6 +477,13 @@ plan:
   logged and left as they are (the radio case is looked at again at the next start). The password is never logged. Without the switch (a plain
   Nightbase box that keeps its base hotspot) nothing is adopted. A box that was flashed before this existed and later turns the hotspot on in
   Settings already worked: the plan writes `skyctl-hotspot-ap`, and `nightbase-hotspot` stays an unused profile that Nightbase never starts.
+- **Home networks from the installer (Nightbase `nightbase-wifi-<n>`)**: in the same first start, when SkyCtl has no saved network of its own,
+  the seed's home networks become this helper's saved networks (the profile a plan would write for that name, joined by itself) and the
+  `nightbase-wifi-*` profiles are deleted. The first is the network Settings shows and can replace; the others stay for NetworkManager to join
+  (there is no list or *Forget* for saved networks: "not for 1.0", owner's decision above). The mode becomes *Join a network*. **When the
+  installer's hotspot comes with a home network, the hotspot does not take the radio at boot**: it gets the helper's own rule *When no known
+  Wi-Fi is found* (`StartRule::NoKnown`, the rescue): the home network is joined first, and the hotspot starts (for 30 minutes, repeating) only if
+  nothing is connected 90 seconds after the start. Without a home network it starts at every boot (mode *Hotspot*, rule *Boot*).
 - **Over ssh a field user types** the helper's units through `systemctl` (6.4) or plain `nmcli`; there is no new command (decision 16).
   The guide lists those lines.
 

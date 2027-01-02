@@ -895,47 +895,121 @@ fn start(ctx: &Ctx) -> Result<Value> {
 
 /// The profile the base layer (Nightbase) writes at first boot from the installer's hotspot request.
 const BASE_HOTSPOT_PROFILE: &str = "nightbase-hotspot";
+/// The prefix of the home networks the base layer writes from the seed (`nightbase-wifi-<n>`, autoconnect, DHCP).
+const BASE_WIFI_PREFIX: &str = "nightbase-wifi-";
 
-/// The layer contract's handover (Nightbase `docs/layer-contract.md`): a person who turned the hotspot on in the installer has a base profile
-/// `nightbase-hotspot`, and a layer that hands the base hotspot over (`hotspot.enabled` is `false`) must not lose that request. Once, when this box
-/// has no hotspot of its own yet, its name, password, band and channel become the hotspot of this helper, which starts at every boot (mode
-/// hotspot) and is then changed or turned off from Settings like any other; the base profile is deleted so there are never two. Without the
-/// switch, without a profile or with a hotspot already made, nothing happens. The password is never logged.
+/// The home networks the installer gave the base layer (`nightbase-wifi-<n>`): (profile, ssid, password), in the order of the seed.
+fn base_home_networks(ctx: &Ctx) -> Vec<(String, String, String)> {
+    let mut out: Vec<(u32, String, String, String)> = Vec::new();
+    let Ok(rd) = std::fs::read_dir(ctx.paths.nm_dir()) else { return vec![] };
+    for e in rd.flatten() {
+        let fname = e.file_name().to_string_lossy().into_owned();
+        let Some(name) = fname.strip_suffix(".nmconnection") else { continue };
+        let Some(n) = name.strip_prefix(BASE_WIFI_PREFIX).and_then(|n| n.parse::<u32>().ok()) else { continue };
+        let Ok(text) = std::fs::read_to_string(e.path()) else { continue };
+        if matches!(keyfile::mode_of(&text).as_deref(), Some("ap" | "adhoc")) {
+            continue;
+        }
+        let (Some(ssid), Some(psk)) = (keyfile::ssid_of(&text), keyfile::psk_of(&text)) else { continue };
+        if crate::model::validate_ssid("profile", &ssid).is_err() || crate::model::validate_passphrase("profile", &psk).is_err() {
+            continue;
+        }
+        out.push((n, name.to_string(), ssid, psk));
+    }
+    out.sort();
+    out.into_iter().map(|(_, n, s, p)| (n, s, p)).collect()
+}
+
+/// The layer contract's handover (Nightbase `docs/layer-contract.md`), once, at the first start, when this box has no settings of its own yet:
+///
+/// - **Home networks**: the `nightbase-wifi-<n>` profiles of the seed become this helper's own saved networks (the same profile a plan would write for
+///   that name, joined by itself). The first is the network Settings shows and can change; the others are kept for NetworkManager to join. The
+///   base profiles are deleted, so there are never two.
+/// - **The installer's hotspot**: when the base hotspot is handed over (`hotspot.enabled` is `false`), `nightbase-hotspot` (name, password, band,
+///   channel) becomes this helper's hotspot and the base profile is deleted. With a home network the hotspot follows the helper's own rule for it,
+///   *when no known Wi-Fi is found* (`StartRule::NoKnown`, the rescue: the home network first, the hotspot only if nothing is joined 90 seconds
+///   after the start), never an unconditional start that would take the radio off the home network; with none it starts at every boot.
+///
+/// Nothing is adopted over settings of the person's own, from an unusable profile or with no radio yet (looked at again at the next start). No
+/// confirm window: nothing was running that a mistake could lock out. Passwords are never logged.
 fn adopt_installer_hotspot(ctx: &Ctx) -> Result<()> {
-    let handed = std::fs::read_to_string(ctx.paths.nightbase_hotspot_switch()).map(|s| matches!(s.trim().to_lowercase().as_str(), "false" | "no" | "0" | "off")).unwrap_or(false);
-    if !handed || read_profile(ctx, BASE_HOTSPOT_PROFILE).is_none() {
-        return Ok(());
-    }
-    let st = load_state(&ctx.paths);
+    let hotspot_handed = std::fs::read_to_string(ctx.paths.nightbase_hotspot_switch()).map(|s| matches!(s.trim().to_lowercase().as_str(), "false" | "no" | "0" | "off")).unwrap_or(false);
+    let base_hotspot = if hotspot_handed { read_profile(ctx, BASE_HOTSPOT_PROFILE) } else { None };
+    let homes = base_home_networks(ctx);
     let mut cfg = load_config(&ctx.paths);
-    if cfg.hotspot.is_some() || st.trial.is_some() {
+    let want_homes = cfg.client.is_none() && !homes.is_empty();
+    let want_hotspot = cfg.hotspot.is_none() && base_hotspot.is_some();
+    if !(want_homes || want_hotspot) || load_state(&ctx.paths).trial.is_some() {
         return Ok(());
     }
-    let old = read_profile(ctx, BASE_HOTSPOT_PROFILE).unwrap();
-    let (Some(ssid), Some(psk)) = (keyfile::ssid_of(&old), keyfile::psk_of(&old)) else {
-        ctx.log("the installer's hotspot profile has no name or password: not adopted");
-        return Ok(());
+    for (_, _, psk) in &homes {
+        ctx.add_secrets(vec![psk.clone()]);
+    }
+    let hotspot_src = if want_hotspot {
+        let old = base_hotspot.unwrap();
+        match (keyfile::ssid_of(&old), keyfile::psk_of(&old)) {
+            (Some(ssid), Some(psk)) => {
+                ctx.add_secrets(vec![psk.clone()]);
+                if keyfile::mode_of(&old).as_deref() != Some("ap") || crate::model::validate_ssid("profile", &ssid).is_err() || crate::model::validate_passphrase("profile", &psk).is_err() {
+                    ctx.log("the installer's hotspot profile is not a WPA2 access point this helper can use: not adopted");
+                    None
+                } else {
+                    let band = keyfile::get(&old, "wifi", "band").filter(|b| b == "a").unwrap_or_else(|| "bg".into());
+                    let channel = keyfile::get(&old, "wifi", "channel").and_then(|c| c.parse::<u32>().ok());
+                    Some((ssid, psk, band, channel))
+                }
+            }
+            _ => {
+                ctx.log("the installer's hotspot profile has no name or password: not adopted");
+                None
+            }
+        }
+    } else {
+        None
     };
-    ctx.add_secrets(vec![psk.clone()]);
-    if keyfile::mode_of(&old).as_deref() != Some("ap") || crate::model::validate_ssid("profile", &ssid).is_err() || crate::model::validate_passphrase("profile", &psk).is_err() {
-        ctx.log("the installer's hotspot profile is not a WPA2 access point this helper can use: not adopted");
+    if !want_homes && hotspot_src.is_none() {
         return Ok(());
     }
-    let band = keyfile::get(&old, "wifi", "band").filter(|b| b == "a").unwrap_or_else(|| "bg".into());
-    let channel = keyfile::get(&old, "wifi", "channel").and_then(|c| c.parse::<u32>().ok());
     let Ok(radio) = need_radio(ctx) else {
-        ctx.log("no Wi-Fi radio yet: the installer's hotspot is looked at again at the next start");
+        ctx.log("no Wi-Fi radio yet: the installer's networks are looked at again at the next start");
         return Ok(());
     };
-    cfg.mode = Mode::Hotspot;
-    cfg.hotspot = Some(HotspotCfg { profile: HOTSPOT_PROFILE.into(), ssid: ssid.clone(), band: band.clone(), start_rule: StartRule::Boot });
-    let eff_h = HotspotEff { profile: HOTSPOT_PROFILE.into(), ssid, psk, band, start_rule: StartRule::Boot };
     let _ = std::fs::create_dir_all(ctx.paths.state_dir());
-    write_profile(ctx, HOTSPOT_PROFILE, &hotspot_file(&eff_h, Mode::Hotspot, &radio, channel))?;
+    if want_homes {
+        for (i, (_, ssid, psk)) in homes.iter().enumerate() {
+            let name = keyfile::client_profile_name(ssid);
+            let content = keyfile::client_keyfile(&ClientProfile { name: &name, ssid, security: Security::Psk(psk), autoconnect: true, priority: 0, lock_24: false, fixed: None, mac: radio.mac.as_deref() });
+            write_profile(ctx, &name, &content)?;
+            if i == 0 {
+                cfg.client = Some(ClientCfg { profile: name, ssid: ssid.clone(), autoconnect: true });
+            }
+        }
+        if cfg.hotspot.is_none() && hotspot_src.is_none() {
+            cfg.mode = Mode::Client;
+        }
+    }
+    let adopted_hotspot = hotspot_src.is_some();
+    if let Some((ssid, psk, band, channel)) = hotspot_src {
+        // a home network to join first: the hotspot is the rescue, not the boot rule
+        let (mode, rule) = if cfg.client.is_some() { (Mode::Client, StartRule::NoKnown) } else { (Mode::Hotspot, StartRule::Boot) };
+        cfg.mode = mode;
+        cfg.hotspot = Some(HotspotCfg { profile: HOTSPOT_PROFILE.into(), ssid: ssid.clone(), band: band.clone(), start_rule: rule });
+        let eff_h = HotspotEff { profile: HOTSPOT_PROFILE.into(), ssid, psk, band, start_rule: rule };
+        write_profile(ctx, HOTSPOT_PROFILE, &hotspot_file(&eff_h, Mode::Hotspot, &radio, channel))?;
+    }
     save_config(&ctx.paths, &cfg)?;
-    delete_profile(ctx, BASE_HOTSPOT_PROFILE)?;
+    // the base profiles go only after the config that replaces them is saved; a kill in between leaves a harmless leftover, never a lost request
+    if want_homes {
+        for (base, _, _) in &homes {
+            delete_profile(ctx, base)?;
+        }
+        ctx.log("the home networks of the installer are now this box's saved networks (the base profiles are gone)");
+    }
+    if adopted_hotspot {
+        delete_profile(ctx, BASE_HOTSPOT_PROFILE)?;
+        ctx.log("the hotspot asked for in the installer is now this box's hotspot (the base profile is gone)");
+    }
     nm_reload(ctx)?;
-    ctx.log("the hotspot asked for in the installer is now this box's hotspot (the base profile is gone)");
     Ok(())
 }
 
