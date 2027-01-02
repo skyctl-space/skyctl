@@ -1,3 +1,4 @@
+import type { CSSProperties } from 'react'
 import { ColdCameraAsk } from './ColdCameraAsk'
 import { ShowSimulators, deviceKey, firstChoice, useShowSimulators, visibleDevices } from './simulators'
 import { useEffect, useId, useRef, useState } from 'react'
@@ -112,7 +113,7 @@ export function Slider({ c, marks, run: calRun }: { c: Control; marks?: { v: num
   }
 
   const entry = (
-    <div className="numwrap">
+    <div className="numwrap" style={c.unit ? ({ '--unit-ch': Array.from(c.unit).length } as CSSProperties) : undefined}>
       <input
         id={`${id}-n`}
         className="num"

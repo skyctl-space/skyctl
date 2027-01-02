@@ -9965,5 +9965,6 @@
   "windows.remote": "Remote access is not available on Windows yet.",
   "windows.secure": "The Secure address is not available on Windows yet.",
   "windows.solver": "The plate solver is not available on Windows.",
-  "windows.storage_folder": "A folder your Windows account may write to; it is created if missing. A folder on the system disk keeps the free-space reserve."
+  "windows.storage_folder": "A folder your Windows account may write to; it is created if missing. A folder on the system disk keeps the free-space reserve.",
+  "api.box_not_answering": "The computer is not answering. This page keeps trying and the notice goes when it is back."
 }

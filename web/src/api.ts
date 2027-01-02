@@ -391,18 +391,42 @@ export interface CameraInfo { driver: string; id: string; name: string }
 /** Failures of things the user did (or that should have worked) are shown in the status bar until dismissed; nothing fails quietly. */
 let uiError: string | null = null
 let uiErrorAt = 0
+/** The notice is the calm "the computer is not answering" one (a network failure or the relay's 502): a warning that leaves by itself. */
+let uiErrorCalm = false
 const uiErrorListeners = new Set<() => void>()
+/** The box did not answer: the network failed, or the iOS app's local relay said 502 with `X-SkyCtl-Relay: box-unreachable`. Not a 503 (that is "locked", auth.ts). */
+export class BoxNotAnswering extends Error {
+  readonly unreachable = true
+  constructor() { super(t('api.box_not_answering')) }
+}
+export const isBoxNotAnswering = (e: unknown): e is BoxNotAnswering => !!e && (e as { unreachable?: boolean }).unreachable === true
+/** A request got an answer from the box: the calm notice, if it is on the bar, has done its work. */
+export function boxAnswered() {
+  if (!uiErrorCalm || uiError === null) return
+  uiError = null
+  uiErrorCalm = false
+  uiErrorListeners.forEach((l) => l())
+}
 export function reportError(e: unknown, what: string) {
+  if (isBoxNotAnswering(e)) {
+    // one calm line whatever the operation was: the box being away is not that operation's failure
+    const calm = e.message
+    if (uiErrorCalm && uiError === calm) return
+    uiError = calm; uiErrorCalm = true; uiErrorAt = Date.now()
+    uiErrorListeners.forEach((l) => l())
+    return
+  }
   const msg = t('api.what_failed_error', { what, error: e instanceof Error ? e.message : String(e) })
   if (msg === uiError && Date.now() - uiErrorAt < 30_000) return
   uiError = msg
+  uiErrorCalm = false
   uiErrorAt = Date.now()
   uiErrorListeners.forEach((l) => l())
 }
-export function useUiError(): [string | null, () => void, number] {
+export function useUiError(): [string | null, () => void, number, boolean] {
   const [, force] = useState(0)
   useEffect(() => { const l = () => force((n) => n + 1); uiErrorListeners.add(l); return () => { uiErrorListeners.delete(l) } }, [])
-  return [uiError, () => { uiError = null; uiErrorListeners.forEach((l) => l()) }, uiErrorAt]
+  return [uiError, () => { uiError = null; uiErrorCalm = false; uiErrorListeners.forEach((l) => l()) }, uiErrorAt, uiErrorCalm]
 }
 
 /**
@@ -496,8 +520,11 @@ export async function api<T = unknown>(method: 'GET' | 'POST' | 'PUT' | 'DELETE'
       r = await send()
     }
   } catch (e) {
+    if ((e as Error).name !== 'AbortError') throw new BoxNotAnswering() // the network failed: the box is away, not this call wrong
     throw new Error((e as Error).name === 'AbortError' ? t(changes ? 'api.timed_out' : 'api.read_timed_out', { seconds: Math.round(timeoutMs / 1000) }) : t(changes ? 'api.no_answer' : 'api.read_no_answer'))
   }
+  if (r.status === 502 && r.headers.get('X-SkyCtl-Relay') === 'box-unreachable') throw new BoxNotAnswering()
+  boxAnswered()
   const j = await r.json().catch(() => ({}))
   if (r.status === 401) {
     // signed out (or the session ended): the sign-in sheet opens over the page, which keeps its place, and this call says why it did not go through
@@ -535,12 +562,17 @@ export function useStatus(): { status: Status | null; connected: boolean } {
     let ws: WebSocket | null = null
     let timer: number | undefined
     let closed = false
-    const again = () => { if (!closed) timer = window.setTimeout(open, managed ? 3000 : 1000) }
+    let tries = 0
+    let hiddenAt = 0
+    // retries back off (1 s, 2 s, 4 s, at most 8 s) while the box does not answer; the first message that arrives starts over
+    const again = () => { if (!closed) { const wait = Math.min(8000, (managed ? 3000 : 1000) * 2 ** Math.min(tries, 3)); tries++; timer = window.setTimeout(open, wait) } }
     const connect = (url: string) => {
-      ws = new WebSocket(url)
-      const sock = ws
+      const sock = new WebSocket(url)
+      ws = sock
       sock.onopen = () => { setConnected(true); journalOpened(sock) }
       sock.onmessage = (e) => {
+        tries = 0
+        boxAnswered() // the box answers again: the calm "not answering" notice has done its work
         const msg = JSON.parse(e.data)
         if (!journalMessage(msg)) setStatus(managed ? managedStatus(msg) : msg) // events and gaps (only sent after a resume) are not the status
       }
@@ -552,12 +584,33 @@ export function useStatus(): { status: Status | null; connected: boolean } {
     }
     // the managed box's socket takes a one-use ticket, asked for anew at every connection
     const open = () => {
+      if (closed) return
       if (managed) peerSocketUrl(managed).then((url) => { if (!closed) connect(url) }, again)
       else connect(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/api/ws`)
     }
+    // a phone app that was put away (iOS) may hold a socket that is dead and says nothing: coming back, or the network returning, opens a fresh one at once
+    const wake = () => {
+      if (closed) return
+      window.clearTimeout(timer)
+      if (ws) { ws.onopen = null; ws.onmessage = null; ws.onclose = null; try { ws.close() } catch { /* already gone */ } ws = null }
+      tries = 0
+      open()
+    }
+    const onVisible = () => {
+      if (document.visibilityState === 'hidden') { hiddenAt = Date.now(); return }
+      if (ws?.readyState === WebSocket.OPEN && Date.now() - hiddenAt < 2000) return
+      wake()
+    }
+    const onPageShow = (e: PageTransitionEvent) => { if (e.persisted) wake() }
+    document.addEventListener('visibilitychange', onVisible)
+    window.addEventListener('pageshow', onPageShow)
+    window.addEventListener('online', wake)
     open()
     return () => {
       closed = true
+      document.removeEventListener('visibilitychange', onVisible)
+      window.removeEventListener('pageshow', onPageShow)
+      window.removeEventListener('online', wake)
       window.clearTimeout(timer)
       // a socket we close ourselves (the box's mode changed the screen) says nothing: its late close would mark the next one's connection lost
       if (ws) { ws.onopen = null; ws.onmessage = null; ws.onclose = null }

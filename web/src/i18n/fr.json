@@ -9782,5 +9782,6 @@
   "deepsky.guiding.box_age": "Image entière il y a {age}",
   "deepsky.guiding.box_lost": "Étoile perdue : lecture de l’image entière",
   "glossary.subframes.term": "Lire seulement un cadre (subframes)",
-  "glossary.subframes.short": "La caméra de guidage ne lit qu’un petit cadre autour de l’étoile guide au lieu de l’image entière : des images plus rapides et moins de trafic USB. L’image entière est lue au début, pour une calibration, quand l’étoile est perdue, après un dither qui sort du cadre et une fois par minute pour l’image de guidage. Désactivé par défaut, comme dans PHD2 ; grisé pour une caméra qui n’indique pas de région d’intérêt."
+  "glossary.subframes.short": "La caméra de guidage ne lit qu’un petit cadre autour de l’étoile guide au lieu de l’image entière : des images plus rapides et moins de trafic USB. L’image entière est lue au début, pour une calibration, quand l’étoile est perdue, après un dither qui sort du cadre et une fois par minute pour l’image de guidage. Désactivé par défaut, comme dans PHD2 ; grisé pour une caméra qui n’indique pas de région d’intérêt.",
+  "api.box_not_answering": "L’ordinateur ne répond pas. Cette page continue d’essayer et l’avis disparaît à son retour."
 }

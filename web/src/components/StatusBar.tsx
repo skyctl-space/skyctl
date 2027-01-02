@@ -44,7 +44,7 @@ export function StatusBar({ status, connected, storage, saved, onRecordTab, cool
     : ins && ins.result === 'went_back' ? { tone: 'bad', text: t('updates.badge_went_back') }
     : upd?.pin.on ? { tone: 'plain', text: t('updates.badge_pinned') }
     : upd?.state === 'available' && upd.check.latest ? { tone: 'info', text: t('updates.badge_available', { latest: upd.check.latest }) } : null
-  const [uiError, clearUiError, uiErrorAt] = useUiError()
+  const [uiError, clearUiError, uiErrorAt, uiErrorCalm] = useUiError()
   // the time each page message first appeared (the server's notices carry their own): kept while the message stays, forgotten when it goes
   const seen = useRef(new Map<string, string>())
   const messages = messagesFor(status, storage, saved, usePlanProblem(), useCalProblem(), usePlanLaneProblem())
@@ -76,7 +76,7 @@ export function StatusBar({ status, connected, storage, saved, onRecordTab, cool
   ]
   const entries: Entry[] = ([
     ...away,
-    ...(uiError ? [{ key: 'ui', tone: 'bad' as const, text: uiError, at: fmtTime(new Date(uiErrorAt)), dismiss: clearUiError }] : []),
+    ...(uiError ? [{ key: 'ui', tone: (uiErrorCalm ? 'warn' : 'bad') as Severity, text: uiError, at: fmtTime(new Date(uiErrorAt)), dismiss: clearUiError }] : []),
     ...notices.map((n) => ({ key: `n${n.id}`, tone: noticeTone(n.level), text: tr(n.key, n.params, n.text), at: serverTime(n.at.slice(0, 5)), dismiss: () => void ack(n.id) })),
     ...messages.filter((m) => !dismissed(m) && (onRecordTab || !m.recordOnly) && !(coolerOnScreen && m.coolerBoxSays)).map((m) => ({ key: m.id, tone: m.severity, text: m.text, detail: m.detail, action: m.action, dismiss: m.fixed ? null : () => dismissMsg(m) })),
   ] as Entry[]).map((e) => {

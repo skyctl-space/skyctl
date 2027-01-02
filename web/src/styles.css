@@ -185,8 +185,16 @@ input[type=range]:focus-visible::-moz-range-thumb { box-shadow: 0 0 0 3px var(--
 .fine5 { grid-template-columns: 1fr 1fr 1.7fr 1fr 1fr; }
 .fine button { padding: 0; font-variant-numeric: tabular-nums; }
 .numwrap { position: relative; }
-.numwrap input.num { text-align: right; padding-right: 2.1rem; font-variant-numeric: tabular-nums; font-weight: 650; }
+.numwrap { --unit-ch: 2; }
+/* (the :not() chain outweighs the generic field rule at line 115, whose padding made this one dead: the digits ran under the unit) the number's right padding is the unit's own width (its letters at the unit's size, 0.75 em each, plus the gap at both sides): a long unit never sits over the digits */
+.numwrap input.num:not([type=range]):not([type=checkbox]):not([type=radio]) { text-align: right; padding-right: calc(.95rem + var(--unit-ch) * .75 * max(12px, .8rem)); font-variant-numeric: tabular-nums; font-weight: 650; }
 .numwrap .unit { position: absolute; right: .6rem; top: 50%; transform: translateY(-50%); color: var(--muted); font-size: max(12px, .8rem); pointer-events: none; }
+/* a narrow field (a phone held sideways puts five controls in one row) has no room for the unit beside six digits: the unit goes, the digits get the room. The heading above says the unit, and the field's name for a screen reader too; the number is never cut */
+.numwrap { container-type: inline-size; }
+@container (max-width: 7.5rem) {
+  .numwrap .unit { display: none; }
+  .numwrap input.num:not([type=range]):not([type=checkbox]):not([type=radio]) { padding: 0 .3rem; font-size: max(13px, .85rem); }
+}
 .range-pick { display: flex; align-items: center; gap: .75rem; margin-top: .6rem; }
 .range-pick label { margin: 0; flex: none; }
 
@@ -1104,7 +1112,8 @@ progress.buf { height: .5rem; }
 }
 @media (max-width: 699px) and (orientation: portrait) {
   .live-tools { left: auto; right: .4rem; align-items: flex-end; }
-  .chips-wrap { max-width: calc(100% - var(--rail-w) - 8.5rem); }
+  /* the vitals strip (ADR 0078) is the last row of the picture's slot, right above this strip: the chips sit above it, never over its cells (ADR 0022) */
+  .chips-wrap { max-width: calc(100% - var(--rail-w) - 8.5rem); bottom: calc(100% + var(--row) + 1px + 2rem); } /* 2rem: the picture's size caption (bottom left, .3rem + its line) stays clear of the chips */
   /* the Tools button holds the bottom right corner here: the picture size moves to the top left, where nothing sits */
   .hud[data-testid='size-label'] { right: auto; left: .4rem; bottom: auto; top: .3rem; }
 }
