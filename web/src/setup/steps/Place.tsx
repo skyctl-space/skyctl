@@ -5,6 +5,7 @@ import { ErrorLine, Field, useAction } from '../../components/ui'
 import { isSheet } from '../../boxsettings/route'
 import { fmtNumber, t } from '../../i18n'
 import { formatDm, parseCoord } from '../coords'
+import { clockOffsetLine } from '../clockOffset'
 import { hopUrl, pageReachable } from '../location'
 import type { StepProps } from '../types'
 import { onDesktop, onMac } from '../../platform'
@@ -45,7 +46,7 @@ export function TimeLines({ status }: { status: Status }) {
       )}
       {clockOff && (
         <div className="wiz-time" data-testid="setup-clock">
-          <p>{t('setup.clock_differs', { seconds: fmtNumber(Math.round(Math.abs(drift ?? 0))) })}</p>
+          <p>{clockOffsetLine(drift ?? 0)}</p>
           <button type="button" disabled={clock.busy || recording || desktop} aria-describedby={recording ? why : undefined} onClick={() => clock.run(() => api('PUT', '/box/clock', { unix_ms: Date.now() }))}>{t('setup.clock_use_phone')}</button>
           <ErrorLine error={clock.err} />
         </div>

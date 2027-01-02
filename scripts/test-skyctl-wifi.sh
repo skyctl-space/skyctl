@@ -61,6 +61,13 @@ has "$rule" 'subject.user == "phil"' "the rule names the account"
 has "$rule" 'action.lookup("verb") == "start"' "the rule allows start only"
 has "$rule" 'manage-units' "the rule is about starting units"
 hasnt "$rule" 'stop\|restart\|kill' "the rule never lets the app stop or restart"
+# the time rule (the clock is set with automatic time off, then on again): exactly the three timedated actions, the account, nothing else
+trule="$SKYCTL_ROOT/etc/polkit-1/rules.d/50-skyctl-time.rules"
+[ -s "$trule" ] || { echo "FAIL: no time rule was written"; exit 1; }
+for a in set-time set-timezone set-ntp; do has "$trule" "org.freedesktop.timedate1.$a\"" "the time rule lacks $a"; done
+[ "$(grep -o "action.id == \"[^\"]*\"" "$trule" | wc -l | tr -d " ")" = 3 ] || { echo "FAIL: the time rule names other actions"; fail=1; }
+has "$trule" 'subject.user == "phil"' "the time rule names the account"
+has "$pk/postrm" '50-skyctl-time.rules' "postrm removes the time rule"
 # the request folder belongs to the account; the DHCP folder to root
 tm="$SKYCTL_ROOT/etc/tmpfiles.d/skyctl-wifi.conf"
 has "$tm" '^d /run/skyctl-wifi 0700 phil ' "the request folder is the account's, closed to others"
