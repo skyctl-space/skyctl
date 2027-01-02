@@ -197,6 +197,7 @@ impl Engine {
             _ => {}
         }
         self.star_settings_migration_notice();
+        self.star_min_move_auto_notice();
         // calibrated far from the equator and pointing elsewhere now: PHD2's advice at the start of guiding (it guides on)
         if let Some(a) = skyctl_tracking::starcal::start_advice(&cal, self.mnt.pointing.map(|((_, d), _)| d)) { self.raise_cal_alert(&a, "guiding_start"); }
         let now = self.now();
@@ -570,6 +571,20 @@ impl Engine {
         }
     }
 
+    /// Once per box, with the migration notice's rules: an entry saved before Auto existed whose untouched 0.15 px minimum move is Auto now and
+    /// differs at this image scale (plan section 9). Shown when guiding starts, never again.
+    fn star_min_move_auto_notice(&mut self) {
+        const MARK: &str = "guide_min_move_auto_notice";
+        let Some(ctx) = self.star_cal_context() else { return };
+        let file = self.storage.config_file();
+        if crate::config::read(file).contains_key(MARK) { return; }
+        let Some(m) = crate::starsettings::stored_min_move_change(file, &ctx, self.star_scale()) else { return };
+        if let Err(e) = crate::config::set(file, MARK, json!({ "at_unix": chrono::Utc::now().timestamp() })) { log::warn!("the min move notice mark was not saved: {e}"); return; }
+        self.event("guide_min_move_auto", json!({ "ra_px": m.ra, "dec_px": m.dec, "scale_arcsec_px": self.star_scale() }));
+        let px = |v: f64| format!("{v:.2}");
+        self.notice_key("info", "notice.guide.min_move_auto", &[("ra", px(m.ra)), ("dec", px(m.dec)), ("scale", px(self.star_scale().unwrap_or(0.0)))]);
+    }
+
     /// The corrections of this guide camera on this mount (the defaults while either is missing). Read once for each context and kept.
     pub(super) fn star_settings(&mut self) -> crate::starsettings::Settings {
         let Some(ctx) = self.star_cal_context() else { return Default::default() };
@@ -581,12 +596,21 @@ impl Engine {
         s
     }
 
+    /// The guide camera's image scale (arc seconds a pixel), when its optics are set: what a minimum move on Auto follows.
+    pub(super) fn star_scale(&self) -> Option<f64> {
+        // from the optics, not the status's scale (that one is rounded to 0.01 for the screen): the smart default needs the real number
+        let g = self.out.status.guide_camera.as_ref()?;
+        let (f, p) = (g.focal_mm?, g.pixel_um?);
+        // PHD2's `GetPixelScale`: 206.265 * pixel size * binning / focal length
+        (f > 0.0 && p > 0.0).then(|| 206.265 * p * g.binning.max(1) as f64 / f)
+    }
+
     /// The guider's parameters: the stored corrections, with the Dec mode as it applies on the side of the pier the telescope is on now, and the
     /// longest pulse of each axis for the link to the mount (decision D4 of the PHD2 parity plan, issue #540: over Bluetooth every command takes about
     /// 60 ms and a pulse cannot be cut short, so a pulse is at most 400 ms; over USB, or with no link to speak of, it has its real length, at most 2.5 s).
     pub(super) fn star_params(&mut self) -> StarParams {
         let s = self.star_settings();
-        let mut p = s.params(self.pier_side_now(), self.mnt.mount.dec_guide_follows_pier());
+        let mut p = s.params(self.pier_side_now(), self.mnt.mount.dec_guide_follows_pier(), self.star_scale());
         let cap = max_pulse_for_link(self.mnt.mount.link().map(|l| l.kind));
         p.max_ra_ms = p.max_ra_ms.min(cap);
         p.max_dec_ms = p.max_dec_ms.min(cap);
@@ -609,7 +633,7 @@ impl Engine {
         let mut s = self.star_settings();
         if !patch.is_empty() {
             let Some(ctx) = ctx.clone() else { return Err(crate::msg::keyed("error.guide.settings_need_rig", &[])) };
-            s = s.patched(&patch, self.pier_side_now()).map_err(|key| crate::msg::keyed(key, &[]))?;
+            s = s.patched(&patch, self.pier_side_now(), self.star_scale()).map_err(|key| crate::msg::keyed(key, &[]))?;
             crate::starsettings::save(self.storage.config_file(), &ctx, &s)?;
             self.star.settings = Some((ctx, s.clone()));
             let p = self.star_params();
@@ -620,12 +644,12 @@ impl Engine {
             }
             for e in changes { self.star_log_event(e); }
             if patch.dec_mode.is_some() { self.star.drift = DriftAgainst::new(DRIFT_AGAINST_S); self.star.drifting_against = false; }
-            self.event("guide_settings", json!({ "source": "guide_camera", "dec_mode": s.dec_mode, "backlash_ms": s.backlash_ms, "backlash_adjust": s.backlash_adjust, "min_move_px": s.min_move_px, "ra": s.ra.effective(), "dec": s.dec.effective(), "max_ra_ms": p.max_ra_ms, "max_dec_ms": p.max_dec_ms }));
+            self.event("guide_settings", json!({ "source": "guide_camera", "dec_mode": s.dec_mode, "backlash_ms": s.backlash_ms, "backlash_adjust": s.backlash_adjust, "min_move_px": s.min_move(self.star_scale()), "min_move_auto": s.min_move_auto, "ra": s.ra.effective(), "dec": s.dec.effective(), "max_ra_ms": p.max_ra_ms, "max_dec_ms": p.max_dec_ms }));
             self.refresh_star_status();
             self.publish();
         }
         let p = self.star_params();
-        let mut doc = s.document();
+        let mut doc = s.document(self.star_scale());
         doc["effective_dec_mode"] = json!(crate::starsettings::word(p.dec_mode));
         doc["backlash_in_use_ms"] = json!(self.star.guide.as_ref().map_or(p.dec_backlash_ms, |g| g.backlash_ms()));
         doc["measured_backlash_ms"] = json!(self.star.cal_info.and_then(|i| i.backlash_ms));

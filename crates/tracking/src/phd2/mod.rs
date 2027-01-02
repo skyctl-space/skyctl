@@ -5,6 +5,7 @@
 //! * [`stats`] (stage 2.2) is PHD2's windowed statistics, the running sums Low-pass and Low-pass 2 fit a line to.
 //! * [`zfilter_design`] (stage 2.3) derives ZFilter's Bessel and Butterworth filters from their definitions (SkyCtl's own, no PHD2 table).
 //! * [`calcheck`] (stage 3) is PHD2's calibration sanity checks (advice, never a refusal), the calibration distance and its step calculator.
+//! * [`smartmove`] (stage 4) is the smart default minimum move and PHD2's Guiding Assistant recommendation of it.
 //! * [`output`] (stage 2.1) is the output stage: the camera-to-mount transform, `floor(x + 0.5)`, the cap per axis, the Dec guide
 //!   mode and the limit counter.
 //!
@@ -17,5 +18,6 @@ pub mod calcheck;
 pub mod log;
 pub mod mutant;
 pub mod output;
+pub mod smartmove;
 pub mod stats;
 pub mod zfilter_design;

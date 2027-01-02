@@ -42,6 +42,7 @@ About 15 s on a laptop; needs `git` and a C++17 compiler (`CXX`, default `c++`).
 | `loop-<algorithm>-NNN` | 200 seeded closed-loop scenarios per algorithm (periodic error, drift, gusts, seeing, an optional Dec dead band, a reset every 400 frames, 5000 frames); scenario `s` uses parameter set `s % 8` |
 | `boundary-<algorithm>-*` | inputs on 0.1 and 0.001 grids, exactly at min move, 3 x and 4 x min move and their next floats up and down, histories for Resist Switch, reject runs for LowPass2 (small, kept whole by stage 1.2) |
 | `misc-smartmove*`, `misc-calstep` | the smart default min move and the calibration distance and step size at 20 image scales |
+| `misc-hpf` | the Guiding Assistant's high-pass filter (1 s cutoff, `HighPassFilter` and the sigma of its output, `DescriptiveStats`) on a seeded series at five exposures (stage 4) |
 | `misc-spiral-*` | the first 200 spiral dither steps, RA only and both axes |
 | `misc-calcheck` | the calibration sanity checks at their edges (3 and 4 steps, 12.25 and 12.75 degrees, ratios 1.19 and 1.21, Dec 59.9 and 60.1, 0.79 and 0.81 against the previous calibration) |
 

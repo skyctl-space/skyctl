@@ -251,6 +251,13 @@ async fn the_guide_settings_are_the_old_guider_by_default_kept_per_rig_and_refus
     // while it guides
     let r = h.call(set(r#"{"dec_mode":"north_only","backlash_ms":300,"min_move_px":{"dec":0.3}}"#)).await.unwrap();
     assert_eq!((r["effective_dec_mode"].as_str(), r["backlash_in_use_ms"].as_f64(), r["min_move_px"]["dec"].as_f64()), (Some("north_only"), Some(300.0), Some(0.3)));
+    // stage 4: typing the Dec number left Auto for Dec only; RA is on Auto and is what the smart default gives at the camera's image scale
+    let scale = r["scale_arcsec_px"].as_f64().expect("the simulated guide camera has its optics");
+    let smart = (0.1515 + 0.1548 / scale).max(0.15);
+    assert_eq!((r["min_move_auto"]["ra"].as_bool(), r["min_move_auto"]["dec"].as_bool()), (Some(true), Some(false)), "{r}");
+    assert!((r["min_move_px"]["ra"].as_f64().unwrap() - smart).abs() < 1e-12 && (r["min_move_smart_px"].as_f64().unwrap() - smart).abs() < 1e-12, "{r}");
+    let r = h.call(set(r#"{"min_move_auto":{"dec":true}}"#)).await.unwrap();
+    assert_eq!((r["min_move_auto"]["dec"].as_bool(), r["min_move_px"]["dec"].as_f64()), (Some(true), r["min_move_smart_px"].as_f64()), "{r}");
     until(&h, 10.0, "the status says it", |s| s.guide.as_ref().is_some_and(|g| g.dec.mode == "north_only" && g.dec.backlash_set_ms == 300.0)).await;
     // each axis chooses its algorithm (stage 2.4): taken while it guides, refused out of PHD2's ranges, the version 1 names read and said to be old
     assert_eq!((r["ra"]["algorithm"].as_str(), r["dec"]["algorithm"].as_str(), r["dec"]["aggression"].as_f64(), r["max_ra_ms"].as_f64()), (Some("hysteresis"), Some("resist_switch"), Some(1.0), Some(2500.0)));

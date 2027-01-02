@@ -131,21 +131,38 @@ function Backlash({ doc }: { doc: AssistDoc }) {
 const modeLabel = (m: DecModeWord) => t(`deepsky.corr.mode_${m}`)
 const compensation = (ms: number) => (ms > 0 ? t('deepsky.corr.ms', { ms: Math.round(ms) }) : t('deepsky.corr.off'))
 
+const NOT_AUTO = { ra: false, dec: false }
+
 interface Row { id: string; label: string; now: string; next: string; differs: boolean; note?: string; patch: Record<string, unknown> }
 
 function rowsOf(r: AssistResult, s: GuideSettingsDoc): Row[] {
   const rec = r.recommended
   const px = (v: number) => t('deepsky.ga.px', { v: num(v) })
   const oneWay = rec.dec_mode === 'north_only' || rec.dec_mode === 'south_only'
+  const own = (a: boolean, v: number) => (a ? t('deepsky.ga.px_auto', { v: num(v) }) : px(v))
+  const axis = (id: 'ra' | 'dec', label: string): Row => {
+    const auto = (rec.min_move_auto ?? NOT_AUTO)[id]
+    return {
+      id, label, now: own(s.min_move_auto[id], s.min_move_px[id]), next: own(auto, rec.min_move_px[id]),
+      // a recommendation that is the smart default is already in force on an axis that is on Auto, whatever the number's last digits
+      differs: auto ? !s.min_move_auto[id] : s.min_move_auto[id] || Math.abs(s.min_move_px[id] - rec.min_move_px[id]) > 0.004,
+      patch: auto ? { min_move_auto: { [id]: true } } : { min_move_px: { [id]: rec.min_move_px[id] } },
+    }
+  }
   return [
-    { id: 'ra', label: t('deepsky.corr.min_move_ra'), now: px(s.min_move_px.ra), next: px(rec.min_move_px.ra), differs: Math.abs(s.min_move_px.ra - rec.min_move_px.ra) > 0.004, patch: { min_move_px: { ra: rec.min_move_px.ra } } },
-    { id: 'dec', label: t('deepsky.corr.min_move_dec'), now: px(s.min_move_px.dec), next: px(rec.min_move_px.dec), differs: Math.abs(s.min_move_px.dec - rec.min_move_px.dec) > 0.004, patch: { min_move_px: { dec: rec.min_move_px.dec } } },
+    axis('ra', t('deepsky.corr.min_move_ra')),
+    axis('dec', t('deepsky.corr.min_move_dec')),
     { id: 'mode', label: t('deepsky.corr.dec_guiding'), now: modeLabel(s.dec_mode), next: modeLabel(rec.dec_mode), differs: s.dec_mode !== rec.dec_mode, patch: { dec_mode: rec.dec_mode } },
     { id: 'lash', label: t('deepsky.corr.backlash'), now: compensation(s.backlash_ms), next: compensation(rec.backlash_ms), differs: Math.abs(s.backlash_ms - rec.backlash_ms) >= 1, note: oneWay ? t('deepsky.ga.not_needed_one_way') : undefined, patch: { backlash_ms: rec.backlash_ms } },
   ]
 }
 
-const patchAll = (r: AssistResult) => ({ min_move_px: r.recommended.min_move_px, dec_mode: r.recommended.dec_mode, backlash_ms: r.recommended.backlash_ms })
+const patchAll = (r: AssistResult) => {
+  const rec = r.recommended
+  const recAuto = rec.min_move_auto ?? NOT_AUTO
+  const own = (id: 'ra' | 'dec') => (recAuto[id] ? {} : { [id]: rec.min_move_px[id] })
+  return { min_move_px: { ...own('ra'), ...own('dec') }, min_move_auto: { ra: recAuto.ra, dec: recAuto.dec }, dec_mode: rec.dec_mode, backlash_ms: rec.backlash_ms }
+}
 
 function Card({ picture, title, value, children }: { picture: React.ReactNode; title: string; value: string; children: React.ReactNode }) {
   return (

@@ -193,6 +193,9 @@ The words the app uses, in the same wording as the **i** bubbles in the app (the
 **Meridian flip of a night target**
 :   Past its meridian a German equatorial mount has to turn over. The plan pauses between frames at the minutes you set, goes to the same target again (the mount turns over), waits for it to settle, centres it with a solve and carries on. If the mount was already past that point when the plan started, no flip is made, because which side of the pier it is on cannot be told.
 
+**Min move (Auto)**
+:   The smallest error, in pixels, the guider answers with a pulse: below it the star is left alone, so the seeing is not chased. On Auto (the default) it follows the guide camera's image scale, PHD2's smart default of about 0.28 px at 1.20″/px, and changes by itself with the optics or the binning. Type a number to use your own; the Guiding Assistant recommends one from the seeing.
+
 **Names on the picture**
 :   Writes the names of the Moon's features, or of a planet's moons, over the live picture, placed from where the telescope points and how the picture lies on the sky. It is drawn on the screen only: never in a recording, a snapshot or the stream.
 

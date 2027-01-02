@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest'
-import { detectLanguage, formatNumber, interpolate, paramsOf, pluralCategory, pseudo, resolve, termResolver } from '../src/i18n/core'
+import { detectLanguage, formatNumber, parseNumber, interpolate, paramsOf, pluralCategory, pseudo, resolve, termResolver } from '../src/i18n/core'
 import { compareText, duplicateKeys, englishFor } from '../scripts/check-i18n.mjs'
 import { contentEntries } from '../src/i18n/contentKeys.mjs'
 
@@ -128,4 +128,18 @@ describe('terms: the server sends a word as an id and the page writes it with th
 test('a key written twice in a catalog is found, a colon inside a text is not a key', () => {
   expect(duplicateKeys('{ "a.b": "x", "c.d": "say \\"a.b\\": now", "a.b": "y" }')).toEqual(['a.b'])
   expect(duplicateKeys('{ "a.b": "c.d", "c.d": "c.d: x" }')).toEqual([])
+})
+
+describe('a number typed or shown in a field', () => {
+  test('it is shown with the page language\'s mark, never the machine\'s, and read back with either mark', () => {
+    expect(formatNumber('en', 0.28)).toBe('0.28')
+    expect(formatNumber('fr', 0.28)).toBe('0,28')
+    for (const lang of ['en', 'es', 'fr'] as const) expect(parseNumber(formatNumber(lang, 0.35))).toBe(0.35)
+    expect(parseNumber(' 0,3 ')).toBe(0.3)
+    expect(parseNumber('2')).toBe(2)
+    expect(parseNumber('.5')).toBe(0.5)
+    expect(Number.isNaN(parseNumber('abc'))).toBe(true)
+    expect(Number.isNaN(parseNumber(''))).toBe(true)
+    expect(Number.isNaN(parseNumber('1,2,3'))).toBe(true)
+  })
 })
