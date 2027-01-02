@@ -2,11 +2,13 @@ import { ClockPlace, MountSiteTime, Status } from './api'
 import { t } from './i18n'
 import { formatTime } from './timeofday'
 
-/** "3 min 12 s", "45 s", "2 h 5 min". */
+/** "3 min 12 s", "45 s", "2 h 5 min", then "about 199 days" and "about 27 years" (a box with no clock battery). */
 export function spanWords(secs: number): string {
   const s = Math.round(Math.abs(secs))
   if (s < 60) return `${s} s`
   if (s < 3600) return s % 60 ? t('mountclock.seconds_min_seconds2_s', { seconds: Math.floor(s / 60), seconds2: s % 60 }) : t('mountclock.seconds_min', { seconds: s / 60 })
+  if (s >= 63072000) return t('mountclock.span_years', { count: Math.round(s / 31557600) })
+  if (s >= 172800) return t('mountclock.span_days', { count: Math.round(s / 86400) })
   const m = Math.floor((s % 3600) / 60)
   return m ? t('mountclock.seconds_h_value_min', { seconds: Math.floor(s / 3600), value: m }) : `${s / 3600} h`
 }
