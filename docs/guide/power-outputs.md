@@ -8,13 +8,13 @@ Some computers have switched 12 V ports for the mount, the camera or dew heaters
 
 A port used for the **mount** or the **camera** stays on while a recording, a meridian flip, a run, a move of the mount or guiding goes on. The switch is greyed with the reason under it. At any other time, switching off the mount's port asks first. Dew heaters can always be changed.
 
-The same switches are at the top of **Settings > Power**, on every screen.
+**Settings > Power** has the same switches, one per row.
 
 **When a switch does not take.** The switch shows what the computer's port really reads, never what was asked. If the computer refuses (for instance because the port's files do not belong to the group SkyCtl runs in), the switch stays off, a red line under the switches says why (*port 1 could not be switched: this computer does not let SkyCtl write its power files*) and the reason is in the log (`journalctl -u skyctl`, a line `power port dc1: ...`). On a SkyCtl OS box the files are given to the group `power` at boot and again whenever the system changes them; if you see this message, update the box (Nightbase's `99-nightbase-power.rules` and `nightbase-power permit` fix it, see its power notes) and report it. A port that never got a period (`period 0` in its files) is normal until it is switched on once.
 
 ## Names and uses
 
-**Settings** (the gear), **Power**, the *12 V outputs* part. The same switches as on the rail sit at the top (on every screen, the deep-sky ones too), and a port's name and use are below. Choose a port in the list, then:
+**Settings** (the gear), **Power**, the *12 V outputs* part. One list, on every screen (the deep-sky ones too): each row has the port's number, name and use, and its switch (a dew heater that is on also has its power slider). The switch acts at once, like the rail's. Tap the row (not the switch) to open that port's editor beside or below the list:
 
 - **Name**: what the port is called everywhere.
 - **Used for**: Mount, Camera, Dew heater, Other or None. It decides what is locked and what can be dimmed.

@@ -32,6 +32,6 @@ The owner's decision after trying a real box: a port has ONE control (a switch, 
 
 - `PUT /api/power/outputs/{id}` writes the port first and, only if that worked, the box's boot file (`[boot]`, group `power`); a failed port write saves nothing, a failed file write answers 500 `error.power.state_not_saved` (the port did switch).
 - `PUT .../config` keeps `boot_on` and `boot_duty` for older clients and is marked deprecated in the route table, the OpenAPI file and the reference.
-- The ports switched off before a **Shut down** do not change the saved state (`keep_boot`): they come back as they were left before it.
+- The ports switched off before a **Shut down** do not change the saved state (`keep_boot`): they come back as they were left before it (the owner confirmed this the same day).
+- Settings > Power is ONE list (owner's decision): each row has the number, the name, the use and the live switch (and the level of a heater that is on); tapping the row, not the switch, opens that port's name and use editor. There is no separate switch list and no ON/OFF badge. The rail's Power card is unchanged.
 - "What a port does at power-on is the base's" stands: the base applies the file before SkyCtl runs; only who writes the file changed.
-

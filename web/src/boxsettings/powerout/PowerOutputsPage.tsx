@@ -1,13 +1,11 @@
 import { useEffect, useState } from 'react'
 import type { PowerPort, PowerRole } from '../../api'
 import type { Ctx } from '../registry'
-import { portName, PowerSwitches, usePorts } from '../../components/PowerOutputsCard'
+import { PowerSwitches, usePorts } from '../../components/PowerOutputsCard'
 import { ErrorLine, Field, Segmented, useAction } from '../../components/ui'
 import { t } from '../../i18n'
 
 const ROLES: PowerRole[] = ['mount', 'camera', 'dew_heater', 'other', 'none']
-
-const badge = (p: PowerPort) => (!p.available ? t('powerout.badge_unknown') : !p.on ? t('powerout.badge_off') : p.duty < 100 ? t('powerout.percent', { duty: p.duty }) : t('powerout.badge_on'))
 
 /** One editor for the selected port: beside the list where there is room, below it on a phone. */
 function Editor({ port, send }: { port: PowerPort; send: (body: Record<string, unknown>) => void }) {
@@ -41,24 +39,10 @@ export function PowerOutputsPage({ c }: { c: Ctx }) {
   return (
     <>
       <p className="hint-text">{t('powerout.intro', { count: data.ports.length })}</p>
-      {/* the one control of a port: it switches the port now and the computer keeps it for the next power-on */}
-      <PowerSwitches status={c.status} />
       {!data.boot_known && <p className="err" role="alert">{t('powerout.boot_unknown')}</p>}
+      {/* one list: the row opens the port's editor, its switch switches the port now and the computer keeps it for the next power-on */}
       <div className="po-split">
-        <ul className="po-rows">
-          {data.ports.map((p) => (
-            <li key={p.id}>
-              <button type="button" className="po-row" aria-pressed={p.id === port.id} data-testid={`port-row-${p.id}`} onClick={() => setSelected(p.id)}>
-                <span className="po-num" aria-hidden="true">{p.number}</span>
-                <span className="po-row-main">
-                  <b>{portName(p)}</b>
-                  <small>{p.role === 'none' ? t('powerout.not_used') : t(`powerout.role_${p.role}`)}</small>
-                </span>
-                <span className={`po-badge ${p.on ? 'on' : ''}`}>{badge(p)}</span>
-              </button>
-            </li>
-          ))}
-        </ul>
+        <PowerSwitches status={c.status} select={{ id: port.id, onSelect: setSelected }} />
         <Editor key={port.id} port={port} send={(body) => void run(() => change(`${port.id}/config`, body))} />
       </div>
       <ErrorLine error={err} />

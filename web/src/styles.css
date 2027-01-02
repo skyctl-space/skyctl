@@ -2511,6 +2511,12 @@ h3.grp { margin: .8rem 0 .3rem; font-size: .95rem; }
 .confirm p.confirm-more { font-weight: 400; color: var(--muted); }
 .po-intro { border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); padding: .6rem .75rem; margin: 0 0 .75rem; }
 .po-intro p { margin: 0; }
+.po-list { border: 1px solid var(--line-soft); border-radius: var(--radius); }
+.po-list .po-port { padding: 0; }
+.po-list .po-port:last-child { border-bottom: 0; }
+.po-list .po-level, .po-list .po-why, .po-list .confirm { margin-left: .6rem; margin-right: .6rem; }
+.po-listrow { display: flex; align-items: center; gap: .5rem; padding-right: .6rem; }
+.po-listrow .po-row { flex: 1; min-width: 0; }
 .po-split { display: grid; grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr)); gap: .75rem; align-items: start; }
 .po-rows { list-style: none; margin: 0; padding: 0; border: 1px solid var(--line-soft); border-radius: var(--radius); }
 .po-rows li + li { border-top: 1px solid var(--line-soft); }
