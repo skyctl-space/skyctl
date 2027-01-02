@@ -347,7 +347,7 @@
 .eq-corr h4 span { display: block; font-weight: 400; }
 .eq-corr p, .eq-corr .seg, .eq-corr .switch { margin: 0; }
 .eq-corr label { display: flex; flex-direction: column; gap: 2px; font-size: var(--font-small); color: var(--faint); min-width: 0; }
-.eq-corr input[type=number], .eq-corr input[type=text] { width: 100%; min-width: 0; }
+.eq-corr input[type=text] { width: 100%; min-width: 0; }
 .eq-corr .switch { flex-direction: row; align-items: center; }
 .eq-corr-label { display: block; font-size: var(--font-small); color: var(--faint); margin-bottom: 2px; }
 .eq-corr-lash { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--gap); align-items: end; }

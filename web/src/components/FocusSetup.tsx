@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { api, Status } from '../api'
-import { ErrorLine, Field, Segmented, Switch, useAction } from './ui'
+import { ErrorLine, Field, NumInput, Segmented, Switch, useAction } from './ui'
 import { fineRange } from './FocusOps'
 import { t } from '../i18n'
 
@@ -23,8 +23,8 @@ export function AutofocusSetup({ status, openFlip }: { status: Status; openFlip?
   return (
     <div className="focus-autofocus-setup">
       <div className="grid2">
-        <Field label={t('focustab.range_find_label')} hint={r.find_set ? t('focustab.range_set') : t('focustab.range_default_find')}>{(id) => <input id={id} type="number" inputMode="numeric" min={50} max={2000} value={find} onChange={(e) => setFind(e.target.value)} />}</Field>
-        <Field label={t('focustab.range_refocus_label')} hint={how}>{(id) => <input id={id} type="number" inputMode="numeric" min={20} max={500} value={refocus} onChange={(e) => setRefocus(e.target.value)} />}</Field>
+        <Field label={t('focustab.range_find_label')} hint={r.find_set ? t('focustab.range_set') : t('focustab.range_default_find')}>{(id) => <NumInput id={id}  inputMode="numeric" min={50} max={2000} value={find} onValue={setFind} />}</Field>
+        <Field label={t('focustab.range_refocus_label')} hint={how}>{(id) => <NumInput id={id}  inputMode="numeric" min={20} max={500} value={refocus} onValue={setRefocus} />}</Field>
       </div>
       <div className="btnrow tight">
         <button type="button" className="grow" disabled={find === String(r.find) && refocus === String(r.refocus)} onClick={() => put({ find: find === String(r.find) ? undefined : parseInt(find, 10), refocus: refocus === String(r.refocus) ? undefined : parseInt(refocus, 10) })}>{t('focustab.range_apply')}</button>
