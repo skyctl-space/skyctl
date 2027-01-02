@@ -45,6 +45,7 @@ Home presents SkyCtl as open-source automation for astrophotography (the owner's
 | `/deep-sky/` | Coming, not available | dark, lavender |
 | `/install/` | Install: Raspberry Pi, Linux computer, macOS, Windows (`#pi`, `#linux`, `#macos`, `#windows`; the visitor's system is preselected); try it without hardware | dark |
 | `/hardware/` | What you need: kinds of gear, a link to the manual's list | dark |
+| `/privacy/` | Privacy: what each product sends, to whom, and what stays on your own hardware; linked from the footer. Every claim was checked against the code when it was written: change the page in the same pull request as a product that starts sending something new, with a new date (`PRIV_UPDATED` in `src/build.mjs`) | dark |
 | `/404.html` | "RustFlare is now SkyCtl", migration and rollback commands; `noindex` | dark |
 
 ## The contact form (`/contact/`)
