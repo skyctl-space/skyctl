@@ -162,6 +162,11 @@ pub(super) const ROWS: &[Row] = &[
     r("guide_rms_high", None, "story.guide_rms_high", Lane::Guiding, true, &[]),
     r("guide_snr_falling", None, "story.guide_snr_falling", Lane::Guiding, true, &[]),
     r("guide_calibration_invalid", None, "story.guide_calibration_invalid", Lane::Guiding, true, &[]),
+    // a Warn finding of the guide log analysis, told once when its stretch of guiding closes (`engine/star_log.rs`); Info findings are not told
+    r("guide_finding", Some(("rule", "polar_alignment")), "story.finding.polar_alignment", Lane::Guiding, true, &[P("minutes", "minutes", F::Text)]),
+    r("guide_finding", Some(("rule", "ra_oscillation")), "story.finding.ra_oscillation", Lane::Guiding, true, &[P("minutes", "minutes", F::Text)]),
+    r("guide_finding", Some(("rule", "star_faded")), "story.finding.star_faded", Lane::Guiding, true, &[P("seconds", "seconds", F::Text)]),
+    r("guide_finding", Some(("rule", "dither_not_settled")), "story.finding.dither_not_settled", Lane::Guiding, true, &[P("count", "count", F::Text)]),
     r("dither_settled", None, "story.dither_settled", Lane::Guiding, false, &[P("s", "secs", F::One)]),
     r("dither_not_settled", None, "story.dither_not_settled", Lane::Guiding, true, &[]),
     r("tracking_lost", None, "story.tracking_lost", Lane::Guiding, true, &[P("why", "why", F::Text)]),

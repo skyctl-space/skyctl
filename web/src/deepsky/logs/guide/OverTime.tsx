@@ -11,8 +11,10 @@ export const marksOf = (events: GEvent[]): GEvent[] => events.filter((e) => MARK
 
 const W = 1000, H = 200
 /** RA and Dec error over time (visual mockup 02-over-time, frame 1): two lines on the guider's axes, settling shaded, the events as marks above; a drag zooms. */
-export function OverTime({ a, unit, picked, pick, zoom, canZoomIn }: {
+export function OverTime({ a, unit, picked, pick, zoom, canZoomIn, focus }: {
   a: Analysis; unit: Unit; picked: GEvent | null; pick: (e: GEvent | null) => void
+  /** The moment of the finding being shown, outlined on the plot. */
+  focus?: [number, number] | null
   zoom: (from: number, to: number) => void; canZoomIn: boolean
 }) {
   const cols = a.series?.columns ?? []
@@ -63,6 +65,7 @@ export function OverTime({ a, unit, picked, pick, zoom, canZoomIn }: {
         onPointerMove={(e) => { if (drag) setDrag([drag[0], frac(e.clientX)]) }} onPointerUp={done} onPointerCancel={() => setDrag(null)}>
         <svg viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" aria-hidden="true">
           {runs.map(([from, to]) => <rect key={from} className="gx-settle" data-testid="ga-settle" x={(x(from) * W) / 100} width={Math.max(((x(to) - x(from)) * W) / 100, 2)} y="0" height={H} />)}
+          {focus && focus[1] >= d0 && focus[0] <= d1 && <rect className="gx-focus" data-testid="ga-focus" x={(x(Math.max(focus[0], d0)) * W) / 100} width={Math.max(((x(Math.min(focus[1], d1)) - x(Math.max(focus[0], d0))) * W) / 100, 4)} y="0" height={H} />}
           <path className="gx-grid" d={`M0 ${H / 2}H${W}`} />
           <path className="gx-grid dotted" d={`M0 ${H / 4}H${W}M0 ${(3 * H) / 4}H${W}`} />
           <path className="gx-line dec" d={line('dec_min', 'dec_max')} />

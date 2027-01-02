@@ -100,6 +100,9 @@ The words the app uses, in the same wording as the **i** bubbles in the app (the
 **Filter wheel**
 :   A motorised wheel of filters in front of the camera. A recording or each HDR lane can name its filter: the wheel turns to it before the first frame, and a flat is taken, and used, per filter.
 
+**Finding (guide log)**
+:   A sentence the guide log analysis writes when the evidence in a stretch is plain and lasts: for instance that Dec kept pulling one way, or that the star faded. It says what it saw, what to do, and links to the moment. It is advice: nothing changes a setting because of one, and "may" means the log cannot be sure. Five rules at first, with first-guess thresholds.
+
 **Fixed address**
 :   A number the computer keeps on one Wi-Fi network instead of taking whichever the network hands out. On a phone's Personal Hotspot it is the way to find the computer, because its name often does not work there.
 

@@ -97,6 +97,12 @@ impl Engine {
         self.out.status.camera.as_ref().is_some_and(|c| c.driver == driver && c.id == id)
     }
 
+    /// Test hook (`sim-reset`): the settings kept per guide camera are forgotten, in memory and in the settings file.
+    pub(super) fn forget_guide_camera_settings(&mut self) {
+        self.guide_cam.settings.clear();
+        self.save_guide_camera();
+    }
+
     fn save_guide_camera(&self) {
         let startup = self.guide_cam.remembered.as_ref().map(|(d, i)| json!({ "driver": d, "id": i }));
         let _ = crate::config::set(self.storage.config_file(), "guide_camera", json!({ "startup": startup, "settings": self.guide_cam.settings }));

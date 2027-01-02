@@ -31,6 +31,12 @@ export interface DitherSummary {
   count: number; settled: number; gave_up: number; unfinished: number; met_rule: number; median_settle_s: number | null; longest_settle_s: number | null
   time_spent_s: number; duration_s: number; median_amount_px: number | null; rule: Rule | null
 }
+/** One finding of What happened here (`guidefindings.rs`): the sentence is its `key` and `params` (translated) with the server's English as the fallback. */
+export interface Finding {
+  rule: string; severity: 'warn' | 'info'; stretch: string; from_ms: number; to_ms: number; view: 'time' | 'dithers'
+  key: string; evidence_key: string; action_key: string; params: Record<string, string>; evidence: Record<string, number>
+  text: string; evidence_text: string; action_text: string
+}
 export interface Analysis {
   file: string; view: View; settling: 'exclude' | 'include'; stretches: GStretch[]; selection: { stretch: string | null; from_ms: number | null; to_ms: number | null }
   pixel_scale_arcsec: number | null; summary: Summary
@@ -41,6 +47,7 @@ export interface Analysis {
   /** view `dithers` */
   dithers?: { summary: DitherSummary; list: DitherRow[] }
   events: GEvent[]; events_truncated: boolean
+  findings?: Finding[]
 }
 
 /** What an entry asks for: the stretch running now, the stretch at a moment, or one stretch by name. */
@@ -183,3 +190,17 @@ export function ditherAxes(list: DitherRow[], timeout: number | null): { tMax: n
 
 /** Did this dither settle, and (when a rule was logged) hold it? A dither with no end in the log is not counted as settled. */
 export const ditherOk = (r: DitherRow): boolean => r.outcome === 'settled' && r.met_rule !== false
+
+// ---- What happened here ----------------------------------------------------------------------------------------------------------
+
+/** At most this many findings are listed until the person asks for the rest (design: "at most three show at once"). */
+export const FINDINGS_SHOWN = 3
+/** A finding's identity on the screen (one per rule and stretch). */
+export const findingId = (f: Finding): string => `${f.stretch}/${f.rule}`
+/** The findings worst first: Warn before Info, then the longer; the server's order is kept for ties. */
+export const orderFindings = (list: Finding[]): Finding[] => list.map((f, i) => ({ f, i })).sort((a, b) => (Number(b.f.severity === 'warn') - Number(a.f.severity === 'warn')) || ((b.f.to_ms - b.f.from_ms) - (a.f.to_ms - a.f.from_ms)) || a.i - b.i).map((x) => x.f)
+/** The range of the plot that shows a finding: the finding with a margin of a quarter of its length, and at least a minute either side. */
+export function findingZoom(f: Finding): [number, number] {
+  const pad = Math.max(60_000, (f.to_ms - f.from_ms) / 4)
+  return [f.from_ms - pad, f.to_ms + pad]
+}

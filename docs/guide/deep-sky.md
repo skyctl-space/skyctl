@@ -193,7 +193,15 @@ The tabs above the plot, **Over time**, **Scatter** and **Dithers**, read the sa
 
 **This stretch** (it says **Shown** while you are zoomed) gives the RMS as one big number with RA and Dec, the peak, the frames and those lost, the dithers and the star's SNR. **Leave out settling** is on by default: settling is not counted in any number (the note under it says how many frames that is); switch it off to count it. The **″ | px** switch changes every number and the axis between arcseconds and the guide camera's pixels; arcseconds need the guide optics to be known, else it is pixels and the switch says why. While a stretch is still being written it says **Live** and is read again every few seconds (and not while the page is hidden).
 
-**What happened here** is empty for now: the findings (what went wrong, and what to do about it) come in a later version, with **Periodic error**. A phone keeps the story as it was; its reduced view of a stretch comes later too.
+**What happened here** says, in plain words, what the log shows about the whole stretch (a zoom does not change it), worst first, three at a time (*N more* shows the rest). Each finding is one sentence, the evidence behind it, *What to do*, and a link (*Show 21:10*) that zooms **Over time** to that moment and outlines it, or picks the dither on **Dithers**. A ▲ is a warning, a ● a note. There are five rules, each needing evidence that lasts rather than one odd frame:
+
+- **Dec kept pulling one way** (▲): for 15 minutes or more at least 85 % of the Dec pulses went the same way and the drift they made up for was 0.5″ a minute or more. The polar alignment *may* be off; the sentence gives a rough size. Not said when Dec is guided one way by design, or when the log lacks the calibration's Dec rate.
+- **RA swings back and forth** (▲): for 2 minutes or more the RA error changed side on 70 % of the frames, each error opposing the last, with an RMS of 0.3 px or more. RA *may* be correcting too hard; lower its aggressiveness a little.
+- **The guide star faded or was lost** (▲): 3 frames or more in a row lost, or with a signal under half the stretch's median. The log has no star size, so *cloud?* is a question.
+- **A dither did not settle** (▲): the guider itself gave up on one or more dithers.
+- **Otherwise the seeing sets the limit** (●): said only when nothing above applies, for a stretch of 10 minutes or more whose error is mostly frame-to-frame noise.
+
+A finding is advice: SkyCtl changes no setting because of one. The thresholds are first guesses, to be tuned on real logs (a finding you think is wrong is worth reporting, with its log). A ▲ finding is also one line in the night's story on **Logs**, written when its stretch of guiding ends (a stretch still being written says nothing yet). A phone keeps the story as it was; its reduced view of a stretch comes later.
 
 ## Logs and Storage in words
 

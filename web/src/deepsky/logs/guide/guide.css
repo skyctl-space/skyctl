@@ -54,6 +54,7 @@
 .gx-line.dec { stroke: var(--warn); stroke-dasharray: 5 3; }
 .gx-grid { stroke: var(--line-soft); stroke-width: 1; vector-effect: non-scaling-stroke; fill: none; }
 .gx-grid.dotted { stroke-dasharray: 2 4; }
+.gx-focus { fill: color-mix(in srgb, var(--accent) 14%, transparent); stroke: var(--accent); stroke-width: 2; vector-effect: non-scaling-stroke; }
 .gx-settle { fill: color-mix(in srgb, var(--muted) 30%, transparent); }
 .gx-cursor { stroke: var(--accent); stroke-width: 1.5; vector-effect: non-scaling-stroke; }
 .gx-y { position: absolute; right: calc(100% + 6px); transform: translateY(-50%); color: var(--muted); font-size: var(--font-small); white-space: nowrap; font-variant-numeric: tabular-nums; }
@@ -130,3 +131,17 @@
 :root[data-theme='red'] .gx-dtable .ok-t, :root[data-theme='red'] .gx-dtable .w-t { color: var(--fg); }
 .gx-dtable button.linklike { min-height: 0; padding: 0 4px; }
 .gx-tlabel.end { transform: translateX(calc(-100% - 6px)); }
+
+/* What happened here: one card per finding, a shape with its word and its tone, the evidence, what to do, and the link to its moment. */
+.gx-fnd { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.gx-fnd > li { border: 1px solid var(--line-soft); border-radius: 8px; padding: 6px 8px; display: flex; flex-direction: column; gap: 3px; }
+.gx-fnd > li[data-selected='true'] { border-color: var(--accent); }
+.ds .gx-fnd button.gx-ft { display: flex; gap: 6px; align-items: baseline; font-weight: 600; overflow-wrap: anywhere; text-align: left; background: none; border: 0; padding: 0; min-height: 0; color: var(--fg); width: 100%; }
+.gx-fnd .gx-fi { flex: none; }
+.gx-fnd li[data-severity='warn'] .gx-fi { color: var(--warn); }
+.gx-fnd li[data-severity='info'] .gx-fi { color: var(--info); }
+:root[data-theme='red'] .gx-fnd .gx-fi { color: var(--fg); }
+.gx-fnd p { margin: 0; color: var(--muted); font-size: var(--font-small); overflow-wrap: anywhere; }
+.gx-fnd p b { color: var(--fg); font-weight: 600; }
+.gx-fnd .gx-show { align-self: flex-start; }
+.gx-found-more { margin-top: 6px; }
