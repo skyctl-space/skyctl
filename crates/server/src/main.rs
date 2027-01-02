@@ -39,6 +39,7 @@ mod flipsearch;
 mod flipjump;
 mod guidediag;
 mod guidesamples;
+mod guideloganalysis;
 mod catalog;
 mod asynclog;
 mod config;

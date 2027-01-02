@@ -8,7 +8,7 @@
 
 use super::star_guide::*;
 use super::*;
-use skyctl_tracking::guidelog::{FrameRecord, GuideLogWriter, GuidingStart, LogEvent, LogHeader};
+use skyctl_tracking::guidelog::{CalOrigin, FrameRecord, GuideLogWriter, GuideSetup, GuidingStart, LogEvent, LogHeader};
 use skyctl_tracking::starcal::{CalStepRecord, GuideSource, PierSide, StarCalResult};
 use skyctl_tracking::starguide::{GuideStep, Measurement};
 
@@ -64,9 +64,16 @@ impl Engine {
         let side = self.mount_meridian().map(|v| if v.0 > 0.0 { PierSide::West } else { PierSide::East });
         let dec = self.mnt.pointing.map(|((_, d), _)| d);
         let mount = self.star_mount_name();
+        // the calibration in force, the algorithms and the limits: as the guider was built (`star_params` is what `new_star_guide` got)
+        let origin = match self.star.cal_info {
+            Some(i) if i.turned_over => CalOrigin::TurnedOver,
+            Some(i) if i.restored => CalOrigin::Restored,
+            _ => CalOrigin::Made,
+        };
+        let setup = GuideSetup { calibration: self.star.cal.map(|c| (c, origin)), params: self.star_params(), settle: Some((1.5, 10.0, 60.0)) };
         let start = GuidingStart {
             begins_at: utc_stamp(), exposure_ms: g.as_ref().map_or(0.0, |g| g.exposure_s * 1000.0), pixel_scale_arcsec: g.as_ref().and_then(|g| g.scale_arcsec_px).unwrap_or(0.0),
-            binning: g.as_ref().map_or(1, |g| g.binning), focal_mm: g.as_ref().and_then(|g| g.focal_mm).unwrap_or(0.0), dec_deg: dec, pier: side,
+            binning: g.as_ref().map_or(1, |g| g.binning), focal_mm: g.as_ref().and_then(|g| g.focal_mm).unwrap_or(0.0), dec_deg: dec, pier: side, setup: Some(setup),
         };
         let l = self.star_log();
         l.writer.guiding_begins(&start, &mount);
@@ -95,6 +102,13 @@ impl Engine {
     pub(super) fn star_log_event(&mut self, e: LogEvent) {
         if !self.star_log.as_ref().is_some_and(|l| l.in_guiding) { return; }
         self.star_log().writer.event(&e);
+        self.star_log_flush();
+    }
+
+    /// A flip turned the calibration over: one line in the day's log when there is one (no log is started for it).
+    pub(super) fn star_log_flip(&mut self, pier: Option<&'static str>) {
+        if self.star_log.is_none() { return; }
+        self.star_log().writer.event(&LogEvent::Flip { pier });
         self.star_log_flush();
     }
 

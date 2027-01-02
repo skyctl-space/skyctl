@@ -1,0 +1,9 @@
+{
+  "content_type": "application/json",
+  "request": "GET /api/guide/logs",
+  "route": "GET /api/guide/logs",
+  "shape": {
+    "logs": []
+  },
+  "status": 200
+}

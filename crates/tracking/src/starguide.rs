@@ -1012,6 +1012,8 @@ impl StarGuide {
 
     /// Changes the parameters of a running guider; they hold from the next frame. A setting goes to the algorithm by PHD2's setter (so what
     /// PHD2 forgets on that setting is forgotten); one that did not change is not touched. A new backlash amount starts again from its full value.
+    pub fn params(&self) -> &GuideParams { &self.params }
+
     pub fn set_params(&mut self, params: GuideParams) {
         if (params.dec_backlash_ms - self.params.dec_backlash_ms).abs() > 1e-9 || params.dec_backlash_adjust != self.params.dec_backlash_adjust {
             self.backlash.scale = 1.0;

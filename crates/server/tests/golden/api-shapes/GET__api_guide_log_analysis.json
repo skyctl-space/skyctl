@@ -1,0 +1,9 @@
+{
+  "content_type": "application/json",
+  "request": "GET /api/guide/log/analysis?file=probe",
+  "route": "GET /api/guide/log/analysis",
+  "shape": {
+    "error": "string"
+  },
+  "status": 404
+}

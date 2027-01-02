@@ -79,6 +79,8 @@ const LAST: &[&str] = &[
 fn request_for(method: &str, path: &str, dev: &Devices) -> (String, Option<Value>) {
     let key = format!("{method} {path}");
     let uri = match key.as_str() {
+        // a name that is not in the list: 404 with its error, whatever logs the machine has
+        "GET /api/guide/log/analysis" => "/api/guide/log/analysis?file=probe".to_string(),
         "GET /api/debug/mount-query" => "/api/debug/mount-query?what=GU".to_string(),
         "GET /api/files/search" => "/api/files/search?q=probe".to_string(),
         "GET /api/files/stats" => "/api/files/stats?path=".to_string(),
