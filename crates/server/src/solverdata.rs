@@ -93,8 +93,8 @@ pub struct Plan {
 
 /// The bands for a field of `field_arcmin`: those with patterns that fit inside the picture (the lower size at most the field's) and are not
 /// much smaller than it (the upper size at least a quarter of it), largest patterns first, as many as `budget_bytes` allows (a band that
-/// does not fit is skipped and a cheaper one after it may still be taken). The widest bands are so small (under 1 GB for everything above
-/// 11 arcminutes) that they are always added last for the shorter focal lengths.
+/// does not fit is skipped and a cheaper one after it may still be taken). Every band wider than the field is cheaper than the wanted ones
+/// and is added after them when there is room, so the plan has no gap between its smaller and its widest bands.
 pub fn plan(field_arcmin: f64, budget_bytes: u64) -> Plan {
     let mut want: Vec<Band> = BANDS.iter().copied().filter(|b| b.lo <= field_arcmin && b.hi >= field_arcmin / 4.0).collect();
     want.sort_by(|a, b| b.hi.partial_cmp(&a.hi).unwrap());
@@ -104,8 +104,9 @@ pub fn plan(field_arcmin: f64, budget_bytes: u64) -> Plan {
     for b in &want {
         if used + b.bytes <= budget_bytes { used += b.bytes; taken.push(*b); }
     }
-    // the cheap wide bands for shorter focal lengths, when there is room
-    for b in BANDS.iter().filter(|b| b.series >= 4205 && b.lo > field_arcmin) {
+    // the cheaper bands with patterns wider than the field (every one of them, so the plan has no gap between its smaller and its wider
+    // bands: 4204 was skipped at a 7.2' field), the nearest first, when there is room
+    for b in BANDS.iter().filter(|b| b.lo > field_arcmin) {
         if used + b.bytes <= budget_bytes { used += b.bytes; taken.push(*b); }
     }
     let mut series: Vec<u16> = taken.iter().map(|b| b.series).collect();
@@ -360,6 +361,22 @@ mod tests {
         let p = plan(13.9, 1 * gb);
         assert_eq!(p.series, vec![4205, 4206]);
         assert!(p.bytes <= gb);
+    }
+
+    #[test]
+    fn the_plan_has_no_gap_between_its_smaller_and_its_wider_bands_for_any_field() {
+        let gb = 1_000_000_000u64;
+        let mut f = 2.0;
+        while f <= 70.0 {
+            // with no limit, the bands taken are a run of neighbours: the wanted ones and every wider one
+            let p = plan(f, 1000 * gb);
+            for w in p.series.windows(2) { assert_eq!(w[1], w[0] + 1, "field {f}: a gap in {:?}", p.series); }
+            if f < 60.0 { assert_eq!(p.series.last(), Some(&4209), "field {f}: the widest band is missing: {:?}", p.series); }
+            f += 0.1;
+        }
+        // the report on #428: a 7.2' field (3000 mm) and a 17' x 9.7' picture both get 4204
+        assert!(plan(7.2, 12 * gb).series.contains(&4204), "{:?}", plan(7.2, 12 * gb));
+        assert!(plan(9.7, 12 * gb).series.contains(&4204));
     }
 
     #[test]

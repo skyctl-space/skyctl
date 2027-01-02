@@ -181,6 +181,9 @@ test('the cross-hair is drawn on the live picture, and a far target says so in a
   test.skip(info.project.name.includes('phone'), 'the picture and its cross-hair are not on a phone')
   let inside = true
   await rewrite(page, (s) => {
+    // the overlay belongs to one picture (`exposure_n`): the page dims it and says "waits for the solve" once the camera has delivered a newer one, and the
+    // simulator's camera never stops. The picture count is held still so the test sees the overlay of ITS picture, as a run does between two solves.
+    if (s.camera) s.camera.frames = 1000
     const w = s.camera?.width ?? 1000, h = s.camera?.height ?? 800
     s.polar = run({ overlay: inside
       ? { frame_seq: 5, exposure_n: 5, width: w, height: h, star_px: [w * 0.3, h * 0.4], target_px: [w * 0.5, h * 0.6], inside: true, distance_arcmin: 12, angle_deg: 40, paused: null }

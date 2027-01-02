@@ -8833,6 +8833,13 @@
             ],
             "description": "Sun location in the latest frame, whether or not tracking is on (centring aid)."
           },
+          "sync_crossed": {
+            "description": "The targets a Sync would refuse now because the mount tracked across the meridian since it was positioned. Absent when there are none.",
+            "items": {
+              "$ref": "#/components/schemas/SyncCrossed"
+            },
+            "type": "array"
+          },
           "target": {
             "anyOf": [
               {
@@ -8928,6 +8935,7 @@
           "sky_targets",
           "solver",
           "startup",
+          "sync_crossed",
           "toupcam_sdk",
           "version"
         ],
@@ -9019,6 +9027,30 @@
           "partial",
           "pos",
           "radius"
+        ],
+        "type": "object"
+      },
+      "SyncCrossed": {
+        "description": "A Sync to this target would be refused now: the mount has tracked across the meridian since it was positioned (a Go to, a Sync or a solve), so its pier side may not fit the target. Listed before anybody tries, so the screen greys the Sync with the reason (issue #551); the refusal says the same.",
+        "properties": {
+          "now_h": {
+            "format": "double",
+            "type": "number"
+          },
+          "target": {
+            "description": "`sun`, `moon` or a planet's id.",
+            "type": "string"
+          },
+          "then_h": {
+            "description": "The target's hour angle (hours, `+1.25` style) when the mount was last positioned, and now.",
+            "format": "double",
+            "type": "number"
+          }
+        },
+        "required": [
+          "now_h",
+          "target",
+          "then_h"
         ],
         "type": "object"
       },

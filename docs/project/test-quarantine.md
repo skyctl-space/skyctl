@@ -6,11 +6,17 @@ A Playwright test is quarantined by `@quarantine` in its title; a Rust test by `
 
 ## Quarantined now
 
-### 0. (quarantined 2026-12-15, issue #555) `box-page.spec.ts`: *the name is edited, discarded and saved; the list row and the box agree* (Playwright)
-
-The merge queue run for #536 failed it twice (desktop, shard 3, the first test on a fresh server): `box-name-save` was enabled with nothing typed. Suspected cause: the Box page compares the draft with the saved name before the box has loaded (a race in the page, not the test). Quarantined at once by the owner's rule: a test that needs triage leaves the gate and is fixed with the others in one job at the end of the day (#555 is the list). Fix it, take `@quarantine` off, and move the entry to *Back in the gate*.
+Nothing. (Issue #555 is closed by the pull request that brought the last one back.)
 
 ## Back in the gate
+
+### `box-page.spec.ts`: *the name is edited, discarded and saved; the list row and the box agree* (Playwright; quarantined 2026-12-15, issue #555; back in the gate 2027-01-01)
+
+**Cause.** Two things, found by running it 75 to 150 times per try under a load of two to four times the cores, on fresh servers. (1) The page (`BoxPage.tsx`): the effect that copies the status's name into the field ran again whenever `dirty` turned false, so after a save (or a Discard) it put the status's OLDER name back over the field for as long as the status was late, and an edit typed in that window was lost (seen: after a save, `fill('')` left `Roof scope` in the field, Save greyed, no "Give it a name."; 1 failure in about 75 runs, twice). The effect now runs only when the status's own name changes. The answer to `PUT /box` also no longer overwrites a draft the person changed while it was on its way. (2) The test's isolation: a failed run left the name it had saved, and the next test's `fill` of the same text fires no input event, so Save stayed greyed and every test after it failed too (5 of 6 failures in one run). The spec now sets the box name before and after each test. **Result.** Before: 1 failure in 75 and 1 in 100 runs. After: 150 of 150 (phone and desktop) under a load of three times the cores.
+
+### `polar-run.deepsky.spec.ts`: *the cross-hair is drawn on the live picture, and a far target says so in a chip* (Playwright; flaky on #1398 twice and on main's run for #1402, issue #555's list)
+
+**Cause (the test).** The page dims a cross-hair and says "The cross-hair waits for the solve of the new picture." once the camera has delivered a picture newer than the overlay's (`useCrosshair`, by design). The test rewrites the status with a fixed overlay but leaves the simulator's real frame counter running, so any frame that arrived between the page's first render and the check made the chip say that instead of "3.7°". Reproduced: 1 failure in 20 under a load of three times the cores. **Fix.** The test holds the picture count still in the rewritten status (as a run has between two solves); no expectation changed. Passed 25 of 25 per viewport afterwards.
 
 ### (left quarantine 2026-12-15) `eclipse_tests::stop_ends_the_search_for_the_sun_inside_a_flip_at_once` and `eclipse_tests::a_flip_that_misses_the_sun_looks_round_the_aim_and_goes_on_when_it_finds_it`
 

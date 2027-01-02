@@ -7,10 +7,13 @@ const put = (page: Page, path: string, body: unknown) => page.request.put(`/api$
 const post = (page: Page, path: string, body: unknown = {}) => page.request.post(`/api${path}`, { data: body })
 const boxState = async (page: Page) => (await (await page.request.get('/api/box')).json()) as { name: string; box_id: string; setup: { step: string } }
 
-test.beforeEach(async ({ page }) => { await resetSimulators(page); await post(page, '/debug/sim-box-setup', { step: 'done' }) })
-test.afterEach(async ({ page }) => { await stopCapture(page); await post(page, '/debug/sim-box-setup', { step: 'done' }) })
+// the name the box starts each test with: a test that failed after saving its name would leave that name for the next one, and a name typed over itself
+// is no change (no input event), so every test after it would fail on a Save that stays greyed
+const START_NAME = 'Skybox'
+test.beforeEach(async ({ page }) => { await resetSimulators(page); await put(page, '/box', { name: START_NAME }); await post(page, '/debug/sim-box-setup', { step: 'done' }) })
+test.afterEach(async ({ page }) => { await stopCapture(page); await put(page, '/box', { name: START_NAME }); await post(page, '/debug/sim-box-setup', { step: 'done' }) })
 
-test('the name is edited, discarded and saved; the list row and the box agree @quarantine', async ({ page }) => {
+test('the name is edited, discarded and saved; the list row and the box agree', async ({ page }) => {
   const before = (await boxState(page)).name
   await page.goto('/#settings/box')
   const pg = page.getByTestId('box-page')
