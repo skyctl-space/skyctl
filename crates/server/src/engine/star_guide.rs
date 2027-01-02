@@ -279,6 +279,7 @@ impl Engine {
         self.star.cal_info = info;
         self.star.restore_tried = tried;
         self.star.cal_ctx = cctx;
+        self.guide_subframe_clear();
         self.refresh_star_status();
         if let Some(o) = self.out.status.guide_camera.as_mut() { o.stars = None; }
         if publish { self.publish(); }
@@ -362,15 +363,18 @@ impl Engine {
     }
 
     /// One frame of the guide camera. Called by `on_guide_frame`, which has already counted it and made the picture.
-    pub(super) fn star_on_frame(&mut self, frame: &Frame) {
+    pub(super) fn star_on_frame(&mut self, frame: &Frame, geom: super::guide_subframe::Geometry) {
+        use super::guide_subframe::Geometry;
         if !matches!(self.star.phase, StarPhase::Selecting | StarPhase::Guiding | StarPhase::Calibrating) { return; }
         if !self.mnt.mount.connected() { return self.star_stop("mount_gone"); }
         if !self.mnt.tracking { return self.star_stop("tracking_off"); }
         let now = self.now();
         let (w, h) = (frame.width as usize, frame.height as usize);
         let data = samples(frame);
+        // a box is measured only by the guider that asked for it: a frame of another phase (the box was set before a calibration began) is read for nothing
+        if geom != Geometry::Whole && !(self.star.phase == StarPhase::Guiding && self.assist.run.is_none()) { return; }
         self.star.frames += 1;
-        self.star.frame_px = (w, h);
+        if geom == Geometry::Whole { self.star.frame_px = (w, h); }
         match self.star.phase {
             StarPhase::Selecting => {
                 match StarTracker::lock_on(w, h, &data, TrackParams::default()) {
@@ -393,7 +397,7 @@ impl Engine {
             }
             StarPhase::Guiding if self.assist.run.is_some() => self.assist_frame(now, w, h, &data),
             StarPhase::Guiding => {
-                self.star_measure(now, w, h, &data);
+                self.star_measure(now, w, h, &data, geom);
                 if let Some(m) = self.star.last_m.take() {
                     let (step, events) = (self.star.last_step.take(), std::mem::take(&mut self.star.log_events));
                     let t = now.saturating_duration_since(self.star.t0).as_secs_f64();
@@ -407,10 +411,18 @@ impl Engine {
         self.refresh_star_status();
     }
 
-    fn star_measure(&mut self, now: Instant, w: usize, h: usize, data: &[u16]) {
+    fn star_measure(&mut self, now: Instant, w: usize, h: usize, data: &[u16], geom: super::guide_subframe::Geometry) {
+        use super::guide_subframe::Geometry;
         let t = now.saturating_duration_since(self.star.t0).as_secs_f64();
         let exposure = Duration::from_secs_f64(self.guide_exposure_s());
-        let m = match self.star.tracker.as_mut() { Some(tr) => tr.measure(w, h, data), None => return };
+        let m = match (self.star.tracker.as_mut(), geom) {
+            (Some(tr), Geometry::Whole) => tr.measure(w, h, data),
+            (Some(tr), Geometry::Box(x, y)) => tr.measure_box(Vec2::new(x as f64, y as f64), w, h, data),
+            (None, _) => return,
+        };
+        // where the star is, for the next box
+        self.guide_cam.sub.star = m.offset.and_then(|o| self.star.tracker.as_ref().map(|t| t.lock() + o));
+        let (fw, fh) = if geom == Geometry::Whole { (w, h) } else { self.guide_cam.sub.full_px.unwrap_or((w, h)) };
         let obs = FrameObs::from_measurement(t, &m);
         self.star.last_m = Some(m.clone());
         self.star.last_step = None;
@@ -442,7 +454,7 @@ impl Engine {
             self.star.confirmed = 0;
             self.star.last_error = None;
             let since = *self.star.lost_since.get_or_insert(now);
-            if self.star.watch.is_lost() && now.saturating_duration_since(since) >= RESELECT_AFTER {
+            if geom == Geometry::Whole && self.star.watch.is_lost() && now.saturating_duration_since(since) >= RESELECT_AFTER {
                 self.star.lost_since = Some(now);
                 if let Some(t) = StarTracker::lock_on(w, h, data, TrackParams::default()) {
                     self.event("guide_stars_reselected", json!({ "stars": t.star_count() }));
@@ -464,7 +476,7 @@ impl Engine {
         let clean = self.star.seg_end.is_none() && started >= self.star.pulse_end + SETTLE_AFTER_PULSE;
         if !clean { return; }
         self.star.confirmed += 1;
-        let believable = off.len() <= MAX_JUMP_FRACTION * w.min(h) as f64 && !m.quality.mass_jump && !m.quality.low_snr;
+        let believable = off.len() <= MAX_JUMP_FRACTION * fw.min(fh) as f64 && !m.quality.mass_jump && !m.quality.low_snr;
         if self.star.confirmed < CONFIRM_FRAMES || !believable { return; }
         if self.guide.pulse.running() || self.guide.pulse.settling(now) { return; }
         let dec_deg = self.mnt.pointing.map(|((_, d), _)| d).unwrap_or(cal.dec_deg);
