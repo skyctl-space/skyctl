@@ -3,7 +3,7 @@ import { resetSimulators } from './reset'
 import { listView } from './equipment-list'
 
 // PHD2's advice about the star guider's calibration (plan stage 3, mockup M2): one line in the Monitor's Guiding card, the advice box in the guide camera's
-// Inspector with "What to do", "Calibrate again" and "Keep it", and the one-time notice that guiding now uses PHD2's settings. The server's side (the
+// Inspector with "What to do", "Calibrate again" and "Keep it", and the one-time notice that guiding now uses the new settings. The server's side (the
 // checks, the event, the notice, the migration) is the Rust engine tests; here the status is played back with the advice put into it.
 const status = async (page: Page) => (await page.request.get('/api/status')).json()
 const guideCard = (page: Page) => page.locator('[data-panel="ds.guiding"]')
@@ -119,13 +119,13 @@ test('each of the five pieces of advice reads in words, and a calibration with n
 
 test('the one-time notice that guiding now uses PHD2 settings says what changed in the status bar', async ({ page }, info) => {
   test.skip(info.project.name.includes('phone'), 'the status bar is checked on the desktop')
-  const n = { id: 9001, level: 'info', text: "Guiding now uses PHD2's settings: Dec aggressiveness 100 %, largest move a frame 10 px. Your own values were kept.", key: 'notice.guide.settings_migrated_both', params: { dec: '100', max: '10' }, at: '20:00:00', acked: false }
+  const n = { id: 9001, level: 'info', text: "Guiding now uses the new settings: Dec aggressiveness 100 %, largest move a frame 10 px. Your own values were kept.", key: 'notice.guide.settings_migrated_both', params: { dec: '100', max: '10' }, at: '20:00:00', acked: false }
   await withCalibration(page, null, [n])
   await page.setViewportSize({ width: 1440, height: 900 })
   await page.goto('/#/monitor')
   await page.reload()
   const bar = page.locator('.sbar')
-  await expect(bar).toContainText("Guiding now uses PHD2's settings: Dec aggressiveness 100 %, largest move a frame 10 px. Your own values were kept.")
+  await expect(bar).toContainText("Guiding now uses the new settings: Dec aggressiveness 100 %, largest move a frame 10 px. Your own values were kept.")
   // it is a line like any other in the status bar: it has Dismiss (what Dismiss does is the bar's own test)
   await expect(bar.getByRole('button', { name: 'Dismiss' })).toBeVisible()
 })

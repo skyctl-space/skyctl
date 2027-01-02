@@ -615,7 +615,7 @@ async fn the_settings_migration_is_announced_once_and_only_when_it_changed_somet
     let shown = notices(&h, "notice.guide.settings_migrated");
     assert_eq!(shown, vec![("notice.guide.settings_migrated_both".to_string(), "info".to_string())]);
     let text = h.status.borrow().notices.iter().find(|n| n.key.as_deref() == Some("notice.guide.settings_migrated_both")).map(|n| n.text.clone()).unwrap();
-    assert_eq!(text, "Guiding now uses PHD2's settings: Dec aggressiveness 100 %, largest move a frame 10 px. Your own values were kept.");
+    assert_eq!(text, "Guiding now uses the new settings: Dec aggressiveness 100 %, largest move a frame 10 px. Your own values were kept.");
     h.call(Command::StarGuideStop).await.unwrap();
     until(&h, 10.0, "idle", |s| s.guide.as_ref().is_some_and(|g| g.state == "idle")).await;
     // never again on this box, even at the next start with the entry still as it was saved
