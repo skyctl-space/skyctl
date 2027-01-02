@@ -1,0 +1,111 @@
+/**
+ * The guide log analysis in Logs (slice 2 of docs/project/mockups-guide-log-2027-01-02): what the server answers (`GET /api/guide/logs`,
+ * `GET /api/guide/log/analysis`), and the pure choices the screen makes from it (the unit, which stretch an entry opens, the plot's axes).
+ * No text and no React here: it is unit-tested alone (`web/unit/guide-log.test.ts`).
+ */
+export interface GStretch {
+  id: string; kind: 'guiding' | 'calibration'; start_utc: string; start_ms: number; end_utc: string | null; end_ms: number | null; open: boolean
+  frames: number; lost: number; dithers: number; pier: string | null; pixel_scale_arcsec: number | null
+  rms_px: number | null; rms_arcsec: number | null; ok: boolean | null
+}
+export interface GLog { file: string; bytes: number; modified_unix: number; too_large: boolean; stretches: GStretch[] }
+export interface Rms { total: number; ra: number; dec: number }
+export interface Summary {
+  frames: number; measured: number; lost: number; dithers: number; settling_frames: number; duration_s: number
+  rms_px: Rms | null; rms_arcsec: Rms | null; peak: { total_px: number; ra_px: number; dec_px: number; t_ms: number } | null; snr_mean: number | null
+}
+export interface Column { t_ms: number; n: number; ra_min: number; ra_max: number; dec_min: number; dec_max: number; settling: boolean; lost: number }
+export interface GEvent { t_ms: number; frame: number; kind: string; text: string; settled: boolean | null; dx: number | null; dy: number | null }
+export interface Analysis {
+  file: string; view: string; settling: 'exclude' | 'include'; stretches: GStretch[]; selection: { stretch: string | null; from_ms: number | null; to_ms: number | null }
+  pixel_scale_arcsec: number | null; summary: Summary; series: { unit: string; decimation: { columns: number; frames: number; decimated: boolean }; columns: Column[] }
+  events: GEvent[]; events_truncated: boolean
+}
+
+/** What an entry asks for: the stretch running now, the stretch at a moment, or one stretch by name. */
+export type Target = { kind: 'live' } | { kind: 'at'; ms: number } | { kind: 'stretch'; file: string; id: string }
+export interface Ref { file: string; id: string }
+
+export type Unit = 'arcsec' | 'px'
+/** The unit really used: arcseconds only when asked for AND the guide optics are known (else pixels, and the switch says why). */
+export const unitOf = (want: Unit, scale: number | null | undefined): Unit => (want === 'arcsec' && scale != null && scale > 0 ? 'arcsec' : 'px')
+export const toUnit = (px: number, scale: number | null | undefined, unit: Unit): number => (unit === 'arcsec' && scale ? px * scale : px)
+/** One error value as text, two decimals in either unit (the unit's sign is the caller's). */
+export const fixed = (v: number): string => v.toFixed(2)
+
+const guiding = (logs: GLog[]): (Ref & { s: GStretch })[] =>
+  logs.flatMap((l) => l.stretches.filter((s) => s.kind === 'guiding').map((s) => ({ file: l.file, id: s.id, s })))
+
+/** How far from a stretch a moment may be and still be "in" it (an event is journalled a moment before or after the guider's own lines). */
+export const NEAR_MS = 10 * 60_000
+/** The stretch an entry opens; null when there is none (no guide log yet, or nothing near that moment). */
+export function pickStretch(logs: GLog[], target: Target): Ref | null {
+  if (target.kind === 'stretch') return logs.some((l) => l.file === target.file && l.stretches.some((s) => s.id === target.id)) ? { file: target.file, id: target.id } : null
+  const all = guiding(logs)
+  if (!all.length) return null
+  if (target.kind === 'live') {
+    const open = all.filter((x) => x.s.open)
+    const pool = open.length ? open : all
+    const best = pool.reduce((a, b) => (b.s.start_ms > a.s.start_ms ? b : a))
+    return { file: best.file, id: best.id }
+  }
+  const ms = target.ms
+  const inside = all.filter((x) => x.s.start_ms <= ms && ms <= (x.s.end_ms ?? Infinity))
+  if (inside.length) return { file: inside[0].file, id: inside[0].id }
+  let best: { x: (typeof all)[number]; d: number } | null = null
+  for (const x of all) {
+    const d = ms < x.s.start_ms ? x.s.start_ms - ms : ms - (x.s.end_ms ?? x.s.start_ms)
+    if (d <= NEAR_MS && (!best || d < best.d)) best = { x, d }
+  }
+  return best ? { file: best.x.file, id: best.x.id } : null
+}
+
+/** The guiding stretches that started in the night whose noon-to-noon window is [from, to). */
+export const guidingIn = (logs: GLog[], from: number, to: number): (Ref & { s: GStretch })[] => guiding(logs).filter((x) => x.s.start_ms >= from && x.s.start_ms < to)
+
+const CANDIDATES = [1, 1.5, 2, 3, 4, 5, 6, 8]
+/** The half-height of the error plot: the smallest round number that holds `target` (so a spike is clipped, not the whole plot squeezed). */
+export function niceLimit(target: number): number {
+  if (!(target > 0) || !Number.isFinite(target)) return 1
+  const e = Math.floor(Math.log10(target))
+  for (const k of [e - 1, e, e + 1]) for (const c of CANDIDATES) { const v = c * 10 ** k; if (v >= target * 0.9999) return Number(v.toPrecision(3)) }
+  return 10 ** (e + 2)
+}
+/** The plot's limit from the errors (in the shown unit) and the stretch's RMS: 2.5 times the RMS, or the 97th percentile of what the columns reach, the larger. */
+export function plotLimit(cols: { ra_min: number; ra_max: number; dec_min: number; dec_max: number }[], scale: number, rms: number | null): number {
+  const v = cols.flatMap((c) => [Math.abs(c.ra_min), Math.abs(c.ra_max), Math.abs(c.dec_min), Math.abs(c.dec_max)]).map((x) => x * scale).sort((a, b) => a - b)
+  const p97 = v.length ? v[Math.min(v.length - 1, Math.floor(v.length * 0.97))] : 0
+  return niceLimit(Math.max(p97, rms != null ? 2.5 * rms : 0, 1e-6))
+}
+
+const STEPS_MIN = [1, 2, 5, 10, 15, 30, 60, 120, 180, 360]
+/** Round clock times (multiples of a step of whole minutes, in the browser's zone) inside [from, to], about `want` of them. */
+export function timeTicks(from: number, to: number, want: number, offsetMin = -new Date(from).getTimezoneOffset()): number[] {
+  if (!(to > from)) return []
+  const stepMin = STEPS_MIN.find((s) => (to - from) / (s * 60_000) <= want) ?? STEPS_MIN[STEPS_MIN.length - 1]
+  const step = stepMin * 60_000, off = offsetMin * 60_000
+  const out: number[] = []
+  for (let x = Math.ceil((from + off) / step) * step - off; x <= to; x += step) out.push(x)
+  return out
+}
+
+/** The runs of columns that are settling, as [first, last] times (the plot shades them). */
+export function settlingRuns(cols: Column[]): [number, number][] {
+  const out: [number, number][] = []
+  let from: number | null = null, last = 0
+  for (const c of cols) {
+    if (c.settling) { if (from === null) from = c.t_ms; last = c.t_ms } else if (from !== null) { out.push([from, c.t_ms]); from = null }
+  }
+  if (from !== null) out.push([from, last])
+  return out
+}
+
+/** Where the series has a hole (frames lost: the guider sent nothing), as the indices that start a new segment: a gap over four times the usual spacing. */
+export function segmentStarts(cols: Column[]): number[] {
+  if (cols.length < 3) return [0]
+  const d = cols.slice(1).map((c, i) => c.t_ms - cols[i].t_ms).sort((a, b) => a - b)
+  const usual = d[d.length >> 1]
+  const starts = [0]
+  for (let i = 1; i < cols.length; i++) if (cols[i].t_ms - cols[i - 1].t_ms > Math.max(usual * 4, 1)) starts.push(i)
+  return starts
+}

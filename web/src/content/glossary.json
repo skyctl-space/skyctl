@@ -493,5 +493,15 @@
     "id": "resist-switch",
     "term": "Resist a change of side (Resist Switch)",
     "short": "PHD2's Dec algorithm: the guider reverses a Dec correction only when the last several errors agree that the star really is on the other side, so seeing and backlash do not make the Dec motor chase noise. A jump over 3 times the min move switches at once (Switch at once on a big jump)."
+  },
+  {
+    "id": "guide-stretch",
+    "term": "Guiding stretch",
+    "short": "Guiding from a start to a stop. A calibration, a meridian flip or a stop ends one, so a night has a few. The guide log analysis reads one stretch at a time."
+  },
+  {
+    "id": "settling",
+    "term": "Settling",
+    "short": "The seconds after a dither while the guider brings the star back to its place. The large errors of those seconds are left out of the RMS by default, so they do not hide how well the guiding does the rest of the time."
   }
 ]
