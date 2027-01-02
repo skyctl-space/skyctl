@@ -42,6 +42,7 @@
       "slope_weight": "float"
     },
     "scale_arcsec_px": "null",
+    "subframes": "bool",
     "v": "int"
   },
   "status": 200

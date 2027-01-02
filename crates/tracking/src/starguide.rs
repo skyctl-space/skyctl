@@ -522,6 +522,29 @@ impl StarTracker {
         self.lost_frames
     }
 
+    /// Measures a box read around the star (stage 7): `frame` is `width` x `height` pixels whose top left pixel is `origin` in the whole frame. Only the primary star
+    /// counts (the secondaries are outside the box; they are found again in the next whole frame, and their counters are not touched). Places in the answer are in
+    /// whole-frame pixels, the offset is the same as a whole frame would give.
+    pub fn measure_box(&mut self, origin: Vec2, width: usize, height: usize, frame: &[u16]) -> Measurement {
+        let prim = self.stars[self.primary].clone();
+        let mut sub = StarTracker {
+            params: TrackParams { multistar: false, ..self.params },
+            stars: vec![Tracked { reference: prim.reference - origin, ..prim }],
+            primary: 0,
+            estimate: self.estimate,
+            lost_frames: self.lost_frames,
+        };
+        let mut m = sub.measure(width, height, frame);
+        let t = &sub.stars[0];
+        let p = &mut self.stars[self.primary];
+        (p.mass, p.missed, p.outlier, p.mass_rejects) = (t.mass, t.missed, t.outlier, t.mass_rejects);
+        self.estimate = sub.estimate;
+        self.lost_frames = sub.lost_frames;
+        m.primary = m.primary.map(|v| v + origin);
+        m.tracked = self.stars.len();
+        m
+    }
+
     /// Measures a frame (same size as the one locked on).
     pub fn measure(&mut self, width: usize, height: usize, frame: &[u16]) -> Measurement {
         let none = |q: Quality, lost: u32, tracked: usize| Measurement { offset: None, primary: None, snr: 0.0, mass: 0.0, hfd: 0.0, used: 0, tracked, quality: Quality { lost: true, ..q }, lost_frames: lost };

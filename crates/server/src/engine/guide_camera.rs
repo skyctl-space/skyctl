@@ -34,7 +34,7 @@ struct GuideOpened {
     controls: Vec<skyctl_core::ControlDesc>,
     pixel_um: Option<f64>,
     size: Option<(u32, u32)>,
-    binning: u32,
+    pub(super) binning: u32,
     binning_modes: Vec<u32>,
 }
 
@@ -44,7 +44,7 @@ pub(super) struct GuideOpen {
     name: String,
     controls: Vec<skyctl_core::ControlDesc>,
     driver_pixel_um: Option<f64>,
-    binning: u32,
+    pub(super) binning: u32,
     binning_modes: Vec<u32>,
     size: Option<(u32, u32)>,
     settings: GuideCamSettings,
@@ -65,9 +65,11 @@ pub(super) struct GuideCamUnit {
     /// A camera was lost and not found yet (the notice that it is back is told once).
     lost: bool,
     last_try: Instant,
-    started: Instant,
+    pub(super) started: Instant,
     jpeg_tx: watch::Sender<Option<Arc<Vec<u8>>>>,
     last_jpeg: Instant,
+    /// The box read around the star (stage 7), when the person chose it.
+    pub(super) sub: super::guide_subframe::SubframeUnit,
 }
 
 impl GuideCamUnit {
@@ -80,7 +82,7 @@ impl GuideCamUnit {
             port: if threaded { CameraPort::closed_threaded(inbox, handles).with_thread_id_base(THREAD_ID_BASE) } else { CameraPort::closed() },
             sim: Arc::new(SimGuideDriver::new(sim)),
             open: None, remembered, settings, lost: false,
-            last_try: Instant::now() - Duration::from_secs(10), started: Instant::now(), jpeg_tx, last_jpeg: Instant::now() - Duration::from_secs(10),
+            last_try: Instant::now() - Duration::from_secs(10), started: Instant::now(), jpeg_tx, last_jpeg: Instant::now() - Duration::from_secs(10), sub: Default::default(),
         }
     }
 }
@@ -145,6 +147,7 @@ impl Engine {
     fn close_guide_camera(&mut self) {
         self.guide_cam.port.close();
         self.guide_cam.open = None;
+        self.guide_cam.sub = Default::default(); // the camera is closed: it reads what it reads when it is opened again
         self.out.status.guide_camera = None;
         self.refresh_star_status();
         self.guide_cam.jpeg_tx.send_replace(None);
@@ -242,7 +245,7 @@ impl Engine {
             connected: true, driver: o.driver.clone(), id: o.id.clone(), name: o.name.clone(),
             exposure_s: value(CTRL_EXPOSURE_US).map_or(2.0, |v| v / 1e6), gain: value(CTRL_GAIN), binning: o.binning, binning_modes: o.binning_modes.clone(),
             focal_mm, focal_from_setup: oag.is_some(), pixel_um, scale_arcsec_px: scale, width: o.size.map(|s| s.0), height: o.size.map(|s| s.1),
-            loop_running: true, frames: o.frames, last_frame_unix: o.last_frame_unix, stars: None, stalled_s: self.guide_cam.port.stalled_s(),
+            loop_running: true, frames: o.frames, last_frame_unix: o.last_frame_unix, stars: None, stalled_s: self.guide_cam.port.stalled_s(), roi_supported: self.guide_camera_reads_regions(), subframe: self.guide_subframe_status(),
         });
         self.refresh_star_status();
     }
@@ -261,18 +264,22 @@ impl Engine {
             Ok(mut frame) => {
                 frame.source = skyctl_core::SourceId::Guide;
                 let now = self.now();
+                let geom = self.guide_frame_geometry(&frame);
                 if let Some(o) = self.guide_cam.open.as_mut() {
                     o.frames += 1;
                     o.frame_wait = now;
                     o.last_frame_unix = Some(unix_now());
-                    if o.size.is_none() { o.size = Some((frame.width, frame.height)); }
+                    if o.size.is_none() && geom == super::guide_subframe::Geometry::Whole { o.size = Some((frame.width, frame.height)); }
                 }
-                if self.guide_cam.last_jpeg.elapsed() >= Duration::from_millis(400) {
+                // the guide picture is the last whole frame: a box never replaces it
+                if geom == super::guide_subframe::Geometry::Whole && self.guide_cam.last_jpeg.elapsed() >= Duration::from_millis(400) {
                     self.guide_cam.last_jpeg = now;
                     if let Some(j) = preview::encode(&frame, true, false) { self.guide_cam.jpeg_tx.send_replace(Some(Arc::new(j))); }
                 }
                 self.refresh_guide_status();
-                self.star_on_frame(&frame);
+                self.star_on_frame(&frame, geom);
+                self.guide_subframe_update();
+                self.refresh_guide_status();
                 self.publish();
                 self.guide_camera_go();
             }

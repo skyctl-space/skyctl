@@ -115,6 +115,7 @@ impl Engine {
         self.star.dither = None;
         self.star.watch.set_settling(false);
         self.assist = AssistUnit { run: Some(AssistRun { seconds, backlash, seen: now, stats: MeasureStats::new(self.guide_exposure_s()), scale, dec_deg, measured: None, test: None, tracker: None }), failed: None, done: false };
+        self.guide_subframe_release(); // it looks for stars over the whole frame
         self.event("guide_assistant_started", json!({ "source": "guide_camera", "seconds": seconds, "backlash": backlash }));
         self.star_log_event(skyctl_tracking::guidelog::LogEvent::Note(format!("Guiding Assistant: measuring for {seconds:.0} s, corrections off")));
         self.refresh_star_status();

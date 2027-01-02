@@ -28,6 +28,7 @@ mod guide_camera_tests;
 #[cfg(test)]
 mod altaz_tests;
 mod star_guide_tests;
+mod guide_subframe_tests;
 /// Persistent sequences (issue #299): a sequence carries on after a camera drop or an app restart, the numbering continues, nothing is renamed.
 #[cfg(test)]
 mod sequence_resume_tests;

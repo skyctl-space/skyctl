@@ -88,6 +88,7 @@ mod camera;
 mod camera_port;
 mod camera_thread;
 mod guide_camera;
+mod guide_subframe;
 mod star_guide;
 mod star_calibrate;
 mod guide_assist;
@@ -574,6 +575,12 @@ impl Engine {
                 self.guide_cam.sim.hide_star_near(p);
                 Ok(json!({}))
             }
+            #[cfg(test)]
+            Command::TestSimGuideBlank(n) => { self.guide_cam.sim.blank_frames(n); Ok(json!({})) }
+            #[cfg(test)]
+            Command::TestSimGuideSensor(w, h) => { self.guide_cam.sim.set_sensor(w, h); Ok(json!({})) }
+            #[cfg(test)]
+            Command::TestSimGuideFrames => Ok(json!(self.guide_cam.sim.frame_log())),
             Command::GuideCameraSettings { exposure_s, gain, binning, focal_mm, pixel_um } => self.cmd_guide_camera_settings(exposure_s, gain, binning, focal_mm, pixel_um),
             Command::SimGuideCameraDrop => self.cmd_sim_guide_camera_drop(),
             Command::ListFilterWheels => self.cmd_list_filter_wheels(),
