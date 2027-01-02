@@ -47,7 +47,7 @@ builds, is **access point (AP) mode**, which is what `skyctl-hotspot` already us
 
 ## Owner's decisions of 2026-12-21
 
-* **Saved networks** (forget a network, set its order) are **not for 1.0**: they would need new root-helper verbs.
+* **Saved networks** (forget a network, set its order) were "not for 1.0" here. **Superseded on 2027-01-02: never.** A box knows one client network and its hotspot, nothing else ([ADR 0103](../adr/0103-a-box-knows-one-client-network-and-its-hotspot-never-a-list.md)).
 * The **hotspot on 5 GHz** (a band selector in dual mode) is **not now**.
 * **Release 0.31 is planned to ship the Wi-Fi section**, so the old `skyctl-hotspot` command is removed in that release's commit (the files are listed in lane L10 of [plan-1.0.md](plan-1.0.md)).
 
@@ -275,8 +275,9 @@ runs); a later step *Field Wi-Fi* may be added there (decision 1).
    5 GHz radar channel cannot host it."
 4. **Network connection**: the network it is on, signal, **band and channel** (*5 GHz, channel 60
    (radar channel)*), address; in same-radio dual mode, *Lock this network to 2.4 GHz*; *Change network* opens the scan list
-   and the saved networks. A saved network opens to: *Password* (write-only: "saved, not shown"; *Replace*), *Address: Automatic /
-   Always use this address here / Fixed* (address with prefix, gateway, DNS), *Join automatically* and its order, *Forget*.
+   (choosing another network **replaces** the current one: the box knows one network, ADR 0103; there is no list of saved networks, no *Forget* and no
+   order, ever). The network opens to: *Password* (write-only: "saved, not shown"; *Replace*) and *Address: Automatic / Always use this address
+   here / Fixed* (address with prefix, gateway, DNS).
 5. **Hotspot**: its name (SSID), *Password: hidden* with *Show* (Admin; the password and a QR code to join) and *New password*, band
    (2.4 GHz default; 5 GHz only where the radio and the country allow an AP there; in dual mode "follows your network"), its
    address (`10.42.0.1`, fixed).
@@ -477,13 +478,18 @@ plan:
   logged and left as they are (the radio case is looked at again at the next start). The password is never logged. Without the switch (a plain
   Nightbase box that keeps its base hotspot) nothing is adopted. A box that was flashed before this existed and later turns the hotspot on in
   Settings already worked: the plan writes `skyctl-hotspot-ap`, and `nightbase-hotspot` stays an unused profile that Nightbase never starts.
-- **Home networks from the installer (Nightbase `nightbase-wifi-<n>`)**: in the same first start, when SkyCtl has no saved network of its own,
-  the seed's home networks become this helper's saved networks (the profile a plan would write for that name, joined by itself) and the
-  `nightbase-wifi-*` profiles are deleted. The first is the network Settings shows and can replace; the others stay for NetworkManager to join
-  (there is no list or *Forget* for saved networks: "not for 1.0", owner's decision above). The mode becomes *Join a network*. **When the
-  installer's hotspot comes with a home network, the hotspot does not take the radio at boot**: it gets the helper's own rule *When no known
-  Wi-Fi is found* (`StartRule::NoKnown`, the rescue): the home network is joined first, and the hotspot starts (for 30 minutes, repeating) only if
-  nothing is connected 90 seconds after the start. Without a home network it starts at every boot (mode *Hotspot*, rule *Boot*).
+- **The home network from the installer (Nightbase `nightbase-wifi-<n>`)**: in the same first start, when SkyCtl has no network of its own, **only
+  the first** seed network (`nightbase-wifi-1`) becomes this helper's one client network (the profile a plan would write for that name, joined by
+  itself) and every `nightbase-wifi-*` profile is deleted (a box written by an older Imager may have several: the others are dropped and the
+  number is logged, never a name or password). A seed that turns up on a box that already has its own network is deleted too. The mode becomes
+  *Join a network*. Everything from the installer is only a seed: after this first start a setting in SkyCtl changes it and takes over, and a later
+  start never applies it again ([ADR 0103](../adr/0103-a-box-knows-one-client-network-and-its-hotspot-never-a-list.md)). **When the installer's
+  hotspot comes with a home network, the hotspot does not take the radio at boot**: it gets the helper's own rule *When no known Wi-Fi is found*
+  (`StartRule::NoKnown`, the rescue): the home network is joined first, and the hotspot starts (for 30 minutes, repeating) only if nothing is
+  connected 90 seconds after the start. Without a home network it starts at every boot (mode *Hotspot*, rule *Boot*).
+- **Joining another network replaces the profile**: the trial records the old client profile (`remove`), it stays on disk during the trial (the way
+  back restores nothing because nothing changed) and is deleted when the change is **kept**; a failed join, *Go back* or the timer leave it as it
+  was. The hotspot's profile is never touched, and profiles SkyCtl did not make (for example one added by hand over SSH) are left alone.
 - **Over ssh a field user types** the helper's units through `systemctl` (6.4) or plain `nmcli`; there is no new command (decision 16).
   The guide lists those lines.
 
