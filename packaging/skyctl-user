@@ -117,6 +117,23 @@ polkit.addRule(function (action, subject) {
 RULE
         chmod 644 "$HOSTNAME_RULE"
         mv -f "$HOSTNAME_RULE" $RULES_DIR/50-skyctl-hostname.rules
+        # lets the recorder set the computer's time zone, its clock and the automatic-time switch through systemd-timedated (PUT /api/box/timezone and
+        # /api/box/clock, the first-run setup): the clock is set with automatic time off and the switch is put back on, so all three actions are
+        # needed, and nothing else. Written to a temporary file and moved into place, like the host-name rule.
+        TIME_RULE=$(mktemp $RULES_DIR/.50-skyctl-time.XXXXXX)
+        cat > "$TIME_RULE" <<RULE
+// Lets the recorder (account "$RUN_USER") set the computer's time zone and clock (the person asks for it in the first-run setup), and nothing else.
+polkit.addRule(function (action, subject) {
+    if ((action.id == "org.freedesktop.timedate1.set-timezone" ||
+         action.id == "org.freedesktop.timedate1.set-time" ||
+         action.id == "org.freedesktop.timedate1.set-ntp") &&
+        subject.user == "$RUN_USER") {
+        return polkit.Result.YES;
+    }
+});
+RULE
+        chmod 644 "$TIME_RULE"
+        mv -f "$TIME_RULE" $RULES_DIR/50-skyctl-time.rules
         # lets the recorder start the two instances of the remote-access helper (install Tailscale from its own signed apt source; let this account run
         # `serve` and `logout`), only "start", and nothing else (ADR 0069). The helper runs as root and takes only those three verbs.
         # Written to a temporary file and moved into place, like the host-name rule.

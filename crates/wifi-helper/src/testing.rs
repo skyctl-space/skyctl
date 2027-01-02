@@ -41,6 +41,8 @@ pub struct World {
     pub radio_back_at: u64,
     /// How many times the firmware crashed.
     pub crashes: u32,
+    /// Bringing a client (not an access point) up on `wlan0` fails with this text (a wrong password, a network out of reach), `None` = it works.
+    pub join_error: Option<String>,
 }
 
 /// The network of [`World::spare_network`].
@@ -95,6 +97,7 @@ impl Fake {
                 crash_next_client_up: None,
                 radio_back_at: 0,
                 crashes: 0,
+                join_error: None,
             }),
             mono: Cell::new(1_000_000),
             boot: RefCell::new("boot-1".into()),
@@ -193,7 +196,11 @@ impl Runner for Fake {
         if hit {
             return out(1, "", "injected failure");
         }
-        let a: Vec<&str> = args.to_vec();
+        let mut a: Vec<&str> = args.to_vec();
+        // nmcli's own wait (`-w <seconds>`) changes nothing in the simulation
+        if prog == "nmcli" && a.first() == Some(&"-w") && a.len() > 2 {
+            a.drain(..2);
+        }
         let now = self.mono.get();
         let gone = now < w.radio_back_at;
         if gone && prog == "iw" && a.first() == Some(&"dev") {
@@ -312,6 +319,9 @@ impl Runner for Fake {
                     return out(4, "", "Error: Connection activation failed: The base network connection was interrupted");
                 }
                 if dev == "wlan0" && !text.contains("mode=ap") {
+                    if let Some(e) = &w.join_error {
+                        return out(4, "", e);
+                    }
                     let beside = w.active.iter().any(|(n, d)| n == SPARE_NETWORK && d == "ap0");
                     if let Some(away) = w.crash_next_client_up.take().or(beside.then_some(500)) {
                         w.crash(now, away);
