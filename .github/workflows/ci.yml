@@ -219,6 +219,8 @@ jobs:
         run: node web/scripts/check-theme-contrast.mjs
       - name: The location hop page keeps nothing and only returns to private addresses (hostile URLs)
         run: node --test scripts/test-location-hop.mjs
+      - name: The apps' news feed (site/landing news.json) refuses markup, other hosts and bad items (ADR 0104)
+        run: node --test site/landing/tools/news.test.mjs
       - name: No text of the old name where it is not allowed (ADR 0059)
         run: scripts/rename-to-skyctl.sh --check
       - name: Release notes from 1.0.0-beta5 on start with "In short" (ADR 0098)

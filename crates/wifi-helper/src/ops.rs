@@ -49,6 +49,12 @@ pub fn run_verb(ctx: &Ctx, verb: &str, req: Option<&Request>) -> Result<Value> {
     }
     // the start unit's waiting (the rescue's 90 seconds, the client's channel) happens BEFORE the lock, so the app's own verbs are never held up by it
     if verb == "start" {
+        // the installer's seed is adopted FIRST: the waiting below reads the hotspot's start rule, which does not exist before it (first boot)
+        {
+            let _lock = Lock::take(ctx)?;
+            adopt_installer_hotspot(ctx)?;
+        }
+        join_client_first(ctx);
         prewait_start(ctx);
         ctx.client_wait_ms.set(0);
     }
@@ -381,6 +387,7 @@ fn begin_change(ctx: &Ctx, id: &str, summary: &str, names: &[String], minutes: u
         remove: vec![],
     };
     st.trial = Some(trial.clone());
+    st.client_join = None; // the person is changing the network: an old "could not join" is no longer the news
     save_state(&ctx.paths, &st)?;
     Ok(trial)
 }
@@ -909,7 +916,7 @@ fn boot(ctx: &Ctx) -> Result<Value> {
 
 /// After NetworkManager is up: the hotspot that starts by itself, or the rescue.
 fn start(ctx: &Ctx) -> Result<Value> {
-    adopt_installer_hotspot(ctx)?;
+    // (the seed was adopted, and the client network tried, before the waiting: `run_verb`)
     start_by_config(ctx)
 }
 
@@ -1040,6 +1047,70 @@ fn adopt_installer_hotspot(ctx: &Ctx) -> Result<()> {
     }
     nm_reload(ctx)?;
     Ok(())
+}
+
+/// How long the box tries its client network at a start before the rescue rule may take the radio (the rescue itself waits for the 90th second).
+const JOIN_BUDGET_MS: u64 = 60_000;
+/// One `nmcli up` gives up after this many seconds (a join is normally 3 to 10).
+const JOIN_TRY_SECS: &str = "15";
+const JOIN_PAUSE_MS: u64 = 5_000;
+
+/// What NetworkManager's refusal means, in the words the page has a sentence for. `None`: it is not a refusal (the text is empty or unknown).
+fn join_reason(stderr: &str) -> &'static str {
+    let s = stderr.to_lowercase();
+    if s.contains("unknown connection") || s.contains("no such connection") {
+        "never_tried"
+    } else if s.contains("secrets were required") || s.contains("(7)") || s.contains("no-secrets") || s.contains("supplicant") || s.contains("(9)") || s.contains("password") {
+        "password"
+    } else if s.contains("could not be found") || s.contains("no network with ssid") || s.contains("(53)") || s.contains("ssid-not-found") || s.contains("no suitable device") {
+        "not_found"
+    } else if s.contains("ip configuration") || s.contains("dhcp") || s.contains("(5)") || s.contains("ip-config") {
+        "no_dhcp"
+    } else {
+        "other"
+    }
+}
+
+fn set_client_join(ctx: &Ctx, reason: Option<&str>) {
+    let mut st = load_state(&ctx.paths);
+    let new = reason.map(|r| ClientJoin { boot_id: ctx.clock.boot_id(), reason: r.to_string() });
+    if st.client_join != new {
+        st.client_join = new;
+        let _ = save_state(&ctx.paths, &st);
+    }
+}
+
+/// At a start, with a client network set to join by itself: tries it, for up to [`JOIN_BUDGET_MS`], before the rescue hotspot is even considered, and
+/// records why it did not come up (the page shows it to whoever joined the hotspot). NetworkManager autoconnects the same profile by itself; this
+/// asks it again every few seconds (the radio may still be scanning) and reads the answer, which is the only place the reason is said.
+/// Nothing is done while a change of the person's is on trial, and nothing with no client, a hotspot-only or off mode. Never logs a name or password.
+fn join_client_first(ctx: &Ctx) {
+    let cfg = load_config(&ctx.paths);
+    let Some(client) = cfg.client.as_ref().filter(|c| c.autoconnect) else { return };
+    if !matches!(cfg.mode, Mode::Client | Mode::Both) || load_state(&ctx.paths).trial.is_some() || need_radio(ctx).is_err() {
+        return;
+    }
+    let deadline = ctx.clock.mono_ms() + JOIN_BUDGET_MS;
+    let mut reason: &str;
+    loop {
+        if any_uplink(ctx) {
+            set_client_join(ctx, None);
+            return;
+        }
+        let o = ctx.run("nmcli", &["-w", JOIN_TRY_SECS, "connection", "up", "id", &client.profile], None);
+        if o.ok() {
+            ctx.log("the client network is joined");
+            set_client_join(ctx, None);
+            return;
+        }
+        reason = join_reason(&format!("{}\n{}", o.stderr, o.stdout));
+        if ctx.clock.mono_ms() + JOIN_PAUSE_MS >= deadline || reason == "never_tried" {
+            break;
+        }
+        ctx.clock.sleep_ms(JOIN_PAUSE_MS);
+    }
+    ctx.log(&format!("the client network was not joined: {reason}"));
+    set_client_join(ctx, Some(reason));
 }
 
 /// The waiting of the start unit, done before the lock is taken: the 90 seconds of the rescue, or the client's channel in dual mode.
@@ -1463,6 +1534,8 @@ fn status(ctx: &Ctx) -> Result<Value> {
         "hotspot": st.hotspot.as_ref().map(|h| json!({"on": true, "iface": h.iface, "rescue": h.rescue, "seconds_left": h.deadline_ms.map(|d| d.saturating_sub(ctx.clock.mono_ms()) / 1000)})),
         "hotspot_waiting": st.suspended.as_ref().filter(|s| s.boot_id == ctx.clock.boot_id()).map(|s| json!({"reason": s.reason, "channel": s.channel})),
         "last": st.last,
+        // why the client network was not joined at this start, while it still is not (the page says it; no name here, the page has the config's)
+        "client_join": st.client_join.as_ref().filter(|j| j.boot_id == ctx.clock.boot_id()).filter(|_| !cfg.client.as_ref().map(|c| active_connections(ctx).iter().any(|(n, _)| n == &c.profile)).unwrap_or(false)).map(|j| json!({"reason": j.reason})),
         "adoptable": adoptable(ctx).into_iter().map(|(n, s)| json!({"profile": n, "ssid": s})).collect::<Vec<_>>(),
     }))
 }

@@ -220,8 +220,8 @@ test('the roles are plain paragraphs in a fold, and a fold keeps its chevron at 
   const before = await chev.boundingBox()
   await summary.click()
   await expect(page.getByTestId('audit-list')).toBeAttached()
-  const after = await chev.boundingBox()
-  expect(Math.abs(after!.x - before!.x)).toBeLessThan(2)
+  // the chevron turns over in .15 s and a turning box is wider for a moment: wait for it to settle, then compare
+  await expect.poll(async () => Math.abs((await chev.boundingBox())!.x - before!.x)).toBeLessThan(2)
   await page.locator('summary').filter({ hasText: 'Who can do what' }).click()
   await expect(roles).toBeVisible()
   expect(await roles.locator('p').first().evaluate((el) => getComputedStyle(el).textAlign)).not.toBe('right')

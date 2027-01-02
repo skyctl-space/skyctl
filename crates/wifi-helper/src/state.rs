@@ -118,8 +118,20 @@ pub struct LastEvent {
     pub trial_id: String,
 }
 
+/// Why the box did not join its client network at this start (recorded so the Settings page can say it to a person who came in through the hotspot).
+/// No name and no password: the page names the network from the config.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct ClientJoin {
+    pub boot_id: String,
+    /// `password` (refused), `not_found` (no such network in reach), `no_dhcp` (joined, no address), `never_tried` (nothing could be attempted), `other`.
+    pub reason: String,
+}
+
 #[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
 pub struct State {
+    /// The last join attempt of this boot that failed; cleared when the network is joined or the person changes it.
+    #[serde(default)]
+    pub client_join: Option<ClientJoin>,
     pub trial: Option<Trial>,
     pub hotspot: Option<HotspotRun>,
     #[serde(default)]
