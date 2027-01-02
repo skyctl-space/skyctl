@@ -30,6 +30,28 @@ pub enum DitherPattern {
     Walk,
     /// PHD2's square spiral (`phd2::dither`), in mount-axis pixels; the lock is kept inside the frame by reflecting the step.
     Spiral,
+    /// PHD2's random dither: each axis a uniform draw in -amount..amount from the run's seeded stream (so a run is reproducible and logged).
+    Random,
+}
+
+impl DitherPattern {
+    /// `walk`, `random` or `spiral`: the words of the plan, the API and the log.
+    pub fn word(self) -> &'static str {
+        match self {
+            DitherPattern::Walk => "walk",
+            DitherPattern::Random => "random",
+            DitherPattern::Spiral => "spiral",
+        }
+    }
+
+    pub fn from_word(w: &str) -> Option<DitherPattern> {
+        match w {
+            "walk" => Some(DitherPattern::Walk),
+            "random" => Some(DitherPattern::Random),
+            "spiral" => Some(DitherPattern::Spiral),
+            _ => None,
+        }
+    }
 }
 
 /// What a PHD2 pattern needs to move the lock: the guide image, the search region and the calibration in PHD2's form.
@@ -183,6 +205,7 @@ impl DitherPlanner {
     }
     /// Whether this walk moves along RA only.
     pub fn ra_only(&self) -> bool { self.cfg.ra_only }
+    pub fn amplitude_px(&self) -> f64 { self.cfg.amplitude_px }
     pub fn pattern(&self) -> DitherPattern { self.cfg.pattern }
     /// The spiral's RA-only choice of the next step (PHD2 decides it for every dither from the Dec mode).
     pub fn set_ra_only(&mut self, yes: bool) { self.cfg.ra_only = yes; }
@@ -198,6 +221,8 @@ impl DitherPlanner {
     pub fn failed(&self) -> u32 {
         self.failed
     }
+    #[cfg(test)]
+    fn reset_settle(&mut self) { self.running = None; }
     pub fn settling(&self) -> bool {
         self.running.is_some()
     }
@@ -252,7 +277,7 @@ impl DitherPlanner {
         self.begin_in(now_secs, tracker, cal, ratio, plan, None)
     }
 
-    /// [`begin`](Self::begin) with what a PHD2 pattern needs. The walk ignores `lock`; the spiral refuses to start without it.
+    /// [`begin`](Self::begin) with what a PHD2 pattern needs. The walk ignores `lock`; the spiral and the random pattern refuse to start without it.
     pub fn begin_in(&mut self, now_secs: f64, tracker: &mut StarTracker, cal: &StarCalibration, ratio: f64, plan: SettlePlan, lock: Option<&LockSpace>) -> Result<DitherMove, DitherRefused> {
         if self.running.is_some() {
             return Err(DitherRefused::Settling);
@@ -268,10 +293,17 @@ impl DitherPlanner {
                 self.last_image = Some(d);
                 mv
             }
-            (DitherPattern::Spiral, None) => return Err(DitherRefused::NoFrame),
-            (DitherPattern::Spiral, Some(ls)) => {
+            (_, None) => return Err(DitherRefused::NoFrame),
+            (pattern, Some(ls)) => {
                 // PHD2's: the step in the mount's axes, moved to the camera through the calibration, reflected at the edges
-                let step = self.spiral.get_dither(self.cfg.amplitude_px * ratio, self.cfg.ra_only);
+                let amount = self.cfg.amplitude_px * ratio;
+                let step = if pattern == DitherPattern::Spiral {
+                    self.spiral.get_dither(amount, self.cfg.ra_only)
+                } else {
+                    // `MyFrame::Dither`: dRa = amount * (u * 2 - 1); dDec the same unless RA only (and then no draw is made)
+                    let ra = amount * (self.unit() * 2.0 - 1.0);
+                    (ra, if self.cfg.ra_only { 0.0 } else { amount * (self.unit() * 2.0 - 1.0) })
+                };
                 let at = tracker.lock();
                 let m = move_lock_position((at.x, at.y), step, &ls.mount, &ls.frame, false).map_err(|_| DitherRefused::LockRefused)?;
                 let d = Vec2::new(m.camera_delta.0, m.camera_delta.1);
@@ -489,5 +521,38 @@ mod tests {
         p.reset();
         assert!(!p.settling());
         assert_eq!(p.at(), (0.0, 0.0));
+    }
+
+    #[test]
+    fn the_phd2_patterns_step_in_the_mount_axes_and_the_random_one_is_seeded() {
+        use crate::phd2::dither::LockFrame;
+        let mut sim = SimGuideCamera::new(SimGuideConfig::perfect());
+        let f = sim.expose(1.0);
+        let c = cal();
+        let ls = LockSpace { frame: LockFrame { width: sim.width(), height: sim.height(), search_region: 12 }, mount: c.mount_cal(0.0) };
+        let plan = SettlePlan::ByMeasurement(SettleSpec::default());
+        let run = |pattern: DitherPattern, seed: u64, ra_only: bool| {
+            let mut tr = StarTracker::lock_on(sim.width(), sim.height(), &f, TrackParams::default()).unwrap();
+            let mut p = DitherPlanner::new(DitherConfig { pattern, amplitude_px: 3.0, ra_only, no_repeat_direction: false, seed });
+            let mut v = vec![];
+            for i in 0..6 {
+                let m = p.begin_in(f64::from(i) * 100.0, &mut tr, &c, 1.0, plan, Some(&ls)).unwrap();
+                assert_eq!(p.update(f64::from(i) * 100.0 + 50.0, None), None);
+                p.reset_settle();
+                v.push((m.ra_px, m.dec_px));
+            }
+            v
+        };
+        // both axes: the spiral's first steps are (0, 1), (1, 0), (0, -1) times 3 px along the mount's axes; PHD2's positive Dec is against our Dec+
+        let sp = run(DitherPattern::Spiral, 1, false);
+        assert!((sp[0].0).abs() < 1e-9 && (sp[0].1 + 3.0).abs() < 1e-9 && (sp[1].0 - 3.0).abs() < 1e-9 && (sp[1].1).abs() < 1e-9, "{sp:?}");
+        // the same seed, the same draws; RA only keeps Dec at nothing
+        assert_eq!(run(DitherPattern::Random, 4, false), run(DitherPattern::Random, 4, false));
+        assert_ne!(run(DitherPattern::Random, 4, false), run(DitherPattern::Random, 5, false));
+        assert!(run(DitherPattern::Random, 4, true).iter().all(|m| m.1.abs() < 1e-9));
+        // a PHD2 pattern without the frame is refused
+        let mut tr = StarTracker::lock_on(sim.width(), sim.height(), &f, TrackParams::default()).unwrap();
+        let mut p = DitherPlanner::new(DitherConfig { pattern: DitherPattern::Random, ..DitherConfig::default() });
+        assert_eq!(p.begin(0.0, &mut tr, &c, 1.0, plan), Err(DitherRefused::NoFrame));
     }
 }

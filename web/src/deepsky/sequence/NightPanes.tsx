@@ -5,6 +5,7 @@ import { serverTime } from '../../timeofday'
 import { coolTarget } from '../plan/run'
 import type { CheckDoc, PlanDoc, PlanForm, PlanRules } from '../plan/api'
 import { Num, Sel, TimeIn, Toggle } from './fields'
+import { DitherPatternPicker, type DitherMode } from './DitherPattern'
 import { afFramesOf, ditherOf, errThen, thenOption } from './words'
 
 interface Pane { status: Status | null; doc: PlanDoc; check: CheckDoc | null; off: boolean; edit: (m: (f: PlanForm) => void) => void }
@@ -103,9 +104,13 @@ export function AllNightPane({ status, doc, off, edit }: Pane) {
   /** Dither and autofocus every N frames are kept per target: the one control writes every target (and the plan's default for the next one). */
   const setDither = (d: (PlanForm['targets'][number])['dither']) => edit((f) => { for (const x of f.targets) x.dither = d ? { ...d } : null; rec<NonNullable<PlanForm['defaults']>>(f, 'defaults').dither = d ? { ...d } : null })
   const ditherBase = dither ?? doc.form.defaults?.dither ?? { every_frames: 3, arcsec: 10, settle_s: 5 }
+  const mode: DitherMode = ditherBase.mode ?? 'walk'
+  // with Dec guiding Off a dither cannot move Dec: RA only is on, and greyed with the way out
+  const decOff = status?.guide?.dec?.mode === 'off'
+  const setMode = (m: DitherMode) => setDither({ ...ditherBase, mode: m === 'walk' ? undefined : m })
   const setFail = (p: Record<string, unknown>) => edit((f) => { const d = rec<NonNullable<PlanForm['defaults']>>(f, 'defaults'); d.on_error = { ...(d.on_error ?? {}), ...p } })
   const summary = [
-    t('seq.adv.dither', { arcsec: String(ditherBase.arcsec), settle: String(ditherBase.settle_s) }),
+    t('seq.adv.dither', { arcsec: String(ditherBase.arcsec), settle: String(ditherBase.settle_s), pattern: t(`seq.adv.pattern_${mode}`) }),
     flip.recentre !== false ? t('seq.adv.flip_centre') : null,
     t('seq.adv.cloud', { seconds: String(r.cloud_check_s ?? 120) }),
     t('seq.adv.tries', { count: fail.attempts ?? 1 }),
@@ -165,6 +170,9 @@ export function AllNightPane({ status, doc, off, edit }: Pane) {
           <Num id="dither_arcsec" label={t('seq.insp.dither_arcsec')} min={0} max={60} value={ditherBase.arcsec} disabled={off} why={dither ? null : t('seq.why.no_dither')} onSet={(v) => setDither({ ...ditherBase, arcsec: v ?? 10 })} />
           <Num id="dither_settle" label={t('seq.insp.settle')} min={0} max={600} value={ditherBase.settle_s} disabled={off} why={dither ? null : t('seq.why.no_dither')} onSet={(v) => setDither({ ...ditherBase, settle_s: v ?? 5 })} />
         </div>
+        <DitherPatternPicker value={mode} disabled={off || !!ditherWhy || !dither} onChange={setMode} />
+        <p className="ds-facts"><Term id="dither-pattern" /></p>
+        <Toggle id="ra_only" label={t('seq.insp.ra_only')} hint={t('seq.insp.ra_only_hint')} checked={decOff || !!ditherBase.ra_only} disabled={off} why={decOff ? t('seq.why.ra_only_dec_off') : ditherWhy ?? (dither ? null : t('seq.why.no_dither'))} link={decOff ? equipment() : undefined} onChange={(v) => setDither({ ...ditherBase, ra_only: v || undefined })} />
         <Toggle id="flip_recentre" label={t('seq.insp.flip_recentre')} checked={flip.recentre !== false} disabled={off} onChange={(v) => edit((f) => { rec<NonNullable<PlanForm['flip']>>(f, 'flip').recentre = v })} />
         <div className="insp-grid">
           <Num id="flip_settle" label={t('seq.insp.flip_settle')} min={0} max={600} value={flip.settle_s ?? 10} disabled={off} onSet={(v) => edit((f) => { rec<NonNullable<PlanForm['flip']>>(f, 'flip').settle_s = v ?? 10 })} />

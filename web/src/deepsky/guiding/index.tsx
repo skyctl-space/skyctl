@@ -163,6 +163,12 @@ function GuidingBody({ c }: { c: PanelCtx }) {
   const noStar = running || calibrating ? null : [...(status.notices ?? [])].reverse().find((n) => n.key === 'notice.guide.no_star' && !n.acked)?.id ?? null
   const ra = arcsec(g?.rms_ra_px, scale)
   const dec = arcsec(g?.rms_dec_px, scale)
+  const ditherLines = (
+    <>
+      {g?.dither && g.dither.count > 0 && <p className="hint-text" data-testid="ds-guide-dither">{g.dither.settling ? t('deepsky.guiding.dither_settling', { count: g.dither.count }) : t('deepsky.guiding.dither_line', { count: g.dither.count, late: g.dither.not_settled })}</p>}
+      {g?.dither && g.dither.count > 0 && g.dither.mode && <p className="hint-text" data-testid="ds-guide-dither-pattern">{t('deepsky.guiding.dither_pattern_line', { pattern: t(`seq.pattern.${g.dither.mode}`), arcsec: g.dither.arcsec ?? '–' })}</p>}
+    </>
+  )
   const facts = (
     <>
       <Picture status={status} g={g} />
@@ -174,7 +180,7 @@ function GuidingBody({ c }: { c: PanelCtx }) {
       </dl>
       <p className="hint-text">{scale != null ? t('deepsky.guiding.line', { name: cam.name, exposure: cam.exposure_s, scale: scale.toFixed(2) }) : t('deepsky.guiding.line_no_scale', { name: cam.name, exposure: cam.exposure_s })}</p>
       {cal?.restored && <p className="hint-text">{cal.turned_over ? t('deepsky.guiding.cal_turned') : t('deepsky.guiding.cal_restored')}</p>}
-      {g?.dither && g.dither.count > 0 && <p className="hint-text" data-testid="ds-guide-dither">{g.dither.settling ? t('deepsky.guiding.dither_settling', { count: g.dither.count }) : t('deepsky.guiding.dither_line', { count: g.dither.count, late: g.dither.not_settled })}</p>}
+      {!monitor && ditherLines}
     </>
   )
   const startStop = running || calibrating
@@ -219,6 +225,7 @@ function GuidingBody({ c }: { c: PanelCtx }) {
         {why}
         {fixes}
         {running && ditherReason}
+        {ditherLines}
         <details className="mon-more" data-testid="ds-guide-more"><summary>{t('deepsky.mon.more')}</summary>
           {facts}
           {running && calibrate}

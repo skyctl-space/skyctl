@@ -863,11 +863,12 @@ async fn guide_assistant_start(State(st): State<AppState>, body: Option<Json<Gui
 }
 
 #[derive(Deserialize)]
-struct StarGuideDitherBody { arcsec: Option<f64>, seed: Option<u64>, tolerance_px: Option<f64>, settle_s: Option<f64>, timeout_s: Option<f64>, #[serde(default)] restart_walk: bool }
+struct StarGuideDitherBody { arcsec: Option<f64>, seed: Option<u64>, tolerance_px: Option<f64>, settle_s: Option<f64>, timeout_s: Option<f64>, #[serde(default)] restart_walk: bool, mode: Option<String>, #[serde(default)] ra_only: bool }
 /// One dither through the star guider (ADR 0083, G7).
 async fn star_guide_dither(s: State<AppState>, body: Option<Json<StarGuideDitherBody>>) -> Res {
-    let b = body.map(|b| b.0).unwrap_or(StarGuideDitherBody { arcsec: None, seed: None, tolerance_px: None, settle_s: None, timeout_s: None, restart_walk: false });
-    run(s, Command::StarGuideDither { arcsec: b.arcsec.unwrap_or(10.0), seed: b.seed.unwrap_or(1), tolerance_px: b.tolerance_px, settle_s: b.settle_s, timeout_s: b.timeout_s, restart_walk: b.restart_walk, pattern: Default::default() }).await
+    let b = body.map(|b| b.0).unwrap_or(StarGuideDitherBody { arcsec: None, seed: None, tolerance_px: None, settle_s: None, timeout_s: None, restart_walk: false, mode: None, ra_only: false });
+    let pattern = match b.mode.as_deref() { None => None, Some(w) => match skyctl_tracking::stardither::DitherPattern::from_word(w) { Some(p) => Some(p), None => return (StatusCode::BAD_REQUEST, Json(error_body(&crate::msg::keyed("error.guide.dither_mode", &[])))).into_response() } };
+    run(s, Command::StarGuideDither { arcsec: b.arcsec.unwrap_or(10.0), seed: b.seed.unwrap_or(1), tolerance_px: b.tolerance_px, settle_s: b.settle_s, timeout_s: b.timeout_s, restart_walk: b.restart_walk, pattern, ra_only: b.ra_only }).await
 }
 
 #[derive(Deserialize)]

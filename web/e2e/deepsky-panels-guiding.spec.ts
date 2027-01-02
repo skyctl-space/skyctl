@@ -110,6 +110,8 @@ test('calibrate, start, dither and stop through the card, with the reason where 
   await expect.poll(async () => (await status(page)).guide?.dither?.count, { timeout: 30_000 }).toBeGreaterThan(0)
   expect(body).toMatchObject({ arcsec: 5 })
   await expect(c.getByTestId('ds-guide-dither')).toContainText('Dithers: 1')
+  // the run's pattern is said under it (the walk, the default; its step is the amount typed)
+  await expect(c.getByTestId('ds-guide-dither-pattern')).toContainText('Pattern: Walk')
   // the guide log of this run is one tap away as an analysis (it used to be the raw text in a new tab: that is in the analysis' menu now)
   const link = c.getByTestId('ds-guide-log')
   await expect(link).toBeVisible({ timeout: 30_000 })
