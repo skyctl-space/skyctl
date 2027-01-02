@@ -131,16 +131,25 @@ impl Engine {
         let Some(l) = self.star_log.as_mut() else { return };
         l.in_guiding = false;
         let text = format!("{}{}", l.head, std::mem::take(&mut l.stretch));
-        self.tell_findings(&text);
+        self.tell_findings(text);
     }
 
     /// One line of the night's story for each Warn finding of the stretch that just closed (an Info finding is told nowhere but on its screen).
-    /// The analysis is pure and reads a few megabytes at most; the story's line is stamped with the time the stretch closed, and its detail says when.
-    fn tell_findings(&mut self, text: &str) {
-        for detail in finding_events(text, chrono::Utc::now().timestamp_millis()) {
-            self.event("guide_finding", detail);
-        }
+    /// The engine thread does O(1) here (it hands the text and a copy of what an event line needs to a short-lived thread): a night's log can be several
+    /// megabytes and a stretch closes at a flip, when guiding restarts at once. The line is stamped with the time the analysis finishes (a moment after the
+    /// stretch closes), and its detail says when the finding happened.
+    fn tell_findings(&mut self, text: String) {
+        spawn_findings(self.event_writer(), text, chrono::Utc::now().timestamp_millis(), finding_events);
     }
+}
+
+/// Analyses `text` on a thread of its own and writes what it finds through `writer`. `analyse` is the analysis (a parameter so a test can hold it).
+pub(super) fn spawn_findings(writer: super::events::EventWriter, text: String, now_ms: i64, analyse: impl FnOnce(&str, i64) -> Vec<serde_json::Value> + Send + 'static) -> std::thread::JoinHandle<()> {
+    std::thread::Builder::new().name("guide-findings".into()).spawn(move || {
+        for detail in analyse(&text, now_ms) {
+            writer.write("guide_finding", detail);
+        }
+    }).expect("a thread for the guide log's findings")
 }
 
 /// The details of the `guide_finding` events of a log: one for each Warn finding of a stretch that has closed. The rule, the stretch, the moment
@@ -196,5 +205,54 @@ mod finding_tests {
         assert!(finding_events(&one_way(40, false), open).is_empty());
         // a clean or short stretch says nothing
         assert!(finding_events(&one_way(5, true), now).is_empty());
+    }
+
+    /// A sync wait for a condition: the deadline only ends a hung test and is scaled by `test_slack()`.
+    fn until(what: &str, mut ok: impl FnMut() -> bool) {
+        let end = std::time::Instant::now() + std::time::Duration::from_secs_f64(10.0 * crate::engine::test_slack());
+        while !ok() {
+            assert!(std::time::Instant::now() < end, "gave up waiting for {what}");
+            std::thread::yield_now();
+        }
+    }
+
+    #[test]
+    fn the_engines_close_path_does_not_wait_for_the_analysis_and_the_finding_still_reaches_the_story() {
+        let dir = std::env::temp_dir().join(format!("skyctl-findings-{}", std::process::id()));
+        let journal = std::sync::Arc::new(crate::journal::Journal::default());
+        let writer = super::super::events::EventWriter::for_test(&dir, journal.clone());
+        // an analysis that is held until the test lets it go
+        let (release, held) = std::sync::mpsc::channel::<()>();
+        let (started_tx, started) = std::sync::mpsc::channel::<()>();
+        let text = one_way(40, true);
+        let handle = spawn_findings(writer, text, skyctl_tracking::guideanalysis::parse_utc_ms("2027-01-01 21:41:10").unwrap(), move |t, now| {
+            started_tx.send(()).unwrap();
+            held.recv().unwrap();
+            finding_events(t, now)
+        });
+        // spawning returned while the analysis has not finished (and nothing is in the journal yet): the caller does not wait for it
+        until("the analysis to start", || started.try_recv().is_ok());
+        assert!(!handle.is_finished());
+        assert_eq!(journal.head(), 0);
+        release.send(()).unwrap();
+        until("the finding in the journal", || journal.head() == 1);
+        let page = journal.since(0, 10);
+        assert_eq!(page.events[0]["event"], "guide_finding");
+        let told = crate::story::sentence("guide_finding", &page.events[0]["detail"]).expect("the story tells it");
+        assert!(told["text"].as_str().unwrap().starts_with("Dec kept pulling one way for "));
+        handle.join().unwrap();
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// The cost of the analysis on a night: 8 hours at 2 s frames (14 400 frames), a few dithers. Ignored by default (a measurement, not a check):
+    /// `cargo test --release -p skyctl-server --bin skyctl-server -- --ignored --nocapture eight_hour_log`.
+    #[test]
+    #[ignore]
+    fn an_eight_hour_log_is_analysed_in_a_time_we_can_state() {
+        let text = one_way(8 * 60, true);
+        let now = skyctl_tracking::guideanalysis::parse_utc_ms("2027-01-02 12:00:00").unwrap();
+        let t = std::time::Instant::now();
+        let n = finding_events(&text, now).len();
+        eprintln!("eight_hour_log: {} frames, {} KiB, {} finding(s), {:?}", 8 * 60 * 30, text.len() / 1024, n, t.elapsed());
     }
 }
