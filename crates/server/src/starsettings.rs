@@ -6,7 +6,7 @@
 use crate::calstore::{Context, Side};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
-use skyctl_tracking::starguide::{DecMode, GuideParams, MAX_BACKLASH_MS};
+use skyctl_tracking::starguide::{AxisAlgo, AxisParams, DecMode, GuideParams, MAX_BACKLASH_MS};
 use std::path::Path;
 
 const KEY: &str = "star_guide_settings";
@@ -14,12 +14,97 @@ const KEY: &str = "star_guide_settings";
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 pub struct PerAxis { pub ra: f64, pub dec: f64 }
 
+/// How one axis corrects (stage 2.4 of the PHD2 parity plan): PHD2's algorithm names, by their words in the API.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Algo {
+    #[serde(rename = "hysteresis")]
+    Hysteresis,
+    /// Dec only, as in PHD2.
+    #[serde(rename = "resist_switch")]
+    ResistSwitch,
+    #[serde(rename = "low_pass")]
+    LowPass,
+    #[serde(rename = "low_pass_2")]
+    LowPass2,
+    #[serde(rename = "z_filter")]
+    ZFilter,
+}
+
+/// PHD2's defaults of the parameters (`guide_algorithm_*.cpp`): what an absent value means.
+pub const DEFAULT_HYSTERESIS: f64 = 0.1;
+pub const DEFAULT_AGGRESSION_HYSTERESIS: f64 = 0.7;
+pub const DEFAULT_AGGRESSION_RESIST: f64 = 1.0;
+pub const DEFAULT_SLOPE_WEIGHT: f64 = 5.0;
+pub const DEFAULT_AGGRESSIVENESS: f64 = 80.0;
+pub const DEFAULT_EXP_FACTOR: f64 = 2.0;
+/// The safety layer's per-frame outlier guard (decision D2 of the plan: 10 px).
+pub const DEFAULT_MAX_MOVE_PX: f64 = 10.0;
+/// PHD2's default longest pulse, and its range.
+pub const DEFAULT_MAX_PULSE_MS: f64 = 2500.0;
+pub const PULSE_RANGE_MS: (f64, f64) = (50.0, 8000.0);
+
+/// One axis: the algorithm and, for the values the person chose, their parameters. An absent value follows PHD2's default, so a future
+/// change of a default reaches it.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
-pub struct Advanced { pub ra_hysteresis: f64, pub dec_resist_switch: bool, pub max_move_px: f64 }
+pub struct AxisChoice {
+    pub algorithm: Algo,
+    /// Hysteresis: the share of the last correction kept in the next, 0 to 0.99 (PHD2: 10 %).
+    pub hysteresis: Option<f64>,
+    /// Hysteresis: 0 to 2 (70 %); Resist Switch: 0.01 to 1 (100 %). PHD2 keeps one per algorithm; here a value out of the range of a newly chosen algorithm is dropped.
+    pub aggression: Option<f64>,
+    /// Low-pass: the weight of the slope, 0 to 20 (5).
+    pub slope_weight: Option<f64>,
+    /// Low-pass 2: a percentage, 0 to 100 (80).
+    pub aggressiveness: Option<f64>,
+    /// ZFilter: 1 to 20 (2).
+    pub exp_factor: Option<f64>,
+    /// Resist Switch: switch at once on a large deflection (on).
+    pub fast_switch: Option<bool>,
+}
+
+impl AxisChoice {
+    fn new(algorithm: Algo) -> AxisChoice { AxisChoice { algorithm, hysteresis: None, aggression: None, slope_weight: None, aggressiveness: None, exp_factor: None, fast_switch: None } }
+    /// PHD2's default for RA.
+    pub fn ra() -> AxisChoice { AxisChoice::new(Algo::Hysteresis) }
+    /// PHD2's default for Dec.
+    pub fn dec() -> AxisChoice { AxisChoice::new(Algo::ResistSwitch) }
+    /// The aggression in use.
+    pub fn aggression_now(&self) -> f64 { self.aggression.unwrap_or(if self.algorithm == Algo::ResistSwitch { DEFAULT_AGGRESSION_RESIST } else { DEFAULT_AGGRESSION_HYSTERESIS }) }
+    fn hysteresis_now(&self) -> f64 { self.hysteresis.unwrap_or(DEFAULT_HYSTERESIS) }
+    fn slope_weight_now(&self) -> f64 { self.slope_weight.unwrap_or(DEFAULT_SLOPE_WEIGHT) }
+    fn aggressiveness_now(&self) -> f64 { self.aggressiveness.unwrap_or(DEFAULT_AGGRESSIVENESS) }
+    fn exp_factor_now(&self) -> f64 { self.exp_factor.unwrap_or(DEFAULT_EXP_FACTOR) }
+    fn fast_switch_now(&self) -> bool { self.fast_switch.unwrap_or(true) }
+
+    /// Every value in use (the chosen ones and the defaults), for the answer.
+    pub fn effective(&self) -> Value {
+        serde_json::json!({
+            "algorithm": self.algorithm, "hysteresis": self.hysteresis_now(), "aggression": self.aggression_now(), "slope_weight": self.slope_weight_now(),
+            "aggressiveness": self.aggressiveness_now(), "exp_factor": self.exp_factor_now(), "fast_switch": self.fast_switch_now(),
+        })
+    }
+
+    fn apply(&self, min_move_px: f64, max_move_px: f64) -> AxisParams {
+        let mut a = if self.algorithm == Algo::ResistSwitch { AxisParams::dec() } else { AxisParams::ra() };
+        a.min_move_px = min_move_px;
+        a.max_move_px = max_move_px;
+        a.resist_switch = self.algorithm == Algo::ResistSwitch;
+        a.algorithm = match self.algorithm { Algo::LowPass => AxisAlgo::LowPass, Algo::LowPass2 => AxisAlgo::LowPass2, Algo::ZFilter => AxisAlgo::ZFilter, _ => AxisAlgo::Standard };
+        a.aggression = self.aggression_now();
+        a.hysteresis = if self.algorithm == Algo::Hysteresis { self.hysteresis_now() } else { 0.0 };
+        a.fast_switch = self.fast_switch_now();
+        a.slope_weight = self.slope_weight_now();
+        a.aggressiveness = self.aggressiveness_now();
+        a.exp_factor = self.exp_factor_now();
+        a
+    }
+}
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Settings {
+    /// The version of the saved shape: 2 is this one (1, a single aggressiveness and `advanced`, is read and migrated).
+    pub v: u32,
     /// `both`, `north_only`, `south_only` or `off`.
     pub dec_mode: String,
     /// Added to the first Dec pulse after a reversal (milliseconds; 0 is off).
@@ -27,25 +112,85 @@ pub struct Settings {
     /// The amount follows what the star does after it (less on an overshoot, more when nothing moved).
     pub backlash_adjust: bool,
     pub min_move_px: PerAxis,
-    pub aggression: f64,
-    pub advanced: Advanced,
+    pub ra: AxisChoice,
+    pub dec: AxisChoice,
+    /// PHD2's Max RA and Max Dec Duration (milliseconds, 50 to 8000; absent is 2500). Over Bluetooth the computer cuts a pulse shorter (decision D4).
+    pub max_ra_ms: Option<f64>,
+    pub max_dec_ms: Option<f64>,
+    /// The safety layer's outlier guard, not PHD2's: a frame that says the star jumped further is not acted on (absent is 10 px).
+    pub max_move_px: Option<f64>,
     /// The side of the pier the telescope was on when the mode was chosen.
     pub dec_side: Option<Side>,
 }
 
 impl Default for Settings {
     fn default() -> Self {
-        let p = GuideParams::default();
         Settings {
-            dec_mode: "both".into(), backlash_ms: 0.0, backlash_adjust: true,
-            min_move_px: PerAxis { ra: p.ra.min_move_px, dec: p.dec.min_move_px }, aggression: p.ra.aggression,
-            advanced: Advanced { ra_hysteresis: p.ra.hysteresis, dec_resist_switch: p.dec.resist_switch, max_move_px: p.ra.max_move_px },
-            dec_side: None,
+            v: 2, dec_mode: "both".into(), backlash_ms: 0.0, backlash_adjust: true,
+            min_move_px: PerAxis { ra: GuideParams::default().ra.min_move_px, dec: GuideParams::default().dec.min_move_px },
+            ra: AxisChoice::ra(), dec: AxisChoice::dec(), max_ra_ms: None, max_dec_ms: None, max_move_px: None, dec_side: None,
         }
     }
 }
 
-/// A change: any subset of the settings.
+/// The settings saved before version 2 (one aggressiveness, `advanced`). Only read, to be migrated.
+#[derive(Clone, Debug, Deserialize)]
+#[serde(default)]
+struct V1 {
+    dec_mode: String,
+    backlash_ms: f64,
+    backlash_adjust: bool,
+    min_move_px: PerAxis,
+    aggression: f64,
+    advanced: V1Advanced,
+    dec_side: Option<Side>,
+}
+
+#[derive(Clone, Copy, Debug, Deserialize)]
+#[serde(default)]
+struct V1Advanced { ra_hysteresis: f64, dec_resist_switch: bool, max_move_px: f64 }
+
+impl Default for V1Advanced {
+    fn default() -> Self { V1Advanced { ra_hysteresis: 0.1, dec_resist_switch: true, max_move_px: 5.0 } }
+}
+
+impl Default for V1 {
+    fn default() -> Self {
+        let d = Settings::default();
+        V1 { dec_mode: d.dec_mode, backlash_ms: 0.0, backlash_adjust: true, min_move_px: d.min_move_px, aggression: 0.7, advanced: V1Advanced { ra_hysteresis: 0.1, dec_resist_switch: true, max_move_px: 5.0 }, dec_side: None }
+    }
+}
+
+fn is(v: f64, old_default: f64) -> bool { (v - old_default).abs() < 1e-9 }
+
+impl Settings {
+    /// What was saved, in the shape of version 2: a version 1 entry is migrated here in memory (the file is rewritten when the person next saves, so an older
+    /// version can still read it). A value equal to the old default was a starting value nobody chose: it follows PHD2's default now (plan, section 9).
+    pub fn from_stored(v: &Value) -> Option<Settings> {
+        if v.get("v").and_then(Value::as_u64) == Some(2) { return serde_json::from_value(v.clone()).ok(); }
+        let o: V1 = serde_json::from_value(v.clone()).ok()?;
+        let mut s = Settings { dec_mode: o.dec_mode, backlash_ms: o.backlash_ms, backlash_adjust: o.backlash_adjust, min_move_px: o.min_move_px, dec_side: o.dec_side, ..Settings::default() };
+        let chosen = (!is(o.aggression, 0.7)).then_some(o.aggression);
+        s.ra.aggression = chosen;
+        s.dec.aggression = chosen;
+        s.ra.hysteresis = (!is(o.advanced.ra_hysteresis, 0.1)).then_some(o.advanced.ra_hysteresis);
+        if o.advanced.dec_resist_switch { s.dec.algorithm = Algo::ResistSwitch } else { s.dec.algorithm = Algo::Hysteresis; s.dec.hysteresis = Some(0.0) }
+        s.max_move_px = (!is(o.advanced.max_move_px, 5.0)).then_some(o.advanced.max_move_px);
+        Some(s)
+    }
+
+    /// The answer of `GET /api/guide/settings`: every value in use.
+    pub fn document(&self) -> Value {
+        serde_json::json!({
+            "v": 2, "dec_mode": self.dec_mode, "backlash_ms": self.backlash_ms, "backlash_adjust": self.backlash_adjust, "min_move_px": self.min_move_px,
+            "ra": self.ra.effective(), "dec": self.dec.effective(),
+            "max_ra_ms": self.max_ra_ms.unwrap_or(DEFAULT_MAX_PULSE_MS), "max_dec_ms": self.max_dec_ms.unwrap_or(DEFAULT_MAX_PULSE_MS),
+            "max_move_px": self.max_move_px.unwrap_or(DEFAULT_MAX_MOVE_PX),
+        })
+    }
+}
+
+/// A change: any subset of the settings. `aggression` and `advanced` are the version 1 shape, still read for one release (`deprecated`).
 #[derive(Clone, Debug, Default, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct Patch {
@@ -53,6 +198,11 @@ pub struct Patch {
     pub backlash_ms: Option<f64>,
     pub backlash_adjust: Option<bool>,
     pub min_move_px: Option<PatchAxes>,
+    pub ra: Option<PatchAxis>,
+    pub dec: Option<PatchAxis>,
+    pub max_ra_ms: Option<f64>,
+    pub max_dec_ms: Option<f64>,
+    pub max_move_px: Option<f64>,
     pub aggression: Option<f64>,
     pub advanced: Option<PatchAdvanced>,
 }
@@ -60,6 +210,18 @@ pub struct Patch {
 #[derive(Clone, Copy, Debug, Default, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct PatchAxes { pub ra: Option<f64>, pub dec: Option<f64> }
+
+#[derive(Clone, Copy, Debug, Default, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct PatchAxis {
+    pub algorithm: Option<Algo>,
+    pub hysteresis: Option<f64>,
+    pub aggression: Option<f64>,
+    pub slope_weight: Option<f64>,
+    pub aggressiveness: Option<f64>,
+    pub exp_factor: Option<f64>,
+    pub fast_switch: Option<bool>,
+}
 
 #[derive(Clone, Copy, Debug, Default, Deserialize)]
 #[serde(default, deny_unknown_fields)]
@@ -86,15 +248,48 @@ pub fn word(mode: DecMode) -> &'static str {
 
 impl Patch {
     pub fn is_empty(&self) -> bool {
-        self.dec_mode.is_none() && self.backlash_ms.is_none() && self.backlash_adjust.is_none() && self.min_move_px.is_none() && self.aggression.is_none() && self.advanced.is_none()
+        self.dec_mode.is_none() && self.backlash_ms.is_none() && self.backlash_adjust.is_none() && self.min_move_px.is_none() && self.ra.is_none() && self.dec.is_none()
+            && self.max_ra_ms.is_none() && self.max_dec_ms.is_none() && self.max_move_px.is_none() && self.aggression.is_none() && self.advanced.is_none()
+    }
+
+    /// The change uses the version 1 names (`aggression`, `advanced`); they are read for one release.
+    pub fn deprecated(&self) -> bool { self.aggression.is_some() || self.advanced.is_some() }
+}
+
+fn within(v: f64, lo: f64, hi: f64, key: &'static str) -> Result<f64, &'static str> { if (lo..=hi).contains(&v) { Ok(v) } else { Err(key) } }
+
+/// The range of the aggression of an algorithm (PHD2's: Hysteresis 0 to 2, Resist Switch 0.01 to 1 as its dialog has it).
+fn aggression_range(a: Algo) -> (f64, f64, &'static str) {
+    if a == Algo::ResistSwitch { (0.01, 1.0, "error.guide.aggression_resist_range") } else { (0.0, 2.0, "error.guide.aggression_range") }
+}
+
+impl AxisChoice {
+    /// The axis with the change made. A value of another algorithm is kept (PHD2 keeps them too) except an aggression the new algorithm cannot take.
+    fn patched(&self, p: &PatchAxis, is_dec: bool) -> Result<AxisChoice, &'static str> {
+        let mut c = *self;
+        if let Some(a) = p.algorithm {
+            if a == Algo::ResistSwitch && !is_dec { return Err("error.guide.algorithm_ra"); }
+            c.algorithm = a;
+        }
+        if let Some(v) = p.hysteresis { c.hysteresis = Some(within(v, 0.0, 0.99, "error.guide.hysteresis_range")?); }
+        if let Some(v) = p.slope_weight { c.slope_weight = Some(within(v, 0.0, 20.0, "error.guide.slope_range")?); }
+        if let Some(v) = p.aggressiveness { c.aggressiveness = Some(within(v, 0.0, 100.0, "error.guide.aggressiveness_range")?); }
+        if let Some(v) = p.exp_factor { c.exp_factor = Some(within(v, 1.0, 20.0, "error.guide.exp_factor_range")?); }
+        if let Some(v) = p.fast_switch { c.fast_switch = Some(v); }
+        let (lo, hi, key) = aggression_range(c.algorithm);
+        match p.aggression {
+            Some(v) => c.aggression = Some(within(v, lo, hi, key)?),
+            None => if c.aggression.is_some_and(|v| !(lo..=hi).contains(&v)) { c.aggression = None },
+        }
+        Ok(c)
     }
 }
 
 impl Settings {
     /// The settings with the change made, or the message key of what is wrong with it. `side_now` is recorded when the Dec mode is chosen.
     pub fn patched(&self, p: &Patch, side_now: Option<Side>) -> Result<Settings, &'static str> {
-        let within = |v: f64, lo: f64, hi: f64, key: &'static str| if (lo..=hi).contains(&v) { Ok(v) } else { Err(key) };
         let mut s = self.clone();
+        s.v = 2;
         if let Some(m) = &p.dec_mode {
             parse(m).ok_or("error.guide.dec_mode")?;
             s.dec_mode = m.clone();
@@ -103,15 +298,30 @@ impl Settings {
         if let Some(v) = p.backlash_ms { s.backlash_ms = within(v, 0.0, MAX_BACKLASH_MS, "error.guide.backlash_range")?; }
         if let Some(v) = p.backlash_adjust { s.backlash_adjust = v; }
         if let Some(a) = p.min_move_px {
-            if let Some(v) = a.ra { s.min_move_px.ra = within(v, 0.0, 5.0, "error.guide.min_move_range")?; }
-            if let Some(v) = a.dec { s.min_move_px.dec = within(v, 0.0, 5.0, "error.guide.min_move_range")?; }
+            if let Some(v) = a.ra { s.min_move_px.ra = within(v, 0.0, 20.0, "error.guide.min_move_range")?; }
+            if let Some(v) = a.dec { s.min_move_px.dec = within(v, 0.0, 20.0, "error.guide.min_move_range")?; }
         }
-        if let Some(v) = p.aggression { s.aggression = within(v, 0.1, 1.0, "error.guide.aggression_range")?; }
+        // the version 1 names first, so the version 2 ones of the same request win
+        if let Some(v) = p.aggression {
+            let v = within(v, 0.01, 1.0, "error.guide.aggression_resist_range")?;
+            s.ra.aggression = Some(v);
+            s.dec.aggression = Some(v);
+        }
         if let Some(a) = p.advanced {
-            if let Some(v) = a.ra_hysteresis { s.advanced.ra_hysteresis = within(v, 0.0, 0.9, "error.guide.hysteresis_range")?; }
-            if let Some(v) = a.dec_resist_switch { s.advanced.dec_resist_switch = v; }
-            if let Some(v) = a.max_move_px { s.advanced.max_move_px = within(v, 0.5, 20.0, "error.guide.max_move_range")?; }
+            if let Some(v) = a.ra_hysteresis { s.ra.hysteresis = Some(within(v, 0.0, 0.99, "error.guide.hysteresis_range")?); }
+            if let Some(on) = a.dec_resist_switch {
+                s.dec.algorithm = if on { Algo::ResistSwitch } else { Algo::Hysteresis };
+                if !on { s.dec.hysteresis = Some(0.0); }
+            }
+            if let Some(v) = a.max_move_px { s.max_move_px = Some(within(v, 0.5, 20.0, "error.guide.max_move_range")?); }
         }
+        if let Some(a) = &p.ra { s.ra = s.ra.patched(a, false)?; }
+        if let Some(a) = &p.dec { s.dec = s.dec.patched(a, true)?; }
+        if let Some(v) = p.max_ra_ms { s.max_ra_ms = Some(within(v, PULSE_RANGE_MS.0, PULSE_RANGE_MS.1, "error.guide.pulse_range")?); }
+        if let Some(v) = p.max_dec_ms { s.max_dec_ms = Some(within(v, PULSE_RANGE_MS.0, PULSE_RANGE_MS.1, "error.guide.pulse_range")?); }
+        if let Some(v) = p.max_move_px { s.max_move_px = Some(within(v, 0.5, 20.0, "error.guide.max_move_range")?); }
+        // PHD2's Resist Switch refuses a minimum move of 0 (and would silently use its default of 0.2)
+        if s.dec.algorithm == Algo::ResistSwitch && s.min_move_px.dec <= 0.0 { return Err("error.guide.min_move_resist"); }
         Ok(s)
     }
 
@@ -127,17 +337,14 @@ impl Settings {
         }
     }
 
-    /// The guider's parameters with these settings.
+    /// The guider's parameters with these settings (the longest pulses are the person's; the engine lowers them for the link).
     pub fn params(&self, side_now: Option<Side>, follows_pier: bool) -> GuideParams {
         let mut p = GuideParams::default();
-        p.ra.aggression = self.aggression;
-        p.dec.aggression = self.aggression;
-        p.ra.min_move_px = self.min_move_px.ra;
-        p.dec.min_move_px = self.min_move_px.dec;
-        p.ra.hysteresis = self.advanced.ra_hysteresis;
-        p.dec.resist_switch = self.advanced.dec_resist_switch;
-        p.ra.max_move_px = self.advanced.max_move_px;
-        p.dec.max_move_px = self.advanced.max_move_px;
+        let cap = self.max_move_px.unwrap_or(DEFAULT_MAX_MOVE_PX);
+        p.ra = self.ra.apply(self.min_move_px.ra, cap);
+        p.dec = self.dec.apply(self.min_move_px.dec, cap);
+        p.max_ra_ms = self.max_ra_ms.unwrap_or(DEFAULT_MAX_PULSE_MS);
+        p.max_dec_ms = self.max_dec_ms.unwrap_or(DEFAULT_MAX_PULSE_MS);
         p.dec_mode = self.effective_mode(side_now, follows_pier);
         p.dec_backlash_ms = self.backlash_ms.clamp(0.0, MAX_BACKLASH_MS);
         p.dec_backlash_adjust = self.backlash_adjust;
@@ -151,7 +358,7 @@ fn of(e: &Value) -> Option<Context> { e.get("context").and_then(|c| serde_json::
 
 /// The settings of this camera on this mount; the defaults when none were saved.
 pub fn load(file: &Path, ctx: &Context) -> Settings {
-    entries(file).iter().find(|e| of(e).as_ref() == Some(ctx)).and_then(|e| serde_json::from_value(e.get("settings")?.clone()).ok()).unwrap_or_default()
+    entries(file).iter().find(|e| of(e).as_ref() == Some(ctx)).and_then(|e| Settings::from_stored(e.get("settings")?)).unwrap_or_default()
 }
 
 pub fn save(file: &Path, ctx: &Context, s: &Settings) -> Result<(), String> {
@@ -168,18 +375,66 @@ pub fn save(file: &Path, ctx: &Context, s: &Settings) -> Result<(), String> {
 mod tests {
     use super::*;
 
+    fn patch(j: &str) -> Patch { serde_json::from_str::<Patch>(j).unwrap() }
+
     #[test]
-    fn the_defaults_are_the_guider_as_it_was_and_a_change_is_checked() {
+    fn the_defaults_are_phd2s_and_a_change_is_checked() {
         let d = Settings::default();
         let (p, was) = (d.params(None, true), GuideParams::default());
-        assert_eq!((p.dec_mode, p.dec_backlash_ms, p.ra.min_move_px, p.dec.min_move_px, p.ra.aggression, p.ra.hysteresis), (was.dec_mode, 0.0, was.ra.min_move_px, was.dec.min_move_px, was.ra.aggression, was.ra.hysteresis));
-        let patch = |j: &str| serde_json::from_str::<Patch>(j).unwrap();
-        let s = d.patched(&patch(r#"{"dec_mode":"south_only","backlash_ms":3000,"min_move_px":{"dec":0.3},"advanced":{"max_move_px":4}}"#), None).unwrap();
-        assert_eq!((s.dec_mode.as_str(), s.backlash_ms, s.min_move_px.ra, s.min_move_px.dec, s.advanced.max_move_px), ("south_only", 3000.0, d.min_move_px.ra, 0.3, 4.0));
-        for (j, key) in [(r#"{"dec_mode":"north"}"#, "error.guide.dec_mode"), (r#"{"backlash_ms":3001}"#, "error.guide.backlash_range"), (r#"{"aggression":0}"#, "error.guide.aggression_range"), (r#"{"min_move_px":{"ra":9}}"#, "error.guide.min_move_range")] {
+        assert_eq!((p.dec_mode, p.dec_backlash_ms, p.ra.min_move_px, p.dec.min_move_px), (was.dec_mode, 0.0, was.ra.min_move_px, was.dec.min_move_px));
+        // PHD2's defaults: RA Hysteresis 70 % and 10 %, Dec Resist Switch 100 % with fast switch, 2500 ms, and our guard of 10 px (decision D2)
+        assert_eq!((p.ra.resist_switch, p.ra.aggression, p.ra.hysteresis), (false, 0.7, 0.1));
+        assert_eq!((p.dec.resist_switch, p.dec.aggression, p.dec.fast_switch, p.max_ra_ms, p.max_dec_ms, p.ra.max_move_px), (true, 1.0, true, 2500.0, 2500.0, 10.0));
+        let s = d.patched(&patch(r#"{"dec_mode":"south_only","backlash_ms":3000,"min_move_px":{"dec":0.3},"max_move_px":4}"#), None).unwrap();
+        assert_eq!((s.dec_mode.as_str(), s.backlash_ms, s.min_move_px.ra, s.min_move_px.dec, s.max_move_px), ("south_only", 3000.0, d.min_move_px.ra, 0.3, Some(4.0)));
+        for (j, key) in [
+            (r#"{"dec_mode":"north"}"#, "error.guide.dec_mode"), (r#"{"backlash_ms":3001}"#, "error.guide.backlash_range"), (r#"{"aggression":0}"#, "error.guide.aggression_resist_range"),
+            (r#"{"min_move_px":{"ra":21}}"#, "error.guide.min_move_range"), (r#"{"min_move_px":{"dec":0}}"#, "error.guide.min_move_resist"),
+            (r#"{"ra":{"algorithm":"resist_switch"}}"#, "error.guide.algorithm_ra"),
+            (r#"{"ra":{"hysteresis":1}}"#, "error.guide.hysteresis_range"), (r#"{"ra":{"aggression":2.1}}"#, "error.guide.aggression_range"), (r#"{"dec":{"aggression":1.5}}"#, "error.guide.aggression_resist_range"),
+            (r#"{"ra":{"slope_weight":20.5}}"#, "error.guide.slope_range"), (r#"{"ra":{"aggressiveness":100.5}}"#, "error.guide.aggressiveness_range"), (r#"{"ra":{"exp_factor":0.9}}"#, "error.guide.exp_factor_range"),
+            (r#"{"max_ra_ms":49}"#, "error.guide.pulse_range"), (r#"{"max_dec_ms":8001}"#, "error.guide.pulse_range"),
+        ] {
             assert_eq!(d.patched(&patch(j), None), Err(key), "{j}");
         }
         assert!(serde_json::from_str::<Patch>(r#"{"backlash":1}"#).is_err(), "a misspelt name is not silently ignored");
+        assert!(serde_json::from_str::<Patch>(r#"{"ra":{"algorithm":"median"}}"#).is_err());
+    }
+
+    #[test]
+    fn each_axis_chooses_its_algorithm_and_only_that_ones_values_reach_the_guider() {
+        let s = Settings::default().patched(&patch(r#"{"ra":{"algorithm":"low_pass_2","aggressiveness":60},"dec":{"algorithm":"z_filter","exp_factor":3.5},"max_dec_ms":1200}"#), None).unwrap();
+        let p = s.params(None, true);
+        assert_eq!((p.ra.algorithm, p.ra.aggressiveness, p.dec.algorithm, p.dec.exp_factor, p.dec.resist_switch, p.max_dec_ms), (AxisAlgo::LowPass2, 60.0, AxisAlgo::ZFilter, 3.5, false, 1200.0));
+        // a value of another algorithm is kept for when it is chosen again; an aggression its range refuses is not
+        let s = s.patched(&patch(r#"{"ra":{"algorithm":"hysteresis","aggression":1.6}}"#), None).unwrap();
+        assert_eq!((s.ra.algorithm, s.ra.aggressiveness, s.ra.aggression), (Algo::Hysteresis, Some(60.0), Some(1.6)));
+        let d = s.patched(&patch(r#"{"dec":{"algorithm":"hysteresis","aggression":1.6}}"#), None).unwrap().patched(&patch(r#"{"dec":{"algorithm":"resist_switch"}}"#), None).unwrap();
+        assert_eq!((d.dec.algorithm, d.dec.aggression, d.dec.aggression_now()), (Algo::ResistSwitch, None, 1.0));
+        let doc = s.document();
+        assert_eq!((doc["ra"]["algorithm"].as_str(), doc["dec"]["algorithm"].as_str(), doc["ra"]["aggression"].as_f64(), doc["max_ra_ms"].as_f64()), (Some("hysteresis"), Some("z_filter"), Some(1.6), Some(2500.0)));
+    }
+
+    /// Plan section 9: the six version 1 entries and what they become.
+    #[test]
+    fn a_version_1_entry_is_migrated_and_a_starting_value_follows_the_new_default() {
+        let m = |j: &str| Settings::from_stored(&serde_json::from_str(j).unwrap()).unwrap();
+        let all_default = m(r#"{"dec_mode":"both","backlash_ms":0,"backlash_adjust":true,"min_move_px":{"ra":0.15,"dec":0.15},"aggression":0.7,"advanced":{"ra_hysteresis":0.1,"dec_resist_switch":true,"max_move_px":5},"dec_side":null}"#);
+        assert_eq!(all_default, Settings::default());
+        assert_eq!(all_default.params(None, true).dec.aggression, 1.0);
+        let custom = m(r#"{"aggression":0.4,"advanced":{"ra_hysteresis":0.3,"dec_resist_switch":true,"max_move_px":5}}"#);
+        assert_eq!((custom.ra.aggression, custom.dec.aggression, custom.ra.hysteresis, custom.dec.algorithm), (Some(0.4), Some(0.4), Some(0.3), Algo::ResistSwitch));
+        let no_resist = m(r#"{"advanced":{"ra_hysteresis":0.1,"dec_resist_switch":false,"max_move_px":5}}"#);
+        let p = no_resist.params(None, true);
+        assert_eq!((no_resist.dec.algorithm, p.dec.resist_switch, p.dec.hysteresis, p.dec.aggression), (Algo::Hysteresis, false, 0.0, 0.7));
+        assert_eq!(m(r#"{"min_move_px":{"ra":0.4,"dec":0.25}}"#).min_move_px, PerAxis { ra: 0.4, dec: 0.25 });
+        assert_eq!(m(r#"{"advanced":{"ra_hysteresis":0.1,"dec_resist_switch":true,"max_move_px":8}}"#).max_move_px, Some(8.0));
+        let unknown = m(r#"{"dec_mode":"north_only","something_new":1}"#);
+        assert_eq!((unknown.dec_mode.as_str(), unknown.v), ("north_only", 2));
+        // a version 2 entry is read as it is, and it is what is written back
+        let again = Settings::from_stored(&serde_json::to_value(&custom).unwrap()).unwrap();
+        assert_eq!(again, custom);
+        assert_eq!(serde_json::to_value(&custom).unwrap()["v"], 2);
     }
 
     #[test]

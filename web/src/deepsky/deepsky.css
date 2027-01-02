@@ -352,3 +352,18 @@
 .eq-corr-label { display: block; font-size: var(--font-small); color: var(--faint); margin-bottom: 2px; }
 .eq-corr-lash { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--gap); align-items: end; }
 .eq-corr-three { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--gap); align-items: end; }
+.eq-corr-two { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--gap); align-items: end; }
+/* One box per axis in Advanced (phd2-parity mockup 01-corrections): our name first, PHD2's small beside it. */
+.eq-axis { display: flex; flex-direction: column; gap: var(--gap); min-width: 0; padding: var(--gap); border: 1px solid var(--line-soft); border-radius: var(--radius); }
+.eq-axis h5 { margin: 0; font-size: var(--font); }
+.eq-axis h5 span { font-weight: 400; }
+.eq-axis[data-off] { opacity: 0.7; }
+.eq-phd2 { font-size: var(--font-small); color: var(--faint); font-weight: 400; }
+.eq-method { position: relative; min-width: 0; }
+.eq-method-pick { display: flex; align-items: center; justify-content: space-between; gap: var(--gap); width: 100%; min-height: var(--field); text-align: left; }
+.eq-method-pick b { flex: 1; min-width: 0; }
+.eq-method-list { list-style: none; margin: 4px 0 0; padding: 4px; display: flex; flex-direction: column; gap: 4px; background: var(--surface); border: 1.5px solid var(--control-line); border-radius: var(--radius); }
+.eq-method-list li { margin: 0; }
+.eq-method-list button { display: flex; flex-direction: column; align-items: stretch; gap: 2px; width: 100%; text-align: left; height: auto; padding: 6px 8px; }
+.eq-method-list button.on { border-color: var(--accent); }
+.eq-method-head { display: flex; justify-content: space-between; gap: var(--gap); align-items: baseline; }
