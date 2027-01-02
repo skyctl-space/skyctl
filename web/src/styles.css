@@ -1113,7 +1113,7 @@ progress.buf { height: .5rem; }
 @media (max-width: 699px) and (orientation: portrait) {
   .live-tools { left: auto; right: .4rem; align-items: flex-end; }
   /* the vitals strip (ADR 0078) is the last row of the picture's slot, right above this strip: the chips sit above it, never over its cells (ADR 0022) */
-  .chips-wrap { max-width: calc(100% - var(--rail-w) - 8.5rem); bottom: calc(100% + var(--row) + 1px + .4rem); }
+  .chips-wrap { max-width: calc(100% - var(--rail-w) - 8.5rem); bottom: calc(100% + var(--row) + 1px + 2rem); } /* 2rem: the picture's size caption (bottom left, .3rem + its line) stays clear of the chips */
   /* the Tools button holds the bottom right corner here: the picture size moves to the top left, where nothing sits */
   .hud[data-testid='size-label'] { right: auto; left: .4rem; bottom: auto; top: .3rem; }
 }

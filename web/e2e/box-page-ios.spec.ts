@@ -36,6 +36,13 @@ test.describe('phone portrait', () => {
     const c = (await chip.boundingBox())!
     const v = (await page.locator('.vitals').boundingBox())!
     expect(c.y + c.height).toBeLessThanOrEqual(v.y + 0.5)
+    // nor the picture's size caption ("1280×960", bottom left)
+    const cap = page.getByTestId('size-label')
+    if (await cap.isVisible()) {
+      const k = (await cap.boundingBox())!
+      const apart = c.y + c.height <= k.y + 0.5 || k.y + k.height <= c.y + 0.5 || c.x + c.width <= k.x || k.x + k.width <= c.x
+      expect(apart, 'the chip covers the size caption').toBe(true)
+    }
     // and the chip is on the picture, not somewhere else
     const pic = (await page.locator('.live-row').first().boundingBox())!
     expect(c.y).toBeGreaterThanOrEqual(pic.y)
