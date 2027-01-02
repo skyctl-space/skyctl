@@ -554,7 +554,7 @@ impl Engine {
             Command::GuideAssistantStart { seconds, backlash } => self.cmd_guide_assistant_start(seconds, backlash),
             Command::GuideAssistantStop => self.cmd_guide_assistant_stop(),
             Command::GuideAssistant => self.cmd_guide_assistant(),
-            Command::StarGuideDither { arcsec, seed, tolerance_px, settle_s, timeout_s, restart_walk } => self.cmd_star_guide_dither(arcsec, seed, tolerance_px, settle_s, timeout_s, restart_walk),
+            Command::StarGuideDither { arcsec, seed, tolerance_px, settle_s, timeout_s, restart_walk, pattern } => self.cmd_star_guide_dither(arcsec, seed, tolerance_px, settle_s, timeout_s, restart_walk, pattern),
             #[cfg(test)]
             Command::TestStarCalibration(c) => self.cmd_test_star_calibration(c),
             #[cfg(test)]

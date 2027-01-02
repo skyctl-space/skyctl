@@ -31,6 +31,9 @@ mod legacy_axis;
 /// The output-stage vectors through the ported output stage.
 #[path = "phd2/output_replay.rs"]
 mod output_replay;
+/// The spiral dither and the lock reflections (stage 6.1).
+#[path = "phd2/dither_replay.rs"]
+mod dither_replay;
 
 // ---------------------------------------------------------------------------------------------------------------------------
 // the files
@@ -1306,4 +1309,24 @@ fn the_ported_high_pass_filter_reproduces_its_vectors() {
     }
     assert_eq!((rows, sigmas), (1500, 5));
     assert!(bad.is_empty(), "{}", bad.join("\n"));
+}
+
+/// Stage 6.1: PHD2's spiral dither, its first 200 steps with RA only and with both axes, bit for bit.
+#[test]
+fn the_ported_spiral_reproduces_the_first_200_steps_bit_for_bit() {
+    for (file, ra_only) in [("spiral-both.csv", false), ("spiral-ra-only.csv", true)] {
+        let text = read(&golden_dir().join("misc").join(file));
+        assert_eq!(text.lines().filter(|l| !l.starts_with('#')).count(), 200);
+        let bad = dither_replay::check_spiral(&text, ra_only);
+        assert!(bad.is_empty(), "{file}: {}", bad.join("\n"));
+    }
+}
+
+/// Stage 6.1: which of the four reflections the lock takes, on 200 x 20 moves near the edges and corners of five frame sizes.
+#[test]
+fn the_ported_lock_reflections_choose_as_phd2_does_on_every_edge_vector() {
+    let outputs = output_files();
+    assert_eq!(outputs.keys().filter(|k| k.starts_with("output-lockreflect-")).count(), 200);
+    let bad = dither_replay::check_lock_vectors(&outputs);
+    assert!(bad.is_empty(), "{} differ:\n{}", bad.len(), bad.iter().take(20).cloned().collect::<Vec<_>>().join("\n"));
 }
