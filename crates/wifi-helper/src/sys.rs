@@ -137,6 +137,10 @@ impl Paths {
     pub fn device_tree_model(&self) -> PathBuf {
         self.p("proc/device-tree/model")
     }
+    /// The layer contract's hotspot switch (Nightbase, `docs/layer-contract.md`): `false` means the base hotspot is handed to the layer above.
+    pub fn nightbase_hotspot_switch(&self) -> PathBuf {
+        self.p("etc/nightbase/network.d/hotspot.enabled")
+    }
     pub fn crda_default(&self) -> PathBuf {
         self.p("etc/default/crda")
     }
