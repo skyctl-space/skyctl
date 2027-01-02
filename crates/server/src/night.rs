@@ -1128,7 +1128,7 @@ async fn night_flip(cx: &Ctx<'_>) -> Result<bool, Say> {
 async fn dither_through_guider(cx: &Ctx<'_>, skipped_total: &mut u32, count: &mut u32) {
     let req = cx.req.dither.as_ref();
     let (arcsec, seed, settle_s) = (req.and_then(|r| r.arcsec).unwrap_or(10.0), req.and_then(|r| r.seed).unwrap_or(1), req.and_then(|r| r.settle_s));
-    let r = cx.engine.call(Command::StarGuideDither { arcsec, seed, tolerance_px: None, settle_s, timeout_s: None, restart_walk: false }).await;
+    let r = cx.engine.call(Command::StarGuideDither { arcsec, seed, tolerance_px: None, settle_s, timeout_s: None, restart_walk: false, pattern: Default::default() }).await;
     let log = |count: u32, skipped: u32, at: (f64, f64), m: (String, Option<String>, Option<serde_json::Map<String, serde_json::Value>>)| {
         cx.night.set(|p| p.dither = Some(DitherLog { count, skipped, offset_ra_arcsec: at.0, offset_dec_arcsec: at.1, message: m.0.clone(), message_key: m.1.clone(), message_params: m.2.clone() }));
     };

@@ -17,11 +17,32 @@
 //!
 //! Unverified on a real mount and real stars: the tests run on [`crate::simguide::SimGuideCamera`].
 
+use crate::phd2::dither::{move_lock_position, DitherSpiral, LockFrame};
+use crate::phd2::output::MountCal;
 use crate::starguide::{Settle, SettleTracker, StarCalibration, StarTracker};
 use skyctl_core::Vec2;
 
+/// How the places of a run are chosen.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum DitherPattern {
+    /// ADR 0077's seeded walk inside a disc (the default, unchanged).
+    #[default]
+    Walk,
+    /// PHD2's square spiral (`phd2::dither`), in mount-axis pixels; the lock is kept inside the frame by reflecting the step.
+    Spiral,
+}
+
+/// What a PHD2 pattern needs to move the lock: the guide image, the search region and the calibration in PHD2's form.
+#[derive(Clone, Copy, Debug)]
+pub struct LockSpace {
+    pub frame: LockFrame,
+    pub mount: MountCal,
+}
+
 #[derive(Clone, Copy, Debug)]
 pub struct DitherConfig {
+    /// The pattern (the walk unless chosen otherwise).
+    pub pattern: DitherPattern,
     /// The radius of the walk, in guide-camera pixels.
     pub amplitude_px: f64,
     /// Dither along RA only.
@@ -33,7 +54,7 @@ pub struct DitherConfig {
 
 impl Default for DitherConfig {
     fn default() -> Self {
-        DitherConfig { amplitude_px: 5.0, ra_only: false, no_repeat_direction: true, seed: 1 }
+        DitherConfig { pattern: DitherPattern::Walk, amplitude_px: 5.0, ra_only: false, no_repeat_direction: true, seed: 1 }
     }
 }
 
@@ -107,6 +128,10 @@ pub enum DitherRefused {
     Settling,
     /// An amplitude of nothing.
     NoAmplitude,
+    /// A PHD2 pattern needs the guide image's size and the calibration (`begin_in`).
+    NoFrame,
+    /// The lock could not be moved (the dither is not a number, or leaves the image altogether).
+    LockRefused,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -129,12 +154,15 @@ pub struct DitherPlanner {
     running: Option<Running>,
     count: u32,
     failed: u32,
+    spiral: DitherSpiral,
+    /// The move of the lock made by the last dither, in image pixels (after any reflection).
+    last_image: Option<Vec2>,
 }
 
 impl DitherPlanner {
     pub fn new(cfg: DitherConfig) -> DitherPlanner {
         // The same stream as `night.rs`'s `Dither` for the same seed.
-        DitherPlanner { cfg, rng: cfg.seed ^ 0x9E37_79B9_7F4A_7C15, at: (0.0, 0.0), last: None, running: None, count: 0, failed: 0 }
+        DitherPlanner { cfg, rng: cfg.seed ^ 0x9E37_79B9_7F4A_7C15, at: (0.0, 0.0), last: None, running: None, count: 0, failed: 0, spiral: DitherSpiral::new(), last_image: None }
     }
 
     fn next_u64(&mut self) -> u64 {
@@ -155,6 +183,13 @@ impl DitherPlanner {
     }
     /// Whether this walk moves along RA only.
     pub fn ra_only(&self) -> bool { self.cfg.ra_only }
+    pub fn pattern(&self) -> DitherPattern { self.cfg.pattern }
+    /// The spiral's RA-only choice of the next step (PHD2 decides it for every dither from the Dec mode).
+    pub fn set_ra_only(&mut self, yes: bool) { self.cfg.ra_only = yes; }
+    /// The amount of the spiral's steps, in pixels (PHD2 passes it on every dither).
+    pub fn set_amplitude(&mut self, px: f64) { self.cfg.amplitude_px = px; }
+    /// The move the last dither made to the lock, in image pixels, as it was made (the reflection that was used included).
+    pub fn last_image_delta(&self) -> Option<Vec2> { self.last_image }
 
     pub fn count(&self) -> u32 {
         self.count
@@ -172,6 +207,7 @@ impl DitherPlanner {
         self.at = (0.0, 0.0);
         self.last = None;
         self.running = None;
+        self.spiral.reset();
     }
 
     /// The next move, without making it. The walk advances.
@@ -213,14 +249,42 @@ impl DitherPlanner {
     /// Starts a dither: plans the move, shifts the tracker's lock position by it (the guider then brings the picture there) and starts
     /// the settle. `cal` and `ratio` are those of the source being guided (see [`DitherMove::image_delta`]).
     pub fn begin(&mut self, now_secs: f64, tracker: &mut StarTracker, cal: &StarCalibration, ratio: f64, plan: SettlePlan) -> Result<DitherMove, DitherRefused> {
+        self.begin_in(now_secs, tracker, cal, ratio, plan, None)
+    }
+
+    /// [`begin`](Self::begin) with what a PHD2 pattern needs. The walk ignores `lock`; the spiral refuses to start without it.
+    pub fn begin_in(&mut self, now_secs: f64, tracker: &mut StarTracker, cal: &StarCalibration, ratio: f64, plan: SettlePlan, lock: Option<&LockSpace>) -> Result<DitherMove, DitherRefused> {
         if self.running.is_some() {
             return Err(DitherRefused::Settling);
         }
         if self.cfg.amplitude_px <= 0.0 || self.cfg.amplitude_px.is_nan() {
             return Err(DitherRefused::NoAmplitude);
         }
-        let mv = self.plan();
-        tracker.shift_lock(mv.image_delta(cal, ratio));
+        let mv = match (self.cfg.pattern, lock) {
+            (DitherPattern::Walk, _) => {
+                let mv = self.plan();
+                let d = mv.image_delta(cal, ratio);
+                tracker.shift_lock(d);
+                self.last_image = Some(d);
+                mv
+            }
+            (DitherPattern::Spiral, None) => return Err(DitherRefused::NoFrame),
+            (DitherPattern::Spiral, Some(ls)) => {
+                // PHD2's: the step in the mount's axes, moved to the camera through the calibration, reflected at the edges
+                let step = self.spiral.get_dither(self.cfg.amplitude_px * ratio, self.cfg.ra_only);
+                let at = tracker.lock();
+                let m = move_lock_position((at.x, at.y), step, &ls.mount, &ls.frame, false).map_err(|_| DitherRefused::LockRefused)?;
+                let d = Vec2::new(m.camera_delta.0, m.camera_delta.1);
+                tracker.shift_lock(d);
+                self.last_image = Some(d);
+                // reported along our axes (RA+, Dec+), where a step of PHD2's positive Dec goes the other way from our Dec+
+                let (a, b) = cal.to_axes(d);
+                self.at = (self.at.0 + a, self.at.1 + b);
+                self.last = Some((a, b));
+                self.count += 1;
+                DitherMove { ra_px: a, dec_px: b, index: self.count }
+            }
+        };
         self.running = Some(match plan {
             SettlePlan::ByMeasurement(s) => Running::Measured(SettleTracker::start(now_secs, s.tolerance_px, s.settle_secs, s.timeout_secs)),
             SettlePlan::ByTime { wait_secs, .. } => Running::Timed { started: now_secs, wait: wait_secs },

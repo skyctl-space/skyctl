@@ -110,6 +110,10 @@ pub(super) struct StarGuideUnit {
     /// The dither of the run (G7): the seeded walk, kept while the guider runs, and the amplitude and seed it was made for.
     pub(super) dither: Option<(skyctl_tracking::stardither::DitherPlanner, f64, u64)>,
     pub(super) dither_started: Option<Instant>,
+    /// The size of the last guide frame (the lock of a PHD2 dither must stay inside it).
+    pub(super) frame_px: (usize, usize),
+    /// PHD2 dithers in Dec while Dec is guided one way, and guides both ways until the settle ends (`phdcontrol.cpp`): true from such a dither to the end of its settle.
+    pub(super) settle_dec_both: bool,
     /// For the guide log (G8): the frame just measured, the correction made for it and the log lines it raised.
     pub(super) last_m: Option<skyctl_tracking::starguide::Measurement>,
     pub(super) last_step: Option<skyctl_tracking::starguide::GuideStep>,
@@ -130,7 +134,7 @@ impl StarGuideUnit {
         let now = Instant::now();
         StarGuideUnit {
             phase: StarPhase::Off, cal: None, tracker: None, guide: None, watch: StarWatch::new(WatchParams::guide_camera()), t0: now, selecting_since: now, lost_since: None,
-            segs: VecDeque::new(), seg_end: None, pulse_end: now, confirmed: 0, errors: VecDeque::new(), frames: 0, measured: 0, pulses: 0, last_error: None, last_snr: None, stars: 0, run: None, restore_tried: None, restore_since: None, cal_info: None, cal_ctx: None, dither: None, dither_started: None, last_m: None, last_step: None, log_events: vec![], settings: None, drift: DriftAgainst::new(DRIFT_AGAINST_S), drifting_against: false,
+            segs: VecDeque::new(), seg_end: None, pulse_end: now, confirmed: 0, errors: VecDeque::new(), frames: 0, measured: 0, pulses: 0, last_error: None, last_snr: None, stars: 0, run: None, restore_tried: None, restore_since: None, cal_info: None, cal_ctx: None, dither: None, dither_started: None, frame_px: (0, 0), settle_dec_both: false, last_m: None, last_step: None, log_events: vec![], settings: None, drift: DriftAgainst::new(DRIFT_AGAINST_S), drifting_against: false,
         }
     }
 
@@ -366,6 +370,7 @@ impl Engine {
         let (w, h) = (frame.width as usize, frame.height as usize);
         let data = samples(frame);
         self.star.frames += 1;
+        self.star.frame_px = (w, h);
         match self.star.phase {
             StarPhase::Selecting => {
                 match StarTracker::lock_on(w, h, &data, TrackParams::default()) {
@@ -614,6 +619,7 @@ impl Engine {
         let cap = max_pulse_for_link(self.mnt.mount.link().map(|l| l.kind));
         p.max_ra_ms = p.max_ra_ms.min(cap);
         p.max_dec_ms = p.max_dec_ms.min(cap);
+        if self.star.settle_dec_both { p.dec_mode = DecMode::Both; }
         p
     }
 

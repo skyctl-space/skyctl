@@ -715,6 +715,18 @@ impl StarCalibration {
         ((offset.x * self.dec_dir.y - offset.y * self.dec_dir.x) / det, (self.ra_dir.x * offset.y - self.ra_dir.y * offset.x) / det)
     }
 
+    /// The calibration in PHD2's form at the declination now: the direction of the star's motion under a West and a South pulse, and pixels
+    /// per millisecond. Our RA+ pulse is PHD2's West and our Dec+ is its North, so PHD2's South moves the star against our `dec_dir`.
+    pub fn mount_cal(&self, dec_deg: f64) -> MountCal {
+        let ra_rate = self.ra_rate_at(dec_deg).max(1e-6);
+        MountCal {
+            x_angle: self.ra_dir.y.atan2(self.ra_dir.x),
+            y_angle: (-self.dec_dir.y).atan2(-self.dec_dir.x),
+            x_rate: ra_rate / 1000.0,
+            y_rate: self.dec_rate.max(1e-6) / 1000.0,
+        }
+    }
+
     /// The RA rate (pixels per second) at another declination.
     pub fn ra_rate_at(&self, dec_deg: f64) -> f64 {
         let c0 = self.dec_deg.to_radians().cos().abs().max(0.2);
@@ -1036,6 +1048,14 @@ impl StarGuide {
     /// Whether the mount takes guide pulses (it only changes the wording of the limit alert).
     pub fn set_can_pulse_guide(&mut self, yes: bool) { self.stage.can_pulse_guide = yes; }
 
+    /// A dither moved the lock: PHD2's `NotifyGuidingDithered` resets both axis algorithms (their history is of the old place), and the backlash
+    /// watch is dropped. The limit counters and the backlash's learned amount stay.
+    pub fn dither_reset(&mut self) {
+        self.ra.reset();
+        self.dec.reset();
+        self.backlash.watch = None;
+    }
+
     /// The lock position was moved on purpose (a dither): the error that follows is not the last pulse's doing.
     pub fn lock_moved(&mut self) { self.backlash.watch = None; }
 
@@ -1044,15 +1064,7 @@ impl StarGuide {
 
     /// The calibration in PHD2's form at the declination now: the direction of the star's motion under a West and a South pulse, and pixels
     /// per millisecond. Our RA+ pulse is PHD2's West and our Dec+ is its North, so PHD2's South moves the star against our `dec_dir`.
-    fn mount_cal(&self, dec_deg: f64) -> MountCal {
-        let ra_rate = self.cal.ra_rate_at(dec_deg).max(1e-6);
-        MountCal {
-            x_angle: self.cal.ra_dir.y.atan2(self.cal.ra_dir.x),
-            y_angle: (-self.cal.dec_dir.y).atan2(-self.cal.dec_dir.x),
-            x_rate: ra_rate / 1000.0,
-            y_rate: self.cal.dec_rate.max(1e-6) / 1000.0,
-        }
-    }
+    fn mount_cal(&self, dec_deg: f64) -> MountCal { self.cal.mount_cal(dec_deg) }
 
     /// One frame's correction. `offset` is the star's offset from the lock position in image pixels, `dec_deg` the declination now.
     pub fn step(&mut self, offset: Vec2, dec_deg: f64) -> GuideStep {

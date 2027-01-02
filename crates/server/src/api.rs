@@ -867,7 +867,7 @@ struct StarGuideDitherBody { arcsec: Option<f64>, seed: Option<u64>, tolerance_p
 /// One dither through the star guider (ADR 0083, G7).
 async fn star_guide_dither(s: State<AppState>, body: Option<Json<StarGuideDitherBody>>) -> Res {
     let b = body.map(|b| b.0).unwrap_or(StarGuideDitherBody { arcsec: None, seed: None, tolerance_px: None, settle_s: None, timeout_s: None, restart_walk: false });
-    run(s, Command::StarGuideDither { arcsec: b.arcsec.unwrap_or(10.0), seed: b.seed.unwrap_or(1), tolerance_px: b.tolerance_px, settle_s: b.settle_s, timeout_s: b.timeout_s, restart_walk: b.restart_walk }).await
+    run(s, Command::StarGuideDither { arcsec: b.arcsec.unwrap_or(10.0), seed: b.seed.unwrap_or(1), tolerance_px: b.tolerance_px, settle_s: b.settle_s, timeout_s: b.timeout_s, restart_walk: b.restart_walk, pattern: Default::default() }).await
 }
 
 #[derive(Deserialize)]
