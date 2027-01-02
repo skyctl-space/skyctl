@@ -44,7 +44,6 @@ function MinMoveWhy({ doc, save, locked }: { doc: GuideSettingsDoc; save: (p: Re
       {t(`deepsky.corr.min_move_why_${key}`, { scale: sc, ra: px2(doc.min_move_px.ra), dec: px2(doc.min_move_px.dec) })}{' '}
       {!ra && <button type="button" className="linklike" disabled={locked} data-testid="eq-min-ra-back" onClick={() => save({ min_move_auto: { ra: true } })}>{t('deepsky.corr.back_to_auto_ra', { px: smart })}</button>}{' '}
       {!dec && <button type="button" className="linklike" disabled={locked} data-testid="eq-min-dec-back" onClick={() => save({ min_move_auto: { dec: true } })}>{t('deepsky.corr.back_to_auto_dec', { px: smart })}</button>}{' '}
-      <Phd2 name={t('deepsky.corr.phd2_min_move')} />
     </p>
   )
 }
@@ -106,33 +105,24 @@ export function GuideCorrections({ status, c }: { status: Status; c: Corrections
   )
 }
 
-// PHD2's names are kept as they are, in every language: they are what a PHD2 user looks for.
-const ALGOS: Record<GuideAlgoWord, { phd2: string; forRa: boolean }> = {
-  hysteresis: { phd2: 'Hysteresis', forRa: true },
-  resist_switch: { phd2: 'Resist Switch', forRa: false },
-  low_pass_2: { phd2: 'LowPass2', forRa: true },
-  low_pass: { phd2: 'LowPass', forRa: true },
-  z_filter: { phd2: 'Z-Filter', forRa: true },
-}
+const FOR_RA: Record<GuideAlgoWord, boolean> = { hysteresis: true, resist_switch: false, low_pass_2: true, low_pass: true, z_filter: true }
 const ORDER: GuideAlgoWord[] = ['hysteresis', 'resist_switch', 'low_pass_2', 'low_pass', 'z_filter']
 
-function Phd2({ name }: { name: string }) { return <span className="eq-phd2">{t('deepsky.corr.phd2_name', { name })}</span> }
-
-/** The choice of a correction method: our name with PHD2's small beside it, and a list of rows that each say what the method does. */
+/** The choice of a correction method: its name, and a list of rows that each say what the method does. */
 function Method({ axis, value, disabled, save }: { axis: 'ra' | 'dec'; value: GuideAlgoWord; disabled: boolean; save: (a: GuideAlgoWord) => void }) {
   const [open, setOpen] = useState(false)
-  const list = ORDER.filter((a) => axis === 'dec' || ALGOS[a].forRa)
+  const list = ORDER.filter((a) => axis === 'dec' || FOR_RA[a])
   return (
     <div className="eq-method">
       <button type="button" className="eq-method-pick" aria-haspopup="listbox" aria-expanded={open} disabled={disabled} data-testid={`eq-${axis}-method`} onClick={() => setOpen(!open)}>
-        <b>{t(`deepsky.corr.algo_${value}`)}</b><Phd2 name={ALGOS[value].phd2} /><span aria-hidden="true">▾</span>
+        <b>{t(`deepsky.corr.algo_${value}`)}</b><span aria-hidden="true">▾</span>
       </button>
       {open && (
         <ul className="eq-method-list" role="listbox" aria-label={t('deepsky.corr.method')}>
           {list.map((a) => (
             <li key={a} role="option" aria-selected={a === value}>
               <button type="button" className={a === value ? 'on' : ''} data-testid={`eq-${axis}-${a}`} onClick={() => { setOpen(false); if (a !== value) save(a) }}>
-                <span className="eq-method-head"><b>{t(`deepsky.corr.algo_${a}`)}</b><Phd2 name={ALGOS[a].phd2} /></span>
+                <span className="eq-method-head"><b>{t(`deepsky.corr.algo_${a}`)}</b></span>
                 <span className="hint-text">{t(`deepsky.corr.algo_${a}_why`)}</span>
               </button>
             </li>
@@ -143,7 +133,7 @@ function Method({ axis, value, disabled, save }: { axis: 'ra' | 'dec'; value: Gu
   )
 }
 
-/** One axis: the method, then only that method's values, PHD2's range and default said once under them. */
+/** One axis: the method, then only that method's values, the range and default said once under them. */
 function AxisBox({ axis, a, disabled, offWhy, save }: { axis: 'ra' | 'dec'; a: GuideAxisDoc; disabled: boolean; offWhy: boolean; save: (p: Record<string, unknown>) => void }) {
   const set = (p: Record<string, unknown>) => save({ [axis]: p })
   const pct = (v: number) => Math.round(v * 100)
@@ -167,7 +157,6 @@ function AxisBox({ axis, a, disabled, offWhy, save }: { axis: 'ra' | 'dec'; a: G
         {a.algorithm === 'z_filter' && <Num label={t('deepsky.corr.exp_factor')} value={a.exp_factor} min={1} max={20} step={0.5} disabled={off} describedBy={id} testid={`eq-${axis}-exp`} save={(v) => set({ exp_factor: v })} />}
       </div>
       <p className="hint-text" id={id} data-why={offWhy ? '' : undefined}>{offWhy ? t('deepsky.corr.axis_off') : t(`deepsky.corr.params_${a.algorithm}`)}</p>
-      {!offWhy && <p className="hint-text"><Phd2 name={t(`deepsky.corr.phd2_params_${a.algorithm}`)} /></p>}
     </div>
   )
 }

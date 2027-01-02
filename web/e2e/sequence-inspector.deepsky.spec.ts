@@ -164,8 +164,9 @@ test('All night: the rules are written to form.rules, dither and autofocus every
   await advanced(page)
   await type(page, 'dither_arcsec', '7')
   await expect.poll(async () => (await form(page)).targets[1].dither?.arcsec).toBe(7)
-  // the dither pattern: the walk is the default and is not written; PHD2's two are chosen by their tile, and the sentence under says which
+  // the dither pattern: the walk is the default and is not written; the other two are chosen by their tile, and the sentence under says which
   await expect(insp(page).getByTestId('insp-dither-mode-walk')).toHaveAttribute('aria-checked', 'true')
+  await expect(insp(page).getByTestId('insp-field-dither_mode')).not.toContainText(/PHD2|ours/)
   await expect(insp(page).getByTestId('insp-dither-mode-note')).toContainText('Walk:')
   await insp(page).getByTestId('insp-dither-mode-spiral').click()
   await expect.poll(async () => (await form(page)).targets.map((x: { dither: { mode?: string } }) => x.dither?.mode)).toEqual(['spiral', 'spiral', 'spiral'])

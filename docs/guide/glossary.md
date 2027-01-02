@@ -62,7 +62,7 @@ The words the app uses, in the same wording as the **i** bubbles in the app (the
 :   Blocking out the bright disc so faint things beside it show. Here it only changes the display and the optional mask lane.
 
 **Correction method (guiding)**
-:   How the guider turns the star's error into a pulse, chosen for RA and for Dec in the guide camera's Advanced settings: Smoothed (PHD2's Hysteresis), Resist a change of side (Resist Switch, Dec only), Follow the trend (LowPass2, and the older LowPass) and Filter out the seeing (Z-Filter). The defaults are PHD2's: Smoothed on RA, Resist a change of side on Dec. Each method has its own values; only the chosen one's are shown.
+:   How the guider turns the star's error into a pulse, chosen for RA and for Dec in the guide camera's Advanced settings: Smoothed (PHD2's Hysteresis), Resist a change of side (Resist Switch, Dec only), Follow the trend (LowPass2, and the older LowPass) and Filter out the seeing (Z-Filter). The values are PHD2's Aggressiveness, Hysteresis, Slope Weight and Exposure Factor. The defaults are PHD2's: Smoothed on RA, Resist a change of side on Dec. Each method has its own values; only the chosen one's are shown.
 
 **Dark**
 :   A frame taken with the cap on. It records the sensor's own noise and hot pixels, which are then subtracted.
@@ -83,7 +83,7 @@ The words the app uses, in the same wording as the **i** bubbles in the app (the
 :   A small move of the mount between frames, to a new place within a few arcseconds of where the plan began, so that hot pixels and noise do not fall on the same pixels in every frame. It waits for the mount to settle and never moves during a frame; the same seed gives the same moves.
 
 **Dither pattern**
-:   How the places of the dithers are chosen. Walk (ours, the default): a short step from the last, never far from the start, the same order every night. Random and Spiral are PHD2's: the step is the dither distance along the mount's axes, the spiral going round and out from the start and starting again when guiding starts; near the edge of the guide picture a step is turned back inside. They are for the star guider.
+:   How the places of the dithers are chosen. Walk (the default): a short step from the last, never far from the start, the same order every night. Random and Spiral are the two patterns PHD2 also has: the step is the dither distance along the mount's axes, the spiral going round and out from the start and starting again when guiding starts; near the edge of the guide picture a step is turned back inside. They are for the star guider.
 
 **Eclipse mode**
 :   Auto fits the Moon across the Sun and draws it once three fits agree; Off never does; Force draws from the first fit, for a filter, a partial Moon or a test.

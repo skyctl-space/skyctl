@@ -1,4 +1,4 @@
-// PHD2's advice about the star guider's calibration (docs/project/phd2-parity-plan-2027-01-01.md, stage 3; approved mockup M2,
+// The advice about the star guider's calibration (docs/project/phd2-parity-plan-2027-01-01.md, stage 3; approved mockup M2,
 // docs/project/mockups-phd2-parity-2027-01-01/02-calibration-alerts). Advice, never a refusal: guiding works. A triangle and a word with the colour.
 import { useState } from 'react'
 import { api, type Status } from '../../api'
@@ -74,7 +74,7 @@ export function CalAdviceBox({ status, a, calWhy }: { status: Status; a: CalAler
         <button type="button" className="quiet" data-testid="eq-guide-advice-keep" onClick={keep}>{t('deepsky.caladv.keep')}</button>
       </div>
       {calWhy && <p className="gate-why hint-text" id="eq-guide-advice-why" data-why="">{calWhy}</p>}
-      <p className="hint-text">{t('deepsky.caladv.note_phd2')}</p>
+      <p className="hint-text">{t('deepsky.caladv.note_box')}</p>
       <ErrorLine error={act.err} />
     </div>
   )

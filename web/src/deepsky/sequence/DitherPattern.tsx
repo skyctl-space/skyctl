@@ -24,7 +24,7 @@ function Picture({ mode }: { mode: DitherMode }) {
   )
 }
 
-/** Walk, Random or Spiral: three tiles with a picture, the name and PHD2's name, and one sentence under them that says the chosen one. */
+/** Walk, Random or Spiral: three tiles with a picture, the name, and one sentence under them that says the chosen one. */
 export function DitherPatternPicker({ value, disabled, onChange }: { value: DitherMode; disabled?: boolean; onChange: (m: DitherMode) => void }) {
   const uid = useId()
   return (
@@ -35,7 +35,7 @@ export function DitherPatternPicker({ value, disabled, onChange }: { value: Dith
           <button key={m} type="button" role="radio" aria-checked={value === m} disabled={disabled} className={value === m ? 'po on' : 'po'} data-testid={`insp-dither-mode-${m}`} onClick={() => onChange(m)}>
             <Picture mode={m} />
             <b>{t(`seq.pattern.${m}`)}</b>
-            <span className="p2">{t(`seq.pattern.${m}_sub`)}</span>
+            {m === 'walk' && <span className="p2">{t('seq.pattern.walk_sub')}</span>}
           </button>
         ))}
       </div>

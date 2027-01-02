@@ -382,7 +382,7 @@
   {
     "id": "dither-pattern",
     "term": "Dither pattern",
-    "short": "How the places of the dithers are chosen. Walk (ours, the default): a short step from the last, never far from the start, the same order every night. Random and Spiral are PHD2's: the step is the dither distance along the mount's axes, the spiral going round and out from the start and starting again when guiding starts; near the edge of the guide picture a step is turned back inside. They are for the star guider."
+    "short": "How the places of the dithers are chosen. Walk (the default): a short step from the last, never far from the start, the same order every night. Random and Spiral are the two patterns PHD2 also has: the step is the dither distance along the mount's axes, the spiral going round and out from the start and starting again when guiding starts; near the edge of the guide picture a step is turned back inside. They are for the star guider."
   },
   {
     "id": "map-only",
@@ -492,7 +492,7 @@
   {
     "id": "guide-correction-method",
     "term": "Correction method (guiding)",
-    "short": "How the guider turns the star's error into a pulse, chosen for RA and for Dec in the guide camera's Advanced settings: Smoothed (PHD2's Hysteresis), Resist a change of side (Resist Switch, Dec only), Follow the trend (LowPass2, and the older LowPass) and Filter out the seeing (Z-Filter). The defaults are PHD2's: Smoothed on RA, Resist a change of side on Dec. Each method has its own values; only the chosen one's are shown."
+    "short": "How the guider turns the star's error into a pulse, chosen for RA and for Dec in the guide camera's Advanced settings: Smoothed (PHD2's Hysteresis), Resist a change of side (Resist Switch, Dec only), Follow the trend (LowPass2, and the older LowPass) and Filter out the seeing (Z-Filter). The values are PHD2's Aggressiveness, Hysteresis, Slope Weight and Exposure Factor. The defaults are PHD2's: Smoothed on RA, Resist a change of side on Dec. Each method has its own values; only the chosen one's are shown."
   },
   {
     "id": "resist-switch",

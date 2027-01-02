@@ -353,7 +353,7 @@
 .eq-corr-lash { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--gap); align-items: end; }
 .eq-corr-three { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--gap); align-items: end; }
 .eq-corr-two { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--gap); align-items: end; }
-/* One box per axis in Advanced (phd2-parity mockup 01-corrections): our name first, PHD2's small beside it. */
+/* One box per axis in Advanced (phd2-parity mockup 01-corrections): the method's name. */
 .eq-axis { display: flex; flex-direction: column; gap: var(--gap); min-width: 0; padding: var(--gap); border: 1px solid var(--line-soft); border-radius: var(--radius); }
 .eq-axis h5 { margin: 0; font-size: var(--font); }
 .eq-axis h5 span { font-weight: 400; }
@@ -361,7 +361,6 @@
 .eq-auto-box { position: relative; display: block; }
 .eq-corr .eq-auto-box input { padding-left: 4.8em; }
 .eq-auto-tag { position: absolute; left: 6px; top: 50%; transform: translateY(-50%); z-index: 1; pointer-events: none; border: 1px solid var(--info); color: var(--info); border-radius: 99px; padding: 0 6px; font-size: var(--font-small); font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; line-height: 1.4; }
-.eq-phd2 { font-size: var(--font-small); color: var(--faint); font-weight: 400; }
 .eq-method { position: relative; min-width: 0; }
 .eq-method-pick { display: flex; align-items: center; justify-content: space-between; gap: var(--gap); width: 100%; min-height: var(--field); text-align: left; }
 .eq-method-pick b { flex: 1; min-width: 0; }
@@ -371,7 +370,7 @@
 .eq-method-list button.on { border-color: var(--accent); }
 .eq-method-head { display: flex; justify-content: space-between; gap: var(--gap); align-items: baseline; }
 
-/* PHD2's advice about the calibration (M2): a triangle and a word with the colour, never the colour alone; the Warn tone, no ember button */
+/* The advice about the calibration (M2): a triangle and a word with the colour, never the colour alone; the Warn tone, no ember button */
 .cal-advice-line { display: grid; gap: 2px; }
 .cal-advice-line p { margin: 0; }
 .cal-advice-title { display: flex; flex-wrap: wrap; align-items: center; gap: 0 6px; color: var(--warn); }

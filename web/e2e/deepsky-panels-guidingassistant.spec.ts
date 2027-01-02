@@ -94,9 +94,9 @@ test('each axis chooses how it corrects in Advanced, with only that method\'s va
   await openAdvanced(page.locator('[data-device="guide_camera"]'))
   const ra = page.getByTestId('eq-axis-ra')
   const dec = page.getByTestId('eq-axis-dec')
-  // PHD2's defaults, our names first
+  // PHD2's defaults, under plain names
   await expect(ra.getByTestId('eq-ra-method')).toContainText('Smoothed')
-  await expect(ra.getByTestId('eq-ra-method')).toContainText('PHD2: Hysteresis')
+  await expect(ra.getByTestId('eq-ra-method')).not.toContainText('PHD2')
   await expect(dec.getByTestId('eq-dec-method')).toContainText('Resist a change of side')
   await expect(dec.getByTestId('eq-dec-aggression')).toHaveValue('100')
   await expect(ra.getByTestId('eq-ra-aggression')).toHaveValue('70')
