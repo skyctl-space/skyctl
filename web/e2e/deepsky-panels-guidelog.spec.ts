@@ -116,7 +116,6 @@ async function guideLogs(page: Page, opts: { noDithers?: boolean } = {}) {
     const rms = { total: +(0.62 * k).toFixed(2), ra: +(0.41 * k).toFixed(2), dec: +(0.47 * k).toFixed(2) }
     const px = (x: typeof rms) => ({ total: x.total / 2, ra: x.ra / 2, dec: x.dec / 2 })
     const view = u.searchParams.get('view') ?? 'time'
-    asked.push(`view=${view}`)
     return r.fulfill({ json: {
       file: FILE, view, settling: include ? 'include' : 'exclude', stretches: STRETCHES, selection: { stretch: id, from_ms: lo, to_ms: hi }, pixel_scale_arcsec: 2,
       summary: { frames: s.open ? 1800 + live * 15 : Math.round((hi - lo) / 2000), measured: 0, lost: 20, dithers: nDith, settling_frames: include ? 0 : nDith * 30, duration_s: (hi - lo) / 1000, rms_px: px(rms), rms_arcsec: rms, peak: { total_px: 1.1, ra_px: 0.95, dec_px: 1.1, t_ms: lo }, snr_mean: 38 },
