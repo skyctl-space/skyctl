@@ -8,7 +8,7 @@ SkyCtl runs on Apple silicon Macs with macOS 15 or newer, as an app in the menu 
 
 1. **Download** `SkyCtl-macOS_<version>_arm64.dmg` from the [releases page](https://github.com/skyctl-space/skyctl/releases). The macOS files are added after a release is published, once their build has passed its check.
 2. **Open the disk image** and drag *SkyCtl* to *Applications*. An account that is not an administrator should use the *Applications* folder in its own home folder, or updates cannot replace the app.
-3. **Open it once.** The app is not notarized by Apple (there is no Apple developer account), so macOS refuses the first time. Open *System Settings > Privacy & Security*, scroll to *Security*, choose *Open Anyway* beside SkyCtl, and confirm. If macOS says the app is damaged instead, download it again.
+3. **Open it.** The app is signed with a Developer ID and notarized by Apple, so it opens normally; macOS checks it with Apple the first time, which needs an internet connection. Downloaded a version before the first notarized release (it is named in its release notes)? Open *System Settings > Privacy & Security*, scroll to *Security* and choose *Open Anyway* beside SkyCtl, once.
 4. **Answer the questions macOS asks** the first time they come up: access to files on a removable volume (to record to a USB drive or card), Bluetooth (a ZWO mount), and, if your firewall is on, incoming connections for `skyctl-server` (so that a phone can reach it). After an update macOS may ask again.
 
 The page opens in SkyCtl's window. A phone or tablet on the same network opens `http://<the Mac's name>.local:8080` (the name is in *System Settings > General > Sharing*).
