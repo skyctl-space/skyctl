@@ -1110,6 +1110,17 @@ pub struct SkyTarget {
     pub dec_deg: f64,
 }
 
+/// A Sync to this target would be refused now: the mount has tracked across the meridian since it was positioned (a Go to, a Sync or a solve), so its pier
+/// side may not fit the target. Listed before anybody tries, so the screen greys the Sync with the reason (issue #551); the refusal says the same.
+#[derive(Clone, Serialize, schemars::JsonSchema)]
+pub struct SyncCrossed {
+    /// `sun`, `moon` or a planet's id.
+    pub target: &'static str,
+    /// The target's hour angle (hours, `+1.25` style) when the mount was last positioned, and now.
+    pub then_h: f64,
+    pub now_h: f64,
+}
+
 /// The Pi's clock decides the Sun's computed position and what the mount is told the time is.
 #[derive(Clone, Serialize, Default, schemars::JsonSchema)]
 pub struct ClockStatus {
@@ -1510,6 +1521,9 @@ pub struct Status {
     /// `pointing::picture_axes`). Absent without a calibration, or when the mount does not say what its guide axes do on the sky. Display only: nothing reads it back.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub picture_axes: Option<PictureAxes>,
+    /// The targets a Sync would refuse now because the mount tracked across the meridian since it was positioned. Absent when there are none.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub sync_crossed: Vec<SyncCrossed>,
     pub clock: ClockStatus,
     pub goto: Option<GotoStatus>,
     pub solver: SolverStatus,
@@ -1701,6 +1715,7 @@ impl Default for Status {
             flip_target: None,
             sky_targets: Vec::new(),
             picture_axes: None,
+            sync_crossed: Vec::new(),
             clock: ClockStatus::default(),
             goto: None,
             solver: SolverStatus { program: false, settings: Default::default(), plan: crate::solverdata::plan(13.9, 0), installed: vec![], field_arcmin: None, ready: false, reason: None, download: Default::default(), dir: String::new() },

@@ -270,6 +270,7 @@
   "error.the_middle_of_the_picture_is_only_for_the_moon": "the middle of the picture can only be taken as the centre of the Moon: choose the Moon, or centre the object and sync without it",
   "error.the_mode_is_total_annular_or": "the mode is total, annular or partial",
   "error.the_mount_arrived_but_tracking_could": "the mount arrived, but tracking could not be switched on: {e}",
+  "error.the_mount_has_tracked_across_the_meridian": "the mount has tracked across the meridian since it was positioned (hour angle {then} h then, {now} h now): its pier side may not fit this target ({name}). Do a Go to again first (it chooses the side), then sync",
   "error.the_mount_has_moved_since_the": "the mount has moved since the picture was taken: solve again",
   "error.the_mount_is_at_home_or": "the mount is at home or parked: it points at nothing",
   "error.the_mount_is_moving_learn_it": "the mount is moving: learn it when it has stopped",

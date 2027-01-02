@@ -31,6 +31,8 @@ export function BoxPage({ c }: { c: Ctx }) {
   const dirtyRef = useRef(false)
   const hostDirtyRef = useRef(false)
   dirtyRef.current = dirty
+  const nameRef = useRef('')
+  nameRef.current = name
   hostDirtyRef.current = hostDirty
   const rename = useAction()
   const hostAct = useAction()
@@ -50,15 +52,21 @@ export function BoxPage({ c }: { c: Ctx }) {
   }), []) // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { void reload() }, [reload])
   // the name arrives with the status too: show it until the person types
-  useEffect(() => { if (!dirty && status?.box?.name) setName(status.box.name) }, [status?.box?.name, dirty])
+  // only when the status's own name changes: running it when `dirty` turned false (after a save or a discard) put the status's OLDER name back over the
+  // draft for as long as the status was late, and a person who typed in that window lost the edit
+  useEffect(() => { if (!dirtyRef.current && status?.box?.name) setName(status.box.name) }, [status?.box?.name])
 
   const recording = c.recording
   // the computer's name, clock and time zone are set in Windows itself
   const desktop = onDesktop(status)
   const mac = onMac(status)
   const saveName = () => rename.run(async () => {
-    const b = await api<BoxInfo>('PUT', '/box', { name: name.trim() })
-    setBox(b); setName(b.name); setDirty(false); setSaved(true)
+    const sent = name.trim()
+    const b = await api<BoxInfo>('PUT', '/box', { name: sent })
+    setBox(b)
+    // the answer is for what was sent: a person who has typed something else since keeps the new draft (the answer never wipes a newer edit)
+    if (nameRef.current.trim() !== sent) return
+    setName(b.name); setDirty(false); setSaved(true)
   })
   const saveHost = () => hostAct.run(async () => {
     const r = await api<{ hostname: string; mdns_name: string }>('PUT', '/box/hostname', { hostname: hostFromName(host) })

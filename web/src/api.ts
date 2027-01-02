@@ -204,6 +204,8 @@ export interface Status {
   /** The search for a target by hand (issue #1333): absent before the first one. */
   hand_search?: { state: 'searching' | 'found' | 'not_found' | 'stopped' | 'failed'; look: number; looks: number; east_arcmin: number; north_arcmin: number } | null
   site?: { latitude: number; longitude: number; /** World Magnetic Model, degrees, magnetic north east of true north positive; null outside the model's years */ magnetic_declination_deg?: number | null } | null
+  /** The targets a Sync would refuse now (the mount tracked across the meridian since it was positioned); absent when none. */
+  sync_crossed?: { target: string; then_h: number; now_h: number }[]
   sky_targets?: { id: string; name: string; altitude_deg: number; azimuth_deg: number; ra_hours: number; dec_deg: number }[]
   /** In an eclipse: the Moon's disc against the Sun's, in picture pixels (`predicted`: carried on from earlier frames, as in totality). */
   /** What we believe about an eclipse and why: the ephemeris (when the site is set) and the picture. */

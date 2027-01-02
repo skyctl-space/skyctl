@@ -11,8 +11,8 @@ SIM="${TMPDIR:-/tmp}/skyctl-sim"; PER="${PER_SCRIPT_S:-900}"
 if command -v timeout >/dev/null 2>&1; then lim() { timeout "$PER" "$@"; }; else lim() { "$@"; }; fi
 fail=0; n=0
 # Scenarios that are known to fail for a reason that is not the product's, each with its issue: they run, are printed as KNOWN and do not fail the run (so the next
-# regression shows); delete the name when its issue is closed. autoflip-moon: #1424.
-KNOWN=" autoflip-moon "
+# regression shows); delete the name when its issue is closed.
+KNOWN=" "
 for f in scripts/sim/*.sh; do
   name="$(basename "$f" .sh)"
   case "$name" in nightly|secure-address-pebble|power-cut-night) continue ;; esac
