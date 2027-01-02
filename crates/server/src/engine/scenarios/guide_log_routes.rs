@@ -48,6 +48,11 @@ async fn a_listed_guide_log_is_analysed_and_nothing_else_is_read() {
     let (code, _, di) = send(&app, "GET", "/api/guide/log/analysis?file=2027-01-01/guide-21-00-00.log&view=dithers", None, false).await;
     assert_eq!(code, 200, "{di}");
     assert_eq!((di["view"].as_str(), di["series"].is_null(), di["dithers"]["summary"]["count"].as_u64(), di["dithers"]["list"][0]["outcome"].as_str()), (Some("dithers"), true, Some(1), Some("unfinished")));
+    // periodic error: this night has no calibration in its header, so the view says why and draws nothing (a rate is never guessed)
+    let (code, _, pe) = send(&app, "GET", "/api/guide/log/analysis?file=2027-01-01/guide-21-00-00.log&view=periodic", None, false).await;
+    assert_eq!(code, 200, "{pe}");
+    assert_eq!((pe["view"].as_str(), pe["series"].is_null(), pe["periodic"]["available"].as_bool(), pe["periodic"]["reason"].as_str()), (Some("periodic"), true, Some(false), Some("no_rate")));
+    assert_eq!((pe["periodic"]["columns"].as_array().map(|c| c.len()), pe["periodic"]["peaks"].as_array().map(|c| c.len()), pe["periodic"]["rate_px_s"].is_null()), (Some(0), Some(0), true));
     let (_, _, narrow) = send(&app, "GET", "/api/guide/log/analysis?file=2027-01-01/guide-21-00-00.log&stretch=g1&columns=3&settling=include", None, false).await;
     assert_eq!((narrow["series"]["decimation"]["decimated"].as_bool(), narrow["series"]["columns"].as_array().map(|c| c.len())), (Some(true), Some(3)));
 
@@ -60,7 +65,7 @@ async fn a_listed_guide_log_is_analysed_and_nothing_else_is_read() {
         ("/api/guide/log/analysis?file=/etc/passwd", 404),
         ("/api/guide/log/analysis?file=%2e%2e%2fevents.jsonl", 404),
         ("/api/guide/log/analysis?file=guide-21-00-00.log", 404),
-        ("/api/guide/log/analysis?file=2027-01-01/guide-21-00-00.log&view=periodic", 400),
+        ("/api/guide/log/analysis?file=2027-01-01/guide-21-00-00.log&view=spectrum", 400),
         ("/api/guide/log/analysis?file=2027-01-01/guide-21-00-00.log&points=0", 400),
         ("/api/guide/log/analysis?file=2027-01-01/guide-21-00-00.log&settling=maybe", 400),
         ("/api/guide/log/analysis?file=2027-01-01/guide-21-00-00.log&from=abc", 400),

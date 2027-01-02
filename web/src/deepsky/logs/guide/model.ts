@@ -16,7 +16,7 @@ export interface Summary {
 }
 export interface Column { t_ms: number; n: number; ra_min: number; ra_max: number; dec_min: number; dec_max: number; settling: boolean; lost: number }
 export interface GEvent { t_ms: number; frame: number; kind: string; text: string; settled: boolean | null; dx: number | null; dy: number | null }
-export type View = 'time' | 'scatter' | 'dithers'
+export type View = 'time' | 'scatter' | 'dithers' | 'periodic'
 export interface Ellipse { major_px: number; minor_px: number; angle_deg: number; elongation: number | null }
 export interface Hist { counts: number[]; gauss: number[]; rms_px: number; mean_px: number; outside: number }
 export interface Scatter {
@@ -37,6 +37,14 @@ export interface Finding {
   key: string; evidence_key: string; action_key: string; params: Record<string, string>; evidence: Record<string, number>
   text: string; evidence_text: string; action_text: string
 }
+/** The periodic error view (`guideperiodic.rs`): the RA with the corrections undone, in pixels, its periodogram and its peaks. */
+export interface PCol { t_ms: number; min: number; max: number; start: boolean }
+export interface PPeak { period_s: number; amp_px: number; amp_arcsec: number | null; share: number }
+export interface Periodic {
+  available: boolean; reason: 'no_rate' | 'too_short' | 'no_frames' | null; rate_px_s: number | null; mount: string | null
+  samples: number; segments: number; span_s: number; period_min_s: number | null; period_max_s: number | null; rms_px: number | null
+  columns: PCol[]; curve: [number, number][]; peaks: PPeak[]
+}
 export interface Analysis {
   file: string; view: View; settling: 'exclude' | 'include'; stretches: GStretch[]; selection: { stretch: string | null; from_ms: number | null; to_ms: number | null }
   pixel_scale_arcsec: number | null; summary: Summary
@@ -46,6 +54,8 @@ export interface Analysis {
   scatter?: Scatter
   /** view `dithers` */
   dithers?: { summary: DitherSummary; list: DitherRow[] }
+  /** view `periodic` */
+  periodic?: Periodic
   events: GEvent[]; events_truncated: boolean
   findings?: Finding[]
 }
@@ -129,7 +139,7 @@ export function settlingRuns(cols: Column[]): [number, number][] {
 }
 
 /** Where the series has a hole (frames lost: the guider sent nothing), as the indices that start a new segment: a gap over four times the usual spacing. */
-export function segmentStarts(cols: Column[]): number[] {
+export function segmentStarts(cols: { t_ms: number }[]): number[] {
   if (cols.length < 3) return [0]
   const d = cols.slice(1).map((c, i) => c.t_ms - cols[i].t_ms).sort((a, b) => a - b)
   const usual = d[d.length >> 1]
@@ -203,4 +213,51 @@ export const orderFindings = (list: Finding[]): Finding[] => list.map((f, i) => 
 export function findingZoom(f: Finding): [number, number] {
   const pad = Math.max(60_000, (f.to_ms - f.from_ms) / 4)
   return [f.from_ms - pad, f.to_ms + pad]
+}
+
+// ---- Periodic error --------------------------------------------------------------------------------------------------------------
+
+/** Where a period sits across the periodogram (0 at the shortest, 1 at the longest): the axis is the logarithm of the period. */
+export function periodX(period: number, pmin: number, pmax: number): number {
+  if (!(pmax > pmin) || !(pmin > 0)) return 0
+  return Math.min(1, Math.max(0, Math.log(period / pmin) / Math.log(pmax / pmin)))
+}
+const PERIOD_TICKS = [30, 60, 120, 300, 600, 1200, 1800, 3600, 7200, 14400]
+/** The round periods (seconds) inside the range that label the axis: at most `want`, thinned from the short end. */
+export function periodTicks(pmin: number, pmax: number, want = 8): number[] {
+  const all = PERIOD_TICKS.filter((p) => p >= pmin * 0.999 && p <= pmax * 1.001)
+  while (all.length > want) all.splice(1, 1)
+  return all
+}
+/** A period as a number and the unit word's key: seconds under 90 s, else minutes with one decimal when it is not a whole number. */
+export function periodParts(seconds: number): { unit: 's' | 'min'; value: string } {
+  if (seconds < 90) return { unit: 's', value: String(Math.round(seconds)) }
+  const m = seconds / 60
+  return { unit: 'min', value: Number.isInteger(Math.round(m * 10) / 10) ? String(Math.round(m)) : (Math.round(m * 10) / 10).toString() }
+}
+/** The top of the periodogram's vertical axis (the shown unit): the largest amplitude with a tenth of room. */
+export function ampTop(curve: [number, number][], peaks: { amp_px: number }[], scale: number): number {
+  const top = Math.max(0, ...curve.map((c) => c[1]), ...peaks.map((p) => p.amp_px)) * scale
+  return top > 0 ? top * 1.25 : 1
+}
+/** The periodogram's line as points in 0 to 1 of its box (x by `periodX`, y amplitude over `top`, both in the shown unit). */
+export function curvePoints(curve: [number, number][], pmin: number, pmax: number, top: number, scale: number): [number, number][] {
+  return curve.map(([p, a]) => [periodX(p, pmin, pmax), Math.min(1, (a * scale) / top)])
+}
+/** The half-height of the RA plot: a round number over the largest value, in the shown unit (nothing is clipped: the plot shows what the mount did). */
+export const raLimit = (cols: PCol[], scale: number): number => niceLimit(Math.max(1e-6, ...cols.flatMap((c) => [Math.abs(c.min), Math.abs(c.max)])) * scale)
+
+/** A period the person typed, in minutes (a comma may be the decimal mark), as seconds; null when it is not a number from 0.5 to 1440 minutes. */
+export function parseMinutes(text: string): number | null {
+  const v = Number(text.trim().replace(',', '.'))
+  return Number.isFinite(v) && v >= 0.5 && v <= 1440 ? Math.round(v * 60 * 100) / 100 : null
+}
+const WORM = 'skyctl.guidelog.worm.'
+type Store = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>
+/** The period marked for a mount, in this browser (seconds), or null. The mount is the log's name for it. */
+export function readWorm(mount: string | null, store: Store = localStorage): number | null {
+  try { const v = Number(store.getItem(WORM + (mount ?? ''))); return Number.isFinite(v) && v > 0 ? v : null } catch { return null }
+}
+export function writeWorm(mount: string | null, seconds: number | null, store: Store = localStorage): void {
+  try { if (seconds == null) store.removeItem(WORM + (mount ?? '')); else store.setItem(WORM + (mount ?? ''), String(seconds)) } catch { /* private mode: the mark lasts until the page is left */ }
 }

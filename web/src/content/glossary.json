@@ -515,6 +515,16 @@
     "short": "A sentence the guide log analysis writes when the evidence in a stretch is plain and lasts: for instance that Dec kept pulling one way, or that the star faded. It says what it saw, what to do, and links to the moment. It is advice: nothing changes a setting because of one, and \"may\" means the log cannot be sure. Five rules at first, with first-guess thresholds."
   },
   {
+    "id": "periodic-error",
+    "term": "Periodic error",
+    "short": "The slow back-and-forth error of a mount’s RA drive, repeating with every turn of its worm gear (several minutes, different for each mount) plus smaller harmonics. Guiding removes most of it; the guide log analysis shows it by undoing the guider’s RA corrections and looking for the periods that swing the most."
+  },
+  {
+    "id": "worm-period",
+    "term": "Worm period",
+    "short": "How long the worm gear of the RA drive takes to turn once, and so the period of the main periodic error. SkyCtl does not know it for your mount: read it from the highest peak of the periodogram, or mark it yourself."
+  },
+  {
     "id": "settling",
     "term": "Settling",
     "short": "The seconds after a dither while the guider brings the star back to its place. The large errors of those seconds are left out of the RMS by default, so they do not hide how well the guiding does the rest of the time."

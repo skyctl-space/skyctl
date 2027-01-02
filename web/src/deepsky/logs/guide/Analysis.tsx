@@ -8,6 +8,7 @@ import { Folded, rangeText } from './Folded'
 import { Dithers } from './Dithers'
 import { Findings } from './Findings'
 import { OverTime } from './OverTime'
+import { Periodic } from './Periodic'
 import { Scatter } from './Scatter'
 import { findingId, findingZoom, fixed, toUnit, unitOf, type Analysis as A, type Finding, type GEvent, type GStretch, type Ref, type Unit, type View } from './model'
 import { useAnalysis } from './useAnalysis'
@@ -62,7 +63,7 @@ export function GuideAnalysis({ sel, setSel, nightStretches, title, onBack }: {
             {live && <Badge tone="run" data-testid="ga-live">{t('deepsky.ga_log.live')}</Badge>}
             <span className="lg-tools">
               <Segmented label={t('deepsky.ga_log.view')} value={view} onChange={setView} options={[
-                { id: 'time', label: t('deepsky.ga_log.view_time') }, { id: 'scatter', label: t('deepsky.ga_log.view_scatter') }, { id: 'dithers', label: t('deepsky.ga_log.view_dithers') },
+                { id: 'time', label: t('deepsky.ga_log.view_time') }, { id: 'scatter', label: t('deepsky.ga_log.view_scatter') }, { id: 'periodic', label: t('deepsky.ga_log.view_periodic') }, { id: 'dithers', label: t('deepsky.ga_log.view_dithers') },
               ]} />
               <Segmented label={t('deepsky.ga_log.unit')} value={unit} onChange={setWant} options={[
                 { id: 'arcsec', label: t('deepsky.ga_log.unit_arcsec'), off: scale ? null : t('deepsky.ga_log.unit_off') },
@@ -75,6 +76,7 @@ export function GuideAnalysis({ sel, setSel, nightStretches, title, onBack }: {
             <ErrorLine error={err} />
             <Legend view={view} leftOut={leftOut} />
             {a ? (view === 'scatter' ? <Scatter a={a} unit={unit} />
+              : view === 'periodic' ? <Periodic a={a} unit={unit} />
               : view === 'dithers' ? <Dithers a={a} unit={unit} picked={dither} pick={setDither} />
               : <OverTime a={a} unit={unit} picked={picked} pick={setPicked} zoom={(from, to) => setZoom([from, to])} canZoomIn={cols.length > 3} focus={focus} />)
               : !err && <p className="hint-text" role="status" data-testid="ga-loading">{t('deepsky.ga_log.loading')}</p>}
@@ -106,7 +108,8 @@ function Legend({ view, leftOut }: { view: View; leftOut: boolean }) {
   const shade = <span className="k shade">{t(leftOut ? 'deepsky.ga_log.leg_settle_out' : 'deepsky.ga_log.leg_settle_in')}</span>
   return (
     <div className="gx-legend" aria-hidden="true" data-view={view}>
-      {view !== 'dithers' && <><span className="k ra">{t('deepsky.ga_log.leg_ra')}</span><span className="k dec">{t('deepsky.ga_log.leg_dec')}</span></>}
+      {view === 'periodic' && <span className="k ra">{t('deepsky.ga_log.leg_ra')}</span>}
+      {view !== 'dithers' && view !== 'periodic' && <><span className="k ra">{t('deepsky.ga_log.leg_ra')}</span><span className="k dec">{t('deepsky.ga_log.leg_dec')}</span></>}
       {view === 'time' && <><span>◇ {t('deepsky.ga_log.leg_dither')}</span>{shade}<span>⊕ {t('deepsky.ga_log.leg_cal')}</span><span>⇄ {t('deepsky.ga_log.leg_flip')}</span><span className="lost">▲ {t('deepsky.ga_log.leg_lost')}</span></>}
       {view === 'scatter' && <span className="k ell">{t('deepsky.ga_log.sc_leg_ellipse')}</span>}
       {view === 'dithers' && <><span className="k ok">{t('deepsky.ga_log.dt_leg_ok')}</span><span className="k bad lost">▲ {t('deepsky.ga_log.dt_leg_bad')}</span></>}

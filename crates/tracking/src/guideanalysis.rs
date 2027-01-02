@@ -328,6 +328,7 @@ pub enum View {
     Time,
     Scatter,
     Dithers,
+    Periodic,
 }
 
 impl View {
@@ -336,6 +337,7 @@ impl View {
             View::Time => "time",
             View::Scatter => "scatter",
             View::Dithers => "dithers",
+            View::Periodic => "periodic",
         }
     }
 }
@@ -358,6 +360,9 @@ pub struct Analysis {
     /// The view `dithers` only.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub dithers: Option<Dithers>,
+    /// The view `periodic` only: the RA with the corrections undone and its periodogram (`guideperiodic`).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub periodic: Option<crate::guideperiodic::Periodic>,
     pub events: Vec<Event>,
     pub events_truncated: bool,
     /// What happened here: the findings of the chosen stretches (every guiding stretch when none is chosen), whole stretches: neither the
@@ -400,6 +405,8 @@ pub(crate) struct Pt {
     pub(crate) settling: bool,
     /// The Dec pulse sent after the frame, signed milliseconds (Dec+ is N).
     pub(crate) dec_ms: f64,
+    /// The RA pulse sent after the frame, signed milliseconds (RA+ is W).
+    pub(crate) ra_ms: f64,
 }
 
 pub(crate) struct Guiding {
@@ -414,8 +421,12 @@ pub(crate) struct Guiding {
     dithers: u32,
     /// The Dec rate of the calibration in force (pixels per second, as the header prints it), the declination and the Dec guide mode of the stretch.
     pub(crate) dec_rate_px_s: Option<f64>,
+    /// The RA rate of the calibration in force (pixels per second, the header's `xRate`).
+    pub(crate) ra_rate_px_s: Option<f64>,
     pub(crate) dec_deg: Option<f64>,
     pub(crate) dec_mode: Option<String>,
+    /// The mount's name in the log's header.
+    pub(crate) mount: Option<String>,
 }
 
 pub(crate) fn is_measured_pt(p: &Pt) -> bool {
@@ -507,7 +518,7 @@ pub(crate) fn read_guiding(log: &ParsedLog, headers: &[&Header], now_ms: i64) ->
             let t_ms = start_ms + (f.time_s * 1000.0).round() as i64;
             let settling = spans.iter().any(|(a, b)| f.frame > *a && f.frame <= *b);
             let err = if is_measured(f) { Some((f.ra_raw.unwrap_or(0.0), f.dec_raw.unwrap_or(0.0))) } else { None };
-            pts.push(Pt { t_ms, frame: f.frame, err, snr: f.snr, settling, dec_ms: f.dec_ms });
+            pts.push(Pt { t_ms, frame: f.frame, err, snr: f.snr, settling, dec_ms: f.dec_ms, ra_ms: f.ra_ms });
         }
         let time_of = |n: u32| -> i64 {
             if n == 0 {
@@ -543,8 +554,10 @@ pub(crate) fn read_guiding(log: &ParsedLog, headers: &[&Header], now_ms: i64) ->
             pier: h.and_then(|h| h.pier_side.clone()),
             dithers,
             dec_rate_px_s: h.and_then(|h| h.y_rate).filter(|r| r.is_finite() && *r != 0.0),
+            ra_rate_px_s: h.and_then(|h| h.x_rate).filter(|r| r.is_finite() && *r != 0.0),
             dec_deg: h.and_then(|h| h.dec_deg),
             dec_mode: h.and_then(|h| h.dec_mode.clone()),
+            mount: h.and_then(|h| h.mount.clone()).filter(|m| !m.is_empty()),
         });
     }
     out
@@ -735,6 +748,7 @@ pub fn analyse(text: &str, q: &Query, view: View) -> Analysis {
         let duration_s = summary.duration_s;
         Dithers { summary: dither_summary(&rows, duration_s), list: rows }
     });
+    let periodic = (view == View::Periodic).then(|| periodic_of(&chosen, &in_range, q.exclude_settling, scale, q.columns));
     Analysis {
         view: view.name(),
         settling: if q.exclude_settling { "exclude" } else { "include" },
@@ -745,10 +759,29 @@ pub fn analyse(text: &str, q: &Query, view: View) -> Analysis {
         series,
         scatter,
         dithers,
+        periodic,
         events,
         events_truncated,
         findings: chosen.iter().flat_map(|g| crate::guidefindings::findings_of(g)).collect(),
     }
+}
+
+/// The periodic error of the chosen stretches in the range: each stretch's RA is rebuilt with its own calibration's rate; a stretch whose
+/// log has none is left out, and with none at all the view says so (a rate is never guessed).
+fn periodic_of(chosen: &[&Guiding], in_range: &dyn Fn(i64) -> bool, exclude_settling: bool, scale: Option<f64>, columns: usize) -> crate::guideperiodic::Periodic {
+    use crate::guideperiodic as gp;
+    let mut segs: Vec<gp::Segment> = Vec::new();
+    let mut rates: Vec<f64> = Vec::new();
+    for g in chosen {
+        let Some(rate) = g.ra_rate_px_s.map(f64::abs) else { continue };
+        rates.push(rate);
+        let frames: Vec<gp::Frame> = g.pts.iter().filter(|p| in_range(p.t_ms)).map(|p| gp::Frame { t_ms: p.t_ms, ra_px: p.err.map(|e| e.0), ra_ms: p.ra_ms, settling: p.settling }).collect();
+        segs.extend(gp::reconstruct(&frames, rate, exclude_settling));
+    }
+    let mount = chosen.iter().find_map(|g| g.mount.clone());
+    let Some(rate) = rates.first().copied() else { return gp::Periodic { mount, ..gp::Periodic::unavailable("no_rate", None) } };
+    segs.sort_by_key(|s| s.t_ms.first().copied().unwrap_or(0));
+    gp::Periodic { mount, ..gp::analyse(&segs, rate, scale, columns) }
 }
 
 /// The findings of every guiding stretch of a log that has closed (`open` ones are left out: a stretch still being written is not judged).
