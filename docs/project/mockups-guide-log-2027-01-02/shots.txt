@@ -1,0 +1,8 @@
+01-entry 4
+02-over-time 3
+03-scatter 2
+04-frequencies 2
+05-dithers 1
+06-what-happened 2
+07-other-log 3
+08-phone-and-states 6
