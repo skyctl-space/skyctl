@@ -7,6 +7,8 @@
 //! * [`calcheck`] (stage 3) is PHD2's calibration sanity checks (advice, never a refusal), the calibration distance and its step calculator.
 //! * [`smartmove`] (stage 4) is the smart default minimum move and PHD2's Guiding Assistant recommendation of it.
 //! * [`dither`] (stage 6) is the square-spiral dither, the mount-to-camera transform of a lock move and the four reflections that keep the lock in the frame.
+//! * [`subframe`] (stage 7) is the box the guide camera reads around the star (PHD2's `GetBoundingBox`), aligned to the driver's limits, and the
+//!   decision of when the whole frame is read instead.
 //! * [`output`] (stage 2.1) is the output stage: the camera-to-mount transform, `floor(x + 0.5)`, the cap per axis, the Dec guide
 //!   mode and the limit counter.
 //!
@@ -22,4 +24,5 @@ pub mod mutant;
 pub mod output;
 pub mod smartmove;
 pub mod stats;
+pub mod subframe;
 pub mod zfilter_design;
