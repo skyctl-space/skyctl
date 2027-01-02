@@ -205,7 +205,7 @@ async fn only_an_admin_changes_the_wifi_and_the_helper_is_never_asked_for_anyone
         let r = t.send("POST", path, &[("cookie", &phone), ("origin", ORIGIN)], body).await;
         assert_eq!(r.status, StatusCode::FORBIDDEN, "{path}");
     }
-    // reading the saved networks is the admin's too
+    // reading the network is the admin's too
     assert_eq!(t.send("GET", "/api/wifi", &[("cookie", &phone)], None).await.status, StatusCode::FORBIDDEN);
     assert!(f.calls().is_empty(), "the helper was asked: {:?}", f.verbs());
     // the admin gets through, each route to its own verb
