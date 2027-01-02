@@ -166,6 +166,7 @@ pub async fn analysis(State(st): State<AppState>, Query(q): Query<HashMap<String
         }
         let mut v = serde_json::to_value(&a).unwrap_or(Value::Null);
         v["file"] = json!(found.name);
+        word_findings(&a.findings, &mut v);
         Ok(v)
     })
     .await;
@@ -176,9 +177,49 @@ pub async fn analysis(State(st): State<AppState>, Query(q): Query<HashMap<String
     }
 }
 
+/// The English of each finding next to its key and parameters (ADR 0053): `text` (the sentence), `evidence_text` and `action_text`. The page
+/// translates by key; an agent reads the text.
+pub(crate) fn word_findings(findings: &[skyctl_tracking::guidefindings::Finding], answer: &mut Value) {
+    let Some(list) = answer.get_mut("findings").and_then(Value::as_array_mut) else { return };
+    for (f, out) in findings.iter().zip(list.iter_mut()) {
+        let params: Vec<(&str, String)> = f.params.iter().map(|(k, v)| (k.as_str(), v.clone())).collect();
+        out["text"] = json!(crate::msg::render(&f.key, &params));
+        out["evidence_text"] = json!(crate::msg::render(&f.evidence_key, &params));
+        out["action_text"] = json!(crate::msg::render(&f.action_key, &params));
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_finding_is_worded_in_english_next_to_its_key() {
+        use skyctl_tracking::guidefindings::Finding;
+        let f = Finding {
+            rule: "dither_not_settled", severity: "warn", stretch: "g1".into(), from_ms: 1, to_ms: 2, view: "dithers", key: "finding.dither_not_settled".into(),
+            evidence_key: "finding.dither_not_settled.evidence".into(), action_key: "finding.dither_not_settled.action".into(),
+            params: [("count", "2"), ("total", "5"), ("longest", "61"), ("timeout", "60")].iter().map(|(k, v)| (k.to_string(), v.to_string())).collect(), evidence: Default::default(),
+        };
+        let mut answer = json!({ "findings": [serde_json::to_value(&f).unwrap()] });
+        word_findings(&[f], &mut answer);
+        let w = &answer["findings"][0];
+        assert_eq!(w["text"], "2 of 5 dithers did not settle");
+        assert_eq!(w["evidence_text"], "The guider gave up after 61 s at the longest; the rule allows 60 s.");
+        assert_eq!(w["action_text"], "A smaller dither, or a longer time-out in the plan.");
+        assert_eq!((w["key"].as_str(), w["rule"].as_str()), (Some("finding.dither_not_settled"), Some("dither_not_settled")));
+    }
+
+    #[test]
+    fn every_message_of_a_finding_is_in_the_catalog_with_its_parameters() {
+        use skyctl_tracking::guidefindings::MESSAGE_KEYS;
+        for (key, params) in MESSAGE_KEYS {
+            let given: Vec<(&str, String)> = params.iter().map(|p| (*p, "7".to_string())).collect();
+            let text = crate::msg::render(key, &given);
+            assert_ne!(text, *key, "{key} is not in data/messages.en.json");
+            assert!(!text.contains('{'), "{key}: a parameter the rule does not give: {text}");
+        }
+    }
 
     fn dir(tag: &str) -> PathBuf {
         let d = std::env::temp_dir().join(format!("skyctl-guidelogs-{tag}-{}", std::process::id()));

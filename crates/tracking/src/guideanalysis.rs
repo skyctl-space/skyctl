@@ -94,7 +94,7 @@ pub fn iso_utc(ms: i64) -> String {
     format!("{y:04}-{m:02}-{d:02}T{:02}:{:02}:{:02}Z", rem / 3600, rem % 3600 / 60, rem % 60)
 }
 
-fn r3(v: f64) -> f64 {
+pub(crate) fn r3(v: f64) -> f64 {
     (v * 1000.0).round() / 1000.0
 }
 
@@ -360,6 +360,9 @@ pub struct Analysis {
     pub dithers: Option<Dithers>,
     pub events: Vec<Event>,
     pub events_truncated: bool,
+    /// What happened here: the findings of the chosen stretches (every guiding stretch when none is chosen), whole stretches: neither the
+    /// range nor the settling choice narrows them. Worst first per stretch.
+    pub findings: Vec<crate::guidefindings::Finding>,
 }
 
 /// What to compute.
@@ -388,26 +391,35 @@ impl Default for Query {
 // ---------------------------------------------------------------------------------------------------------------------------------
 
 #[derive(Clone, Debug)]
-struct Pt {
-    t_ms: i64,
-    frame: u32,
+pub(crate) struct Pt {
+    pub(crate) t_ms: i64,
+    pub(crate) frame: u32,
     /// Error in pixels on the mount's axes; `None` for a frame with no measurement.
-    err: Option<(f64, f64)>,
-    snr: f64,
-    settling: bool,
+    pub(crate) err: Option<(f64, f64)>,
+    pub(crate) snr: f64,
+    pub(crate) settling: bool,
+    /// The Dec pulse sent after the frame, signed milliseconds (Dec+ is N).
+    pub(crate) dec_ms: f64,
 }
 
-struct Guiding {
-    id: String,
-    start_ms: i64,
-    end_ms: Option<i64>,
-    last_ms: i64,
-    open: bool,
-    pts: Vec<Pt>,
-    events: Vec<Event>,
-    scale: Option<f64>,
+pub(crate) struct Guiding {
+    pub(crate) id: String,
+    pub(crate) start_ms: i64,
+    pub(crate) end_ms: Option<i64>,
+    pub(crate) open: bool,
+    pub(crate) pts: Vec<Pt>,
+    pub(crate) events: Vec<Event>,
+    pub(crate) scale: Option<f64>,
     pier: Option<String>,
     dithers: u32,
+    /// The Dec rate of the calibration in force (pixels per second, as the header prints it), the declination and the Dec guide mode of the stretch.
+    pub(crate) dec_rate_px_s: Option<f64>,
+    pub(crate) dec_deg: Option<f64>,
+    pub(crate) dec_mode: Option<String>,
+}
+
+pub(crate) fn is_measured_pt(p: &Pt) -> bool {
+    p.err.is_some()
 }
 
 fn is_measured(f: &FrameRecord) -> bool {
@@ -485,7 +497,7 @@ fn pixel_scale(settings: &[String], header: Option<&Header>) -> Option<f64> {
     }).filter(|s| s.is_finite() && *s > 0.0)
 }
 
-fn read_guiding(log: &ParsedLog, headers: &[&Header], now_ms: i64) -> Vec<Guiding> {
+pub(crate) fn read_guiding(log: &ParsedLog, headers: &[&Header], now_ms: i64) -> Vec<Guiding> {
     let mut out = Vec::new();
     for (i, sec) in log.sections.iter().enumerate() {
         let Some(start_ms) = parse_utc_ms(&sec.begins_at) else { continue };
@@ -495,7 +507,7 @@ fn read_guiding(log: &ParsedLog, headers: &[&Header], now_ms: i64) -> Vec<Guidin
             let t_ms = start_ms + (f.time_s * 1000.0).round() as i64;
             let settling = spans.iter().any(|(a, b)| f.frame > *a && f.frame <= *b);
             let err = if is_measured(f) { Some((f.ra_raw.unwrap_or(0.0), f.dec_raw.unwrap_or(0.0))) } else { None };
-            pts.push(Pt { t_ms, frame: f.frame, err, snr: f.snr, settling });
+            pts.push(Pt { t_ms, frame: f.frame, err, snr: f.snr, settling, dec_ms: f.dec_ms });
         }
         let time_of = |n: u32| -> i64 {
             if n == 0 {
@@ -524,13 +536,15 @@ fn read_guiding(log: &ParsedLog, headers: &[&Header], now_ms: i64) -> Vec<Guidin
             id: format!("g{}", out.len() + 1),
             start_ms,
             end_ms,
-            last_ms,
             open,
             pts,
             events,
             scale: pixel_scale(&sec.settings, h),
             pier: h.and_then(|h| h.pier_side.clone()),
             dithers,
+            dec_rate_px_s: h.and_then(|h| h.y_rate).filter(|r| r.is_finite() && *r != 0.0),
+            dec_deg: h.and_then(|h| h.dec_deg),
+            dec_mode: h.and_then(|h| h.dec_mode.clone()),
         });
     }
     out
@@ -733,7 +747,15 @@ pub fn analyse(text: &str, q: &Query, view: View) -> Analysis {
         dithers,
         events,
         events_truncated,
+        findings: chosen.iter().flat_map(|g| crate::guidefindings::findings_of(g)).collect(),
     }
+}
+
+/// The findings of every guiding stretch of a log that has closed (`open` ones are left out: a stretch still being written is not judged).
+pub fn closed_findings(text: &str, now_ms: i64) -> Vec<crate::guidefindings::Finding> {
+    let (log, imported) = (parse(text), import(text));
+    let headers: Vec<&Header> = imported.guiding().map(|s| &s.header).collect();
+    read_guiding(&log, &headers, now_ms).iter().filter(|g| !g.open).flat_map(crate::guidefindings::findings_of).collect()
 }
 
 // ---------------------------------------------------------------------------------------------------------------------------------
@@ -856,7 +878,7 @@ fn parse_rule(text: &str) -> Option<Rule> {
     Some(Rule { tolerance_px: tol, settle_s: settle, timeout_s: timeout })
 }
 
-fn median(mut v: Vec<f64>) -> Option<f64> {
+pub(crate) fn median(mut v: Vec<f64>) -> Option<f64> {
     if v.is_empty() {
         return None;
     }
@@ -866,7 +888,7 @@ fn median(mut v: Vec<f64>) -> Option<f64> {
 }
 
 /// The dithers of one stretch with their settles (see the header).
-fn dither_rows(g: &Guiding) -> Vec<DitherRow> {
+pub(crate) fn dither_rows(g: &Guiding) -> Vec<DitherRow> {
     let frame_dt_s = median(g.pts.windows(2).map(|w| (w[1].t_ms - w[0].t_ms) as f64 / 1000.0).filter(|d| *d > 0.0).collect()).unwrap_or(0.0);
     let mut rows = Vec::new();
     let mut rule: Option<Rule> = None;

@@ -20,6 +20,10 @@ pub(super) struct StarLog {
     path: std::path::PathBuf,
     day: String,
     in_guiding: bool,
+    /// What the file begins with (its header), and what has been written since the current stretch of guiding began: the text the findings of the
+    /// stretch are made from when it closes. The stretch's copy is capped at `LOG_CAP` like the file.
+    head: String,
+    stretch: String,
 }
 
 fn utc_stamp() -> String { chrono::Utc::now().format("%Y-%m-%d %H:%M:%S").to_string() }
@@ -33,7 +37,11 @@ impl Engine {
             let mount = self.mnt.mount.info().map(|i| crate::calstore::mount_model(&i)).unwrap_or_default();
             let header = LogHeader { app_version: env!("CARGO_PKG_VERSION").to_string(), enabled_at: utc_stamp(), profile: "SkyCtl".into(), camera, mount, source: GuideSource::GuideCamera };
             let path = self.storage.internal_log_dir().join(&day).join(format!("guide-{time}.log"));
-            self.star_log = Some(StarLog { writer: GuideLogWriter::new(&header), path, day, in_guiding: false });
+            let mut writer = GuideLogWriter::new(&header);
+            let head = writer.take();
+            self.star_log = Some(StarLog { writer, path, day, in_guiding: false, head: head.clone(), stretch: String::new() });
+            // the header goes to the file at once, as its own first write (one trailing newline less: the thread adds one)
+            self.hk.alog.append(self.star_log.as_ref().expect("just made").path.clone(), head.trim_end_matches('\n').to_string(), Some(LOG_CAP));
         }
         self.star_log.as_mut().expect("just made")
     }
@@ -43,6 +51,7 @@ impl Engine {
         let Some(l) = self.star_log.as_mut() else { return };
         let mut text = l.writer.take();
         if text.ends_with('\n') { text.pop(); }
+        if l.in_guiding && l.stretch.len() < LOG_CAP as usize { l.stretch.push_str(&text); l.stretch.push('\n'); }
         if !text.is_empty() { self.hk.alog.append(l.path.clone(), text, Some(LOG_CAP)); }
     }
 
@@ -76,6 +85,7 @@ impl Engine {
             binning: g.as_ref().map_or(1, |g| g.binning), focal_mm: g.as_ref().and_then(|g| g.focal_mm).unwrap_or(0.0), dec_deg: dec, pier: side, setup: Some(setup),
         };
         let l = self.star_log();
+        l.stretch.clear();
         l.writer.guiding_begins(&start, &mount);
         l.in_guiding = true;
         self.star_log_flush();
@@ -116,7 +126,75 @@ impl Engine {
         if !self.star_log.as_ref().is_some_and(|l| l.in_guiding) { return; }
         let l = self.star_log();
         l.writer.guiding_ends(&utc_stamp());
-        l.in_guiding = false;
         self.star_log_flush();
+        // the stretch has closed: what it found is told once (a stretch still being written is never told, so it cannot repeat itself)
+        let Some(l) = self.star_log.as_mut() else { return };
+        l.in_guiding = false;
+        let text = format!("{}{}", l.head, std::mem::take(&mut l.stretch));
+        self.tell_findings(&text);
+    }
+
+    /// One line of the night's story for each Warn finding of the stretch that just closed (an Info finding is told nowhere but on its screen).
+    /// The analysis is pure and reads a few megabytes at most; the story's line is stamped with the time the stretch closed, and its detail says when.
+    fn tell_findings(&mut self, text: &str) {
+        for detail in finding_events(text, chrono::Utc::now().timestamp_millis()) {
+            self.event("guide_finding", detail);
+        }
+    }
+}
+
+/// The details of the `guide_finding` events of a log: one for each Warn finding of a stretch that has closed. The rule, the stretch, the moment
+/// (UTC) and the sentence's parameters as strings (`story/table.rs` words them).
+pub(super) fn finding_events(text: &str, now_ms: i64) -> Vec<serde_json::Value> {
+    use skyctl_tracking::guideanalysis::{closed_findings, iso_utc};
+    closed_findings(text, now_ms)
+        .into_iter()
+        .filter(|f| f.severity == "warn")
+        .map(|f| {
+            let mut detail = serde_json::json!({ "rule": f.rule, "stretch": f.stretch, "from_utc": iso_utc(f.from_ms), "to_utc": iso_utc(f.to_ms) });
+            for (k, v) in &f.params {
+                detail[k] = serde_json::json!(v);
+            }
+            detail
+        })
+        .collect()
+}
+
+#[cfg(test)]
+mod finding_tests {
+    use super::*;
+    use skyctl_core::Vec2;
+    use skyctl_tracking::starguide::{GuideParams, StarCalibration};
+
+    /// A stretch whose Dec pulses go north nearly every frame for `minutes`, closed or cut off.
+    fn one_way(minutes: u32, closed: bool) -> String {
+        let header = LogHeader { app_version: "t".into(), enabled_at: "2027-01-01 20:00:00".into(), profile: "p".into(), camera: "c".into(), mount: "m".into(), source: GuideSource::GuideCamera };
+        let mut w = GuideLogWriter::new(&header);
+        let cal = StarCalibration { ra_dir: Vec2::new(1.0, 0.0), dec_dir: Vec2::new(0.0, 1.0), ra_rate: 1.0, dec_rate: 1.0, dec_deg: 20.0 };
+        let setup = GuideSetup { calibration: Some((cal, CalOrigin::Made)), params: GuideParams::default(), settle: Some((1.5, 10.0, 60.0)) };
+        w.guiding_begins(&GuidingStart { begins_at: "2027-01-01 21:00:00".into(), exposure_ms: 2000.0, pixel_scale_arcsec: 1.5, binning: 1, focal_mm: 240.0, dec_deg: Some(20.0), pier: Some(PierSide::West), setup: Some(setup) }, "m");
+        for n in 1..=minutes * 30 {
+            let ms = if n % 20 == 0 { -40.0 } else { 40.0 };
+            w.frame(&FrameRecord { frame: n, time_s: n as f64 * 2.0, dx: Some(0.0), dy: Some(0.0), ra_raw: Some(0.0), dec_raw: Some(0.0), ra_guide: Some(0.0), dec_guide: Some(0.0), ra_ms: 0.0, dec_ms: ms, mass: 1000.0, snr: 20.0, error_code: 0 });
+        }
+        if closed { w.guiding_ends("2027-01-01 21:41:00"); }
+        w.take()
+    }
+
+    #[test]
+    fn a_closed_stretch_with_a_warn_finding_is_told_once_and_an_open_one_is_not() {
+        let now = skyctl_tracking::guideanalysis::parse_utc_ms("2027-01-01 21:41:10").unwrap();
+        let told = finding_events(&one_way(40, true), now);
+        assert_eq!(told.len(), 1, "{told:?}");
+        assert_eq!((told[0]["rule"].as_str(), told[0]["stretch"].as_str()), (Some("polar_alignment"), Some("g1")));
+        // the sentence the story tells from it
+        let s = crate::story::sentence("guide_finding", &told[0]).expect("a told event kind");
+        assert_eq!((s["lane"].as_str(), s["needs_you"].as_bool()), (Some("guiding"), Some(true)));
+        assert!(s["text"].as_str().unwrap().starts_with("Dec kept pulling one way for "), "{s}");
+        // the same log, cut off 30 seconds ago: still being written, so nothing is told (it would repeat at every frame)
+        let open = skyctl_tracking::guideanalysis::parse_utc_ms("2027-01-01 21:40:30").unwrap();
+        assert!(finding_events(&one_way(40, false), open).is_empty());
+        // a clean or short stretch says nothing
+        assert!(finding_events(&one_way(5, true), now).is_empty());
     }
 }

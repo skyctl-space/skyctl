@@ -17,6 +17,7 @@ pub mod lunar;
 pub mod guidefixture;
 pub mod phd2;
 pub mod guideanalysis;
+pub mod guidefindings;
 pub mod guidelog;
 pub mod simguide;
 pub mod solar;

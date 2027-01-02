@@ -38,6 +38,7 @@ async fn a_listed_guide_log_is_analysed_and_nothing_else_is_read() {
     assert_eq!((a["view"].as_str(), a["settling"].as_str(), a["summary"]["frames"].as_u64(), a["summary"]["dithers"].as_u64()), (Some("time"), Some("exclude"), Some(8), Some(1)));
     assert_eq!(a["series"]["decimation"]["decimated"], false);
     assert_eq!(a["events"][0]["kind"], "dither");
+    assert_eq!(a["findings"], json!([]), "a short quiet log has nothing to say, and the answer still carries the list on every view");
     // the other two views: their own object, and no series
     let (code, _, sc) = send(&app, "GET", "/api/guide/log/analysis?file=2027-01-01/guide-21-00-00.log&view=scatter&points=5", None, false).await;
     assert_eq!(code, 200, "{sc}");

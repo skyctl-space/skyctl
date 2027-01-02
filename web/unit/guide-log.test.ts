@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { ditherAxes, ditherOk, ellipsePoints, guidingIn, histShape, linePath, niceLimit, pickStretch, plotLimit, ringRadii, scatterLimit, segmentStarts, settlingRuns, timeTicks, toUnit, unitOf, type Column, type DitherRow, type GLog, type GStretch } from '../src/deepsky/logs/guide/model'
+import { findingId, findingZoom, orderFindings, type Finding, ditherAxes, ditherOk, ellipsePoints, guidingIn, histShape, linePath, niceLimit, pickStretch, plotLimit, ringRadii, scatterLimit, segmentStarts, settlingRuns, timeTicks, toUnit, unitOf, type Column, type DitherRow, type GLog, type GStretch } from '../src/deepsky/logs/guide/model'
 
 const st = (id: string, start: number, end: number | null, more: Partial<GStretch> = {}): GStretch => ({
   id, kind: 'guiding', start_utc: '', start_ms: start, end_utc: null, end_ms: end, open: end === null, frames: 10, lost: 0, dithers: 0, pier: null, pixel_scale_arcsec: 2,
@@ -129,5 +129,21 @@ describe('the dithers', () => {
     expect(ditherAxes([row({ settle_s: 70, curve: [[1, 5], [70, 0.2]] })], 60)).toEqual({ tMax: 80, yMax: 5 })
     expect(ditherAxes([], null)).toEqual({ tMax: 5, yMax: 1 })
     expect(ditherAxes([row({ peak_px: 8.3 })], 10).yMax).toBe(10)
+  })
+})
+
+const fnd = (rule: string, severity: 'warn' | 'info', from: number, to: number): Finding => ({
+  rule, severity, stretch: 'g1', from_ms: from, to_ms: to, view: 'time', key: `finding.${rule}`, evidence_key: '', action_key: '', params: {}, evidence: {}, text: '', evidence_text: '', action_text: '',
+})
+describe('findings', () => {
+  it('are ordered warn before info, then the longer, and a tie keeps the server order', () => {
+    const list = [fnd('seeing_limited', 'info', 0, 9_000_000), fnd('star_faded', 'warn', 0, 40_000), fnd('polar_alignment', 'warn', 0, 1_200_000), fnd('dither_not_settled', 'warn', 5, 5), fnd('x', 'warn', 6, 6)]
+    expect(orderFindings(list).map((f) => f.rule)).toEqual(['polar_alignment', 'star_faded', 'dither_not_settled', 'x', 'seeing_limited'])
+    expect(list[0].rule).toBe('seeing_limited')
+  })
+  it('zoom to the moment with a quarter of its length on each side, and at least a minute', () => {
+    expect(findingZoom(fnd('a', 'warn', 1_000_000, 1_000_000))).toEqual([940_000, 1_060_000])
+    expect(findingZoom(fnd('a', 'warn', 0, 1_200_000))).toEqual([-300_000, 1_500_000])
+    expect(findingId(fnd('polar_alignment', 'warn', 0, 1))).toBe('g1/polar_alignment')
   })
 })

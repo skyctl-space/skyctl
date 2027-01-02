@@ -75,6 +75,22 @@ const ditherAnswer = (lo: number, hi: number) => {
   return { summary: { count: list.length, settled: list.filter((d) => d.outcome === 'settled').length, gave_up: list.filter((d) => d.outcome === 'gave_up').length, unfinished: 0, met_rule: list.filter((d) => d.met_rule).length, median_settle_s: ended[Math.floor(ended.length / 2)] ?? null, longest_settle_s: ended.at(-1) ?? null, time_spent_s: ended.reduce((a, b) => a + b, 0), duration_s: (hi - lo) / 1000, median_amount_px: 8.3, rule: list.length ? list[0].rule : null }, list }
 }
 
+/** What the server's rules would say about the made-up g1 (the wording is the server's catalog; the test plays the answer). */
+const finding = (rule: string, severity: string, from: number, to: number, view: string, key: string, params: Record<string, string>, text: string, evidence: string, action: string) => ({
+  rule, severity, stretch: 'g1', from_ms: from, to_ms: to, view, key, evidence_key: `${key}.evidence`, action_key: `${key}.action`, params, evidence: {}, text, evidence_text: evidence, action_text: action,
+})
+const FINDINGS = [
+  finding('polar_alignment', 'warn', at(21, 10).getTime(), at(21, 31).getTime(), 'time', 'finding.polar_alignment.north', { minutes: '21' },
+    'Dec kept pulling north for 21 minutes: the polar alignment may be off', '118 of 118 Dec pulses went the same way, and the drift with the corrections undone was about 2.4″ a minute: roughly 11′ off the pole at Dec 36°.',
+    'Improve the polar alignment before the next night; tonight, guiding Dec in one direction only would save the backlash.'),
+  finding('star_faded', 'warn', at(20, 38).getTime(), at(20, 38).getTime() + 40_000, 'time', 'finding.star_faded', { seconds: '40' },
+    'The guide star faded or was lost for 40 s (cloud?)', 'The SNR fell from 38 to 4 and 20 frames had no star.', 'Nothing to do if it came back; if it keeps happening, a brighter guide star or a longer guide exposure may help.'),
+  finding('dither_not_settled', 'warn', DITHER_ROWS[6].t_ms, DITHER_ROWS[6].t_ms, 'dithers', 'finding.dither_not_settled', { count: '1', total: '12' },
+    'One of 12 dithers did not settle', 'The guider gave up after 60 s at the longest; the rule allows 60 s.', 'A smaller dither, or a longer time-out in the plan.'),
+  finding('ra_oscillation', 'warn', at(19, 20).getTime(), at(19, 26).getTime(), 'time', 'finding.ra_oscillation', { minutes: '6' },
+    'RA swings back and forth for 6 minutes: it may be correcting too hard', 'The RA error changed side on 82 % of the frames, and its RMS over that time was 0.85″.', 'Lower the RA aggressiveness a little, then watch again.'),
+]
+
 const stretch = (id: string, start: number, end: number | null, more: Record<string, unknown> = {}) => ({
   id, kind: 'guiding', start_utc: new Date(start).toISOString(), start_ms: start, end_utc: end ? new Date(end).toISOString() : null, end_ms: end, open: end === null,
   frames: 6479, lost: 20, dithers: 12, pier: 'West', pixel_scale_arcsec: 2, rms_px: 0.31, rms_arcsec: 0.62, ok: null, ...more,
@@ -82,7 +98,7 @@ const stretch = (id: string, start: number, end: number | null, more: Record<str
 const STRETCHES = [stretch('g1', G1.start, G1.end), stretch('g2', G2.start, null, { pier: 'East', frames: 1800, lost: 0, dithers: 4, rms_px: 0.29, rms_arcsec: 0.58 })]
 
 /** The guide logs' answers: g1 is closed, g2 is being written (every answer about it has a little more in it). */
-async function guideLogs(page: Page, opts: { noDithers?: boolean } = {}) {
+async function guideLogs(page: Page, opts: { noDithers?: boolean; noFindings?: boolean } = {}) {
   const asked: string[] = []
   let live = 0
   await page.route(/\/api\/guide\/logs$/, (r) => r.fulfill({ json: { logs: [{ file: FILE, bytes: 1_200_000, modified_unix: Math.round(NOW / 1000), too_large: false, stretches: STRETCHES }] } }))
@@ -123,7 +139,7 @@ async function guideLogs(page: Page, opts: { noDithers?: boolean } = {}) {
       summary: { frames: s.open ? 1800 + live * 15 : Math.round((hi - lo) / 2000), measured: 0, lost: 20, dithers: nDith, settling_frames: include ? 0 : nDith * 30, duration_s: (hi - lo) / 1000, rms_px: sc ? sc.summaryRms : px(rms), rms_arcsec: sc ? { total: +(sc.summaryRms.total * 2).toFixed(3), ra: +(sc.summaryRms.ra * 2).toFixed(3), dec: +(sc.summaryRms.dec * 2).toFixed(3) } : rms, peak: { total_px: 1.1, ra_px: 0.95, dec_px: 1.1, t_ms: lo }, snr_mean: 38 },
       ...(view === 'time' ? { series: { unit: 'px', decimation: { method: 'min_max_per_column', columns: n, frames: Math.round((hi - lo) / 2000), decimated: true }, columns } } : {}),
       ...(sc ? { scatter: { ...sc, summaryRms: undefined } } : {}), ...(view === 'dithers' ? { dithers: opts.noDithers ? ditherAnswer(0, -1) : ditherAnswer(lo, hi) } : {}),
-      events, events_truncated: false,
+      events, events_truncated: false, findings: id === 'g1' && !opts.noFindings ? FINDINGS : [],
     } })
   })
   return { asked, lives: () => live }
@@ -174,7 +190,7 @@ const dragZoom = async (page: Page) => {
   await page.mouse.up()
 }
 
-test('a tap on a stretch of the Guiding lane opens its pop-over and the analysis, folded timeline and empty findings included @one-viewport', async ({ page }, info) => {
+test('a tap on a stretch of the Guiding lane opens its pop-over and the analysis, folded timeline and findings included @one-viewport', async ({ page }, info) => {
   test.skip(info.project.name.includes('phone'), 'the phone gets a reduced view in a later slice')
   await night(page)
   await guideLogs(page)
@@ -194,14 +210,14 @@ test('a tap on a stretch of the Guiding lane opens its pop-over and the analysis
   await expect(pop).toHaveCount(0)
   await tap()
   await pop.getByTestId('ga-open').click()
-  // the timeline is folded to its Guiding lane with the stretch as the bracket; the story is gone, the findings say they come later
+  // the timeline is folded to its Guiding lane with the stretch as the bracket; the story is gone, the findings are there
   await expect(screen(page).getByTestId('ga-folded')).toContainText('Tonight · 22 Dec · guiding')
   await expect(screen(page).getByTestId('ga-bracket')).toBeVisible()
   await expect(screen(page).getByTestId('ga-band')).toHaveCount(2)
   await expect(screen(page).getByTestId('ga-title')).toHaveText('Guiding 19:02 – 22:38')
   await expect(screen(page).getByTestId('ga-rms-total')).toHaveText('0.62″')
   await expect(screen(page).getByTestId('ga-rms-line')).toHaveText('RMS · RA 0.41 · Dec 0.47')
-  await expect(screen(page).getByTestId('ga-found-empty')).toContainText('Findings come in a later version')
+  await expect(screen(page).getByTestId('ga-finding')).toHaveCount(3)
   await expect(screen(page).getByTestId('ga-live')).toHaveCount(0)
   await expect(screen(page).getByTestId('ga-plot')).toHaveAttribute('data-columns', /\d{3}/)
   expect((await overflowing(page)).filter((o) => !o.clippedBy)).toEqual([])
@@ -210,6 +226,7 @@ test('a tap on a stretch of the Guiding lane opens its pop-over and the analysis
   await screen(page).locator('[data-stretch="g2"]').click()
   await expect(screen(page).getByTestId('ga-title')).toHaveText('Guiding 22:47 – now')
   await expect(screen(page).getByTestId('ga-live')).toHaveCount(1)
+  await expect(screen(page).getByTestId('ga-found-empty')).toHaveText('Nothing stands out in this stretch.')
   // back to the story
   await screen(page).getByTestId('ga-back').click()
   await expect(screen(page).getByTestId('logs-timeline')).toBeVisible()
@@ -474,4 +491,73 @@ test('a real short guiding on the simulators: the Guiding card opens its log as 
   await expect(screen(page).getByTestId('ga-drow').first()).toBeVisible()
   await expect(screen(page).getByTestId('ga-curve').first()).toBeAttached()
   await page.request.post('/api/guide/stop')
+})
+
+test('What happened here: the findings worst first, three at a time, each with its evidence and advice, and a link that shows its moment @one-viewport', async ({ page }, info) => {
+  test.skip(info.project.name.includes('phone'), 'the phone gets a reduced view in a later slice')
+  await night(page)
+  const log = await guideLogs(page)
+  await page.setViewportSize({ width: 1180, height: 820 })
+  await page.goto('/#/logs')
+  await openStretch(page, 'g1')
+  const g = screen(page)
+  const list = g.getByTestId('ga-finding')
+  // three of four, the longest warning first; a shape and a word say the tone, the text is the server's sentence
+  await expect(list).toHaveCount(3)
+  await expect(list.nth(0)).toHaveAttribute('data-rule', 'polar_alignment')
+  await expect(list.nth(0).getByTestId('ga-finding-text')).toHaveText('Dec kept pulling north for 21 minutes: the polar alignment may be off')
+  // the first is read in full, the others are a line each until opened
+  await expect(list.nth(0).getByTestId('ga-finding-evidence')).toContainText('118 of 118 Dec pulses went the same way')
+  await expect(list.nth(0)).toContainText('What to do:')
+  await expect(list.nth(1).getByTestId('ga-finding-evidence')).toHaveCount(0)
+  await list.nth(1).getByTestId('ga-finding-head').click()
+  await expect(list.nth(1).getByTestId('ga-finding-evidence')).toContainText('82 % of the frames')
+  await expect(list.nth(0).getByTestId('ga-finding-evidence')).toHaveCount(0)
+  await list.nth(0).getByTestId('ga-finding-head').click()
+  await expect(list.nth(0).getByTestId('ga-finding-evidence')).toBeVisible()
+  await expect(list.nth(0)).toContainText('▲')
+  await expect(list.nth(0).getByTestId('ga-finding-show')).toHaveText('Show 21:10 to 21:31')
+  await expect(list.nth(1)).toHaveAttribute('data-rule', 'ra_oscillation')
+  await expect(list.nth(2).getByTestId('ga-finding-show')).toHaveText('Show 20:38')
+  await expect(g.getByTestId('ga-found-more')).toHaveText('1 more')
+  // Show on a finding that lasted: Over time zoomed to it and outlined, the server asked for that range
+  await list.nth(0).getByTestId('ga-finding-show').click()
+  await expect(g.getByTestId('ga-this')).toContainText('Shown')
+  await expectZoomed(page)
+  await expect(g.getByTestId('ga-focus')).toBeAttached()
+  await expect(list.nth(0)).toHaveAttribute('data-selected', 'true')
+  const from = at(21, 10).getTime() - 5.25 * MIN, to = at(21, 31).getTime() + 5.25 * MIN
+  expect(log.asked.some((q) => q.includes(`from=${from}`) && q.includes(`to=${to}`))).toBe(true)
+  // the findings are whole-stretch: zooming did not change them
+  await expect(list).toHaveCount(3)
+  await shots(page, 'findings-1', async () => { await openStretch(page, 'g1'); await g.getByTestId('ga-finding-show').first().click(); await expectZoomed(page); await expect(g.getByTestId('ga-focus')).toBeAttached() })
+  // the first one read only by its line: three findings side by side in the column
+  await list.nth(0).getByTestId('ga-finding-head').click()
+  await expect(list.nth(0).getByTestId('ga-finding-evidence')).toHaveCount(0)
+  await shots(page, 'findings-2', async () => { await openStretch(page, 'g1'); await g.getByTestId('ga-finding-show').first().click(); await expectZoomed(page); await g.getByTestId('ga-finding-head').first().click() })
+  await list.nth(0).getByTestId('ga-finding-head').click()
+  // the rest on request; Show on the dither finding opens the Dithers view with that dither picked
+  await g.getByTestId('ga-found-more').click()
+  await expect(list).toHaveCount(4)
+  await expect(g.getByTestId('ga-found-more')).toHaveText('Fewer')
+  await expect(list.nth(3)).toHaveAttribute('data-rule', 'dither_not_settled')
+  await expect(list.nth(3).getByTestId('ga-finding-text')).toHaveText('One of 12 dithers did not settle')
+  await list.nth(3).getByTestId('ga-finding-show').click()
+  await expect(g.getByTestId('ga-dithers-view')).toBeVisible()
+  await expect(g.locator('[data-testid="ga-dshow"][aria-pressed="true"]')).toHaveCount(1)
+  await g.getByTestId('ga-found-more').click()
+  // fewer again: the three first, and the finding that was opened stays on the list
+  await expect(list).toHaveCount(4)
+  expect((await overflowing(page)).filter((o) => !o.clippedBy)).toEqual([])
+})
+
+test('a stretch with no finding says nothing stands out @one-viewport', async ({ page }, info) => {
+  test.skip(info.project.name.includes('phone'), 'the phone gets a reduced view in a later slice')
+  await night(page)
+  await guideLogs(page, { noFindings: true })
+  await page.setViewportSize({ width: 1180, height: 820 })
+  await page.goto('/#/logs')
+  await openStretch(page, 'g1')
+  await expect(screen(page).getByTestId('ga-found-empty')).toHaveText('Nothing stands out in this stretch.')
+  await expect(screen(page).getByTestId('ga-finding')).toHaveCount(0)
 })

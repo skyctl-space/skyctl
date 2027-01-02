@@ -6,9 +6,10 @@ import { t } from '../../../i18n'
 import { PanelMenu } from '../../../shell/PanelFrame'
 import { Folded, rangeText } from './Folded'
 import { Dithers } from './Dithers'
+import { Findings } from './Findings'
 import { OverTime } from './OverTime'
 import { Scatter } from './Scatter'
-import { fixed, toUnit, unitOf, type Analysis as A, type GEvent, type GStretch, type Ref, type Unit, type View } from './model'
+import { findingId, findingZoom, fixed, toUnit, unitOf, type Analysis as A, type Finding, type GEvent, type GStretch, type Ref, type Unit, type View } from './model'
 import { useAnalysis } from './useAnalysis'
 
 const textHref = (file: string) => `/api/debug/internal/${file}`
@@ -23,8 +24,10 @@ export function GuideAnalysis({ sel, setSel, nightStretches, title, onBack }: {
   const [picked, setPicked] = useState<GEvent | null>(null)
   const [view, setView] = useState<View>('time')
   const [dither, setDither] = useState<number | null>(null)
+  const [foundId, setFoundId] = useState<string | null>(null)
+  const [focus, setFocus] = useState<[number, number] | null>(null)
   const key = `${sel.file}/${sel.id}`
-  useEffect(() => { setZoom(sel.zoom ?? null); setPicked(null); setDither(null) }, [key, sel.zoom])
+  useEffect(() => { setZoom(sel.zoom ?? null); setPicked(null); setDither(null); setFoundId(null); setFocus(null) }, [key, sel.zoom])
   const { data: got, err } = useAnalysis({ ...sel, from: zoom?.[0] ?? null, to: zoom?.[1] ?? null, settling: leftOut ? 'exclude' : 'include', view })
   const a: A | null = got && got.file === sel.file && got.selection.stretch === sel.id && got.view === view ? got : null
   // while another view is being read, This stretch keeps the last answer of the same stretch and the same settling choice (never one made with the other choice)
@@ -37,6 +40,15 @@ export function GuideAnalysis({ sel, setSel, nightStretches, title, onBack }: {
     { id: 'ga-download', label: t('deepsky.ga_log.download'), go: () => { const l = document.createElement('a'); l.href = textHref(sel.file); l.download = sel.file.split('/').pop() ?? 'guide.log'; l.click() } },
   ]
   const live = !!s?.open
+  // the findings are whole-stretch: the last answer of this stretch serves whatever the view, range or settling choice being read
+  const shownAnswer = a ?? stale
+  const findings: Finding[] | null = shownAnswer ? (shownAnswer.findings ?? []) : null
+  // Show: the Over time view zoomed to the moment and outlined, or the Dithers view on the dither (the rows are read with that view)
+  const show = (f: Finding) => {
+    setFoundId(findingId(f)); setPicked(null)
+    if (f.view === 'dithers') { setView('dithers'); setZoom(null); setFocus(null); setDither(f.from_ms) }
+    else { setView('time'); setZoom(findingZoom(f)); setFocus([f.from_ms, f.to_ms]); setDither(null) }
+  }
   const cols = a?.series?.columns ?? []
   const zoomIn = () => { if (a && cols.length > 3) { const c = cols; const d0 = c[0].t_ms, d1 = c[c.length - 1].t_ms; setZoom([d0 + (d1 - d0) / 4, d1 - (d1 - d0) / 4]) } }
   return (
@@ -64,12 +76,12 @@ export function GuideAnalysis({ sel, setSel, nightStretches, title, onBack }: {
             <Legend view={view} leftOut={leftOut} />
             {a ? (view === 'scatter' ? <Scatter a={a} unit={unit} />
               : view === 'dithers' ? <Dithers a={a} unit={unit} picked={dither} pick={setDither} />
-              : <OverTime a={a} unit={unit} picked={picked} pick={setPicked} zoom={(from, to) => setZoom([from, to])} canZoomIn={cols.length > 3} />)
+              : <OverTime a={a} unit={unit} picked={picked} pick={setPicked} zoom={(from, to) => setZoom([from, to])} canZoomIn={cols.length > 3} focus={focus} />)
               : !err && <p className="hint-text" role="status" data-testid="ga-loading">{t('deepsky.ga_log.loading')}</p>}
             {(view === 'time' || zoom) && (
               <div className="btnrow">
                 {view === 'time' && <button type="button" className="quiet small" data-testid="ga-zoom-in" disabled={!a || cols.length < 4} onClick={zoomIn}>{t('deepsky.ga_log.zoom_in')}</button>}
-                {zoom && <button type="button" className="quiet small" data-testid="ga-zoom-reset" onClick={() => setZoom(null)}>{t('deepsky.ga_log.zoom_reset')}</button>}
+                {zoom && <button type="button" className="quiet small" data-testid="ga-zoom-reset" onClick={() => { setZoom(null); setFocus(null) }}>{t('deepsky.ga_log.zoom_reset')}</button>}
               </div>
             )}
           </div>
@@ -80,8 +92,8 @@ export function GuideAnalysis({ sel, setSel, nightStretches, title, onBack }: {
             <div className="lg-body" data-scrolls="">{(a ?? stale) ? <ThisStretch a={(a ?? stale)!} unit={unit} leftOut={leftOut} setLeftOut={setLeftOut} /> : null}</div>
           </section>
           <section className="lg-card gx-found" data-testid="ga-found" aria-label={t('deepsky.ga_log.found_title')}>
-            <header className="lg-head"><h3>{t('deepsky.ga_log.found_title')}</h3></header>
-            <div className="lg-body" data-scrolls=""><p className="hint-text" data-testid="ga-found-empty">{t('deepsky.ga_log.found_empty')}</p></div>
+            <header className="lg-head"><h3>{t('deepsky.ga_log.found_title')} <Term id="guide-finding"><></></Term></h3></header>
+            <div className="lg-body" data-scrolls=""><Findings list={findings} selected={foundId} show={show} loading={!err} /></div>
           </section>
         </div>
       </div>
