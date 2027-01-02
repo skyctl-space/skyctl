@@ -889,7 +889,54 @@ fn boot(ctx: &Ctx) -> Result<Value> {
 
 /// After NetworkManager is up: the hotspot that starts by itself, or the rescue.
 fn start(ctx: &Ctx) -> Result<Value> {
+    adopt_installer_hotspot(ctx)?;
     start_by_config(ctx)
+}
+
+/// The profile the base layer (Nightbase) writes at first boot from the installer's hotspot request.
+const BASE_HOTSPOT_PROFILE: &str = "nightbase-hotspot";
+
+/// The layer contract's handover (Nightbase `docs/layer-contract.md`): a person who turned the hotspot on in the installer has a base profile
+/// `nightbase-hotspot`, and a layer that hands the base hotspot over (`hotspot.enabled` is `false`) must not lose that request. Once, when this box
+/// has no hotspot of its own yet, its name, password, band and channel become the hotspot of this helper, which starts at every boot (mode
+/// hotspot) and is then changed or turned off from Settings like any other; the base profile is deleted so there are never two. Without the
+/// switch, without a profile or with a hotspot already made, nothing happens. The password is never logged.
+fn adopt_installer_hotspot(ctx: &Ctx) -> Result<()> {
+    let handed = std::fs::read_to_string(ctx.paths.nightbase_hotspot_switch()).map(|s| matches!(s.trim().to_lowercase().as_str(), "false" | "no" | "0" | "off")).unwrap_or(false);
+    if !handed || read_profile(ctx, BASE_HOTSPOT_PROFILE).is_none() {
+        return Ok(());
+    }
+    let st = load_state(&ctx.paths);
+    let mut cfg = load_config(&ctx.paths);
+    if cfg.hotspot.is_some() || st.trial.is_some() {
+        return Ok(());
+    }
+    let old = read_profile(ctx, BASE_HOTSPOT_PROFILE).unwrap();
+    let (Some(ssid), Some(psk)) = (keyfile::ssid_of(&old), keyfile::psk_of(&old)) else {
+        ctx.log("the installer's hotspot profile has no name or password: not adopted");
+        return Ok(());
+    };
+    ctx.add_secrets(vec![psk.clone()]);
+    if keyfile::mode_of(&old).as_deref() != Some("ap") || crate::model::validate_ssid("profile", &ssid).is_err() || crate::model::validate_passphrase("profile", &psk).is_err() {
+        ctx.log("the installer's hotspot profile is not a WPA2 access point this helper can use: not adopted");
+        return Ok(());
+    }
+    let band = keyfile::get(&old, "wifi", "band").filter(|b| b == "a").unwrap_or_else(|| "bg".into());
+    let channel = keyfile::get(&old, "wifi", "channel").and_then(|c| c.parse::<u32>().ok());
+    let Ok(radio) = need_radio(ctx) else {
+        ctx.log("no Wi-Fi radio yet: the installer's hotspot is looked at again at the next start");
+        return Ok(());
+    };
+    cfg.mode = Mode::Hotspot;
+    cfg.hotspot = Some(HotspotCfg { profile: HOTSPOT_PROFILE.into(), ssid: ssid.clone(), band: band.clone(), start_rule: StartRule::Boot });
+    let eff_h = HotspotEff { profile: HOTSPOT_PROFILE.into(), ssid, psk, band, start_rule: StartRule::Boot };
+    let _ = std::fs::create_dir_all(ctx.paths.state_dir());
+    write_profile(ctx, HOTSPOT_PROFILE, &hotspot_file(&eff_h, Mode::Hotspot, &radio, channel))?;
+    save_config(&ctx.paths, &cfg)?;
+    delete_profile(ctx, BASE_HOTSPOT_PROFILE)?;
+    nm_reload(ctx)?;
+    ctx.log("the hotspot asked for in the installer is now this box's hotspot (the base profile is gone)");
+    Ok(())
 }
 
 /// The waiting of the start unit, done before the lock is taken: the 90 seconds of the rescue, or the client's channel in dual mode.

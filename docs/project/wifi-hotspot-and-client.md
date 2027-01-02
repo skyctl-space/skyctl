@@ -466,6 +466,17 @@ plan:
   was confusing). A box that has such a profile therefore shows the page as for any box with no hotspot made by this page: the hotspot row
   says none and *Make a hotspot* creates a new one with its own name and password (the old profile is left alone and unused). The old
   `hotspot.previous` file is read once as a last known good when none exists, then removed.
+- **The installer's hotspot (SkyCtl OS, Nightbase layer contract)**: a person who turns the hotspot on in SkyCtl Imager gets a NetworkManager
+  profile `nightbase-hotspot` written at first boot, and SkyCtl OS sets `/etc/nightbase/network.d/hotspot.enabled` to `false` so that Nightbase
+  never starts it (one owner of the radio). The `start` verb, after NetworkManager is up, therefore **adopts it once**: when that switch says
+  `false`, the profile exists and is a WPA2 access point, and this helper has no hotspot of its own (no `hotspot` in `config.json`, no trial),
+  its name, password, band and channel are written as the helper's own profile (`skyctl-hotspot-ap`, no routing), the mode becomes *Hotspot*
+  with the start rule *Boot*, the `nightbase-hotspot` profile is deleted (never two), and the normal start brings the hotspot up in the same
+  run. It then shows in Settings, Wi-Fi as on, and is changed or turned off there like any other. No confirm window: nothing was running, so
+  nothing can be lost. A profile that is not usable (no password, a password outside WPA2's 8 to 63 characters) and a box with no radio yet are
+  logged and left as they are (the radio case is looked at again at the next start). The password is never logged. Without the switch (a plain
+  Nightbase box that keeps its base hotspot) nothing is adopted. A box that was flashed before this existed and later turns the hotspot on in
+  Settings already worked: the plan writes `skyctl-hotspot-ap`, and `nightbase-hotspot` stays an unused profile that Nightbase never starts.
 - **Over ssh a field user types** the helper's units through `systemctl` (6.4) or plain `nmcli`; there is no new command (decision 16).
   The guide lists those lines.
 

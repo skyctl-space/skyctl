@@ -1500,3 +1500,82 @@ mod a_way_back {
         assert!(hotspot_is_on(&x));
     }
 }
+
+// ---- the installer's hotspot, handed over by the base layer (Nightbase layer contract) --------------------------------------
+
+const BASE_PSK: &str = "installer-secret-99";
+const BASE_HOTSPOT: &str = "[connection]\nid=nightbase-hotspot\nuuid=8c0e6c5e-4c8e-4e55-9d2b-6e6967687462\ntype=wifi\ninterface-name=wlan0\nautoconnect=false\n\n[wifi]\nmode=ap\nssid=Box-From-Installer\nband=a\nchannel=36\n\n[wifi-security]\nkey-mgmt=wpa-psk\nproto=rsn\npairwise=ccmp\ngroup=ccmp\npsk=installer-secret-99\n\n[ipv4]\nmethod=manual\naddress1=10.42.0.1/24\nnever-default=true\n";
+
+fn hand_over(x: &T, handed: bool) {
+    let p = x.paths().nightbase_hotspot_switch();
+    std::fs::create_dir_all(p.parent().unwrap()).unwrap();
+    std::fs::write(p, if handed { "false\n" } else { "true\n" }).unwrap();
+}
+
+fn base_profile(x: &T) {
+    std::fs::write(x.paths().nm_dir().join("nightbase-hotspot.nmconnection"), BASE_HOTSPOT).unwrap();
+}
+
+#[test]
+fn the_installers_hotspot_is_adopted_once_and_starts() {
+    let x = t("installer");
+    hand_over(&x, true);
+    base_profile(&x);
+    let r = x.run_bare("start").unwrap();
+    assert_eq!(r["started"], true);
+    let cfg = load_config(&x.paths());
+    let h = cfg.hotspot.clone().unwrap();
+    assert_eq!((h.ssid.as_str(), h.band.as_str(), h.start_rule), ("Box-From-Installer", "a", skyctl_wifi_helper::model::StartRule::Boot));
+    assert_eq!(cfg.mode, skyctl_wifi_helper::model::Mode::Hotspot);
+    let mine = the_hotspot(&x);
+    assert!(mine.contains(&format!("psk={BASE_PSK}")) && mine.contains("channel=36") && mine.contains("method=manual") && !mine.contains("shared"));
+    assert!(x.nm("nightbase-hotspot").is_none(), "never two hotspots");
+    assert!(load_state(&x.paths()).hotspot.is_some() && x.fake.w.borrow().active.iter().any(|(n, _)| n == "skyctl-hotspot-radio" || n == "skyctl-hotspot-ap"));
+    // the password is in the keyfile and nowhere else: not in a log, a command, a state file
+    assert!(!x.everything_but_keyfiles().contains(BASE_PSK));
+    // the person turns it off from Settings and the next boot does not bring the base request back
+    x.run("hotspot-off", json!({})).unwrap();
+    x.fake.reboot();
+    x.run_bare("boot").unwrap();
+    assert_eq!(x.run_bare("start").unwrap()["started"], true, "mode hotspot: at every boot");
+    assert!(x.nm("nightbase-hotspot").is_none());
+}
+
+#[test]
+fn nothing_is_adopted_when_the_base_keeps_its_hotspot_or_there_is_no_profile() {
+    let x = t("installer-not-handed");
+    hand_over(&x, false);
+    base_profile(&x);
+    x.run_bare("start").unwrap();
+    assert!(load_config(&x.paths()).hotspot.is_none() && x.nm("nightbase-hotspot").is_some(), "the base layer owns the radio");
+    let y = t("installer-no-switch");
+    base_profile(&y);
+    y.run_bare("start").unwrap();
+    assert!(load_config(&y.paths()).hotspot.is_none() && y.nm("nightbase-hotspot").is_some());
+    let z = t("installer-no-profile");
+    hand_over(&z, true);
+    assert_eq!(z.run_bare("start").unwrap()["started"], false);
+    assert!(load_config(&z.paths()).hotspot.is_none() && z.nm("skyctl-hotspot-ap").is_none());
+}
+
+#[test]
+fn nothing_is_adopted_when_this_box_already_has_a_hotspot() {
+    let x = t("installer-has-own");
+    make_hotspot_and_keep(&x, "client");
+    let before = the_hotspot(&x);
+    hand_over(&x, true);
+    base_profile(&x);
+    x.run_bare("start").unwrap();
+    assert_eq!(the_hotspot(&x), before, "the person's own hotspot is untouched");
+    assert_eq!(load_config(&x.paths()).hotspot.unwrap().ssid, "SkyCtl-box");
+}
+
+#[test]
+fn a_base_profile_that_is_not_a_wpa2_access_point_is_left_alone() {
+    let x = t("installer-bad");
+    hand_over(&x, true);
+    std::fs::write(x.paths().nm_dir().join("nightbase-hotspot.nmconnection"), BASE_HOTSPOT.replace("psk=installer-secret-99", "psk=short")).unwrap();
+    x.run_bare("start").unwrap();
+    assert!(load_config(&x.paths()).hotspot.is_none() && x.nm("nightbase-hotspot").is_some());
+    assert!(!x.everything_but_keyfiles().contains("psk=short"));
+}
