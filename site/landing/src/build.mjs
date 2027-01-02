@@ -19,6 +19,10 @@ const live = (k, yes, no = '') => (LIVE.has(k) ? yes : no);
 const MANUAL = cfg.projectBase + '/manual/';
 const APT = (cfg.aptBase || cfg.projectBase).replace(/^https?:\/\//, ''); // host (and path) of the apt repository, in the commands
 const REPO = cfg.repo;
+// The two beta apps' download addresses live in site.config.json "apps" and nowhere else. An empty testflightUrl shows "link coming soon".
+const APPS = cfg.apps || {};
+const TESTFLIGHT_URL = APPS.testflightUrl || '';
+const ANDROID_URL = APPS.androidReleasesUrl || 'https://github.com/skyctl-space/skyctl-android/releases/latest';
 // SkyCtl Imager has its own page on skyctl.space, beside SunLapse (owner, 2026-12-29).
 const IMAGER_PAGE = 'https://skyctl.space/imager/';
 // The contact form: site.config.json "contact" (service, endpoint, accessKey). The key can also come from SITE_CONTACT_ACCESS_KEY at build time.
@@ -548,7 +552,28 @@ ${cmd(`git clone ${REPO} && cd skyctl\ncd web && npm install && npm run build &&
 /* INSTALL */
 pages.push({ path: '/install/', file: 'install/index.html', cur: 'install', title: 'Install SkyCtl: Raspberry Pi, Linux, macOS or Windows',
   desc: 'Install SkyCtl on a Raspberry Pi, a Linux computer, a Mac with Apple silicon or a Windows PC, then open it on that computer or your phone.',
-  body: `<section class="sec"><div class="w read"><h1>Install SkyCtl</h1><p class="lead" style="margin-top:20px">SkyCtl runs on the computer at your telescope, and your phone can be its screen. Choose that computer, or read about <a class="lk" href="#ready-image">a ready system</a> for a Raspberry Pi, in development. Not sure you have the right gear? See <a class="lk" href="/hardware/">what you need</a>.</p>${installSection('h2')}
+  body: `<section class="sec"><div class="w read"><h1>Install SkyCtl</h1><p class="lead" style="margin-top:20px">SkyCtl runs on the computer at your telescope, and your phone can be its screen. Choose that computer, get <a class="lk" href="#apps">the phone app</a> (beta), or read about <a class="lk" href="#ready-image">a ready system</a> for a Raspberry Pi, in development. Not sure you have the right gear? See <a class="lk" href="/hardware/">what you need</a>.</p>${installSection('h2')}
+<div id="apps" style="margin-top:48px;border-top:1px solid var(--rule);padding-top:6px"><h2 class="ph2">The phone and tablet apps (beta)</h2>
+<p>SkyCtl also has an app for the iPhone and iPad and another for Android. Both are <strong>betas</strong>. They are a tidy way to open your SkyCtl computer from the phone: they find it on your network, remember it, also by its Tailscale address, and show its page. <strong>They need a SkyCtl computer that is already running</strong> (above); on their own they do nothing. You can always open the same page in a browser instead.</p>
+<div class="warn"><p><strong>Not in the stores yet.</strong> The iPhone and iPad app is a public beta on TestFlight; the Android app is a file you download from GitHub. Some things are not tried yet on real equipment, for example scanning a QR code on every model. <a class="lk" href="${MANUAL}guide/remote-control-apps/">What they do and do not do</a></p></div>
+<h3>iPhone and iPad</h3>
+<p class="need"><strong>You need:</strong> iOS or iPadOS 17 or later.</p>
+<ol class="steps">
+<li><div><h3>Install TestFlight</h3><p>Get Apple’s free <em>TestFlight</em> app from the App Store.</p></div></li>
+<li><div><h3>Open the beta link</h3>${TESTFLIGHT_URL ? `<p class="actions dl"><a class="btn" href="${TESTFLIGHT_URL}">Join the iPhone and iPad beta</a></p><p>Open it on the phone or iPad.</p>` : `<p><strong>iPhone and iPad: public beta on TestFlight, link coming soon.</strong> It needs Apple’s one-time review of the first public beta.</p>`}</div></li>
+<li><div><h3>Install</h3><p>In TestFlight tap <em>Install</em>. TestFlight updates the app by itself when a new beta is out.</p></div></li>
+</ol>
+<h3>Android</h3>
+<p class="need"><strong>You need:</strong> Android 13 or later. It is not in Google Play.</p>
+<ol class="steps">
+<li><div><h3>Download the APK</h3><p class="actions dl"><a class="btn" href="${ANDROID_URL}">Download the Android beta</a></p><p><strong>Android: beta APK, coming soon.</strong> The first signed file is not published yet; that page says so until it is. Then take <code class="ic">SkyCtl-&lt;version&gt;-Android.apk</code> on the phone.</p></div></li>
+<li><div><h3>Allow the install</h3><p>Open the file. If Android asks, allow <em>Install unknown apps</em> for the browser you used, go back and tap <em>Install</em>, then <em>Open</em>.</p></div></li>
+<li><div><h3>Update</h3><p>The app does not check for updates itself. Download the newest APK the same way and open it: it installs over the old one and keeps your boxes.</p></div></li>
+</ol>
+<h3>Connect to your computer</h3>
+<p>Open the app and pick your computer from the list, or add it by name, IP address, Tailscale name (<code class="ic">….ts.net</code>) or QR code from SkyCtl. A Mac or Windows computer does not announce itself, so add that one by address or QR code. The phone must be on the same network, or on Tailscale. The app shows the computer’s own page, so it changes with SkyCtl, not with the store.</p>
+<p class="mu">Android cannot yet save a file that the page makes itself (the horizon editor’s export): use a browser for that.</p>
+<p class="more"><a class="lk" href="${MANUAL}guide/remote-control-apps/">The long version, with connecting and troubleshooting</a></p></div>
 <div id="ready-image" style="margin-top:48px;border-top:1px solid var(--rule);padding-top:6px"><h2 class="ph2">Or start from a ready system: SkyCtl OS</h2><p>Besides installing the package, a ready image called <strong>SkyCtl OS</strong> is being made, with SkyCtl already installed. SkyCtl Imager is the program that will write it from another computer onto a box and check it. A first beta of its command-line tool is out, untested; the window app will follow. The Raspberry Pi and the ASIAIR Plus (the kind built on a Raspberry Pi CM4) are in testing.</p><p class="actions dl"><a class="btn" href="${IMAGER_PAGE}">About SkyCtl Imager</a> <a class="ghost" href="https://github.com/skyctl-space/skyctl-imager/releases/tag/v0.1.0-beta.1">Download the beta</a> <a class="ghost" href="https://github.com/skyctl-space/skyctl-imager">Source code</a></p><p class="mu">SkyCtl is an independent project, not affiliated with or endorsed by the makers of the products it works with. All product names and trademarks belong to their owners.</p></div>
 <p class="more">New to SkyCtl? <a class="lk" href="${MANUAL}guide/getting-started/">Getting started</a> walks through a first session. Coming from a version before 0.25? <a class="lk" href="/404.html">Read the move notes</a>.</p></div></section>
 <section class="sec band" id="try"><div class="w read"><h2>Try it without hardware</h2><p>An installed SkyCtl always lists a simulated camera and a simulated mount, so you can learn the screen indoors. To run it from the source on any computer:</p>
