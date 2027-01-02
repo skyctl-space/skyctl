@@ -17,7 +17,7 @@ function DisplaySettings({ d, set, reset, status }: { d: Display; set: (p: Parti
   const noCircle = why(prof, 'edgeCircle')
   const Nn = noun(prof)[0].toUpperCase() + noun(prof).slice(1)
   const [stats, setStats] = useStatsPref()
-  const noNames = why(prof, 'names') ?? (prof === 'moon' ? t('displaycard.names_moon_later') : null)
+  const noNames = why(prof, 'names')
   return (
     <div>
       <div data-tour="stats-switch"><Switch label={t('stats.switch')} checked={stats.on} onChange={(on) => setStats({ on })} hint={t('stats.switch_hint')} /></div>

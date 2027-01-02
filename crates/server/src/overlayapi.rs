@@ -19,6 +19,7 @@ use axum::response::{IntoResponse, Response};
 use axum::Json;
 use serde_json::{json, Value};
 use skyctl_sky::galilean::{pole_pa_deg, positions, seen, sky_offset, Seen, NAMES};
+use skyctl_sky::{mars, moonview, saturnian};
 use skyctl_sky::overlay::Orientation;
 use skyctl_sky::setup::AngleSource;
 use skyctl_tracking::bodies::Body;
@@ -29,6 +30,10 @@ const POINTING_DEG: f64 = 2.0;
 /// How far ahead the end of a transit or a shadow is looked for, seconds, and the step of the search.
 const EVENT_HORIZON_S: f64 = 6.0 * 3600.0;
 const EVENT_STEP_S: f64 = 120.0;
+
+fn r3(v: f64) -> f64 {
+    (v * 1000.0).round() / 1000.0
+}
 
 fn r2(v: f64) -> f64 {
     (v * 100.0).round() / 100.0
@@ -109,6 +114,29 @@ pub async fn overlay(State(st): State<AppState>, Query(q): Query<HashMap<String,
             if d.abs() > 10.0 { chips.push(json!({ "key": "north_disagrees" })); }
         }
     }
+    if profile == "moon" {
+        // The Moon's features (design 2.3): placed on the disc in Moon radii, east and north on the sky, from the Moon's libration and the Sun. A wrong name is worse than
+        // none (design 2.2): until the picture's orientation is known (a calibration, a rotator, a solve or the person's answer) there are no names and the chip asks.
+        let (lib, feats) = moonview::visible(t);
+        let mut features: Vec<Value> = Vec::new();
+        if known {
+            for (rank, (p, near)) in feats.iter().enumerate() {
+                features.push(json!({
+                    "name": p.feature.name, "kind": p.feature.kind, "diameter_km": p.feature.diameter_km,
+                    "east_radii": r3(p.east), "north_radii": r3(p.north), "state": if *near { "terminator" } else { "lit" },
+                    "region": moonview::is_region(p.feature.kind), "sun_alt_deg": r2(p.sun_alt_deg), "rank": rank,
+                }));
+            }
+        } else {
+            chips.push(json!({ "key": "north_needed" }));
+        }
+        return Json(json!({
+            "t": t.floor() as i64, "body": "moon", "body_source": "profile", "profile": profile, "orientation": orientation, "moons": [], "events": [], "features": features, "chips": chips,
+            "libration": { "l_deg": r2(lib.l_deg), "b_deg": r2(lib.b_deg), "pa_deg": r2(lib.pa_deg) },
+            "theory": "Meeus, Astronomical Algorithms, chapter 53 (optical libration, the axis); features: IAU Gazetteer of Planetary Nomenclature (USGS), public domain",
+        }))
+        .into_response();
+    }
     if profile != "planet" {
         chips.push(json!({ "key": "not_planet" }));
         return Json(json!({ "t": t.floor() as i64, "body": Value::Null, "body_source": Value::Null, "profile": profile, "orientation": orientation, "moons": [], "chips": chips })).into_response();
@@ -127,6 +155,8 @@ pub async fn overlay(State(st): State<AppState>, Query(q): Query<HashMap<String,
     let mut moons: Vec<Value> = Vec::new();
     let mut events: Vec<Value> = Vec::new();
     let mut pole = Value::Null;
+    let mut rings = Value::Null;
+    let mut mars_face = Value::Null;
     match body {
         None => chips.push(json!({ "key": "pick_body" })),
         Some(Body::Jupiter) => {
@@ -158,6 +188,30 @@ pub async fn overlay(State(st): State<AppState>, Query(q): Query<HashMap<String,
                 }
             }
         }
+        Some(Body::Saturn) => {
+            if !saturnian::in_range(t) {
+                // the fitted elements are good for 2020 to 2040: outside it a name would be in the wrong place
+                chips.push(json!({ "key": "out_of_range" }));
+            } else {
+                if !known {
+                    chips.push(json!({ "key": "north_assumed" }));
+                }
+                let s = saturnian::positions(t);
+                pole = json!(r2(s.pole_pa_deg));
+                for i in 0..5 {
+                    let m = s.moons[i];
+                    moons.push(json!({ "name": saturnian::NAMES[i], "state": saturnian::seen(&s, i).word(), "east_radii": r2(m.east), "north_radii": r2(m.north), "shadow": Value::Null }));
+                }
+                rings = json!({ "b_deg": r2(s.ring_b_deg), "pole_pa_deg": r2(s.pole_pa_deg), "outer_radii": saturnian::RING_OUTER_RADII });
+            }
+        }
+        Some(Body::Mars) => {
+            if !known {
+                chips.push(json!({ "key": "north_assumed" }));
+            }
+            let m = mars::now(t);
+            mars_face = json!({ "cm_west_deg": r2(m.cm_west_deg), "tilt_deg": r2(m.tilt_deg), "pole_pa_deg": r2(m.pole_pa_deg), "illuminated_pct": r2(m.illuminated * 100.0), "phase_deg": r2(m.phase_deg) });
+        }
         Some(b) => chips.push(json!({ "key": "no_names_yet", "body": b.id() })),
     }
     Json(json!({
@@ -167,10 +221,12 @@ pub async fn overlay(State(st): State<AppState>, Query(q): Query<HashMap<String,
         "profile": profile,
         "orientation": orientation,
         "pole_pa_deg": pole,
+        "rings": rings,
+        "mars": mars_face,
         "moons": moons,
         "events": events,
         "chips": chips,
-        "theory": "Meeus, Astronomical Algorithms, chapter 44 (low accuracy): about 0.01 (Io) to 0.14 (Callisto) Jupiter radii",
+        "theory": match body { Some(Body::Saturn) => "Mean elements fitted to the JPL satellite ephemeris sat441l (Horizons), 2020 to 2040: 0.05 (Tethys) to 0.2 (Iapetus) Saturn radii", Some(Body::Mars) => "IAU 2009 rotational elements of Mars (central meridian to 0.2 degree)", _ => "Meeus, Astronomical Algorithms, chapter 44 (low accuracy): about 0.01 (Io) to 0.14 (Callisto) Jupiter radii" },
     }))
     .into_response()
 }

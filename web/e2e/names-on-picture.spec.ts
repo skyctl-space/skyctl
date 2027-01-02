@@ -81,8 +81,8 @@ test('Jupiter: the names are placed from the tracker disc, north is assumed unti
     return ans.moons as Moon[]
   }
   // the tracker's disc moves a little between the two reads (the status and the layer are not the same instant): poll until they agree
-  await expect.poll(async () => { try { await placed(false); return true } catch { return false } }, { timeout: 15_000 }).toBe(true)
-  const moons = await placed(false)
+  let moons: Moon[] = []
+  await expect.poll(async () => { try { moons = await placed(false); return true } catch { return false } }, { timeout: 15_000 }).toBe(true)
   expect(moons.map((m) => m.name)).toEqual(['Io', 'Europa', 'Ganymede', 'Callisto'])
   // each name is 12 screen pixels at least, whatever the zoom and the picture's size
   const px = await page.getByTestId('names-overlay').evaluate((svg) => { const t = svg.querySelector('text')!; const k = svg.getBoundingClientRect().width / Number(svg.getAttribute('viewBox')!.split(' ')[2]); return parseFloat(t.getAttribute('font-size')!) * k })
@@ -114,4 +114,87 @@ test('the server names the body from the last Go to, and a moon that is crossing
   expect(r.moons).toHaveLength(4)
   expect(r.orientation.known).toBe(false)
   for (const e of r.events as { ends_unix: number }[]) expect(e.ends_unix * 1000).toBeGreaterThan(Date.now() - 1000)
+})
+
+test('the Moon: no names until north is known, then the features are placed from the tracker disc, within the budget, at 12 screen pixels', async ({ page }) => {
+  await put(page, '/profile', { id: 'moon' })
+  await put(page, '/camera/control', { id: 'sim_scene', value: 2 })
+  await expect.poll(async () => (await status(page)).sun != null, { timeout: 20_000 }).toBe(true)
+  await page.goto('/')
+  const card = await openDisplay(page)
+  await card.getByRole('switch', { name: 'Names on the picture' }).check()
+  await card.getByRole('button', { name: 'Close' }).click()
+  // a wrong name is worse than none: with no orientation there are no names, and the chip asks
+  await expect(page.getByTestId('names-north')).toHaveText('North not known: set it to see names')
+  await expect(page.getByTestId('names-overlay')).toHaveCount(0)
+  await page.getByTestId('names-north').click()
+  await page.getByTestId('names-save').click() // north up, not mirrored
+  await expect(page.getByTestId('names-north')).toHaveCount(0)
+  const overlay = page.getByTestId('names-overlay')
+  await expect(overlay).toBeVisible()
+  // where each name lands: the server's offsets against the tracker's disc (north up, east on the left); polled, the disc and the layer are not the same instant
+  const landed = async () => {
+    const ans = await (await page.request.get('/api/overlay?top_pa_deg=0')).json()
+    const sun = (await status(page)).sun!
+    const names = await overlay.locator('[data-testid^="name-"]').evaluateAll((gs) => gs.map((g) => ({ id: g.getAttribute('data-testid')!.slice(5), x: Number(g.getAttribute('data-x')), y: Number(g.getAttribute('data-y')) })))
+    expect(names.length).toBeGreaterThan(0)
+    for (const n of names) {
+      const f = (ans.features as { name: string; east_radii: number; north_radii: number }[]).find((q) => q.name === n.id)!
+      expect(Math.abs(n.x - (sun.pos.x - f.east_radii * sun.radius)), `${n.id} x`).toBeLessThan(6)
+      expect(Math.abs(n.y - (sun.pos.y - f.north_radii * sun.radius)), `${n.id} y`).toBeLessThan(6)
+    }
+    return names.length
+  }
+  await expect.poll(async () => { try { await landed(); return true } catch { return false } }, { timeout: 15_000 }).toBe(true)
+  const few = await landed()
+  expect(few).toBeLessThanOrEqual(20) // the budget at zoom 1
+  const px = await overlay.evaluate((svg) => { const t = svg.querySelector('text')!; const k = svg.getBoundingClientRect().width / Number(svg.getAttribute('viewBox')!.split(' ')[2]); return parseFloat(t.getAttribute('font-size')!) * k })
+  expect(px).toBeGreaterThan(11.5)
+  // More adds the lit craters: never fewer names than Few
+  const card2 = await openDisplay(page)
+  await card2.getByRole('radio', { name: 'More' }).check()
+  await expect.poll(async () => Number(await overlay.getAttribute('data-names-count'))).toBeGreaterThanOrEqual(few)
+})
+
+async function pickBody(page: Page, body: string) {
+  await page.goto('/')
+  const card = await openDisplay(page)
+  await card.getByRole('switch', { name: 'Names on the picture' }).check()
+  await card.getByRole('button', { name: 'Close' }).click()
+  await page.getByTestId('names-pick').locator('select').selectOption(body)
+  await expect(page.getByTestId('names-overlay')).toBeVisible()
+}
+
+test('Saturn: its five moons are named from the tracker disc, with the rings drawn, and north is assumed until known', async ({ page }) => {
+  await toPlanet(page)
+  await pickBody(page, 'saturn')
+  await expect(page.getByTestId('names-rings')).toBeVisible()
+  await expect(page.getByTestId('names-north')).toHaveText('North assumed: set it')
+  for (const n of ['Tethys', 'Dione', 'Rhea', 'Titan', 'Iapetus']) await expect(page.getByTestId(`name-${n}`)).toHaveCount(1)
+  // each moon that is in the frame is where the server's offset and the tracker's disc put it (north up, east on the left); polled: the disc moves between two reads
+  const placed = async () => {
+    const ans = await (await page.request.get('/api/overlay?body=saturn')).json()
+    const sun = (await status(page)).sun!
+    let inFrame = 0
+    for (const m of ans.moons as Moon[]) {
+      const g = page.getByTestId(`name-${m.name}`)
+      if ((await g.getAttribute('data-state')) === 'outside') continue
+      inFrame++
+      expect(Math.abs(Number(await g.getAttribute('data-x')) - (sun.pos.x - m.east_radii * sun.radius)), `${m.name} x`).toBeLessThan(6)
+      expect(Math.abs(Number(await g.getAttribute('data-y')) - (sun.pos.y - m.north_radii * sun.radius)), `${m.name} y`).toBeLessThan(6)
+    }
+    return inFrame
+  }
+  await expect.poll(async () => { try { return (await placed()) >= 0 } catch { return false } }, { timeout: 15_000 }).toBe(true)
+  expect(((await (await page.request.get('/api/overlay?body=saturn')).json()).orientation.known)).toBe(false)
+})
+
+test('Mars: the axis, the north end, the central meridian and how much is lit, and nothing else', async ({ page }) => {
+  await toPlanet(page)
+  await pickBody(page, 'mars')
+  await expect(page.getByTestId('names-mars-axis')).toBeVisible()
+  await expect(page.getByTestId('names-mars')).toContainText('Mars: central meridian')
+  await expect(page.getByTestId('names-mars')).toContainText('% lit')
+  await expect(page.getByTestId('names-mars-axis').locator('text').first()).toHaveText('N')
+  await expect(page.getByTestId('names-rings')).toHaveCount(0)
 })

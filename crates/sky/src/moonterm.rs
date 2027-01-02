@@ -60,7 +60,7 @@ pub struct Terminator {
     pub subearth_lon_deg: f64,
 }
 
-fn wrap180(d: f64) -> f64 {
+pub fn wrap180(d: f64) -> f64 {
     (d + 180.0).rem_euclid(360.0) - 180.0
 }
 
