@@ -1,4 +1,5 @@
 import { BetaBadge } from '../fleet/Beta'
+import { useFleet } from '../fleet/store'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { api, Status } from '../api'
 import { ErrorLine } from '../components/ui'
@@ -27,6 +28,8 @@ const grouped = (code: string): string => code.replace(/^(\d{3})(\d{3})$/, '$1 $
  */
 export function PairPanel({ status, onSetPassword, large }: { status?: Status | null; /** no password yet: the way to set one (a code has nothing to pair with) */ onSetPassword?: () => void; /** the wizard on a computer: the QR code is shown at once and bigger */ large?: boolean }) {
   const { open, hasPassword, hello } = useAuth()
+  // the choice of who the code is for is asked only once this box knows another box (with one box the code is for this computer)
+  const severalBoxes = useFleet(!!status?.fleet).some((b) => b.peer !== null)
   const [pairing, setPairing] = useState<Pairing | null>(null)
   const [state, setState] = useState<PairState>('waiting')
   const [device, setDevice] = useState<string | null>(null)
@@ -102,7 +105,7 @@ export function PairPanel({ status, onSetPassword, large }: { status?: Status | 
   return (
     <div className="pair-panel" data-testid="pair-panel" data-state={shown}>
       <ErrorLine error={err} />
-      {status?.fleet && (
+      {status?.fleet && severalBoxes && (
         <fieldset className="pair-for" data-testid="pair-for">
           <legend>{t('access.pair_for')} <BetaBadge /></legend>
           {([[null, 'access.pair_for_device', 'access.pair_for_device_hint'], ['watch', 'access.pair_for_watch', 'access.pair_for_watch_hint'], ['manage', 'access.pair_for_manage', 'access.pair_for_manage_hint']] as const).map(([v, label, hint]) => (
