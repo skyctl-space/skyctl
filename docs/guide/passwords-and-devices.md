@@ -2,7 +2,7 @@
 
 A new SkyCtl computer has **no password**: anyone on your network who opens the page can move the mount, record, delete recordings and switch the computer off. That is fine at a table in your own garden and not fine on a shared network, so while the computer is open a chip on the picture says **No password · Set one** (with no cross: it stays until you set one), the gear in the header has one dot, and the status bar has a short advice you can dismiss.
 
-Everything below is in **Settings (the gear), Security**.
+Everything below is in **Settings (the gear), Security**. The page starts with where the computer stands: **No password**, with the form to set one right under it, or **Protected**, with whether the connection is encrypted. Then come the devices with access (this one first), **Change password…**, **New token…**, and three folds: *Who can do what*, *If you forget it* and the *Security log*.
 
 ## Two roles
 
@@ -11,13 +11,13 @@ Everything below is in **Settings (the gear), Security**.
 | **Admin** | Someone who signs in with the password. While the computer has no password, everyone is an Admin. | Everything a device can do, and also: change the password, add and remove devices and tokens, read the security log. |
 | **Device** | A phone or browser that was added with a code, or a script with a token. | Move the mount, record, change settings and use every control on the page. It cannot change security. |
 
-A device that opens Security sees the same page with the Admin-only controls **greyed**, and under them: *Only the person who knows the password can change this.* Its own **Sign out** stays.
+A device that opens Security sees the same page with the Admin-only controls **greyed**; the reason is said once at the top: *Only the person who knows the password can change this.* Under *Devices with access* it sees its own row, with its own **Sign out**, and *Only an Admin can see the list.* **New token…** says *Only an Admin can make tokens.*
 
 ## Set a password
 
-Security, **Password**: type one (at least 8 characters; the computer refuses the most common ones), tap **Set password**. **Show** reveals what you typed: there is no second field to retype it. You are signed in as soon as it is saved. The chip, the dot and the status-bar advice go away.
+At the top of Security, under **No password**: type one (at least 8 characters; the computer refuses the most common ones), tap **Set password**. **Show** reveals what you typed: there is no second field to retype it. You are signed in as soon as it is saved. The chip, the dot and the status-bar advice go away.
 
-To **change** it, type the current password and the new one. Before you confirm, the page says what a change does: **every other device and every token is signed out**. Devices must sign in again with the new password or be added again, and scripts and the MCP server need a new token. The device you are using stays signed in.
+To **change** it, tap **Change password…**, type the current password and the new one (**Change password** stays greyed, with the reason under it, until both are there). Before you confirm, the page says what a change does: **every other device and every token is signed out**. Devices must sign in again with the new password or be added again, and scripts and the MCP server need a new token. The device you are using stays signed in. The current password is checked when you confirm, so a wrong one is said after that question.
 
 On a plain `http://` page the password is not encrypted while you type it. That is normal on your own network. Away from home, do not open the computer to the internet: use remote access through Tailscale (see *Remote access with Tailscale* below).
 
@@ -44,15 +44,15 @@ The QR code is drawn in your browser. The address it holds, with its secret, goe
 
 ## Devices with access
 
-Security lists the browsers that signed in and the devices that were added: name, where it connects from, last seen, role. **Sign out** next to one asks once and then takes its access away at once. The device you are using has no Sign out in the list (it has its own, under **This device**), so a tap cannot lock you out.
+Security lists the device you are using first (marked **This device**, with its own **Sign out**), then the browsers that signed in and the devices that were added, then the tokens: name, how it got in (*Signed in with the password* or *Added with a code*), where it connects from, last seen, role. **Sign out** next to one asks once and then takes its access away at once. With two or more other devices, **Sign out every other device** asks once and signs them all out; this device and the tokens stay. **Add a device** is at the foot of the list.
 
 ## Tokens for scripts
 
-**For scripts and the MCP server**: give a token a name and an expiry (30, 90 or 365 days, or never) and tap **New token**. The value, which starts `sk_d_`, is shown **once**: copy it now. The computer keeps only a fingerprint. On a page without the clipboard (plain http) there is no Copy button: the text is selected for you to copy by hand. A token is a Device. **Revoke** stops it at once.
+**For scripts and the MCP server**: tap **New token…**, give the token a name and choose **Expires after** (30, 90 or 365 days, or never), and tap **New token**. The value, which starts `sk_d_`, is shown **once**: copy it now. The computer keeps only a fingerprint. On a page without the clipboard (plain http) there is no Copy button: the text is selected for you to copy by hand. A token is a Device. It is listed with the devices that have access, with when it was last used and when it expires; **Revoke** stops it at once.
 
 ## The security log
 
-At the bottom of Security (Admin only): who signed in, who failed, who added or removed a device, with times and addresses. It never holds a password, a token, a code or a secret.
+At the bottom of Security, folded (Admin only): who signed in, who failed (marked with a triangle), who added or removed a device and every other security change, in words, with times, names and addresses. The ordinary requests (each setting changed, each move) are behind **Show every request**. It never holds a password, a token, a code or a secret.
 
 ## If you forget the password
 

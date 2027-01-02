@@ -162,7 +162,7 @@ h3, .subhead { font-size: max(12px, .8rem); text-transform: uppercase; letter-sp
 .disc summary::-webkit-details-marker { display: none; }
 .disc-title { font-weight: 700; }
 .disc-sum { color: var(--muted); font-size: max(12px, .88rem); margin-left: auto; text-align: right; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.disc summary .chev { flex: none; color: var(--muted); transition: transform .15s; } .disc:not([open]) summary .disc-title + .chev { margin-left: auto; }
+.disc summary .chev { flex: none; color: var(--muted); transition: transform .15s; } .disc summary .disc-title + .chev { margin-left: auto; }
 .disc[open] summary .chev { transform: rotate(180deg); }
 .disc-body { padding: .25rem 0 1rem; }
 
@@ -1905,7 +1905,19 @@ fieldset.locked:disabled { opacity: .55; }
 .token-text { width: 100%; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: max(12px, .85rem); }
 .token-once { display: grid; gap: .5rem; }
 .audit-list { list-style: none; margin: .25rem 0; padding: 0; font-size: max(12px, .85rem); }
-.audit-list li { padding: .3rem 0; border-top: 1px solid var(--line-soft); overflow-wrap: anywhere; }
+.audit-list li { padding: .3rem 0; border-top: 1px solid var(--line-soft); overflow-wrap: anywhere; display: flex; flex-wrap: wrap; align-items: baseline; gap: .1rem .5rem; }
+.audit-list li .hint-text { margin: 0; }
+.audit-list li.failed .audit-what { font-weight: 650; }
+.audit-list li > svg { align-self: center; flex: none; }
+/* Security (review of 2027-01-02): a status line with its badge on top, forms that open from a button */
+.sec-status-line { display: flex; flex-wrap: wrap; align-items: baseline; gap: .3rem .6rem; margin: .5rem 0 .25rem; font-weight: 650; }
+.sec-status-line .badge { flex: none; }
+.sec-form { margin: .25rem 0 .5rem; }
+.sec-form .btnrow { margin-top: .5rem; }
+.sec-form .btnrow .grow { flex: 1; }
+.field > .field-label { display: block; color: var(--muted); font-size: .9rem; font-weight: 600; margin-bottom: .3rem; }
+.sec-add { margin-top: .5rem; }
+.sec-roles p { margin: .35rem 0; }
 .home-steps { margin: .5rem 0; padding-left: 1.4rem; }
 .home-steps li { margin: .35rem 0; }
 .settings-facts.roles dd { margin-top: .15rem; }

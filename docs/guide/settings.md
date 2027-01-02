@@ -46,7 +46,7 @@ Everything the [first-run setup](first-run.md) asked, and a little more.
 
 ## Security
 
-Set or change the password, see which devices have access and sign one out, add a phone with a six-digit code or a QR code, make tokens for scripts, and read the security log. There are two roles: an **Admin** (the password) and a **Device** (an added phone or a token), and only an Admin can change anything here; a device sees the controls greyed with the reason. While the computer has no password a chip on the picture, the dot on the gear and a status-bar advice say so. Everything is explained in [Passwords, devices and who can do what](passwords-and-devices.md).
+The page starts with where the computer stands (**No password**, with the form to set one, or **Protected**). Then: see which devices have access (this one first) and sign one or every other one out, add a phone with a six-digit code or a QR code, change the password and make tokens for scripts (each behind its own button), and read the security log (folded, with the roles and the reset help). There are two roles: an **Admin** (the password) and a **Device** (an added phone or a token), and only an Admin can change anything here; a device sees the controls greyed, with the reason said once at the top. While the computer has no password a chip on the picture, the dot on the gear and a status-bar advice say so. Everything is explained in [Passwords, devices and who can do what](passwords-and-devices.md).
 
 ## Wi-Fi
 
