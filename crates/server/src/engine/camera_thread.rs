@@ -149,14 +149,23 @@ impl ThreadCam {
     /// Runs `f` on the camera thread between two captures and returns what it returned; an error when the thread does not answer in time (and at once when it
     /// is known to be stalled: a hung camera must not make every call of the engine wait).
     pub(super) fn call<R: Send + 'static>(&self, f: impl FnOnce(&mut dyn Camera) -> R + Send + 'static) -> Result<R, Error> {
-        if self.stalled_s().is_some() { return Err(Error::Camera("the camera is not answering".into())) }
+        if self.stalled_s().is_some() { return Err(Error::Camera(crate::msg::keyed("error.camera_busy", &[]))) }
         let (rtx, rrx) = mpsc::sync_channel::<R>(1);
         self.tx.send(CamMsg::Call(Box::new(move |c| { let _ = rtx.send(f(c)); }))).map_err(|_| Error::Camera("the camera thread has stopped".into()))?;
         rrx.recv_timeout(self.tuning.call_deadline).map_err(|e| match e {
-            mpsc::RecvTimeoutError::Timeout => Error::Camera("the camera did not answer in time".into()),
+            mpsc::RecvTimeoutError::Timeout => Error::Camera(crate::msg::keyed("error.camera_busy_timeout", &[])),
             mpsc::RecvTimeoutError::Disconnected => Error::Camera("the camera thread has stopped".into()),
         })
     }
+}
+
+/// What the text of a camera call that found the camera stuck inside its driver says. The caller can try again in a few seconds: the HTTP side answers
+/// such an error with 503 and `Retry-After` (issue #1300), not with a 400 that says the request was wrong.
+pub(crate) const BUSY_MARK: &str = "it is busy in its driver";
+
+/// Is this error text (as a command gives it back) the camera being busy in its driver?
+pub(crate) fn is_camera_busy(e: &str) -> bool {
+    e.starts_with("camera: ") && e.contains(BUSY_MARK)
 }
 
 impl Drop for ThreadCam {

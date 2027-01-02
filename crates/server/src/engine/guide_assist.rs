@@ -10,6 +10,7 @@
 use super::star_guide::*;
 use super::*;
 use skyctl_tracking::guideassist::{recommend, BacklashAction, BacklashParams, BacklashTest, MeasureStats, Measured, Sample, MAX_SECONDS, MIN_SECONDS};
+use skyctl_tracking::phd2::smartmove::{min_move_recs, smart_default_min_move, MinMoveContext};
 use skyctl_tracking::starguide::{Measurement, StarTracker, TrackParams};
 use skyctl_tracking::starwatch::{StarWatch, WatchParams};
 
@@ -106,14 +107,15 @@ impl Engine {
         if let (Some(a), Some(b)) = (self.star.cal_info.and_then(|i| i.side), self.pier_side_now()) {
             if a != b { return Err(crate::msg::keyed("error.guide.assistant_side", &[])); }
         }
-        let scale = self.out.status.guide_camera.as_ref().and_then(|g| g.scale_arcsec_px).filter(|s| *s > 0.0)
+        let scale = self.star_scale()
             .ok_or_else(|| crate::msg::keyed("error.guide.optics_needed", &[]))?;
         let cal = self.star.guide.as_ref().map(|g| g.cal).ok_or_else(|| crate::msg::keyed("error.guide.assistant_needs_guiding", &[]))?;
         let now = self.now();
         let dec_deg = self.mnt.pointing.map(|((_, d), _)| d).unwrap_or(cal.dec_deg);
         self.star.dither = None;
         self.star.watch.set_settling(false);
-        self.assist = AssistUnit { run: Some(AssistRun { seconds, backlash, seen: now, stats: MeasureStats::default(), scale, dec_deg, measured: None, test: None, tracker: None }), failed: None, done: false };
+        self.assist = AssistUnit { run: Some(AssistRun { seconds, backlash, seen: now, stats: MeasureStats::new(self.guide_exposure_s()), scale, dec_deg, measured: None, test: None, tracker: None }), failed: None, done: false };
+        self.guide_subframe_release(); // it looks for stars over the whole frame
         self.event("guide_assistant_started", json!({ "source": "guide_camera", "seconds": seconds, "backlash": backlash }));
         self.star_log_event(skyctl_tracking::guidelog::LogEvent::Note(format!("Guiding Assistant: measuring for {seconds:.0} s, corrections off")));
         self.refresh_star_status();
@@ -257,7 +259,12 @@ impl Engine {
             None if !run.backlash => Some("not_asked"),
             None => Some("stopped"),
         };
-        let r = recommend(&m, backlash, (now_mode, settings.backlash_ms));
+        // PHD2's recommendation of the minimum moves (its `GetMinMoveRecs`) from the Dec series of the run. The Assistant measures with the stars
+        // guiding uses, so the multi-star gain is already in the numbers (no 0.9 and no lower floor), and no mount reports high-precision encoders.
+        let smart = smart_default_min_move(run.scale);
+        let ctx = MinMoveContext { scale_arcsec_px: run.scale, multistar: false, hp_encoders: false };
+        let mm = min_move_recs(&run.stats.dec_series(), ctx, smart);
+        let r = recommend(&m, backlash, (now_mode, settings.backlash_ms), (mm.ra, mm.dec), mm.is_smart_default);
         let dots: Vec<Value> = thin(run.stats.samples(), 120).iter().map(|s| json!([round(s.ra * run.scale, 2), round(s.dec * run.scale, 2)])).collect();
         let mut result = numbers(&m, run.scale, run.dec_deg);
         result["at_unix"] = json!(chrono::Utc::now().timestamp());
@@ -266,8 +273,9 @@ impl Engine {
         result["backlash_note"] = json!(note);
         result["trace"] = json!(run.test.as_ref().map(|t| trace_of(t, run.scale)).unwrap_or_default());
         result["dots"] = json!(dots);
-        result["before"] = json!({ "min_move_px": settings.min_move_px, "dec_mode": settings.dec_mode, "backlash_ms": settings.backlash_ms });
-        result["recommended"] = json!({ "min_move_px": { "ra": round(r.min_move_ra_px, 2), "dec": round(r.min_move_dec_px, 2) }, "dec_mode": crate::starsettings::word(r.dec_mode), "backlash_ms": r.backlash_ms });
+        result["before"] = json!({ "min_move_px": settings.min_move(Some(run.scale)), "min_move_auto": settings.min_move_auto, "dec_mode": settings.dec_mode, "backlash_ms": settings.backlash_ms });
+        // `min_move_auto` is true where PHD2's estimate was not credible and the smart default is what it recommends: applying that puts the axis back on Auto
+        result["recommended"] = json!({ "min_move_px": { "ra": round(r.min_move_ra_px, 2), "dec": round(r.min_move_dec_px, 2) }, "min_move_auto": { "ra": r.min_move_is_smart_default, "dec": r.min_move_is_smart_default }, "dec_mode": crate::starsettings::word(r.dec_mode), "backlash_ms": r.backlash_ms });
         if let Some(ctx) = self.star_cal_context() {
             if let Err(e) = save_result(self.storage.config_file(), &ctx, &result) { log::warn!("the Guiding Assistant's result was not saved: {e}"); }
         }

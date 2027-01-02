@@ -3,7 +3,7 @@ resolver = "2"
 members = ["crates/*"]
 
 [workspace.package]
-version = "1.0.0-beta5"
+version = "1.0.0-rc1"
 edition = "2021"
 license = "MIT"
 
@@ -13,7 +13,7 @@ serde_json = "1"
 schemars = { version = "0.8", default-features = false, features = ["derive"] }
 thiserror = "1"
 log = "0.4"
-skyctl-core = { path = "crates/core" }
+skyctl-core = { path = "crates/core", default-features = false }
 skyctl-camera = { path = "crates/camera" }
 skyctl-mount = { path = "crates/mount" }
 skyctl-focuser = { path = "crates/focuser" }
@@ -41,4 +41,16 @@ opt-level = 3
 [profile.dev.package.argon2]
 opt-level = 3
 [profile.dev.package.blake2]
+opt-level = 3
+
+# the PHD2 golden runner hashes about 50 MB of vectors (crates/tracking/tests/phd2_golden.rs)
+[profile.dev.package.sha2]
+opt-level = 3
+
+# the stacker's tests (tests/live.rs: 147 s unoptimised on a laptop, 146 s in CI) and the FFT they run on; the test profile inherits dev
+[profile.dev.package.skyctl-stack]
+opt-level = 3
+[profile.dev.package.rustfft]
+opt-level = 3
+[profile.dev.package.realfft]
 opt-level = 3

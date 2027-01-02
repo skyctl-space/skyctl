@@ -14,4 +14,4 @@ for stopat in 1 3 6; do
   sleep $stopat; post POST /capture/stop; 
   for i in 1 2 3 4 5 6; do sleep 2; echo "  after stop: $(exp)"; done
 done
-grep -c "tracking lost" "$T/log"
+grep -c "tracking lost" "$T/log" || true   # the count is printed for a look; grep exits 1 when it is 0, which is the good answer

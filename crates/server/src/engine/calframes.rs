@@ -149,7 +149,9 @@ impl Engine {
             self.cal.lane_darks.clear();
             self.out.status.calibration.lanes.clear();
             self.cal.camera = Some(ident);
+            self.hint_new_camera(&name);
         }
+        self.cal.flat_filter = None; // judged again for the filter the wheel is on, once the saved flat is in
         let cfg = crate::config::read(self.storage.config_file());
         let saved = cfg.get("calibration").and_then(|c| c.get(&key)).cloned();
         let mut migrated = false;
@@ -183,6 +185,80 @@ impl Engine {
         }
         if migrated {
             self.save_flat_choice();
+        }
+    }
+
+    /// A camera this box has not met before, while another camera has already been used: its darks and flats are filed under the active optical setup,
+    /// so they would mix with the other camera's. One notice, once per camera, says so and suggests a setup of its own (issue #1336). The first camera
+    /// of a box, and a box with no active setup, get nothing (no reason to make one). The names are kept in the settings file only.
+    fn hint_new_camera(&mut self, name: &str) {
+        let cfg = crate::config::read(self.storage.config_file());
+        let mut seen: Vec<String> = cfg.get("cameras_seen").and_then(|v| v.as_array()).map(|a| a.iter().filter_map(|v| v.as_str().map(String::from)).collect()).unwrap_or_default();
+        if seen.iter().any(|n| n == name) { return; }
+        let others = !seen.is_empty();
+        seen.push(name.to_string());
+        if seen.len() > 50 { seen.remove(0); }
+        let _ = crate::config::set(self.storage.config_file(), "cameras_seen", json!(seen));
+        let Some(setup) = self.cam.setups.active.clone() else { return };
+        if others {
+            // the model only: the serial number's last characters stay out of the text
+            let model = name.split(" (...").next().unwrap_or(name).trim().to_string();
+            self.notice_key("info", "notice.new_camera_make_a_setup", &[("camera", model), ("setup", setup)]);
+        }
+    }
+
+    /// The live view's flat goes with the filter wheel (issue #1300): when the filter in the light path changes (and the first time it is known after a
+    /// camera opens, so after a reconnect or a restart too), the flat the library chooses for it (the one `/api/calibration` marks `chosen`, an exact
+    /// match) is loaded. When none fits, the flat stays loaded but is no longer applied and one notice says why; the Camera tab's line already says what
+    /// differs. A person's own choice is left alone between filter changes: nothing happens while the filter stays the same, and a flat the person
+    /// switched off is not switched on. Recordings are raw; only the live view is affected.
+    pub(super) fn follow_filter_flat(&mut self) {
+        let Some(filter) = self.current_filter() else { return }; // no wheel, or it is turning
+        if self.cal.flat_filter.as_deref() == Some(filter.as_str()) || matches!(self.capture.job, Job::Flats(_)) {
+            return;
+        }
+        let Some(now) = self.cal_key() else { return };
+        self.cal.flat_filter = Some(filter.clone());
+        let (have, enabled, live) = { let s = self.cal.flat.lock().unwrap(); (s.field.is_some(), s.enabled, s.name.clone()) };
+        if !have && !self.cal.flat_auto_off && self.cal.pending.iter().all(|p| p.kind != "flat") {
+            // no flat loaded: take one that fits only when the library has one for this very filter and nothing was loaded yet for the camera
+            return;
+        }
+        let lib: Vec<_> = self.scan_library().into_iter().filter(|f| f.key.camera == now.camera).collect();
+        let (_, flat, _) = crate::catalog::choose_all(&lib, &now, &self.calibration_plans(), self.profile.as_str());
+        let fits = flat.file.as_ref().filter(|_| flat.quality == "exact").cloned();
+        match fits {
+            Some(rel) => {
+                let picture = format!("{}_master.png", crate::calmaster::lib_stem(&rel));
+                let was_off = self.cal.flat_auto_off;
+                if live.as_deref() == Some(picture.as_str()) && have {
+                    if was_off {
+                        self.cal.flat.lock().unwrap().enabled = true;
+                        self.cal.flat_auto_off = false;
+                        self.save_flat_choice();
+                        self.publish();
+                    }
+                    return;
+                }
+                let key = self.cal.camera.clone().unwrap_or_default();
+                let enable = enabled || was_off;
+                self.try_load_master(PendingCal { kind: "flat", rel: picture.clone(), enabled: enable, ..Default::default() }, &key);
+                if self.cal.flat.lock().unwrap().name.as_deref() == Some(picture.as_str()) {
+                    self.cal.flat_auto_off = false;
+                    self.save_flat_choice();
+                    self.event("flat_follows_filter", json!({ "filter": filter, "master": picture }));
+                }
+                self.publish();
+            }
+            None => {
+                if have && enabled {
+                    self.cal.flat.lock().unwrap().enabled = false;
+                    self.cal.flat_auto_off = true; // not saved: after a restart the saved flat loads and this is judged again
+                    self.event("flat_stopped_for_filter", json!({ "filter": filter, "master": live }));
+                    self.notice_key("warning", "notice.flat_stopped_for_filter", &[("filter", filter)]);
+                    self.publish();
+                }
+            }
         }
     }
 
@@ -302,6 +378,7 @@ impl Engine {
                     s.flat_dark_name = None;
                 }
                 self.save_flat_choice();
+                self.notice_key("info", "notice.the_flat_is_applied_to_the_live_view", &[]);
                 self.refresh_flat_dark(); // a flat dark of the same settings may already be in the library
             }
             Err(e) => self.out.status.error = Some(crate::msg::keyed("error.master_flat_unusable", &[("e", e.to_string())])),

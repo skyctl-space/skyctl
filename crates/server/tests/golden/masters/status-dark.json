@@ -49,7 +49,10 @@
       "power_pct": null,
       "target_c": null,
       "target_max_c": null,
-      "target_min_c": null
+      "target_min_c": null,
+      "warmup": null,
+      "warmup_last": null,
+      "warmup_minutes": null
     },
     "driver": "simulator",
     "exposing": false,
@@ -61,6 +64,7 @@
     "picture_ready": true,
     "width": 1280
   },
+  "camera_closed_cooler_on": null,
   "camera_gave_up": null,
   "capture": {
     "auto_resume": {
@@ -182,7 +186,17 @@
   },
   "last_flip": null,
   "mount": null,
-  "notices": [],
+  "notices": [
+    {
+      "acked": false,
+      "at": "<clock>",
+      "id": "int",
+      "key": "notice.the_dark_is_applied_to_the_live_view",
+      "level": "info",
+      "params": {},
+      "text": "The new dark is subtracted from the live view. Recordings stay raw."
+    }
+  ],
   "occluder": null,
   "optics": {
     "binning": 1,

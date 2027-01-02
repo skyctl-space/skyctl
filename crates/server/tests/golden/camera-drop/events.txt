@@ -4,7 +4,7 @@ capture_abort [info] guide=off capture=sequence job=capture why=camera error
 capture_abort [info] guide=off capture=idle job=idle why=camera error
 capture_end [info] guide=off capture=idle file=null note=camera error
 capture_end [info] guide=off capture=sequence file=null note=camera error
-notice [error] guide=off capture=idle level=error text=The camera stopped answering (camera: simulated drop). Stopped with it: the reco
-notice [error] guide=off capture=idle level=error text=The camera stopped answering (camera: simulated drop). Stopped with it: tracking
+notice [error] guide=off capture=idle key=notice.camera_stopped_answering_off_1 level=error params={a,e} text=The camera stopped answering (camera: simulated drop). Stopped with it: tracking
+notice [error] guide=off capture=idle key=notice.camera_stopped_answering_off_2 level=error params={a,b,e} text=The camera stopped answering (camera: simulated drop). Stopped with it: the reco
 notice [info] guide=off capture=idle key=notice.camera_back_tracking_restarted level=info params={} text=The camera is back: tracking started again.
 tracking_resumed [info] guide=off capture=idle after=camera drop mode=sun_disc

@@ -451,6 +451,13 @@ pub(crate) fn body_target(name: &str) -> Option<Target> {
     Body::ALL.into_iter().find(|b| b.name() == name).map(Target::Body)
 }
 
+/// Where to look in the page's words (#1388): the compass point (16), the height in fists (the page shows the degrees beside it) and the level
+/// (`below`, `low`, `above`, `overhead`); the sentence is the page's, by key (ADR 0053).
+pub(crate) fn look_json(alt_deg: f64, az_deg: f64) -> Value {
+    let l = skyctl_sky::look::look(alt_deg, az_deg);
+    json!({ "compass": l.compass, "fists": l.fists, "level": l.level.word() })
+}
+
 /// The visibility block of a target for a site at a time.
 fn visibility_json(target: Target, site: Site, t: f64, limit: f64, horizon: &crate::limits::Horizon) -> Value {
     // with a horizon the curve is finer (the target's azimuth moves along it) and each point says the floor there
@@ -462,7 +469,7 @@ fn visibility_json(target: Target, site: Site, t: f64, limit: f64, horizon: &cra
     json!({
         "site": { "lat_deg": site.lat_deg, "lon_deg": site.lon_east_deg },
         "t": secs(t), "limit_deg": limit,
-        "now": { "alt_deg": r3(r.alt_deg), "az_deg": r3(r.az_deg), "above_limit": r.alt_deg >= horizon.alt_at(r.az_deg).map_or(limit, |f| f.max(limit)) },
+        "now": { "alt_deg": r3(r.alt_deg), "az_deg": r3(r.az_deg), "above_limit": r.alt_deg >= horizon.alt_at(r.az_deg).map_or(limit, |f| f.max(limit)), "look": look_json(r.alt_deg, r.az_deg) },
         "state": state_word(r.events.visibility),
         "rise": r.events.rise.map(secs), "transit": r.events.transit.map(secs), "set": r.events.set.map(secs),
         "transit_alt_deg": r.events.transit_altitude_deg.map(r3),
@@ -1351,7 +1358,7 @@ mod tests {
     }
 
     /// The engine's turns, measured from outside: the age of its heartbeat, sampled while the sky is hammered.
-    async fn hammer(r: &Rig, clients: usize, rounds: usize) -> (f64, usize, usize, usize, u64) {
+    async fn hammer(r: &Rig, clients: usize, rounds: usize, first: usize) -> (f64, usize, usize, usize, u64) {
         let (stop, mut stopped) = tokio::sync::oneshot::channel::<()>();
         let hb = r.h.heartbeat.clone();
         let sampler = tokio::spawn(async move {
@@ -1370,11 +1377,11 @@ mod tests {
             let app = r.app.clone();
             tasks.push(tokio::spawn(async move {
                 let mut out = (0usize, 0usize, 0usize);
-                for k in 0..rounds {
-                    // every request is a different point, so the cache absorbs nothing
+                for k in first..first + rounds {
+                    // every request is a different point (`first` moves on with each barrage, a slow machine needs several), so the cache absorbs nothing
                     let ra = ((c * 7 + k * 13) % 2400) as f64 / 100.0;
                     let dec = ((c * 31 + k * 17) % 160) as f64 - 80.0;
-                    let uri = if k % 4 == 3 { format!("/api/sky/objects?q=m{}", c * rounds + k) } else { format!("/api/sky/visibility?ra_hours={ra}&dec_deg={dec}&{SITE}&{T}") };
+                    let uri = if k % 4 == 3 { format!("/api/sky/objects?q=m{}", c * 100_000 + k) } else { format!("/api/sky/visibility?ra_hours={ra}&dec_deg={dec}&{SITE}&{T}") };
                     match get(&app, &uri).await.0 {
                         StatusCode::OK => out.0 += 1,
                         StatusCode::TOO_MANY_REQUESTS => out.1 += 1,
@@ -1411,14 +1418,14 @@ mod tests {
         let slack = crate::engine::test_slack();
         // 1. the camera streams, nothing records: the sky does real work on its pool. Fifty clients ask again and again until at least 5 frames went by (a
         // condition, not a time), so the engine is measured for as long as the barrage lasts
-        let barrage = |rounds_of: usize| {
+        let barrage = |rounds_of: usize, from: usize| {
             let r = &r;
             async move {
                 let (mut worst, mut tot, mut frames, mut n) = (0f64, (0, 0, 0), 0u64, 0);
                 let t0 = Instant::now();
                 while frames < 5 {
                     assert!(t0.elapsed().as_secs_f64() < 60.0 * slack, "the pipeline made no progress under the barrage");
-                    let (w, ok, busy, waits, f) = hammer(r, 50, rounds_of).await;
+                    let (w, ok, busy, waits, f) = hammer(r, 50, rounds_of, from + n / 50).await;
                     worst = worst.max(w);
                     tot = (tot.0 + ok, tot.1 + busy, tot.2 + waits);
                     frames += f;
@@ -1427,7 +1434,7 @@ mod tests {
                 (worst, tot, frames, n)
             }
         };
-        let (worst, (ok, busy, waits), frames, n) = barrage(8).await;
+        let (worst, (ok, busy, waits), frames, n) = barrage(8, 0).await;
         eprintln!("streaming: engine worst turn {worst:.3} s, {ok} answered, {busy} refused 429, {waits} 503, {frames} frames");
         assert_eq!(ok + busy + waits, n, "every request got an answer");
         assert!(ok > 0, "the pool worked");
@@ -1438,7 +1445,7 @@ mod tests {
         // 2. a recording: the sky answers from the cache only, and the recording runs on
         r.h.call(bursts()).await.unwrap();
         until_status(&r.h, "a recording", |s| s.capture.state != "idle").await;
-        let (worst, (ok, busy, waits), frames, n) = barrage(8).await;
+        let (worst, (ok, busy, waits), frames, n) = barrage(8, 1_000_000).await;
         eprintln!("recording: engine worst turn {worst:.3} s, {ok} answered, {busy} refused 429, {waits} 503, {frames} frames");
         assert_eq!(ok + busy + waits, n);
         assert!(waits > n * 3 / 4, "a recording refuses new work: {waits} of {n}");
@@ -1472,6 +1479,11 @@ mod tests {
                     assert_eq!(text.matches("skyctl_sky").count(), 1, "goto_point.rs may name skyctl_sky once, for the precession");
                     continue;
                 }
+                // #1395: the magnetic declination of the site is pure arithmetic of `skyctl_sky::magnetic` (no pool, no I/O), one line of `engine/publish.rs`
+                if word == "skyctl_sky" && f.ends_with("engine/publish.rs") {
+                    assert_eq!(text.replace("skyctl_sky::magnetic", "").matches("skyctl_sky").count(), 0, "publish.rs may name only skyctl_sky::magnetic");
+                    continue;
+                }
                 // PA-3: the polar run's test scenarios build their sky positions with `skyctl_sky::setup` and `horizon` (test code, not the engine)
                 if word == "skyctl_sky" && f.ends_with("scenarios/polar_run.rs") { continue; }
                 // PA-2: the polar turn's planner is pure arithmetic of `skyctl_sky::polar` (no pool, no I/O) and its `Site`: these two paths only, in `engine/polar.rs`
@@ -1483,5 +1495,231 @@ mod tests {
                 assert!(!text.contains(word), "{} names {word}: the sky is not the engine's (issue #655)", f.display());
             }
         }
+    }
+
+    async fn put(app: &axum::Router, uri: &str, body: Value) -> (StatusCode, Value) {
+        let req = axum::http::Request::put(uri).header("content-type", "application/json").body(Body::from(body.to_string())).unwrap();
+        let r = app.clone().oneshot(req).await.unwrap();
+        let st = r.status();
+        let b = axum::body::to_bytes(r.into_body(), 4_000_000).await.unwrap();
+        (st, serde_json::from_slice(&b).unwrap_or(Value::Null))
+    }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+    async fn an_objects_place_comes_with_where_to_look_in_sixteen_points_and_fists() {
+        let r = rig("look");
+        let (s, _, v) = get(&r.app, &format!("/api/sky/visibility?ra_hours=5.588&dec_deg=-5.39&lat=51.5&lon=0&{T}")).await;
+        assert_eq!(s, StatusCode::OK, "{v}");
+        let now = &v["visibility"]["now"];
+        let (alt, az) = (now["alt_deg"].as_f64().unwrap(), now["az_deg"].as_f64().unwrap());
+        let l = &now["look"];
+        assert_eq!(l["compass"], json!(skyctl_sky::look::compass_point(az)), "{now}");
+        assert!(skyctl_sky::look::COMPASS.contains(&l["compass"].as_str().unwrap()));
+        assert_eq!(l["level"], json!(skyctl_sky::look::look(alt, az).level.word()));
+        if alt >= 10.0 && alt < 80.0 {
+            assert_eq!(l["fists"], json!((alt / 10.0).round() as i64));
+        }
+    }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+    async fn the_night_has_altitude_samples_every_ten_minutes() {
+        let r = rig("samples");
+        let (s, _, v) = get(&r.app, "/api/sky/night?date=2026-10-15&lat=51.5&lon=0").await;
+        assert_eq!(s, StatusCode::OK, "{v}");
+        let sm = &v["samples"];
+        assert_eq!(sm["step_s"], 600);
+        for k in ["sun", "moon"] {
+            assert_eq!(sm[k].as_array().unwrap().len(), 145, "{k}");
+        }
+        assert!(sm.get("target").is_none());
+        // the Sun is up at noon and down at midnight (the samples start at the local noon)
+        assert!(sm["sun"][0].as_f64().unwrap() > 10.0 && sm["sun"][72].as_f64().unwrap() < -20.0, "{}", sm["sun"]);
+        let (_, _, w) = get(&r.app, "/api/sky/night?date=2026-10-15&lat=51.5&lon=0&ra_hours=0.712&dec_deg=41.27").await;
+        assert_eq!(w["samples"]["target"].as_array().unwrap().len(), 145);
+        assert_eq!(get(&r.app, "/api/sky/night?lat=51.5&lon=0&ra_hours=1").await.0, StatusCode::BAD_REQUEST);
+    }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+    async fn what_is_coming_is_offline_checked_and_filtered() {
+        let r = rig("events");
+        // 1 Jan 2024 00:00 UTC, 30 days: the full Moon of 25 January at 17:54 UTC is in it
+        let (s, _, v) = get(&r.app, "/api/sky/events?from=1704067200&days=30&lat=51.5&lon=0").await;
+        assert_eq!(s, StatusCode::OK, "{v}");
+        let ev = v["events"].as_array().unwrap();
+        let full = ev.iter().find(|e| e["kind"] == "moon_phase" && e["phase"] == "full").expect("a full Moon");
+        assert!((full["t"].as_i64().unwrap() - 1706205240).abs() < 300, "{full}");
+        assert!(full["alt_deg"].is_number() && full["t_local"].is_string());
+        assert!(ev.windows(2).all(|w| w[0]["t"].as_i64() <= w[1]["t"].as_i64()));
+        // the default is eight weeks, and a kind filter keeps only that kind
+        let (_, _, d) = get(&r.app, "/api/sky/events?from=1704067200").await;
+        assert_eq!(d["days"], 56);
+        let (_, _, f) = get(&r.app, "/api/sky/events?from=1704067200&days=120&kinds=meteor_shower,solar_eclipse").await;
+        assert!(f["events"].as_array().unwrap().iter().all(|e| e["kind"] == "meteor_shower" || e["kind"] == "solar_eclipse"));
+        assert!(f["events"].as_array().unwrap().iter().any(|e| e["name"] == "quadrantids"));
+        // the eclipse of 8 April 2024 is the tracker's own for the place: a site in the path or out of it says so
+        let (_, _, e) = get(&r.app, "/api/sky/events?from=1712500000&days=10&kinds=solar_eclipse&lat=30&lon=-98").await;
+        let x = &e["events"][0];
+        assert_eq!((x["kind"].clone(), x["phase"].clone()), (json!("solar_eclipse"), json!("total")), "{e}");
+        assert_eq!(x["here"]["visible"], true, "{x}");
+        let (_, _, e2) = get(&r.app, "/api/sky/events?from=1712500000&days=10&kinds=solar_eclipse&lat=-35&lon=150").await;
+        assert_eq!(e2["events"][0]["here"]["visible"], false, "{e2}");
+        // no site: no heights
+        let (_, _, n) = get(&r.app, "/api/sky/events?from=1704067200&days=10").await;
+        assert!(n["events"][0].get("alt_deg").is_none() && n["site"].is_null());
+        // checks
+        for bad in ["kinds=nope", "days=0", "days=400", "from=-9999999999", "from=x"] {
+            assert_eq!(get(&r.app, &format!("/api/sky/events?{bad}")).await.0, StatusCode::BAD_REQUEST, "{bad}");
+        }
+    }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+    async fn the_overlay_route_names_jupiters_moons_for_the_planet_profile_only() {
+        let r = rig("overlay");
+        // not the planet profile: nothing to name, and it says so
+        let (s, _, v) = get(&r.app, "/api/overlay").await;
+        assert_eq!(s, StatusCode::OK, "{v}");
+        assert!(v["body"].is_null() && v["moons"].as_array().unwrap().is_empty());
+        assert_eq!(v["chips"][0]["key"], "not_planet");
+        let (s, _) = put(&r.app, "/api/profile", json!({ "id": "planet" })).await;
+        assert_eq!(s, StatusCode::OK);
+        until_status(&r.h, "the planet profile", |s| s.profile == "planet").await;
+        // no Go to, no pointing: it asks
+        let (_, _, v) = get(&r.app, "/api/overlay").await;
+        assert!(v["body"].is_null() && v["chips"].as_array().unwrap().iter().any(|c| c["key"] == "pick_body"), "{v}");
+        // the person's pick: Jupiter's four moons, north assumed until something says otherwise
+        let (_, _, v) = get(&r.app, "/api/overlay?body=jupiter&t=1792180800").await;
+        assert_eq!((v["body"].clone(), v["body_source"].clone()), (json!("jupiter"), json!("person")), "{v}");
+        let m = v["moons"].as_array().unwrap();
+        assert_eq!(m.iter().map(|x| x["name"].as_str().unwrap()).collect::<Vec<_>>(), ["Io", "Europa", "Ganymede", "Callisto"]);
+        assert_eq!((v["orientation"]["source"].clone(), v["orientation"]["known"].clone()), (json!("assumed"), json!(false)));
+        assert!(v["chips"].as_array().unwrap().iter().any(|c| c["key"] == "north_assumed"));
+        // the person's answer makes it known, and a mirror is kept
+        let (_, _, v) = get(&r.app, "/api/overlay?body=jupiter&t=1792180800&top_pa_deg=30&mirrored=1").await;
+        assert_eq!((v["orientation"]["source"].clone(), v["orientation"]["known"].clone(), v["orientation"]["mirrored"].clone()), (json!("person"), json!(true), json!(true)));
+        assert!(!v["chips"].as_array().unwrap().iter().any(|c| c["key"] == "north_assumed"));
+        // Saturn's five moons with the rings' tilt, Mars' face; a planet without names yet says so; the Moon is not a planet here
+        let (_, _, v) = get(&r.app, "/api/overlay?body=saturn&t=1792180800").await;
+        let m = v["moons"].as_array().unwrap();
+        assert_eq!(m.iter().map(|x| x["name"].as_str().unwrap()).collect::<Vec<_>>(), ["Tethys", "Dione", "Rhea", "Titan", "Iapetus"], "{v}");
+        assert!(v["rings"]["b_deg"].as_f64().unwrap().abs() < 30.0 && v["rings"]["outer_radii"].as_f64().unwrap() > 2.0, "{v}");
+        assert!(m[3]["east_radii"].as_f64().unwrap().hypot(m[3]["north_radii"].as_f64().unwrap()) < 21.0, "Titan is within its orbit: {v}");
+        // outside the years the fitted elements are good for: no names, and a chip says so
+        let (_, _, v) = get(&r.app, "/api/overlay?body=saturn&t=2400000000").await;
+        assert!(v["moons"].as_array().unwrap().is_empty() && v["chips"].as_array().unwrap().iter().any(|c| c["key"] == "out_of_range"), "{v}");
+        let (_, _, v) = get(&r.app, "/api/overlay?body=mars&t=1792180800&top_pa_deg=0").await;
+        let mars = &v["mars"];
+        assert!(mars["cm_west_deg"].as_f64().unwrap() >= 0.0 && mars["cm_west_deg"].as_f64().unwrap() < 360.0 && mars["tilt_deg"].as_f64().unwrap().abs() < 30.0, "{v}");
+        assert!(mars["illuminated_pct"].as_f64().unwrap() > 70.0 && v["moons"].as_array().unwrap().is_empty(), "{v}");
+        let (_, _, v) = get(&r.app, "/api/overlay?body=venus").await;
+        assert!(v["chips"].as_array().unwrap().iter().any(|c| c["key"] == "no_names_yet" && c["body"] == "venus"), "{v}");
+        assert_eq!(get(&r.app, "/api/overlay?body=moon").await.0, StatusCode::BAD_REQUEST);
+        assert_eq!(get(&r.app, "/api/overlay?body=nope").await.0, StatusCode::BAD_REQUEST);
+        // a moon that is crossing the disc: the route says when it ends, a few hours at most
+        let start = 1792180800.0;
+        let t = (0..40_000).map(|i| start + i as f64 * 120.0).find(|t| skyctl_sky::galilean::seen(&skyctl_sky::galilean::positions(*t), 0).0 == skyctl_sky::galilean::Seen::Transit).expect("Io transits within 55 days");
+        let (_, _, v) = get(&r.app, &format!("/api/overlay?body=jupiter&t={}", t as i64 + 300)).await;
+        let ev = v["events"].as_array().unwrap().iter().find(|e| e["kind"] == "transit" && e["moon"] == "Io").expect("an Io transit event");
+        let end = ev["ends_unix"].as_i64().unwrap();
+        assert!(end > t as i64 + 300 && end < t as i64 + 6 * 3600, "{ev}");
+        // the end is really the end: a few minutes later Io is not in front of the disc any more
+        let g = skyctl_sky::galilean::positions(end as f64 + 180.0);
+        assert_ne!(skyctl_sky::galilean::seen(&g, 0).0, skyctl_sky::galilean::Seen::Transit);
+        // the simulator's moons follow the same ephemeris (north up, east on the left)
+        let sim = crate::overlayapi::simulated_moons(t + 300.0);
+        assert!(sim.len() <= 3, "a moon in front of the disc is not drawn: {sim:?}");
+    }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+    async fn the_overlay_route_names_the_moons_features_once_north_is_known() {
+        let r = rig("overlay-moon");
+        let (s, _) = put(&r.app, "/api/profile", json!({ "id": "moon" })).await;
+        assert_eq!(s, StatusCode::OK);
+        until_status(&r.h, "the moon profile", |s| s.profile == "moon").await;
+        // 2027-02-12 07:00 UTC, first quarter: without an orientation there are no names (a wrong name is worse than none) and the chip asks
+        let t = 1_802_588_400;
+        let (_, _, v) = get(&r.app, &format!("/api/overlay?t={t}")).await;
+        assert_eq!((v["body"].clone(), v["body_source"].clone()), (json!("moon"), json!("profile")), "{v}");
+        assert!(v["features"].as_array().unwrap().is_empty(), "{v}");
+        assert!(v["chips"].as_array().unwrap().iter().any(|c| c["key"] == "north_needed"), "{v}");
+        // the person's answer: features on the near side, lit, the terminator's first, each a sky offset inside the disc
+        let (_, _, v) = get(&r.app, &format!("/api/overlay?t={t}&top_pa_deg=0")).await;
+        let f = v["features"].as_array().unwrap();
+        assert!(f.len() > 20, "{v}");
+        assert!(!v["chips"].as_array().unwrap().iter().any(|c| c["key"] == "north_needed"));
+        let first_lit = f.iter().position(|x| x["state"] == "lit").expect("lit features beyond the terminator");
+        assert!(f[..first_lit].iter().all(|x| x["state"] == "terminator"));
+        for x in f {
+            assert!(x["east_radii"].as_f64().unwrap().hypot(x["north_radii"].as_f64().unwrap()) <= 1.0001, "{x}");
+            assert!(x["sun_alt_deg"].as_f64().unwrap() > 0.0, "{x}");
+        }
+        // first quarter: the lit half is the western one on the sky with north up, so the named features lie to the west (east < 0) of the terminator's band
+        assert!(f.iter().filter(|x| x["state"] == "lit").all(|x| x["east_radii"].as_f64().unwrap() < 0.3), "the lit side is the west");
+        let l = &v["libration"];
+        assert!(l["b_deg"].as_f64().unwrap().abs() < 7.0 && l["l_deg"].as_f64().unwrap().abs() < 9.0, "{l}");
+    }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+    async fn the_moon_route_names_what_the_terminator_crosses() {
+        let r = rig("moon");
+        // 1969-07-20 20:17 UTC (Apollo 11): JPL says the Sun was over 102.79 east, so the colongitude is 347.21
+        let (s, _, v) = get(&r.app, "/api/sky/moon?t=-14182980&limit=60").await;
+        assert_eq!(s, StatusCode::OK, "{v}");
+        assert!((v["colongitude_deg"].as_f64().unwrap() - 347.21).abs() < 0.1, "{v}");
+        let (s, _, v) = get(&r.app, "/api/sky/moon?t=1706205240&limit=8").await;
+        assert_eq!(s, StatusCode::OK, "{v}");
+        // full Moon of 25 Jan 2024: the colongitude is about 90
+        assert!((v["colongitude_deg"].as_f64().unwrap() - 90.0).abs() < 9.0, "{v}");
+        let (_, _, q) = get(&r.app, "/api/sky/moon?t=1705550000&limit=8").await; // first quarter, 18 Jan 2024
+        assert!(q["colongitude_deg"].as_f64().unwrap() < 9.0 || q["colongitude_deg"].as_f64().unwrap() > 351.0, "{q}");
+        assert_eq!(q["terminator"], "sunrise");
+        let f = q["features"].as_array().unwrap();
+        assert!(!f.is_empty() && f.len() <= 8);
+        assert!(f.iter().all(|x| x["name"].is_string() && x["sun_alt_deg"].as_f64().unwrap() >= -2.0 && x["sun_alt_deg"].as_f64().unwrap() <= 12.0));
+        assert!(q["source"].as_str().unwrap().contains("Gazetteer"));
+        for bad in ["window_deg=0", "window_deg=31", "limit=0", "limit=61", "t=x", "t=-9999999999"] {
+            assert_eq!(get(&r.app, &format!("/api/sky/moon?{bad}")).await.0, StatusCode::BAD_REQUEST, "{bad}");
+        }
+    }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+    async fn the_sky_darkness_is_kept_and_not_set_ranks_exactly_as_before() {
+        let r = rig("darkness");
+        let q = "/api/sky/tonight?lat=40&lon=-100&date=2026-10-15&min_hours=0&min_alt_deg=10&limit=200";
+        let (_, _, before) = get(&r.app, q).await;
+        assert!(before["params"].get("sky").is_none(), "an unset sky leaves the answer as it was");
+        let ids = |v: &Value| v["objects"].as_array().unwrap().iter().map(|o| o["id"].as_str().unwrap().to_string()).collect::<Vec<_>>();
+        assert!(ids(&before).len() >= 3, "{}", ids(&before).len());
+        // not set, in every way of saying it
+        let (_, _, a) = get(&r.app, &format!("{q}&darkness=unknown")).await;
+        assert_eq!(a, before);
+        let (s, d) = put(&r.app, "/api/sky/darkness", json!({ "level": "unknown" })).await;
+        assert_eq!((s, d["set"].clone()), (StatusCode::OK, json!(false)), "{d}");
+        assert_eq!(get(&r.app, q).await.2, before);
+        // a city sky: kept, reported, and it can only lower an object, never raise it or drop it
+        let (s, d) = put(&r.app, "/api/sky/darkness", json!({ "level": "city" })).await;
+        assert_eq!((s, d["sky_mag_arcsec2"].clone()), (StatusCode::OK, json!(18.0)), "{d}");
+        assert_eq!(get(&r.app, "/api/sky/darkness").await.2["level"], "city");
+        let (_, _, city) = get(&r.app, q).await;
+        assert_eq!(city["params"]["sky"]["level"], "city");
+        assert!(before["objects"].as_array().unwrap().iter().all(|o| o.get("sky_penalty").is_none()), "an unset sky adds nothing to a row");
+        let pen = |o: &Value| o["sky_penalty"].as_f64().unwrap();
+        assert!(city["objects"].as_array().unwrap().iter().all(|o| (0.0..=1.0).contains(&pen(o))), "a set sky gives every row its penalty");
+        let mut a1 = ids(&before);
+        let mut a2 = ids(&city);
+        a1.sort();
+        a2.sort();
+        assert_eq!(a1, a2, "the same objects, ranked differently");
+        assert_eq!(city["total"], before["total"]);
+        // a meter reading replaces the level
+        let (s, d) = put(&r.app, "/api/sky/darkness", json!({ "level": "city", "sqm": 21.3 })).await;
+        assert_eq!((s, d["sky_mag_arcsec2"].clone()), (StatusCode::OK, json!(21.3)));
+        // refused
+        for body in [json!({ "level": "Bortle 4" }), json!({}), json!({ "level": "dark", "sqm": 30 }), json!({ "level": "dark", "sqm": "x" })] {
+            assert_eq!(put(&r.app, "/api/sky/darkness", body.clone()).await.0, StatusCode::BAD_REQUEST, "{body}");
+        }
+        assert_eq!(get(&r.app, &format!("{q}&darkness=murky")).await.0, StatusCode::BAD_REQUEST);
+        // taking the setting away restores the old answer, byte for byte
+        put(&r.app, "/api/sky/darkness", json!({ "level": "unknown" })).await;
+        assert_eq!(get(&r.app, q).await.2, before);
     }
 }

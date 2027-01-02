@@ -1,5 +1,7 @@
 /* The fleet screens (ADR 0093). Only the palette's names: the day and red themes follow. State is a word first, colour second. */
 .fleet-screen { display: flex; flex-direction: column; gap: 12px; min-height: 0; overflow-y: auto; padding: var(--pad); height: 100%; }
+.fleet-elsewhere { margin: 0; padding: 10px 12px; border: 1px solid var(--line-soft); border-radius: var(--radius); background: var(--surface); }
+.fleet-elsewhere a { margin-left: 8px; }
 .fleet-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 12px; align-content: start; }
 .fleet-card { display: flex; flex-direction: column; gap: 8px; padding: 10px; background: var(--surface); border: 1px solid var(--line-soft); border-radius: var(--radius); min-width: 0; }
 .fleet-card.need { border-color: var(--bad); border-width: 2px; }
@@ -18,20 +20,21 @@
 .fleet-pics figure { margin: 0; position: relative; height: 108px; }
 .fleet-pics img { width: 100%; height: 100%; object-fit: contain; background: var(--plot-bg); border-radius: 6px; }
 :root[data-theme='red'] .fleet-pics img { filter: grayscale(1) sepia(1) hue-rotate(-50deg) saturate(6) brightness(.7); }
-.fleet-pics figcaption { position: absolute; right: 4px; bottom: 4px; padding: 0 6px; font-size: 11px; background: var(--surface); border-radius: 4px; }
+.fleet-pics figcaption { position: absolute; right: 4px; bottom: 4px; padding: 0 6px; font-size: 12px; background: var(--surface); border-radius: 4px; }
 .fleet-nopic { color: var(--faint); font-size: 12px; text-align: center; }
 .fleet-doing { margin: 0; }
 .fleet-numbers { display: grid; grid-template-columns: 1.3fr 1fr 1fr; gap: 8px; }
 .fleet-numbers b { display: block; font-size: 16px; }
 .fleet-numbers > div:first-child b { font-size: 26px; }
-.fleet-numbers small { color: var(--faint); font-size: 11px; }
+.fleet-numbers small { color: var(--faint); font-size: 12px; }
 .fleet-spark { display: block; width: 100%; height: 24px; }
 .fleet-spark polyline { fill: none; stroke: var(--accent); stroke-width: 1.5; vector-effect: non-scaling-stroke; }
 .fleet-strip { display: flex; gap: 3px; margin: 0; padding: 0; list-style: none; }
-.fleet-strip li { flex: 1; text-align: center; font-size: 11px; border: 1px solid var(--control-line); border-radius: 4px; color: var(--muted); }
+.fleet-strip li { flex: 1; text-align: center; font-size: 12px; border: 1px solid var(--control-line); border-radius: 4px; color: var(--muted); }
 .fleet-strip li.done { background: var(--raised); }
 .fleet-strip li.now { border-color: var(--accent); border-width: 2px; color: var(--fg); font-weight: 700; }
-.fleet-alert, .fleet-problem { margin: 0; }
+.fleet-alert, .fleet-problem, .fleet-retry { margin: 0; }
+.fleet-retry { color: var(--muted); font-size: 0.9em; }
 .fleet-alert.error, .fleet-problem { color: var(--bad); }
 .fleet-alert.warning { color: var(--warn); }
 .fleet-card footer { margin-top: auto; }
@@ -68,9 +71,9 @@ a.fleet-home { display: inline-flex; align-items: center; text-decoration: none;
 .fleet-sheet a { color: var(--accent); }
 
 /* Manage (ADR 0093): the right, the managed box's screens, and several scopes side by side (mockups 11 to 14). */
-.fleet-right { padding: 0 8px; border: 1px solid var(--control-line); border-radius: 999px; font-size: 11px; text-transform: uppercase; color: var(--muted); }
+.fleet-right { padding: 0 8px; border: 1px solid var(--control-line); border-radius: 999px; font-size: 12px; text-transform: uppercase; color: var(--muted); }
 .ds .nav-item.off { color: var(--disabled-fg); }
-.ds .nav-item small { font-size: 9.5px; font-weight: 400; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ds .nav-item small { font-size: 12px; font-weight: 400; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 a.tb-chip.fleet-managed { color: inherit; text-decoration: none; border-color: var(--accent); }
 button.tb-chip[aria-pressed='true'] { border-color: var(--accent); background: var(--raised); }
 .runbar-scope { flex: none; font-size: 12px; color: var(--muted); }
@@ -102,10 +105,13 @@ button.tb-chip[aria-pressed='true'] { border-color: var(--accent); background: v
 .every-scope { flex: none; display: flex; flex-direction: column; gap: 4px; padding: 8px 10px; background: var(--surface); border: 1px solid var(--line-soft); border-radius: var(--radius); max-height: 34%; overflow-y: auto; }
 .every-scope h3 { margin: 0; font-size: 15px; }
 .every-scope .fleet-lane small { font-size: 12px; color: var(--muted); }
-.scope-bar { position: absolute; top: 0; bottom: 0; background: var(--tc); color: #0e0c0b; border-radius: 3px; padding-left: 4px; font-size: 11px; line-height: 15px; white-space: nowrap; overflow: hidden; }
-.scope-none { position: relative; z-index: 1; margin-left: 6px; background: var(--surface); font-style: normal; font-size: 11px; color: var(--faint); line-height: 15px; }
+.scope-bar { position: absolute; top: 0; bottom: 0; background: var(--tc); color: #0e0c0b; border-radius: 3px; padding-left: 4px; font-size: 12px; line-height: 15px; white-space: nowrap; overflow: hidden; }
+.scope-gap { position: absolute; top: 0; bottom: 0; border: 1px dashed var(--control-line); border-radius: 3px; font-style: normal; font-size: 12px; line-height: 14px; color: var(--muted); padding-left: 3px; white-space: nowrap; overflow: hidden; }
+.scope-progress { display: flex; align-items: center; gap: var(--gap-ctl); padding: 0 2rem; color: var(--muted); font-size: 12px; }
+.scope-progress progress { flex: 1; height: 6px; accent-color: var(--accent); }
+.scope-none { position: relative; z-index: 1; margin-left: 6px; background: var(--surface); font-style: normal; font-size: 12px; color: var(--faint); line-height: 15px; }
 .scope-ticks { position: relative; height: 14px; }
-.scope-ticks i { position: absolute; transform: translateX(-50%); font-style: normal; font-size: 11px; color: var(--faint); white-space: nowrap; }
+.scope-ticks i { position: absolute; transform: translateX(-50%); font-style: normal; font-size: 12px; color: var(--faint); white-space: nowrap; }
 .scope-nights { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(420px, 1fr); gap: var(--gap); padding: var(--gap); flex: 1; min-height: 0; overflow-x: auto; }
 .scope-night { min-height: 0; }
 .scope-night.here { border-color: var(--accent); }
@@ -120,3 +126,38 @@ button.tb-chip[aria-pressed='true'] { border-color: var(--accent); background: v
 .fleet-narrow-card { max-width: 420px; padding: 16px; border: 1px solid var(--accent); border-radius: 12px; background: var(--surface); }
 .fleet-narrow-card .btnrow { flex-wrap: wrap; }
 .tb-chip.fleet-managed, .tb-chip.fleet-here { max-width: 40vw; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; display: inline-block; font-weight: 400; }
+
+/* Tonight on a card (mockups 02 and 03): the dark hours, the targets as bars, flips and autofocus as marks, and now. */
+.fleet-night-axis { position: relative; height: 22px; border: 1px solid var(--line-soft); border-radius: 4px; overflow: hidden; }
+.fleet-night-axis i { position: absolute; top: 0; bottom: 0; }
+.fleet-night-axis .dark { background: var(--raised); }
+.fleet-night-axis .hatched { background: repeating-linear-gradient(45deg, var(--control-line) 0 2px, transparent 2px 6px); }
+.fleet-night-axis .now { width: 2px; background: var(--fg); }
+.fleet-night-axis .flip { width: 0; border-left: 2px dotted var(--warn); }
+.fleet-night-axis .af { width: 0; border-left: 1px solid var(--muted); }
+.fleet-night-axis .scope-bar { line-height: 20px; }
+.fleet-night-hours { display: flex; justify-content: space-between; color: var(--muted); font-size: 12px; }
+.fleet-link { color: var(--muted); font-size: 12px; }
+.fleet-alert-list { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 4px; }
+.fleet-alert-list time { color: var(--muted); margin-right: 6px; }
+.fleet-alert-list a { margin-left: 6px; color: var(--accent); }
+
+/* A computer with no night to draw is one line (mockups 02 and 14). */
+.fleet-others { display: flex; flex-direction: column; gap: 6px; padding: 10px; background: var(--surface); border: 1px solid var(--line-soft); border-radius: var(--radius); }
+.fleet-others h3 { margin: 0; font-size: 15px; }
+.fleet-line { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; min-height: var(--tap); }
+.fleet-line b { flex: 1 1 8rem; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fleet-line small { color: var(--muted); }
+.fleet-switch .tb-sheet a .fleet-rigdraw { grid-column: 3; grid-row: 1 / span 2; width: 64px; align-self: center; }
+.fleet-switch .tb-sheet a { grid-template-columns: 1fr auto auto; }
+.fleet-lines { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 4px; }
+.fleet-axis.line { border-style: dashed; }
+.fleet-switch .tb-sheet button.fleet-switch-add { border-style: dashed; }
+
+.scope-more { position: relative; display: inline-block; }
+.scope-menu { position: absolute; z-index: var(--z-popover); left: 0; top: 100%; margin-top: 4px; min-width: 9rem; display: flex; flex-direction: column; gap: 4px; padding: 6px; background: var(--surface); border: 1.5px solid var(--control-line); border-radius: var(--radius); }
+.fleet-axis .flip, .fleet-axis .af, .fleet-axis .warn, .fleet-axis .filt { width: 0; z-index: 1; }
+.fleet-axis .flip { border-left: 2px dotted var(--warn); }
+.fleet-axis .af { border-left: 1px solid var(--muted); }
+.fleet-axis .warn { border-left: 2px solid var(--warn); }
+.fleet-axis .filt { border-left: 1px dashed var(--fg); opacity: .6; }

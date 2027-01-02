@@ -9,10 +9,38 @@ import type { PanelCtx } from '../../shell/types'
 import { whyNot } from '../guiding'
 import { GuidePlot, useGuideSamples } from '../monitor/GuideGraph'
 import { openAssistant } from '../guiding/assistantStore'
+import { CalAdviceBox, calAdvice } from '../guiding/CalAdvice'
+import { formatTime } from '../../timeofday'
 import { GuideConnect, GuidePicture, GuideSettings } from './GuideCamera'
 import { GuideAdvancedCorrections, GuideCorrections, useGuideCorrections } from './GuideCorrections'
 
 const RUNNING = ['calibrating', 'selecting', 'guiding', 'lost', 'waiting_camera']
+
+const when = (at: number | null) => (at ? formatTime(new Date(at * 1000)) : '')
+/** How far the two axes are from square, degrees (0 for a perfect pair; the camera may be mirrored, so the sense is not asked). */
+const offSquare = (raDeg: number, decDeg: number) => Math.round(Math.abs(Math.abs(((decDeg - raDeg + 540) % 360) - 180) - 90))
+
+/** The calibration in use: when and for which side, the rates and steps, the angle; and PHD2's advice about it (M2), with the way to act on it. */
+function CalibrationBlock({ status }: { status: Status }) {
+  const c = status.guide!.calibration!
+  const a = calAdvice(status)
+  const calWhy = whyNot(status, status.guide, false)
+  return (
+    <>
+      <dl className="ds-facts eq-kv" data-testid="eq-guide-cal">
+        <dt>{t('deepsky.guiding.calibration')}</dt>
+        <dd>{c.side ? t('deepsky.guiding.cal_side', { side: t(`deepsky.guiding.side_${c.side}`), when: when(c.at_unix) }) : t('deepsky.guiding.cal_done', { when: when(c.at_unix) })}</dd>
+        <dt>{t('deepsky.insp.cal_ra')}</dt>
+        <dd>{c.ra_steps != null ? t('deepsky.insp.cal_rate_steps', { rate: c.ra_rate_px_s.toFixed(1), steps: c.ra_steps }) : t('deepsky.insp.cal_rate', { rate: c.ra_rate_px_s.toFixed(1) })}</dd>
+        <dt>{t('deepsky.insp.cal_dec')}</dt>
+        <dd>{c.dec_steps != null ? t('deepsky.insp.cal_rate_steps', { rate: c.dec_rate_px_s.toFixed(1), steps: c.dec_steps }) : t('deepsky.insp.cal_rate', { rate: c.dec_rate_px_s.toFixed(1) })}</dd>
+        <dt>{t('deepsky.insp.cal_angle')}</dt>
+        <dd>{t('deepsky.insp.cal_angle_line', { ra: Math.round(c.ra_angle_deg), off: offSquare(c.ra_angle_deg, c.dec_angle_deg) })}</dd>
+      </dl>
+      {a && <CalAdviceBox status={status} a={a} calWhy={calWhy} />}
+    </>
+  )
+}
 
 function Connected({ status }: { status: Status }) {
   const cam = status.guide_camera!
@@ -58,9 +86,10 @@ function Connected({ status }: { status: Status }) {
         ? <><b>{t('deepsky.mon.arcsec', { value: g.rms_arcsec.toFixed(2) })}</b><span>{t('deepsky.insp.rms_line', { ra: arc(g.rms_ra_px), dec: arc(g.rms_dec_px) })}</span></>
         : <span>{g?.rms_px != null ? t('deepsky.guiding.rms_px', { total: g.rms_px.toFixed(2) }) : t('deepsky.guiding.rms_none')}</span>}</p>
       {oag && <p className="hint-text" data-testid="ds-guide-oag">{cam.focal_mm != null ? t('deepsky.devices.guide_oag_focal', { focal: Math.round(cam.focal_mm) }) : t('deepsky.devices.guide_oag_no_focal')}</p>}
+      {g?.calibration && <CalibrationBlock status={status} />}
       <GuideCorrections status={status} c={corr} />
       <Disclosure title={t('deepsky.equipment.advanced')} summary={summary} open={advanced} onToggle={(o) => { if (o !== advanced) setChosen(o) }}>
-        <div onFocusCapture={() => setChosen(true)}><GuideSettings g={cam} mainFocal={status.optics?.effective_focal_mm ?? null} /><GuideAdvancedCorrections c={corr} /></div>
+        <div onFocusCapture={() => setChosen(true)}><GuideSettings g={cam} mainFocal={status.optics?.effective_focal_mm ?? null} /><GuideAdvancedCorrections c={corr} status={status} /></div>
       </Disclosure>
       <div className="eq-actions">
         <button type="button" data-testid="eq-assistant" onClick={openAssistant}>{t('deepsky.ga.button')}</button>

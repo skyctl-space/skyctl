@@ -3,9 +3,12 @@
 import { api } from '../api'
 import { tr } from '../i18n'
 import { homeFetch } from './managed'
+import { forgetProof, proveBox } from './proof'
 
 /** Another box, as this browser remembers it. The key is kept here and nowhere else. */
-export interface Peer { box_id: string; name: string; origin: string; token: string; rights: Rights; scope_id: string }
+export interface Peer { box_id: string; name: string; origin: string; token: string; rights: Rights; scope_id: string
+  /** keep trying to reach it for ever (until Stop retrying); off by default, an added box is tried six times */
+  keep?: boolean }
 /** What the key may do there, as the box said when it made it (ADR 0093): that box's admin chose it with the code. */
 export type Rights = 'watch' | 'manage'
 /** One mount and everything on it; a box by itself is a scope of one head. */
@@ -18,7 +21,11 @@ export interface Glance {
   heads: Head[]
   events: { epoch: string; seq: number }
   state: 'need' | 'running' | 'waiting' | 'paused' | 'recording' | 'idle'
-  alerts: { level: string; text: string; key?: string | null; params?: Record<string, string> | null }[]
+  /** `at_unix`: when the computer raised it */
+  alerts: { level: string; text: string; key?: string | null; params?: Record<string, string> | null; at_unix?: number }[]
+  /** what the computer is for: a solar one has no night to draw */
+  mode?: string
+  parked?: boolean
   run: { plan: string; state: string; target: string | null; target_index: number; targets_total: number; waiting_for: string | null; waiting_until_unix: number | null; started_unix: number; ended_unix: number | null } | null
   guide: { state: string; rms_arcsec: number | null; rms_px: number | null } | null
   mount: boolean
@@ -36,7 +43,7 @@ const KEY = 'skyctl.fleet'
 export function loadPeers(): Peer[] {
   try {
     const v = JSON.parse(window.localStorage.getItem(KEY) ?? '[]') as unknown
-    return Array.isArray(v) ? v.filter((p): p is Peer => !!p && typeof p.box_id === 'string' && typeof p.origin === 'string' && typeof p.token === 'string').map((p) => ({ ...p, rights: p.rights === 'manage' ? 'manage' : 'watch', scope_id: p.scope_id ?? '' })) : []
+    return Array.isArray(v) ? v.filter((p): p is Peer => !!p && typeof p.box_id === 'string' && typeof p.origin === 'string' && typeof p.token === 'string').map((p) => ({ ...p, rights: p.rights === 'manage' ? 'manage' : 'watch', scope_id: p.scope_id ?? '', keep: p.keep === true })) : []
   } catch { return [] }
 }
 export function storePeers(list: Peer[]): void { window.localStorage.setItem(KEY, JSON.stringify(list)) }
@@ -83,7 +90,7 @@ export async function pair(origin: string, code: string, label: string): Promise
 
 // which box answers at an address was checked once (an honest-mistake guard, not proof): the key goes only to the box it was made by
 const checked = new Map<string, string>()
-export const forgetChecked = (origin: string): void => { checked.delete(origin) }
+export const forgetChecked = (origin: string): void => { checked.delete(origin); forgetProof() }
 
 const matching = (rev: number | undefined): Record<string, string> => (rev === undefined ? {} : { 'if-match': `"${rev}"` })
 
@@ -92,6 +99,18 @@ async function keyed(peer: Peer, path: string, method = 'GET', body?: unknown, i
     const h = await hello(peer.origin)
     if (h.box_id !== peer.box_id) throw new FleetError('wrong_box')
     checked.set(peer.origin, peer.box_id)
+  }
+  // the computer proves it holds this key before the key is sent (ADR 0093, addendum of 2026-12-31); nothing is sent to one that does not
+  // (an older computer answers `hello` but not this route in a way the browser may read: that is "older", not "does not answer")
+  const proof = await proveBox(peer, (p) => call(peer.origin, p)).catch(async (e) => {
+    if ((e as FleetError).problem !== 'offline') throw e
+    const h = await hello(peer.origin).catch(() => null)
+    if (h && h.box_id === peer.box_id && !h.fleet) return 'older' as const
+    throw e
+  })
+  if (proof !== 'ok') {
+    checked.delete(peer.origin)
+    throw new FleetError(proof === 'wrong' ? 'wrong_box' : proof === 'no_key' ? 'key' : 'fleet_off')
   }
   let r: Response
   try {
@@ -163,7 +182,9 @@ export const glanceOf = (peer: Peer | null): Promise<Glance> => boxClient(peer).
 export const endKey = (peer: Peer): Promise<void> => boxClient(peer).api<void>('DELETE', '/fleet/key')
 
 /** A box in the home box's list: where it is and what it is called, never a key. */
-export interface HomePeer { origin: string; box_id: string; name: string; scope_id: string }
+export interface HomePeer { origin: string; box_id: string; name: string; scope_id: string
+  /** the page address (of the home computer) that added or paired it last: where that browser keeps its key */
+  added_from?: string }
 export const homePeers = async (): Promise<HomePeer[]> => (await api<{ peers: HomePeer[] }>('GET', '/fleet/peers')).peers
 export const addHomePeer = async (origin: string, box?: { box_id: string; name: string; scope_id: string }): Promise<HomePeer[]> => (await api<{ peers: HomePeer[] }>('POST', '/fleet/peers', { origin, ...box })).peers
 export const dropHomePeer = (origin: string): Promise<unknown> => api('DELETE', '/fleet/peers', { origin })

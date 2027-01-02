@@ -147,13 +147,21 @@ pub struct Dither {
     pub every_frames: u32,
     pub arcsec: f64,
     pub settle_s: f64,
+    /// `walk` (absent: ADR 0077's seeded walk), `random` or `spiral` (PHD2's patterns; the star guider only).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mode: Option<String>,
+    /// Along right ascension only.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub ra_only: bool,
     #[serde(flatten)]
     pub extra: Map<String, Value>,
 }
 
+fn is_false(b: &bool) -> bool { !*b }
+
 impl Default for Dither {
     fn default() -> Self {
-        Dither { every_frames: 1, arcsec: 5.0, settle_s: 10.0, extra: Map::new() }
+        Dither { every_frames: 1, arcsec: 5.0, settle_s: 10.0, mode: None, ra_only: false, extra: Map::new() }
     }
 }
 
@@ -322,6 +330,9 @@ pub struct PlanEnd {
     pub then: String,
     #[serde(default = "t")]
     pub cooler_off: bool,
+    /// Warm the camera up over this many minutes (5 to 30) instead of switching the cooler off at once (ADR 0099); it wins over `cooler_off`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub warm_min: Option<u32>,
     /// Take flats with the cover's light panel at the end (nothing without a panel).
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub panel_flats: bool,
@@ -343,7 +354,7 @@ pub struct PlanEnd {
 
 impl Default for PlanEnd {
     fn default() -> Self {
-        PlanEnd { when_sun_above_deg: -12.0, at_local: None, then: "tracking_off".into(), cooler_off: true, panel_flats: false, sky_flats: false, flats_frames: None, sky_flats_wait_min: None, power_off: false, extra: Map::new() }
+        PlanEnd { when_sun_above_deg: -12.0, at_local: None, then: "tracking_off".into(), cooler_off: true, warm_min: None, panel_flats: false, sky_flats: false, flats_frames: None, sky_flats_wait_min: None, power_off: false, extra: Map::new() }
     }
 }
 
@@ -715,7 +726,7 @@ fn check_autofocus(a: &Autofocus, at: &str) -> Res<()> {
 
 fn check_dither(d: &Option<Dither>, at: &str) -> Res<()> {
     if let Some(d) = d {
-        if !(1..=10_000).contains(&d.every_frames) || !within(d.arcsec, 0.1, 60.0) || !within(d.settle_s, 0.0, 300.0) {
+        if !(1..=10_000).contains(&d.every_frames) || !within(d.arcsec, 0.1, 60.0) || !within(d.settle_s, 0.0, 300.0) || d.mode.as_deref().is_some_and(|m| skyctl_tracking::stardither::DitherPattern::from_word(m).is_none()) {
             return Err(PlanError::field(&format!("{at}.dither")));
         }
     }
@@ -1073,7 +1084,7 @@ pub fn form_from_run_plan(v: &Value) -> Form {
         let every = d.get("every").and_then(Value::as_u64).filter(|n| (1..=10_000).contains(n)).map_or(1, |n| n as u32);
         let arcsec = d.get("arcsec").and_then(Value::as_f64).filter(|a| (0.1..=60.0).contains(a)).unwrap_or(5.0);
         let settle_s = d.get("settle").and_then(Value::as_f64).filter(|s| (0.0..=300.0).contains(s)).unwrap_or(10.0);
-        f.defaults.dither = Some(Dither { every_frames: every, arcsec, settle_s, extra: Map::new() });
+        f.defaults.dither = Some(Dither { every_frames: every, arcsec, settle_s, mode: None, ra_only: false, extra: Map::new() });
     }
     f.defaults.autofocus = Autofocus::default();
     f

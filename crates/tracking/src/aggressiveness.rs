@@ -13,11 +13,12 @@
 //! Two baselines, because the Moon's preset (`GuideParams::moon`) is a floor on the dead band and a ceiling on the gain by the owner's
 //! decision, so it cannot be made firmer than it is:
 //! - `Baseline::Standard` (the Sun, planets, other): 50 is today's default (10 s, 3 px, 0.7, 20 px), 0 is the wind end, 100 the firm end.
+//! - `Baseline::Planet`: as Standard above 50, but its gentle end is the planet limit (10 s, 4 px, gain 0.55, fast above 25 px: `PLANET_GENTLE`, issue #773): a steady drift of about 1 px/s leaves no room for the Moon's 25 px.
 //! - `Baseline::Moon`: 100 is the Moon's preset (25 s, 25 px, 0.3, 80 px); 0 is the wind end. There is nothing firmer.
 //!
 //! Window, dead band and fast threshold are interpolated geometrically (a doubling is the same step everywhere), the gain linearly.
 
-use crate::guiding::{GuideParams, MOON_DEADBAND_PX, MOON_FAST_ABOVE_PX, MOON_GAIN, MOON_WINDOW};
+use crate::guiding::{GuideParams, MOON_DEADBAND_PX, MOON_FAST_ABOVE_PX, MOON_GAIN, MOON_WINDOW, PLANET_DEADBAND_MAX_PX, PLANET_FAST_ABOVE_MAX_PX, PLANET_GAIN_MIN, PLANET_WINDOW_MAX};
 
 /// The level of the "Windy" button: near the gentle end, where the seeing jumps and the wanted answer is to wait and average.
 pub const WIND_PRESET_LEVEL: f64 = 15.0;
@@ -28,6 +29,9 @@ pub enum Baseline {
     Standard,
     /// The Moon: its preset sits at 100 and is the firmest there is.
     Moon,
+    /// A planet (issue #773): a centre measured to a pixel against a steady drift of about 1 px/s, so its gentle end is far firmer than the
+    /// Sun's or the Moon's (no 25 px dead band, no 0.3 gain, no 25 s window). 50 is the default, 100 the firm end.
+    Planet,
 }
 
 /// The four numbers the setting decides.
@@ -42,6 +46,7 @@ pub struct Tuning {
 const STANDARD_GENTLE: Tuning = Tuning { window_s: 30.0, deadband_px: 8.0, gain: 0.25, fast_above_px: 40.0 };
 const STANDARD_MID: Tuning = Tuning { window_s: 10.0, deadband_px: 3.0, gain: 0.7, fast_above_px: 20.0 };
 const STANDARD_FIRM: Tuning = Tuning { window_s: 5.0, deadband_px: 1.5, gain: 0.9, fast_above_px: 12.0 };
+const PLANET_GENTLE: Tuning = Tuning { window_s: PLANET_WINDOW_MAX.as_secs() as f64, deadband_px: PLANET_DEADBAND_MAX_PX, gain: PLANET_GAIN_MIN, fast_above_px: PLANET_FAST_ABOVE_MAX_PX };
 const MOON_GENTLE: Tuning = Tuning { window_s: 40.0, deadband_px: 30.0, gain: 0.15, fast_above_px: 150.0 };
 const MOON_FIRM: Tuning = Tuning { window_s: MOON_WINDOW.as_secs() as f64, deadband_px: MOON_DEADBAND_PX, gain: MOON_GAIN, fast_above_px: MOON_FAST_ABOVE_PX };
 
@@ -57,13 +62,14 @@ pub fn tuning(level: f64, baseline: Baseline) -> Tuning {
     let t = match baseline {
         Baseline::Standard => if l <= 50.0 { between(&STANDARD_GENTLE, &STANDARD_MID, l / 50.0) } else { between(&STANDARD_MID, &STANDARD_FIRM, (l - 50.0) / 50.0) },
         Baseline::Moon => between(&MOON_GENTLE, &MOON_FIRM, l / 100.0),
+        Baseline::Planet => if l <= 50.0 { between(&PLANET_GENTLE, &STANDARD_MID, l / 50.0) } else { between(&STANDARD_MID, &STANDARD_FIRM, (l - 50.0) / 50.0) },
     };
     Tuning { window_s: t.window_s.round(), deadband_px: (t.deadband_px * 2.0).round() / 2.0, gain: (t.gain * 100.0).round() / 100.0, fast_above_px: t.fast_above_px.round() }
 }
 
 /// The level the default parameters stand for, where the slider starts when nothing was chosen.
 pub fn default_level(baseline: Baseline) -> f64 {
-    match baseline { Baseline::Standard => 50.0, Baseline::Moon => 100.0 }
+    match baseline { Baseline::Standard | Baseline::Planet => 50.0, Baseline::Moon => 100.0 }
 }
 
 impl GuideParams {
@@ -94,7 +100,7 @@ mod tests {
 
     #[test]
     fn gentler_never_means_a_harder_chase_at_any_step() {
-        for b in [Baseline::Standard, Baseline::Moon] {
+        for b in [Baseline::Standard, Baseline::Moon, Baseline::Planet] {
             let mut prev = tuning(0.0, b);
             for l in 1..=100 {
                 let t = tuning(l as f64, b);
@@ -109,7 +115,7 @@ mod tests {
     #[test]
     fn every_level_is_inside_the_parameter_ranges_and_the_moons_floor_leaves_it_as_it_is() {
         // the ranges of PUT /api/guiding/params
-        for b in [Baseline::Standard, Baseline::Moon] {
+        for b in [Baseline::Standard, Baseline::Moon, Baseline::Planet] {
             for l in 0..=100 {
                 let t = tuning(l as f64, b);
                 assert!((2.0..=60.0).contains(&t.window_s) && (0.0..=30.0).contains(&t.deadband_px) && (0.05..=1.0).contains(&t.gain) && (2.0..=200.0).contains(&t.fast_above_px), "{b:?} {l}: {t:?}");
@@ -119,6 +125,21 @@ mod tests {
         for l in 0..=100 {
             let p = GuideParams::default().with_aggressiveness(l as f64, Baseline::Moon);
             let e = p.moon();
+            assert_eq!((e.deadband_px, e.gain, e.window, e.fast_above_px), (p.deadband_px, p.gain, p.window, p.fast_above_px), "level {l}");
+        }
+    }
+
+    /// Issue #773: the planet range never reaches the Moon's numbers, and the planet profile's limits pass every level through unchanged.
+    #[test]
+    fn the_planet_range_ends_at_the_planet_limits_and_the_profile_leaves_it_as_it_is() {
+        let gentle = tuning(0.0, Baseline::Planet);
+        assert_eq!((gentle.window_s, gentle.deadband_px, gentle.gain, gentle.fast_above_px), (PLANET_WINDOW_MAX.as_secs_f64(), PLANET_DEADBAND_MAX_PX, PLANET_GAIN_MIN, PLANET_FAST_ABOVE_MAX_PX));
+        assert_eq!(tuning(50.0, Baseline::Planet), tuning(50.0, Baseline::Standard));
+        assert_eq!(tuning(100.0, Baseline::Planet), tuning(100.0, Baseline::Standard));
+        assert_eq!(default_level(Baseline::Planet), 50.0);
+        for l in 0..=100 {
+            let p = GuideParams::default().with_aggressiveness(l as f64, Baseline::Planet);
+            let e = p.planet();
             assert_eq!((e.deadband_px, e.gain, e.window, e.fast_above_px), (p.deadband_px, p.gain, p.window, p.fast_above_px), "level {l}");
         }
     }

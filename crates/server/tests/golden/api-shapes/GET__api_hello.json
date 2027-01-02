@@ -6,9 +6,11 @@
     "api": "(host)",
     "auth": "(host)",
     "box_id": "(host)",
+    "fleet": "(host)",
     "mode": "(host)",
     "name": "(host)",
     "ports": "(host)",
+    "scope": "(host)",
     "setup": "(host)",
     "version": "(host)"
   },

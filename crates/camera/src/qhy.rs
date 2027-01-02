@@ -675,6 +675,46 @@ fn lock<T>(m: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
 /// The firmware step and the scan: makes sure the library is initialised, uploads firmware to a camera that waits for it (a loader on the bus and fewer cameras
 /// listed than loaders), and returns the cameras. Waits at most about 8 s for a camera to come up after an upload (vendor call without a deadline, ADR 0052).
 fn ensure_ready(a: &Api) -> Result<Vec<(String, String)>> {
+    let _search = lock(&SEARCH); // one search or firmware step at a time: a hot-plug upload and a camera search never overlap
+    ensure_ready_locked(a)
+}
+
+/// A search or a firmware step is running (held by `ensure_ready` and by the hot-plug step).
+static SEARCH: Mutex<()> = Mutex::new(());
+
+/// Is a QHY device waiting for its firmware, and may the app upload it now? True when a loader (USB vendor 1618, a loader product id) is on the bus
+/// whose upload has been tried less than twice since it was plugged in, and no QHY camera is open (the SDK is never asked to scan under an open handle).
+/// It reads only the bus listing, never the library.
+pub fn firmware_wanted() -> bool {
+    if !lock(&OPEN).is_empty() {
+        return false;
+    }
+    let Some(devs) = bus_now() else { return false };
+    let tries = lock(&FW_TRIES);
+    loaders(&devs).iter().any(|d| tries.iter().find(|t| t.0 == d.name && t.1 == d.devnum).is_none_or(|t| t.2 < 2))
+}
+
+/// The firmware step for a camera that was just plugged in (the Cypress loader appeared), without anybody asking for a camera search: the same upload and
+/// scan as `GET /api/cameras`. It does nothing when a search is running (it holds `SEARCH`), when a QHY camera is open (it is not touched) or when no
+/// loader waits. Takes up to about 8 s; the server calls it on a thread of its own. Returns whether it uploaded.
+pub fn firmware_on_hotplug() -> bool {
+    let _search = match SEARCH.try_lock() {
+        Ok(g) => g,
+        Err(std::sync::TryLockError::WouldBlock) => return false,
+        Err(std::sync::TryLockError::Poisoned(e)) => e.into_inner(),
+    };
+    if !firmware_wanted() {
+        return false;
+    }
+    let Ok(a) = api() else { return false };
+    let before = lock(&FW_TRIES).iter().map(|t| t.2).sum::<u32>();
+    if ensure_ready_locked(&a).is_err() {
+        return false;
+    }
+    lock(&FW_TRIES).iter().map(|t| t.2).sum::<u32>() > before
+}
+
+fn ensure_ready_locked(a: &Api) -> Result<Vec<(String, String)>> {
     a.init_resource().map_err(Error::Camera)?;
     if !lock(&OPEN).is_empty() {
         return Ok(lock(&LISTING).clone());
@@ -1481,6 +1521,9 @@ impl Camera for QhyCam {
         let held = Some(a.get(h, ctl::COOLER)).filter(|t| t.is_finite() && t.abs() < 150.0);
         let target_c = if self.cool_on { held.or(self.cool_target) } else { self.cool_target.or(held) };
         let (lo, hi) = self.cooler_limits();
+        // a target the SDK holds from before that lies outside the camera's own range (a real miniCam8M held -100 with a range of -50 to 50) is not a
+        // target anybody chose: it is shown as 0 C (kept in range), so switching on does not send a value the slider cannot show
+        let target_c = target_c.map(|t| if t < lo || t > hi { 0f64.clamp(lo, hi) } else { t });
         let heater = self.caps.heater.map(|(min, max, _)| { let v = a.get(h, ctl::HEATINGBOARD); v > min && v <= max });
         Some(CoolerStatus {
             on: self.cool_on || power_pct.is_some_and(|p| p > 0.5),
@@ -1733,6 +1776,12 @@ mod tests {
     fn the_loader_table_is_the_one_of_qhys_rules() {
         // the rules file is not in the repository (QHY's SDK is not committed); the count and the ends are pinned so a hand edit shows
         assert_eq!((LOADER_IDS.len(), LOADER_IDS[0], LOADER_IDS[103]), (104, 0x0174, 0xe991));
+    }
+
+    #[test]
+    fn the_hot_plug_step_does_nothing_while_a_search_holds_the_driver() {
+        let _search = lock(&SEARCH);
+        assert!(!firmware_on_hotplug(), "a search is in progress: the hot-plug step leaves it alone");
     }
 
     #[test]

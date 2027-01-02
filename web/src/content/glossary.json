@@ -140,6 +140,11 @@
     "short": "How hard the guider chases the measured position (in Guiding settings, on every profile, the Sun included). Gentle averages longer and ignores small jumps (wind, seeing); firm corrects sooner and smaller errors."
   },
   {
+    "id": "dec-drift",
+    "term": "Dec drift",
+    "short": "How fast the picture slides along the mount's declination axis while the mount tracks, in pixels a minute. A steady one comes mostly from the mount's polar axis not pointing exactly at the pole; the guider holds it, but a better polar alignment reduces it."
+  },
+  {
     "id": "axes-apart",
     "term": "Axes apart",
     "short": "The angle between the two mount directions in the picture; RA and Dec are at right angles, so about 90 is a good calibration. Green is 80 to 100, amber 65 to 80 or 100 to 115 (accepted, poorer), red outside (refused). The two axis speeds should also be about equal."
@@ -162,7 +167,7 @@
   {
     "id": "pointing-offset",
     "term": "Pointing offset",
-    "short": "How far the mount's own coordinates are from the sky's, in degrees. Go to and the flip add it to their target so the object lands in the picture. It is kept for each side of the pier. It is learned by itself, or when you frame the object and tap Learn now."
+    "short": "How far the mount's own coordinates are from the sky's, in degrees. Go to and the flip add it to their target so the object lands in the picture. It is kept for each side of the pier. It is learned by itself after a Go to once the object stands still in view, or when you frame the object and tap Learn now."
   },
   {
     "id": "meridian",
@@ -262,7 +267,7 @@
   {
     "id": "cooler",
     "term": "Cooler",
-    "short": "A cooled camera holds its sensor at a set temperature to reduce noise. Switching it off is immediate; if the maker recommends a gradual warm-up, raise the target in steps by hand first."
+    "short": "A cooled camera holds its sensor at a set temperature to reduce noise. Switching it off is immediate; if the maker recommends a gradual warm-up, press Warm up: the target rises 1 °C at a time and the cooler is switched off when it has nothing left to do."
   },
   {
     "id": "hcg",
@@ -375,6 +380,11 @@
     "short": "A small move of the mount between frames, to a new place within a few arcseconds of where the plan began, so that hot pixels and noise do not fall on the same pixels in every frame. It waits for the mount to settle and never moves during a frame; the same seed gives the same moves."
   },
   {
+    "id": "dither-pattern",
+    "term": "Dither pattern",
+    "short": "How the places of the dithers are chosen. Walk (the default): a short step from the last, never far from the start, the same order every night. Random and Spiral are the two patterns PHD2 also has: the step is the dither distance along the mount's axes, the spiral going round and out from the start and starting again when guiding starts; near the edge of the guide picture a step is turned back inside. They are for the star guider."
+  },
+  {
     "id": "map-only",
     "term": "Map only",
     "short": "A deep-sky screen option that hides the column beside the map so the map takes the whole width. No screen offers it at the moment (Sequence has no map), so there is no button to look for."
@@ -457,6 +467,86 @@
   {
     "id": "copy-checked",
     "term": "Copy and check",
-    "short": "A copy to another drive reads every file back from the destination and compares its checksum before it counts; a move deletes an original only after that. It runs on the box, so you can close the page."
+    "short": "A copy to another drive reads every file back from the destination and compares its checksum before it counts; a move deletes an original only after that. It runs on the computer, so you can close the page."
+  },
+  {
+    "id": "pin",
+    "term": "Pin",
+    "short": "Stay on this version: in Settings, Updates, a pinned version is not replaced by a newer one, and the version button shows it. Unpin to follow the updates again."
+  },
+  {
+    "id": "beta",
+    "term": "Beta",
+    "short": "Works on the simulators, being tried on real computers. Several telescopes on one page and the Deep sky screen are Beta: use them, and tell us what you find."
+  },
+  {
+    "id": "names-on-the-picture",
+    "term": "Names on the picture",
+    "short": "Writes the names of the Moon's features, or of a planet's moons, over the live picture, placed from where the telescope points and how the picture lies on the sky. It is drawn on the screen only: never in a recording, a snapshot or the stream."
+  },
+  {
+    "id": "sqm",
+    "term": "SQM (sky darkness)",
+    "short": "A sky quality meter's reading in magnitudes per square arcsecond: about 18 under a city, 19.5 in a suburb, 21 in the country and over 21.5 under a dark sky. Settings, Site and clock takes it, or a level you can judge by eye, so Tonight ranks faint objects lower under a bright sky."
+  },
+  {
+    "id": "guide-correction-method",
+    "term": "Correction method (guiding)",
+    "short": "How the guider turns the star's error into a pulse, chosen for RA and for Dec in the guide camera's Advanced settings: Smoothed (PHD2's Hysteresis), Resist a change of side (Resist Switch, Dec only), Follow the trend (LowPass2, and the older LowPass) and Filter out the seeing (Z-Filter). The values are PHD2's Aggressiveness, Hysteresis, Slope Weight and Exposure Factor. The defaults are PHD2's: Smoothed on RA, Resist a change of side on Dec. Each method has its own values; only the chosen one's are shown."
+  },
+  {
+    "id": "resist-switch",
+    "term": "Resist a change of side (Resist Switch)",
+    "short": "PHD2's Dec algorithm: the guider reverses a Dec correction only when the last several errors agree that the star really is on the other side, so seeing and backlash do not make the Dec motor chase noise. A jump over 3 times the min move switches at once (Switch at once on a big jump)."
+  },
+  {
+    "id": "min-move-auto",
+    "term": "Min move (Auto)",
+    "short": "The smallest error, in pixels, the guider answers with a pulse: below it the star is left alone, so the seeing is not chased. On Auto (the default) it follows the guide camera's image scale, PHD2's smart default of about 0.28 px at 1.20″/px, and changes by itself with the optics or the binning. Type a number to use your own; the Guiding Assistant recommends one from the seeing."
+  },
+  {
+    "id": "guide-stretch",
+    "term": "Guiding stretch",
+    "short": "Guiding from a start to a stop. A calibration, a meridian flip or a stop ends one, so a night has a few. The guide log analysis reads one stretch at a time."
+  },
+  {
+    "id": "guide-finding",
+    "term": "Finding (guide log)",
+    "short": "A sentence the guide log analysis writes when the evidence in a stretch is plain and lasts: for instance that Dec kept pulling one way, or that the star faded. It says what it saw, what to do, and links to the moment. It is advice: nothing changes a setting because of one, and \"may\" means the log cannot be sure. Five rules at first, with first-guess thresholds."
+  },
+  {
+    "id": "periodic-error",
+    "term": "Periodic error",
+    "short": "The slow back-and-forth error of a mount’s RA drive, repeating with every turn of its worm gear (several minutes, different for each mount) plus smaller harmonics. Guiding removes most of it; the guide log analysis shows it by undoing the guider’s RA corrections and looking for the periods that swing the most."
+  },
+  {
+    "id": "worm-period",
+    "term": "Worm period",
+    "short": "How long the worm gear of the RA drive takes to turn once, and so the period of the main periodic error. SkyCtl does not know it for your mount: read it from the highest peak of the periodogram, or mark it yourself."
+  },
+  {
+    "id": "settling",
+    "term": "Settling",
+    "short": "The seconds after a dither while the guider brings the star back to its place. The large errors of those seconds are left out of the RMS by default, so they do not hide how well the guiding does the rest of the time."
+  },
+  {
+    "id": "rms-ellipse",
+    "term": "RMS ellipse",
+    "short": "The cloud of guiding errors drawn as an ellipse whose axes are the RMS along the cloud's own long and short directions. A round one means the errors are alike in every direction; a long one means they lean one way."
+  },
+  {
+    "id": "elongation",
+    "term": "Elongation",
+    "short": "The long axis of the RMS ellipse divided by its short axis. 1 is round. Stars in a frame stay round below about 1.3; above it a long exposure starts to show trailing."
+  },
+  {
+    "id": "settle-rule",
+    "term": "Settle rule",
+    "short": "When the guider calls a dither settled: the star stays within a tolerance (pixels) for a number of seconds, and if that does not happen within the timeout the run goes on anyway. The rule is in the plan (Night > All night > Advanced) and the guide log keeps the one in force."
+  },
+  {
+    "id": "subframes",
+    "term": "Read only a box (subframes)",
+    "short": "The guide camera reads only a small box around the guide star instead of the whole frame: faster frames and less USB traffic. The whole frame is read at the start, for a calibration, when the star is lost, after a dither that leaves the box, and once a minute for the guide picture. Off by default, as in PHD2; greyed for a camera that reports no region of interest."
   }
 ]

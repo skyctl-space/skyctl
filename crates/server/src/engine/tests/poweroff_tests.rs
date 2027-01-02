@@ -35,7 +35,8 @@ fn engine(name: &str) -> (Handle, std::path::PathBuf) {
     (h, dir)
 }
 
-fn calls() -> u32 { POWER_OFF_CALLS.load(std::sync::atomic::Ordering::SeqCst) }
+/// The power-offs of THIS engine (its settings file is under `dir`): the process-wide counter also counts the engines of the tests that run beside this one.
+fn calls(dir: &std::path::Path) -> usize { POWER_OFF_FROM.lock().unwrap_or_else(|e| e.into_inner()).iter().filter(|p| p.starts_with(dir)).count() }
 
 async fn until<F: Fn(&Status) -> bool>(h: &Handle, secs: f64, what: &str, f: F) {
     let t0 = Instant::now();
@@ -161,7 +162,7 @@ async fn the_pi_powers_off_only_after_a_recording_that_finishes_by_itself() {
     let _turn = crate::engine::real_time_turn().await; // at most two real-time tests at once (docs/project/development.md, Flaky tests)
     let (h, dir) = engine("all");
     h.call(Command::OpenCamera { driver: "simulator".into(), id: "sim_cooled".into() }).await.unwrap();
-    let start = calls();
+    let start = calls(&dir);
 
     // armed, a recording that finishes by itself: the countdown, then the power-off, once
     h.call(Command::SetPowerOff { enabled: true }).await.unwrap();
@@ -169,7 +170,7 @@ async fn the_pi_powers_off_only_after_a_recording_that_finishes_by_itself() {
     record(&h).await;
     until(&h, 20.0, "the countdown", |s| s.power_off.as_ref().is_some_and(|p| p.phase == "countdown")).await;
     until(&h, 10.0, "the power-off", |s| s.power_off.is_none()).await;
-    assert_eq!(calls(), start + 1, "powered off once");
+    assert_eq!(calls(&dir), start + 1, "powered off once");
 
     // stopped by the owner: not powered off, and not armed any more
     h.call(Command::SetPowerOff { enabled: true }).await.unwrap();
@@ -180,7 +181,7 @@ async fn the_pi_powers_off_only_after_a_recording_that_finishes_by_itself() {
     assert!(h.status.borrow().power_off.is_none(), "stopping disarms it");
     assert!(h.status.borrow().notices.iter().any(|n| n.text.contains("stopped or failed before it finished by itself")));
     tokio::time::sleep(Duration::from_secs(3)).await;
-    assert_eq!(calls(), start + 1, "no power-off after a stop");
+    assert_eq!(calls(&dir), start + 1, "no power-off after a stop");
 
     // cancelled in the countdown
     h.call(Command::SetPowerOff { enabled: true }).await.unwrap();
@@ -188,7 +189,7 @@ async fn the_pi_powers_off_only_after_a_recording_that_finishes_by_itself() {
     until(&h, 20.0, "the countdown", |s| s.power_off.as_ref().is_some_and(|p| p.phase == "countdown")).await;
     h.call(Command::SetPowerOff { enabled: false }).await.unwrap();
     tokio::time::sleep(Duration::from_secs(4)).await;
-    assert_eq!(calls(), start + 1, "cancelled in the countdown");
+    assert_eq!(calls(&dir), start + 1, "cancelled in the countdown");
     assert!(h.status.borrow().power_off.is_none());
 
     let off = |target: f64| Command::SetCooler { req: skyctl_core::CoolerRequest { on: Some(true), target_c: Some(target), fan: None, heater: None } };
@@ -201,7 +202,7 @@ async fn the_pi_powers_off_only_after_a_recording_that_finishes_by_itself() {
     record(&h).await;
     until(&h, 20.0, "the cooler is switched off", |s| s.camera.as_ref().is_some_and(|c| !c.cooler.on) && s.notices.iter().any(|n| n.text.contains("cooler is switched off"))).await;
     until(&h, 20.0, "the power-off", |s| s.power_off.is_none()).await;
-    assert_eq!(calls(), start + 2, "powered off after the cooler was switched off");
+    assert_eq!(calls(&dir), start + 2, "powered off after the cooler was switched off");
 
     // the cooler switch alone: the cooler is switched off when the recording finishes by itself, and the Pi is left on
     h.call(off(18.0)).await.unwrap();
@@ -213,7 +214,7 @@ async fn the_pi_powers_off_only_after_a_recording_that_finishes_by_itself() {
     // the switch is armed for one recording: the status drops it on the engine's next step after the cooler went off, not in the same instant
     until(&h, 10.0, "the switch is disarmed (armed for one recording)", |s| !s.cooler_off_when_done).await;
     tokio::time::sleep(Duration::from_secs(4)).await;
-    assert_eq!(calls(), start + 2, "the Pi is left on");
+    assert_eq!(calls(&dir), start + 2, "the Pi is left on");
 
     // stopping the recording by hand leaves the cooler as it is
     h.call(off(18.0)).await.unwrap();
@@ -233,7 +234,7 @@ async fn the_pi_powers_off_only_after_a_recording_that_finishes_by_itself() {
     h.call(Command::SetPowerOff { enabled: true }).await.unwrap();
     record(&h).await;
     until(&h, 30.0, "the power-off after the mount reached home", |s| s.power_off.is_none() && s.capture.state == "idle").await;
-    assert_eq!(calls(), start + 3, "powered off once the mount was home");
+    assert_eq!(calls(&dir), start + 3, "powered off once the mount was home");
     assert!(!h.status.borrow().notices.iter().any(|n| n.key.as_deref() == Some("notice.power_off_cancelled_the_mount_link_was_lost")));
 
     // a mount that never gets home and whose link is lost while the Pi waits: the power-off is cancelled and says so
@@ -247,6 +248,6 @@ async fn the_pi_powers_off_only_after_a_recording_that_finishes_by_itself() {
     script.lock().unwrap().dead = true;
     until(&h, 60.0, "the power-off is cancelled", |s| s.power_off.is_none() && s.notices.iter().any(|n| n.key.as_deref() == Some("notice.power_off_cancelled_the_mount_link_was_lost"))).await;
     tokio::time::sleep(Duration::from_secs(4)).await;
-    assert_eq!(calls(), start + 3, "a lost mount link does not power the computer off");
+    assert_eq!(calls(&dir), start + 3, "a lost mount link does not power the computer off");
     let _ = std::fs::remove_dir_all(dir);
 }

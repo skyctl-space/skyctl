@@ -16,7 +16,7 @@
 .mo-lit { display: block; width: 80%; height: 4px; border-radius: 2px; background: var(--line-soft); overflow: hidden; }
 .mo-lit i { display: block; height: 100%; background: var(--faint); }
 .mo-day[aria-pressed='true'] .mo-lit { background: var(--accent-ink); opacity: .5; }
-.mo-dots { height: .6rem; line-height: .6rem; color: var(--warn); font-size: .8rem; letter-spacing: -1px; }
+.mo-dots { height: .6rem; line-height: .6rem; color: var(--warn); font-size: max(12px, .8rem); letter-spacing: -1px; }
 .mo-day[aria-pressed='true'] .mo-dots { color: var(--accent-ink); }
 .mo-legend { margin: 0; }
 .mo-sub { margin: 0; font-size: var(--font-small); color: var(--muted); font-weight: 600; }
@@ -26,3 +26,8 @@
 .mo-dates { display: flex; gap: 4px; flex-wrap: wrap; }
 .mo-dates time { padding: 0 8px; border: 1px solid var(--warn); border-radius: 999px; color: var(--warn); }
 .mo-none { color: var(--muted); }
+
+/* Coming up beside the month (#1389): the pop-over is as wide as both */
+.plan-pop:has(.mo-wrap) { width: min(46rem, calc(100vw - 8px)); }
+.mo-wrap > .cu .cu-list { max-height: 30rem; overflow-y: auto; }
+.plan-pop .cu-row { display: grid; justify-content: stretch; }

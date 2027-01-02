@@ -8,6 +8,7 @@
 import { useSyncExternalStore } from 'react'
 import { loadPeers, type Peer } from './client'
 import { t } from '../i18n'
+import { proveBox } from './proof'
 
 const PARAM = 'scope'
 
@@ -31,6 +32,7 @@ const HOME: RegExp[] = [/^\/api\/auth\//, /^\/api\/fleet\//, /^\/api\/boxes\/nea
 const PEER: [string, RegExp][] = [
   ['GET|POST', /^\/api\/plans$/], ['GET|PUT|DELETE', /^\/api\/plans\/[^/]+$/], ['POST', /^\/api\/plans\/[^/]+\/targets$/],
   ['GET', /^\/api\/plans\/[^/]+\/(check|progress|export)$/], ['POST', /^\/api\/plans\/import$/],
+  ['GET', /^\/api\/horizon$/],
   ['GET', /^\/api\/sky\/(objects(\/[^/]+)?|visibility|setup|framing|month|night|tonight|lists(\/[^/]+)?)$/],
   ['POST', /^\/api\/run$/], ['POST', /^\/api\/run\/[^/]+\/(resume|wait|pause|skip|end|edit|undo|frames\/keep)$/],
   ['GET', /^\/api\/run\/[^/]+\/frames(\/[^/]+\/thumb\.jpg)?$/], ['POST', /^\/api\/mount\/stop$/], ['POST', /^\/api\/night\/plan\/stop$/], ['GET', /^\/snapshot\.jpg$/],
@@ -51,13 +53,15 @@ const refusal = (text: string): Response => new Response(JSON.stringify({ error:
 /** This box's own `fetch`, also while another is managed. */
 export const homeFetch: typeof fetch = typeof window === 'undefined' ? fetch : window.fetch.bind(window)
 
-// which box answers at the address is checked before the key is sent (an honest-mistake guard: a new DHCP lease, another box there)
+// which box answers at the address is checked before the key is sent: it must be the box, and it must prove that it holds the key (an HMAC of a
+// fresh challenge, ADR 0093 addendum of 2026-12-31). Nothing is sent to one that does not.
 let right: Promise<boolean> | null = null
 const isItsBox = (p: Peer): Promise<boolean> => {
   right ??= homeFetch(`${p.origin}/api/hello`, { credentials: 'omit', redirect: 'error', referrerPolicy: 'no-referrer', cache: 'no-store' })
     .then((r) => r.json()).then((h: { box_id?: string }) => h.box_id === p.box_id)
   return right.then((ok) => { if (!ok) right = null; return ok }, (e) => { right = null; throw e })
 }
+const askProof = (p: Peer) => proveBox(p, (path) => homeFetch(p.origin + path, { credentials: 'omit', redirect: 'error', referrerPolicy: 'no-referrer', cache: 'no-store' }))
 
 // The managed box stopped taking this page's key: it was ended there (`key`), or the box has the fleet switched off (`off`). A refused key gets no
 // answer a page can read (CORS), so it is told from a box that does not answer at all by asking `hello`, which needs no key.
@@ -85,7 +89,7 @@ const peerCall = (p: Peer, path: string, init: RequestInit): Promise<Response> =
 async function lookAtKey(p: Peer): Promise<void> {
   try {
     const h = (await (await homeFetch(`${p.origin}/api/hello`, { credentials: 'omit', redirect: 'error', referrerPolicy: 'no-referrer', cache: 'no-store' })).json()) as { box_id?: string; fleet?: boolean }
-    if (h.box_id !== p.box_id) return
+    if (h.box_id !== p.box_id || (await askProof(p)) !== 'ok') return
     const ok = await peerCall(p, '/api/glance', {}).then((r) => r.status !== 401 && r.status !== 403, () => false)
     setKeyProblem(ok ? null : h.fleet ? 'key' : 'off')
   } catch { /* the box does not answer: the link is lost, which the page says already */ }
@@ -93,6 +97,8 @@ async function lookAtKey(p: Peer): Promise<void> {
 
 async function toPeer(p: Peer, path: string, init: RequestInit): Promise<Response> {
   if (!(await isItsBox(p))) return refusal(t('fleet.problem_wrong_box', { name: p.name }))
+  const proof = await askProof(p)
+  if (proof !== 'ok') return refusal(t(proof === 'wrong' ? 'fleet.problem_wrong_box' : proof === 'no_key' ? 'fleet.problem_key' : 'fleet.key_off', { name: p.name }))
   let r: Response
   try {
     r = await peerCall(p, path, init)

@@ -9,6 +9,8 @@ import { getSetting, loadSettings } from './settings'
 import { applyTheme, type Theme } from './theme'
 import { initLanguage } from './i18n'
 import './styles.css'
+import './size.css'
+import { applySize } from './size'
 import { useEntry } from './entry'
 
 // the deep-sky screen is a chunk of its own: a solar box does not load it
@@ -18,6 +20,9 @@ const DeepSkyApp = lazy(() => import('./deepsky/DeepSkyApp').then((m) => ({ defa
 function Root() {
   return useEntry() === 'deepsky' ? <Suspense fallback={null}><DeepSkyApp /></Suspense> : <App />
 }
+
+// the size of the interface is on the page before anything is drawn (it is in localStorage: no flash of another size)
+applySize()
 
 // Saved preferences are loaded first so the UI starts with them (no flash of defaults).
 Promise.all([loadSettings(), initLanguage()]).finally(() => {

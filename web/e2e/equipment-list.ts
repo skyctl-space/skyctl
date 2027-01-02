@@ -7,6 +7,15 @@ export const listView = (page: Page) => page.addInitScript(() => localStorage.se
 export async function openAdvanced(card: Locator) {
   await expect(card.getByTestId('ds-guide-scale')).toBeVisible()
   const fold = card.locator('.disc')
-  if ((await fold.getAttribute('open')) === null) await fold.locator('> summary').click()
+  // the fold decides itself (open while the optics are missing) when the scale arrives: let it settle, or it closes again under the click
+  let same = 0
+  let last = await fold.getAttribute('open')
+  while (same < 4) {
+    await fold.page().waitForTimeout(250)
+    const now = await fold.getAttribute('open')
+    same = now === last ? same + 1 : 0
+    last = now
+  }
+  if (last === null) await fold.locator('> summary').click()
   await expect(card.getByTestId('ds-guide-settings')).toBeVisible()
 }

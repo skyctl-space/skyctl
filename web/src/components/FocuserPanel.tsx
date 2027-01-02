@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { api, Status } from '../api'
-import { ErrorLine, Field, Segmented, Switch, useAction } from './ui'
+import { ErrorLine, Field, NumInput, Segmented, Switch, useAction } from './ui'
+import { ShowSimulators, useDevicePicker } from './simulators'
 import { t, rich } from '../i18n'
 
 interface Found { driver: string; id: string; name: string }
@@ -20,7 +21,7 @@ export function FocuserPanel({ status, part }: { status: Status | null; /** `pad
   const [step, setStep] = useState<(typeof STEPS)[number]>('50')
   const [goto, setGoto] = useState('')
   const [list, setList] = useState<Found[]>([])
-  const [sel, setSel] = useState('')
+  const { sel, setSel, visible } = useDevicePicker(list)
   const [zeroAsk, setZeroAsk] = useState(false)
   const [maxStep, setMaxStep] = useState('')
   const [backlash, setBacklash] = useState('')
@@ -31,7 +32,6 @@ export function FocuserPanel({ status, part }: { status: Status | null; /** `pad
   const rescan = () => run(async () => {
     const l = await api<Found[]>('GET', '/focusers')
     setList(l)
-    setSel((cur) => (cur && l.some((d) => `${d.driver}|${d.id}` === cur) ? cur : l.length ? (([d]) => `${d.driver}|${d.id}`)([l.find((d) => d.driver !== 'simulator') ?? l[0]]) : ''))
   })
   const missing = !f
   useEffect(() => { if (missing) rescan() }, [missing]) // eslint-disable-line react-hooks/exhaustive-deps
@@ -43,12 +43,13 @@ export function FocuserPanel({ status, part }: { status: Status | null; /** `pad
         <div className="field">
           <label htmlFor="foc-pick">{t('focuserpanel.available_focusers')}</label>
           <select id="foc-pick" value={sel} onChange={(e) => setSel(e.target.value)}>
-            {list.length === 0 && <option value="">{t('focuserpanel.no_focusers_found')}</option>}
-            {list.map((d) => <option key={d.driver + d.id} value={`${d.driver}|${d.id}`}>{d.name} [{d.driver}]</option>)}
+            {visible.length === 0 && <option value="">{t('focuserpanel.no_focusers_found')}</option>}
+            {visible.map((d) => <option key={d.driver + d.id} value={`${d.driver}|${d.id}`}>{d.name} [{d.driver}]</option>)}
             {status?.eaf_needs_macos != null && <option value="eaf-unavailable" disabled>ZWO EAF [eaf]</option>}
           </select>
           {status?.eaf_needs_macos != null && <p className="hint-text">{t('focuserpanel.zwo_eaf_needs_macos', { version: status.eaf_needs_macos })}</p>}
         </div>
+        <ShowSimulators id="foc-sim" />
         <div className="btnrow">
           <button type="button" onClick={rescan}>{t('focuserpanel.rescan')}</button>
           <button type="button" className="primary grow" disabled={!sel} onClick={() => { const [driver, id] = sel.split('|'); run(() => api('POST', '/focuser/open', { driver, id })) }}>{t('focuserpanel.connect_focuser')}</button>
@@ -68,8 +69,8 @@ export function FocuserPanel({ status, part }: { status: Status | null; /** `pad
   const settings = (
     <>
         <div className="grid2">
-          <Field label={t('focuserpanel.maximum_position')} hint={t('focuserpanel.up_to_hardware_max_step', { hardware_max_step: f.hardware_max_step })}>{(id) => <input id={id} type="number" inputMode="numeric" min={1} max={f.hardware_max_step} value={maxStep} onChange={(e) => setMaxStep(e.target.value)} />}</Field>
-          <Field label={t('focuserpanel.backlash')} hint={t('focuserpanel.extra_steps_when_the_direction')}>{(id) => <input id={id} type="number" inputMode="numeric" min={0} max={999} value={backlash} onChange={(e) => setBacklash(e.target.value)} />}</Field>
+          <Field label={t('focuserpanel.maximum_position')} hint={t('focuserpanel.up_to_hardware_max_step', { hardware_max_step: f.hardware_max_step })}>{(id) => <NumInput id={id}  inputMode="numeric" min={1} max={f.hardware_max_step} value={maxStep} onValue={setMaxStep} />}</Field>
+          <Field label={t('focuserpanel.backlash')} hint={t('focuserpanel.extra_steps_when_the_direction')}>{(id) => <NumInput id={id}  inputMode="numeric" min={0} max={999} value={backlash} onValue={setBacklash} />}</Field>
         </div>
         <button type="button" className="wide" disabled={maxStep === String(f.max_step) && backlash === String(f.backlash)} onClick={() => run(() => api('PUT', '/focuser/settings', { max_step: parseInt(maxStep, 10), backlash: parseInt(backlash, 10) }))}>{t('focuserpanel.apply_maximum_and_backlash')}</button>
         <Switch label={t('focuserpanel.reverse_direction')} checked={f.reverse} onChange={(v) => run(() => api('PUT', '/focuser/settings', { reverse: v }))} hint={t('focuserpanel.swaps_which_way_moves')} />
@@ -119,7 +120,7 @@ export function FocuserPanel({ status, part }: { status: Status | null; /** `pad
             </div>
           </div>
           <div className="btnrow tight">
-            <Field label={t('focuserpanel.go_to_position')}>{(id) => <input id={id} type="number" inputMode="numeric" min={0} max={f.max_step} value={goto} placeholder={String(f.position)} onChange={(e) => setGoto(e.target.value)} />}</Field>
+            <Field label={t('focuserpanel.go_to_position')}>{(id) => <NumInput id={id}  inputMode="numeric" min={0} max={f.max_step} value={goto} placeholder={String(f.position)} onValue={setGoto} />}</Field>
             <button type="button" disabled={!!off || !goOk} aria-describedby={off ? 'focuser-why' : !goOk ? 'focuser-go-why' : undefined} onClick={() => goOk && move({ to: goTo! }).then(() => setGoto(''))}>{t('focuserpanel.go')}</button>
           </div>
           {!off && !goOk && <p className="gate-why hint-text" id="focuser-go-why" role="note">{t('focuserpanel.type_a_position', { max_step: f.max_step })}</p>}

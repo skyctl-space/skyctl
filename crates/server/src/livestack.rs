@@ -44,6 +44,10 @@ pub struct LiveStackStatus {
     pub rejected_no_match: u32,
     /// Frames that did not align one after the other just now (0 after a frame that did).
     pub rejected_in_a_row: u32,
+    /// Frames tagged in their FITS header (`SKYFLAGS`, `docs/reference/frame-tags.md`) that were left out because the stack was started with `skip_tagged`.
+    pub frames_skipped_tagged: u32,
+    /// The stack leaves out the frames that carry a tag (`skip_tagged` at Start; off by default: a tagged frame is kept and stacked like any other).
+    pub skip_tagged: bool,
     /// True after `SUGGEST_RESET_AFTER` rejections in a row: the page offers Reset.
     pub reset_suggested: bool,
     /// Total exposure of the frames that are in the stack, seconds.
@@ -201,6 +205,8 @@ struct Inner {
     jpeg: Option<Arc<Vec<u8>>>,
     stretch: Stretch,
     colour: Colour,
+    /// Set at Start: frames with a tag are not stacked (they stay on the drive).
+    skip_tagged: bool,
 }
 
 /// The live stack's shared state (one per server; in `Night`).
@@ -218,7 +224,7 @@ pub struct Shared {
 
 impl Default for Shared {
     fn default() -> Self {
-        Shared { inner: Mutex::new(Inner { session: 0, status: None, undo_at: None, jpeg: None, stretch: Stretch::Auto, colour: Colour::Natural }), slot: Mutex::new(Slot { stack: None, undo: None }), seq: AtomicU64::new(0) }
+        Shared { inner: Mutex::new(Inner { session: 0, status: None, undo_at: None, jpeg: None, stretch: Stretch::Auto, colour: Colour::Natural, skip_tagged: false }), slot: Mutex::new(Slot { stack: None, undo: None }), seq: AtomicU64::new(0) }
     }
 }
 
@@ -289,7 +295,7 @@ fn render(stack: &LiveStack, stretch: Stretch, colour: Colour) -> Option<Vec<u8>
 fn refuse(key: &str, params: &[(&str, String)]) -> String { crate::msg::keyed(key, params) }
 
 /// Starts the stack and the sequence of frames it takes. `Err` is the English refusal (a key is behind it).
-pub async fn start(st: &AppState, exposure_s: f64, target: Option<(String, String)>) -> Result<LiveStackStatus, String> {
+pub async fn start(st: &AppState, exposure_s: f64, target: Option<(String, String)>, skip_tagged: bool) -> Result<LiveStackStatus, String> {
     if !(MIN_EXPOSURE_S..=MAX_EXPOSURE_S).contains(&exposure_s) {
         return Err(refuse("error.a_live_stack_frame_is_0_1", &[("max", format!("{MAX_EXPOSURE_S}"))]));
     }
@@ -306,9 +312,10 @@ pub async fn start(st: &AppState, exposure_s: f64, target: Option<(String, Strin
         g.session += 1;
         g.undo_at = None;
         g.jpeg = None;
+        g.skip_tagged = skip_tagged;
         g.status = Some(LiveStackStatus {
             state: "running", started_unix: unix_now(), frame_s: exposure_s, frames_added: 0, frames_rejected: 0, rejected_few_stars: 0, rejected_star_loss: 0, rejected_no_match: 0,
-            rejected_in_a_row: 0, reset_suggested: false, total_exposure_s: 0.0, stars: 0, width: 0, height: 0, stretch: g.stretch.name(), colour_mode: g.colour.name(), colour: false,
+            rejected_in_a_row: 0, frames_skipped_tagged: 0, skip_tagged, reset_suggested: false, total_exposure_s: 0.0, stars: 0, width: 0, height: 0, stretch: g.stretch.name(), colour_mode: g.colour.name(), colour: false,
             picture_seq: shared.seq.fetch_add(1, Ordering::Relaxed) + 1, undo_until_unix: None, last_snapshot: None, message: None,
             target_id: target.as_ref().map(|t| t.0.clone()), target: target.map(|t| t.1), restarts: 0, restarted: None,
         });
@@ -435,6 +442,14 @@ fn add_file(shared: &Shared, session: u64, path: &std::path::Path) -> Result<(),
         }
     });
     let Some((w, h, mut planes, cards)) = read else { return Err(last) };
+    // a frame that was taken while something was off (`SKYFLAGS`): left out of the stack when the stack was started to do so; the file is not touched
+    if shared.lock().skip_tagged && !skyctl_capture::fits::read_flags(path).is_empty() {
+        let mut g = shared.lock();
+        if g.session == session {
+            if let Some(s) = g.status.as_mut() { s.frames_skipped_tagged += 1; }
+        }
+        return Ok(());
+    }
     let card = |k: &str| cards.iter().find(|c| c.0 == k).map(|c| c.1.clone());
     let exposure = card("EXPTIME").and_then(|v| v.trim().parse::<f64>().ok()).unwrap_or(0.0);
     let bayer = card("BAYERPAT").and_then(|b| Bayer::from_name(&b));
@@ -507,6 +522,7 @@ pub fn reset(shared: &Shared) -> Result<(), String> {
         s.rejected_star_loss = 0;
         s.rejected_no_match = 0;
         s.rejected_in_a_row = 0;
+        s.frames_skipped_tagged = 0;
         s.reset_suggested = false;
         s.total_exposure_s = 0.0;
         s.stars = 0;
@@ -699,6 +715,31 @@ mod tests {
         let s = call(&r.app, "POST", "/api/live-stack/undo", json!({})).await.1;
         assert_eq!(s["frames_added"], n);
         assert_eq!(call(&r.app, "POST", "/api/live-stack/undo", json!({})).await.0, StatusCode::BAD_REQUEST);
+    }
+
+    /// The option to leave out tagged frames (off by default): with a tag on, every frame the camera writes carries `SKYFLAGS`; a stack started with
+    /// `skip_tagged` adds none of them and counts them, and one started without the option stacks them like any other frame. The files are never touched.
+    #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+    async fn a_live_stack_started_to_skip_tagged_frames_leaves_them_out_and_counts_them() {
+        let _turn = crate::engine::real_time_turn().await;
+        let r = rig("livestack-tagged").await;
+        assert_eq!(call(&r.app, "PUT", "/api/camera/control", json!({ "id": "sim_scene", "value": 4 })).await.0, StatusCode::OK);
+        r.h.frame_tags.set_level("focus_suspect", true);
+        let (s, v) = call(&r.app, "POST", "/api/live-stack/start", json!({ "exposure_s": 0.2, "skip_tagged": true })).await;
+        assert_eq!(s, StatusCode::OK, "{v}");
+        assert_eq!(v["skip_tagged"], true);
+        let s = until_status(&r, "no tagged frame is counted", |s| s["frames_skipped_tagged"].as_u64().unwrap_or(0) >= 2).await;
+        assert_eq!(s["frames_added"], 0, "a tagged frame is not stacked: {s}");
+        assert_eq!(call(&r.app, "POST", "/api/live-stack/stop", json!({})).await.0, StatusCode::OK);
+        until_status(&r, "never stops", |s| s["state"] == "stopped").await;
+        // the default: the same tagged frames are stacked
+        let (s, v) = call(&r.app, "POST", "/api/live-stack/start", json!({ "exposure_s": 0.2 })).await;
+        assert_eq!(s, StatusCode::OK, "{v}");
+        assert_eq!(v["skip_tagged"], false);
+        let s = until_status(&r, "no frame is added", |s| s["frames_added"].as_u64().unwrap_or(0) >= 2).await;
+        assert_eq!(s["frames_skipped_tagged"], 0, "{s}");
+        assert_eq!(call(&r.app, "POST", "/api/live-stack/stop", json!({})).await.0, StatusCode::OK);
+        r.h.frame_tags.clear();
     }
 
     fn ms(n: u64) -> std::time::Duration { std::time::Duration::from_millis(n) }

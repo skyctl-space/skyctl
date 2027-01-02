@@ -67,6 +67,10 @@ pub struct OpticalSetup {
     /// The last focus found with this train (`FocusFound`): the width a Refocus sweeps comes from it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub focus_found: Option<FocusFound>,
+    /// The width (steps, end to end) of the autofocus on stars that suits this train, learned from the last sweep that worked (`focuscurve::sweep_span_for`):
+    /// the night's autofocus sweeps it, not the solar Refocus range.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub star_focus_span: Option<u32>,
     /// The exposure and gain the dark was taken at, so re-selecting it through the setup still matches the camera.
     #[serde(default)]
     pub dark_exposure_us: Option<f64>,
@@ -83,6 +87,10 @@ pub struct OpticalSetup {
     pub drawing_type: Option<String>,
     #[serde(default)]
     pub drawing_size: Option<DrawingSize>,
+    /// Where the main camera looks compared with the centre of the guide camera's frame, measured once (issue #1334): a plate solve through the guide scope,
+    /// corrected by it, places the target in the main camera. Only `PUT .../guide-offset` writes it; an ordinary save keeps it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub guide_offset: Option<crate::guideoffset::GuideOffset>,
     /// The person's own drawing (`skyctl.drawing`, ADR 0091), as the validator cleaned it. Only `PUT .../drawing` writes it.
     #[serde(default)]
     pub drawing: Option<Value>,
@@ -160,6 +168,7 @@ impl OpticalSetup {
         self.flat = blank_to_none(self.flat);
         self.dark = blank_to_none(self.dark);
         if let Some(l) = self.limits { self.limits = l.validate()?; }
+        if let Some(g) = self.guide_offset { self.guide_offset = Some(g.validate()?); }
         self.guiding = blank_to_none(self.guiding);
         if self.guiding.as_ref().is_some_and(|g| !GUIDING_KINDS.contains(&g.as_str())) {
             return Err(format!("unknown guiding (use {})", GUIDING_KINDS.join(", ")));
@@ -282,7 +291,9 @@ impl Setups {
         // updating a setup keeps the focus position it had
         m.insert("focuser_position".into(), json!(kept.as_ref().and_then(|x| x.focuser_position)));
         if let Some(f) = kept.as_ref().and_then(|x| x.focus_found.clone()) { m.insert("focus_found".into(), json!(f)); }
+        if let Some(w) = kept.as_ref().and_then(|x| x.star_focus_span) { m.insert("star_focus_span".into(), json!(w)); }
         m.insert("limits".into(), json!(kept.as_ref().and_then(|x| x.limits)));
+        if let Some(g) = kept.as_ref().and_then(|x| x.guide_offset.clone()) { m.insert("guide_offset".into(), json!(g)); }
         m.insert("guiding".into(), json!(kept.as_ref().and_then(|x| x.guiding.clone())));
         m.insert("drawing_type".into(), json!(kept.as_ref().and_then(|x| x.drawing_type.clone())));
         m.insert("drawing_size".into(), json!(kept.as_ref().and_then(|x| x.drawing_size)));
@@ -325,6 +336,13 @@ impl Setups {
     }
 
     /// Remembers the last focus found with the setup `name`.
+    /// Keeps the width of the star autofocus learned for the setup `name`.
+    pub fn set_star_focus_span(&mut self, name: &str, span: u32) -> Result<(), String> {
+        let s = self.list.iter_mut().find(|s| s.name == name).ok_or_else(|| format!("{NOT_FOUND} {name}"))?;
+        s.star_focus_span = Some(span);
+        Ok(())
+    }
+
     pub fn set_focus_found(&mut self, name: &str, found: FocusFound) -> Result<(), String> {
         let s = self.list.iter_mut().find(|s| s.name == name).ok_or_else(|| format!("{NOT_FOUND} {name}"))?;
         s.focus_found = Some(found);
@@ -338,6 +356,14 @@ impl Setups {
         let a = crate::drawing::validate(text).map_err(DrawingError::Refused)?;
         s.drawing = Some(a.drawing.clone());
         Ok((a.drawing, a.ignored))
+    }
+
+    /// Keeps the offset between the guide camera and the main camera for the setup `name`, or forgets it (`None`).
+    pub fn set_guide_offset(&mut self, name: &str, offset: Option<crate::guideoffset::GuideOffset>) -> Result<Option<crate::guideoffset::GuideOffset>, String> {
+        let n = name.trim();
+        let s = self.list.iter_mut().find(|s| s.name == n).ok_or_else(|| format!("{NOT_FOUND} {n}"))?;
+        s.guide_offset = offset.map(|o| o.validate()).transpose()?;
+        Ok(s.guide_offset.clone())
     }
 
     /// Back to the built-in drawing.
@@ -407,6 +433,21 @@ mod tests {
         assert!(s.save("B", &json!({"aperture_mm": 1}), &cur()).is_err());
         assert!(s.save("B", &json!({"notes": "x".repeat(501)}), &cur()).is_err());
         assert_eq!(s.list.len(), 1);
+    }
+
+    #[test]
+    fn the_guide_offset_is_kept_by_an_ordinary_save_and_checked() {
+        let mut s = Setups::default();
+        s.save("A", &json!({}), &cur()).unwrap();
+        let o = crate::guideoffset::GuideOffset { east_arcmin: -15.2, north_arcmin: 27.6, side: Some("west".into()), measured_unix: Some(5) };
+        assert_eq!(s.set_guide_offset("A", Some(o.clone())).unwrap(), Some(o.clone()));
+        s.save("A", &json!({"notes": "again"}), &cur()).unwrap();
+        assert_eq!(s.list[0].guide_offset, Some(o.clone()), "an ordinary save keeps it");
+        s.save("A", &json!({"rename_to": "B"}), &cur()).unwrap();
+        assert_eq!(s.list[0].guide_offset, Some(o), "so does a rename");
+        assert!(s.set_guide_offset("B", Some(crate::guideoffset::GuideOffset { east_arcmin: 999.0, north_arcmin: 0.0, side: None, measured_unix: None })).is_err());
+        assert!(s.set_guide_offset("nope", None).is_err());
+        assert_eq!(s.set_guide_offset("B", None).unwrap(), None);
     }
 
     #[test]

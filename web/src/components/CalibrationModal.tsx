@@ -82,7 +82,7 @@ export function calibrationLine(status: Status | null): string {
   const f = status?.flats, d = status?.darks
   const dv = darkView(status)
   const parts: string[] = []
-  parts.push(f?.available ? (f.applied ? t('calibrationmodal.flat_applied') : t('calibrationmodal.flat_off')) : t('calibrationmodal.no_flat'))
+  parts.push(f?.available ? (f.applied ? (status?.filter_wheel?.filter ? t('calibrationmodal.flat_applied_for', { filter: status.filter_wheel.filter }) : t('calibrationmodal.flat_applied')) : t('calibrationmodal.flat_off')) : t('calibrationmodal.no_flat'))
   // an uncooled camera whose dark differs only in temperature: applied, the difference stated (the green tone is the row's, in the Camera tab)
   parts.push(d?.available ? (d.applied ? (dv.temp ? t('calibrationmodal.dark_applied_temp', { difference: darkDeltaText(dv.temp.delta) }) : t('calibrationmodal.dark_applied')) : t('calibrationmodal.dark_off')) : t('calibrationmodal.no_dark'))
   const bad: string[] = []
@@ -98,7 +98,12 @@ export function calibrationLine(status: Status | null): string {
 function FlatDarkLine({ f }: { f: LibraryFile }) {
   const d = f.flat_dark
   if (d?.file && d.match === 'exact') return <div className="hint-text" data-testid="flat-dark-line">{t('calibrationmodal.flat_dark_matches_file_it', { file: baseName(d.file) })}</div>
-  if (d?.file) return <div className="hint-text" data-testid="flat-dark-line">{t('calibrationmodal.flat_dark_none_that_fits', { file: baseName(d.file), differs: d.differs.join(', ') })}</div>
+  if (d?.file) return (
+    <div className="hint-text" data-testid="flat-dark-line">
+      {t('calibrationmodal.flat_dark_none_that_fits', { file: baseName(d.file), differs: d.differs.join(', ') })}
+      {d.differs.includes('exposure') && <span data-testid="flat-dark-hint"> {t('calibrationmodal.flat_dark_take_some')}</span>}
+    </div>
+  )
   return <div className="hint-text" data-testid="flat-dark-line">{t('calibrationmodal.flat_dark_none_the_flat')}</div>
 }
 

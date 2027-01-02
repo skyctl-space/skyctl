@@ -93,8 +93,8 @@ pub struct Plan {
 
 /// The bands for a field of `field_arcmin`: those with patterns that fit inside the picture (the lower size at most the field's) and are not
 /// much smaller than it (the upper size at least a quarter of it), largest patterns first, as many as `budget_bytes` allows (a band that
-/// does not fit is skipped and a cheaper one after it may still be taken). The widest bands are so small (under 1 GB for everything above
-/// 11 arcminutes) that they are always added last for the shorter focal lengths.
+/// does not fit is skipped and a cheaper one after it may still be taken). Every band wider than the field is cheaper than the wanted ones
+/// and is added after them when there is room, so the plan has no gap between its smaller and its widest bands.
 pub fn plan(field_arcmin: f64, budget_bytes: u64) -> Plan {
     let mut want: Vec<Band> = BANDS.iter().copied().filter(|b| b.lo <= field_arcmin && b.hi >= field_arcmin / 4.0).collect();
     want.sort_by(|a, b| b.hi.partial_cmp(&a.hi).unwrap());
@@ -104,8 +104,9 @@ pub fn plan(field_arcmin: f64, budget_bytes: u64) -> Plan {
     for b in &want {
         if used + b.bytes <= budget_bytes { used += b.bytes; taken.push(*b); }
     }
-    // the cheap wide bands for shorter focal lengths, when there is room
-    for b in BANDS.iter().filter(|b| b.series >= 4205 && b.lo > field_arcmin) {
+    // the cheaper bands with patterns wider than the field (every one of them, so the plan has no gap between its smaller and its wider
+    // bands: 4204 was skipped at a 7.2' field), the nearest first, when there is room
+    for b in BANDS.iter().filter(|b| b.lo > field_arcmin) {
         if used + b.bytes <= budget_bytes { used += b.bytes; taken.push(*b); }
     }
     let mut series: Vec<u16> = taken.iter().map(|b| b.series).collect();
@@ -363,6 +364,22 @@ mod tests {
     }
 
     #[test]
+    fn the_plan_has_no_gap_between_its_smaller_and_its_wider_bands_for_any_field() {
+        let gb = 1_000_000_000u64;
+        let mut f = 2.0;
+        while f <= 70.0 {
+            // with no limit, the bands taken are a run of neighbours: the wanted ones and every wider one
+            let p = plan(f, 1000 * gb);
+            for w in p.series.windows(2) { assert_eq!(w[1], w[0] + 1, "field {f}: a gap in {:?}", p.series); }
+            if f < 60.0 { assert_eq!(p.series.last(), Some(&4209), "field {f}: the widest band is missing: {:?}", p.series); }
+            f += 0.1;
+        }
+        // the report on #428: a 7.2' field (3000 mm) and a 17' x 9.7' picture both get 4204
+        assert!(plan(7.2, 12 * gb).series.contains(&4204), "{:?}", plan(7.2, 12 * gb));
+        assert!(plan(9.7, 12 * gb).series.contains(&4204));
+    }
+
+    #[test]
     fn what_is_installed_is_counted_and_says_whether_a_field_is_covered() {
         let dir = std::env::temp_dir().join(format!("skyctl-idx-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
@@ -379,6 +396,9 @@ mod tests {
         assert!(t.contains(&format!("add_path {}", dir.display())) && t.contains("autoindex"));
         let _ = std::fs::remove_dir_all(&dir);
     }
+
+    /// A `file://` address of a folder: curl wants a space written as `%20` (a temp folder on a volume called "Extreme Pro" has one).
+    fn file_url(p: &std::path::Path) -> String { format!("file://{}", p.display().to_string().replace(' ', "%20")) }
 
     fn wait_until(d: &Downloader, what: &str, f: impl Fn(&DownloadState) -> bool) -> DownloadState {
         for _ in 0..200 {
@@ -398,7 +418,7 @@ mod tests {
         // the whole of band 4208 (one file) and 4209 (one file) on a "server" that is a folder
         let body: Vec<u8> = (0..200_000u32).map(|i| (i % 251) as u8).collect();
         for n in ["index-4208.fits", "index-4209.fits"] { std::fs::write(server.join(n), &body).unwrap(); }
-        let base = format!("file://{}", server.display());
+        let base = file_url(&server);
         // 4208 is half there as a .part: the download continues it and the bytes match
         std::fs::write(dir.join("index-4208.fits.part"), &body[..100_000]).unwrap();
         let mut d = Downloader::new();
@@ -418,10 +438,10 @@ mod tests {
         assert_eq!(s.files_done, 2);
         // a file the server does not have is an error, not a hang
         let mut d2 = Downloader::new();
-        d2.start(&root.join("other"), &[4208], &format!("file://{}", root.join("nothing").display()), &[]);
+        d2.start(&root.join("other"), &[4208], &file_url(&root.join("nothing")), &[]);
         // a file that is in another folder already is not fetched again
         let mut d3 = Downloader::new();
-        d3.start(&root.join("third"), &[4208], &format!("file://{}", root.join("nothing").display()), &[dir.clone()]);
+        d3.start(&root.join("third"), &[4208], &file_url(&root.join("nothing")), &[dir.clone()]);
         let s = wait_until(&d3, "skipped", |s| s.finished);
         assert_eq!(s.files_done, 1);
         let s = wait_until(&d2, "error", |s| s.error.is_some());

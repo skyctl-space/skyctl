@@ -12,30 +12,33 @@ The **gear** at the top right of every screen opens Settings: the things that be
 
 | Section | What it holds |
 | --- | --- |
-| [Box](#box) | The box's name and mode, how to reach it, its time zone, its number, and the first-run setup. |
+| [Name and mode](#box) | The computer's name and mode, how to reach it, its time zone, its number, and the first-run setup. |
 | [Security](#security) | The password, the devices that have access, Add a device (a code or a QR code), tokens for scripts and the security log. |
 | [Wi-Fi](#wi-fi) | The network the computer joins, its own hotspot, the country, and the Keep or Go back window that undoes a change by itself. |
 | [Remote access](#remote-access) | Reaching the computer from away with Tailscale: install, sign in, the secure address, who comes in, sharing it with a friend. |
 | [Alerts](#alerts) | An alert on your phone (through the free ntfy app) when a run needs you: one at once and one more after 10 minutes, nothing after that. |
 | [Secure address](#secure-address) | A trusted https name for the computer on your own network: it makes Safari on an iPhone or iPad fast and encrypts the password. |
 | [Language](#language) | The language of the page, on this phone. |
+| [Display](#display) | The size of the controls on this device: Automatic, Gloves, Standard or Compact. |
 | [Site and clock](#site-and-clock) | Your latitude and longitude, and whether the clock is synchronised. |
 | [Sky](#sky) | The star density of the map, slow mode for Safari on plain http, and the credits of the sky data. |
 | [Storage](#storage) | Where recordings go, free space; the drive list opens the same *Use for captures…* sheet as Files. |
 | [Power](#power) | The supply (a Pi's voltage, a battery, keeping the computer awake) and, where the computer declares them, the [12 V ports](power-outputs.md). Absent where there is nothing to show. |
-| [Computer](#computer) | What the computer is, whether its USB 3 and Wi-Fi work, the Wi-Fi antenna of a box that has the choice, the temperature, where recordings go, the versions, Restart and Shut down. On every computer. |
+| [Computer](#computer) | What the computer is, whether its USB 3 and Wi-Fi work, the Wi-Fi antenna of a computer that has the choice, the temperature, where recordings go, the versions, Restart and Shut down. On every computer. |
 | Updates | The version you run, a newer one and what it changes, Install, Go back, Stay on this version (pin), and your notes on each version: see [Updating](updating.md). |
 | [Advanced](#advanced) | The RAM buffer and what happens at startup. |
 | [Help and records](#help-and-records) | Send diagnostics, the session log, folder names, the version and acknowledgements, and tips for this phone. |
 
-The sections are listed in three groups: **Box and access** (Box to Language), **Place and computer** (Site and clock to Advanced) and **Help**.
+The sections are listed in three groups: **Access** (Name and mode to Display), **Place and computer** (Site and clock to Advanced) and **Help**.
 
-## Box
+## Name and mode
+
+<a id="box"></a>
 
 Everything the [first-run setup](first-run.md) asked, and a little more.
 
 - **Name**: the name shows on every phone and in the header. Type a new one (1 to 40 characters) and press *Save*; *Discard what you typed* puts the old one back. Renaming works during a recording.
-- **Mode**: *Solar and planetary*. *Deep sky* is listed; on a computer that does not offer it yet it is greyed with its reason (*Not supported yet*). A change of mode is refused while a recording runs.
+- **Mode**: *Solar and planetary* (the default) or *Deep sky* (Beta). The first switch to Deep sky asks once (tested on simulators only, stay near the telescope on your first nights) and the computer remembers your answer. A change of mode is refused while a recording runs.
 - **How to reach this computer**: by name (`http://<name>.local/`), by address, and the computer number. If the name does not open on a phone (some Android phones and some networks do not resolve `.local`), use the address. *Network name* changes the name phones find the computer at; the page then reloads at the new name. It is greyed while a recording runs, with its reason.
 - **Time zone and clock**: the zone the computer names its files in and whether the clock is synchronised to a time server. When this phone is in another zone, *Use this phone's time zone* sets the computer's (greyed while a recording runs); when the clock is not synchronised and differs from the phone's by more than 2 seconds, *Set it from this phone* sets it.
 - **This computer**: the computer number (the same on every phone, it never changes) and the version.
@@ -87,9 +90,24 @@ Words about the sky and the camera (*stack*, *flat*, *dark*, *gain*, *seeing*...
 
 It is its own section because it is the one setting here that belongs to **this phone**, not to the computer. The page says so first.
 
+## Display
+
+The size of the controls (buttons, text, rows and bars) **on this device**: **Automatic**, **Gloves**, **Standard** or **Compact**. The picture, the sky map, the STOP buttons and the slew pad keep their size in every choice.
+
+- **Gloves** is the size SkyCtl always had: large controls, easy to press with gloves.
+- **Standard** draws controls as a phone app does. Each one still has a target of at least 44 px on a touch screen.
+- **Compact** is smaller controls and text, for a computer with a mouse.
+- **Automatic** (the choice of a new device) is Standard on a touch screen (a phone, an iPad, the phone apps) and Compact with a mouse (and in the desktop app). It never picks Gloves.
+
+Like the language, the choice is kept on this device only, so a gloved phone and a laptop can look at the same computer at different sizes. The whole page changes as soon as you pick one. The same choice sets the density of the deep-sky screen (Gloves, Standard and Compact are its gloves, touch and fine). The setup offers it as its first step. **After an update from a version without this setting, every device starts on Automatic**: a laptop that was drawn large now shows Compact, a phone Standard. Pick *Gloves* to get the old size back.
+
 ## Site and clock
 
 Type your latitude and longitude in degrees, east positive (a site west of Greenwich has a negative longitude), and save. It stays on the Pi and is used by **Go to Sun**. The section also shows whether the Pi's clock is synchronised to a time server, which Go to Sun needs.
+
+**Magnetic declination.** Once the site is saved, a line says how far true north is from a compass needle here (for example "true north is 1.2° east of the needle"), from the World Magnetic Model computed on the computer for your site and the date; nothing is sent out. It is for a first rough polar alignment with a hand compass, and it never moves anything. The same line is in the [polar alignment](polar-alignment.md) list before a run.
+
+**Sky darkness.** Under the place: how dark the sky is at this site on a clear, moonless night, as **Not set** (the default: Tonight ranks as it always did), **City** (few stars, the Milky Way never shows, SQM about 18), **Suburb** (the Milky Way faint overhead, about 19.5), **Rural** (the Milky Way clear, light domes on the horizon, about 21) or **Dark** (the Milky Way casts detail, over 21.5). If you have a sky quality meter, type its reading (15 to 23) under the cards: it replaces the level. Deep sky's Targets uses it to rank faint galaxies and nebulae lower under a bright sky (the list says *ranked for a suburb sky*, and a row the sky pushed down says *faint, suburb*); planets and the Moon are not judged, and the Sun, Moon and planet profiles are untouched. It is a setting of the computer, kept with the site, and the first-time setup asks it once after the site (you can leave it as it is).
 
 **Horizon.** Under the place, the horizon is shown as a picture: what you see from the telescope, all around from north to north. **Edit the horizon** (iPad or laptop) opens it: drag a point up to the top of a tree or a roof, tap the line to add one, name a stretch (*trees*, *roof*) so that messages can say it, or **Put it where the telescope points** (aim with the pad first; the page never moves the mount). Tonight's targets are drawn on it, dashed where the ground hides them. **List** shows the points as a table; **Import a file** reads "azimuth altitude" lines; the menu exports them or removes all. At most 72 points; one horizon per computer. **Save the horizon** keeps it.
 
@@ -107,7 +125,7 @@ Pick the drive for captures under **Save to** (a USB stick appears automatically
 
 - A removed drive is never silently replaced by the SD card: recording refuses to start until it is back.
 - FAT32 sticks work, but a file cannot exceed 4 GB, so long recordings continue in `_part2`, `_part3` files.
-- **On SkyCtl OS** (and Nightbase) a card or a stick is mounted by the box itself when you plug it in, under `/media/astro/<label>` (a second drive with the same label gets a number), and appears in this list within a few seconds. FAT32, exFAT, NTFS and ext4 are mounted; a drive the system says is not clean is mounted read-only, with the reason shown, so you can copy the files off. The internal disk and the data partition are never offered as a card. Eject works as above; the box does not power a port off, so the message says *Unmounted: safe to remove the drive*.
+- **On SkyCtl OS** (and Nightbase) a card or a stick is mounted by the computer itself when you plug it in, under `/media/astro/<label>` (a second drive with the same label gets a number), and appears in this list within a few seconds. FAT32, exFAT, NTFS and ext4 are mounted; a drive the system says is not clean is mounted read-only, with the reason shown, so you can copy the files off. The internal disk and the data partition are never offered as a card. Eject works as above; the computer does not power a port off, so the message says *Unmounted: safe to remove the drive*.
 - Use a USB 3 (blue) port for the stick and a different blue port for a USB 3 camera, so they do not share a controller.
 - **Eject** moved to the drive's card in Files > Places (**Eject…**): it flushes and unmounts the stick (and powers it off) before you pull it, and the card then says *Safe to unplug*.
 
@@ -123,13 +141,15 @@ Two parts. **Supply** is shown where the machine has something to show: a **Rasp
 
 The same section on every computer, an ASIAIR running SkyCtl OS and a Raspberry Pi included. Reading it is always possible; Restart and Shut down are greyed, with their reason written under them, while a recording, a run, a meridian flip, a move of the mount or guiding goes on, and where the system does not give SkyCtl the permission.
 
-- **What it is.** The model and the memory. While the box's own description says it was **not checked on a real unit**, one line says so; it goes away by itself when that changes.
-- **Connections** (only on a box whose description lists them). **USB 3 ports**: *Working*, or *Not working* with the reason (the controller's firmware file is missing: install SkyCtl OS again with your backup in SkyCtl Imager). **Wi-Fi radio**: *Working*, or *Not working* when the radio is not there (the box can neither scan nor make its hotspot). **Bluetooth**: on or off, read only.
-- **Wi-Fi antenna** (a box that has the choice, such as the ASIAIR Plus): *Inside the case* or *External socket*. The default is **External socket**, ZWO's own setting; with nothing screwed on the socket, Wi-Fi is weak or finds nothing, so choose *Inside the case*. It takes effect after a restart, and the page says so until then. A Raspberry Pi has only its own antenna: the choice is shown greyed, with that reason. If a Wi-Fi scan finds nothing on a box with the choice, the Wi-Fi section says so and points here.
+- **What it is.** The model and the memory. While the computer's own description says it was **not checked on a real unit**, one line says so; it goes away by itself when that changes.
+- **Connections** (only on a computer whose description lists them). **USB 3 ports**: *Working*, or *Not working* with the reason (the controller's firmware file is missing: install SkyCtl OS again with your backup in SkyCtl Imager). **Wi-Fi radio**: *Working*, or *Not working* when the radio is not there (the computer can neither scan nor make its hotspot). **Bluetooth**: on or off, read only.
+- **Wi-Fi antenna** (a computer that has the choice, such as the ASIAIR Plus): *Inside the case* or *External socket*. The default is **External socket**, ZWO's own setting; with nothing screwed on the socket, Wi-Fi is weak or finds nothing, so choose *Inside the case*. It takes effect after a restart, and the page says so until then. A Raspberry Pi has only its own antenna: the choice is shown greyed, with that reason. If a Wi-Fi scan finds nothing on a computer with the choice, the Wi-Fi section says so and points here.
 - **Temperature.** The processor's temperature, and whether it has been slowed down to cool off. While recording, a slowdown is also said once in the status bar; nothing is added to the picture.
 - **Recordings.** Where they are saved and how much room is left, with a button to the Storage section.
-- **System.** SkyCtl's version, Nightbase's (SkyCtl OS only), Debian and the kernel, and how long the computer has been running.
-- **Restart** and **Shut down** each ask first. **Shut down** shows a switch, **Switch the 12 V ports off first**, on by default: every port that is on is switched off, one by one, before the computer powers off, so a dew heater does not drain a battery all night. A port that will not switch off stops the shut down. Restart has no such switch: the ports go off while the computer restarts and come back only as set in *Power*, *At power-on*. (Whether a port stays on after a shut down is not known yet, to be measured on a real unit.)
+- **System.** SkyCtl OS's and Nightbase's versions (SkyCtl OS only), Debian and the kernel, and how long the computer has been running. SkyCtl's own version is not repeated here: the link **SkyCtl: see Updates** opens Settings > Updates.
+
+In the list, Computer's line is its state, for example *ZWO ASIAIR Plus · 53 °C* (the model alone, or the temperature alone, when the other is unknown).
+- **Restart** and **Shut down** each ask first. **Shut down** shows a switch, **Switch the 12 V ports off first**, on by default: every port that is on is switched off, one by one, before the computer powers off, so a dew heater does not drain a battery all night. A port that will not switch off stops the shut down. With a camera's cooler on, **Shut down** also shows **Warm up the camera first**, on by default, and its button reads **Warm up and shut down**: the cooler's target rises 1 °C at a time over the length remembered for that camera, the cooler is switched off, the ports go off, and only then the computer powers off. While it waits, this page shows the steps and **Cancel the shutdown** (which also cancels the warm-up and leaves the cooler at the target it reached); every page says it in the status bar. If the camera stops answering, SkyCtl says so and shuts down anyway, because you asked for it. Switch the warm-up off to shut down at once. Restart has no such switch: the ports go off while the computer restarts and come back only as set in *Power*, *At power-on*. (Whether a port stays on after a shut down is not known yet, to be measured on a real unit.)
 
 Tested on simulators only; not run on an ASIAIR.
 

@@ -33,7 +33,7 @@ export interface PlanTargetDoc {
   end?: { when_done?: boolean; at_next_start?: boolean; at_local?: string | null; below_alt_deg?: number | null; [k: string]: unknown }
   centre_on_start?: boolean
   autofocus?: { at_start?: boolean; every_frames?: number | null; [k: string]: unknown }
-  dither?: { every_frames: number; arcsec: number; settle_s: number; [k: string]: unknown } | null
+  dither?: { every_frames: number; arcsec: number; settle_s: number; /** absent: the walk */ mode?: 'walk' | 'random' | 'spiral'; ra_only?: boolean; [k: string]: unknown } | null
   /** The tree editor's mark (plan-workspace.md, (e)): a target edited in the tree is read only in the form. */
   detached?: boolean
   blocks?: PlanBlock[]; rounds?: number
@@ -49,7 +49,7 @@ export interface PlanRules {
 export interface PlanSettings {
   defaults?: { format?: string; on_error?: OnError; dither?: PlanTargetDoc['dither']; [k: string]: unknown }
   start?: { when_sun_below_deg?: number; at_local?: string | null; cool?: { target_c?: number | null; off?: boolean }; [k: string]: unknown }
-  end?: { when_sun_above_deg?: number; at_local?: string | null; then?: string; cooler_off?: boolean; panel_flats?: boolean; sky_flats?: boolean; flats_frames?: number | null; sky_flats_wait_min?: number | null; power_off?: boolean; [k: string]: unknown }
+  end?: { when_sun_above_deg?: number; at_local?: string | null; then?: string; cooler_off?: boolean; warm_min?: number | null; panel_flats?: boolean; sky_flats?: boolean; flats_frames?: number | null; sky_flats_wait_min?: number | null; power_off?: boolean; [k: string]: unknown }
   flip?: { after_min?: number; recentre?: boolean; settle_s?: number; [k: string]: unknown }
   rules?: PlanRules
 }

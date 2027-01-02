@@ -3,7 +3,8 @@
   "request": "GET /api/security",
   "route": "GET /api/security",
   "shape": {
-    "allowed_origins": []
+    "allowed_origins": [],
+    "public_origins": []
   },
   "status": 200
 }

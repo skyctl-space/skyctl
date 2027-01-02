@@ -1,3 +1,4 @@
+import { BetaBadge } from '../../fleet/Beta'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { QrBlock } from '../remote/RemotePage'
 import { Disclosure, Field, Segmented, Switch } from '../../components/ui'
@@ -261,7 +262,7 @@ export function WifiPage({ c }: { c: Ctx }) {
 
       {c.status?.fleet && (
         <section aria-labelledby="wifi-join-h" data-testid="wifi-join-box">
-          <h2 className="subhead" id="wifi-join-h">{t('wifi.join_box_title')}</h2>
+          <h2 className="subhead" id="wifi-join-h">{t('wifi.join_box_title')} <BetaBadge /></h2>
           <p className="hint-text">{t('wifi.join_box_hint')}</p>
           <div className="btnrow"><button type="button" data-testid="wifi-join-box-start" disabled={!!changeWhy || noRadio || busy != null} aria-describedby={tag('wifi-why')} onClick={joinBox}>{t('wifi.join_box')}</button></div>
           {joining && <p className="hint-text" role="status" data-testid="wifi-join-box-how">{hot ? t('wifi.join_box_type') : t('wifi.join_box_pick')}</p>}

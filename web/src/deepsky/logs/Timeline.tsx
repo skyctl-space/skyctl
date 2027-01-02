@@ -1,4 +1,4 @@
-import { useEffect, type ReactNode } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import { t } from '../../i18n'
 import { ToneIcon } from '../../components/ui'
 import { formatTime } from '../../timeofday'
@@ -8,6 +8,8 @@ import { targetColour } from '../TargetDisc'
 import { baseId, panelParts } from '../mosaic/model'
 import { msOf, noonOf, useCoolerHistory, useGuideSamples, useQuiet, useSkyNight, type Frame, type LogEvent, type Row } from './data'
 import { LaneIcon, type LaneName } from './icons'
+import { rangeText } from './guide/Folded'
+import { fixed, type GStretch, type Ref } from './guide/model'
 
 /**
  * The night as a timeline (visual mockup 10-logs, slice L2): seven lanes on one axis with a now line. What happened is read from the journal, the run's
@@ -41,9 +43,28 @@ function guideBins(frames: Frame[], samples: { t: number; ra: number | null; dec
   return [...bins].sort((a, b) => a[0] - b[0]).map(([from, v]) => ({ from, rms: Math.sqrt(v.reduce((s, x) => s + x, 0) / v.length) }))
 }
 
-export function Timeline({ c, night, tonight, events, frames, rows, selected, pick, tools }: {
+/** What a tap on a stretch of the Guiding lane says: its numbers, and the way into the analysis. */
+function StretchPop({ s, open, close }: { s: GStretch; open: () => void; close: () => void }) {
+  const mins = Math.max(0, Math.round(((s.end_ms ?? Date.now()) - s.start_ms) / 60_000))
+  const arc = s.rms_arcsec != null
+  const rms = arc ? s.rms_arcsec : s.rms_px
+  const title = s.pier ? t('deepsky.ga_log.pop_title_pier', { range: rangeText(s), pier: t(s.pier === 'West' ? 'deepsky.ga_log.pier_west' : 'deepsky.ga_log.pier_east') }) : rangeText(s)
+  return (
+    <div className="lg-pop" role="group" aria-label={title} data-testid="ga-pop" onKeyDown={(e) => { if (e.key === 'Escape') close() }}>
+      <b>{title}</b>
+      <p className="gx-big">{rms != null ? <><b>{t(arc ? 'deepsky.ga_log.big_arcsec' : 'deepsky.ga_log.big_px', { value: fixed(rms) })}</b><span>{t('deepsky.ga_log.rms_word')}</span></> : <span>{t('deepsky.ga_log.no_rms')}</span>}</p>
+      <p className="hint-text">{t('deepsky.ga_log.pop_meta', { duration: t('deepsky.ga_log.duration', { hours: Math.floor(mins / 60), minutes: String(mins % 60).padStart(2, '0') }), dithers: s.dithers, lost: s.lost })}</p>
+      <div className="btnrow"><button type="button" autoFocus data-testid="ga-open" onClick={open}>{t('deepsky.ga_log.open')}</button><button type="button" className="quiet" data-testid="ga-pop-close" onClick={close}>{t('deepsky.ga_log.close')}</button></div>
+    </div>
+  )
+}
+
+export function Timeline({ c, night, tonight, events, frames, rows, selected, pick, tools, stretches, analyse }: {
   c: PanelCtx; night: string; tonight: boolean; events: LogEvent[]; frames: Frame[]; rows: Row[]; selected: string | null; pick: (id: string) => void; tools: ReactNode
+  /** the guide log's guiding stretches of this night, and the way into the analysis of one */
+  stretches: (Ref & { s: GStretch })[]; analyse: (r: Ref) => void
 }) {
+  const [pop, setPop] = useState<string | null>(null)
   const sky = useSkyNight(night)
   const samples = useGuideSamples()
   // the header's night (`/sky/night`, no date): "Tonight" here means the same night as there; a night that has ended is named by its date
@@ -156,6 +177,16 @@ export function Timeline({ c, night, tonight, events, frames, rows, selected, pi
             {marks(['guiding'])}
             {bins.map((g) => <span key={g.from} className={`lg-guide${g.rms > 1 ? ' high' : ''}`} data-testid="logs-guide" style={span(g.from, g.from + 5 * 60_000)} />)}
             {bins.length > 0 && <span className="lg-note on-band" style={left(bins[0].from)}>{t('deepsky.logs.rms_range', { from: Math.min(...bins.map((g) => g.rms)).toFixed(1), to: Math.max(...bins.map((g) => g.rms)).toFixed(1) })}</span>}
+            {stretches.map((x) => {
+              const to = x.s.end_ms ?? (x.s.open ? now : x.s.start_ms)
+              const id = `${x.file}/${x.id}`
+              const label = rangeText(x.s)
+              return <button key={id} type="button" className={`lg-stretch${x.s.rms_arcsec != null && x.s.rms_arcsec > 1 ? ' high' : ''}`} data-testid="logs-stretch" data-stretch={x.id} aria-expanded={pop === id} aria-current={pop === id ? 'true' : undefined} style={span(x.s.start_ms, to)} title={label} aria-label={label} onClick={() => setPop(pop === id ? null : id)} />
+            })}
+            {stretches.filter((x) => pop === `${x.file}/${x.id}`).map((x) => {
+              const mid = (at(x.s.start_ms) + at(x.s.end_ms ?? now)) / 2
+              return <div key="pop" className="lg-pop-at" style={{ left: `${mid.toFixed(1)}%`, transform: `translateX(-${mid.toFixed(1)}%)` }}><StretchPop s={x.s} close={() => setPop(null)} open={() => { setPop(null); analyse({ file: x.file, id: x.id }) }} /></div>
+            })}
           </>
         ))}
         {lane('focus', t('deepsky.logs.lane_focus'), (

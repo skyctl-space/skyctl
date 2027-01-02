@@ -66,7 +66,9 @@ async fn a_whole_run_finds_the_injected_error_and_the_live_loop_follows_the_scre
     let (s, _g, ra0) = ready("polar-run-whole", -15.0, -20.0, 30.0, 20.0, 2.0).await;
     let a = s.h.journal.head();
     let mut req = start(8.0, Mode::Box);
-    req.idle_stop_s = Some(15.0);
+    // "nothing changed for this long" is wall time, the one thing in this test that a slow machine does not stretch: the steps between the first live
+    // picture and the screws took more than 15 s on a loaded one and the loop stopped by itself before the test looked at it
+    req.idle_stop_s = Some(15.0 * test_slack());
     let first = s.ok(go(req)).await;
     assert_eq!(first["mode"], "box");
     until_state(&s, 40.0, "the first turn", "turning").await;

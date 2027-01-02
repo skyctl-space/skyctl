@@ -1,5 +1,5 @@
 import { expect, Page, test } from '@playwright/test'
-import { resetSimulators, stopCapture } from './reset'
+import { resetSimulators, skipWhereUnsupported, stopCapture } from './reset'
 
 // Power the Pi off when a recording finishes by itself. The test server runs with SKYCTL_POWER_OFF_DRY_RUN (see playwright.config.ts): the power-off is
 // announced with a notice and never done, and the countdown is 4 s instead of 60.
@@ -10,7 +10,12 @@ const fresh = async (page: Page) => JSON.stringify((await status(page)).notices.
 const power = (page: Page) => page.getByRole('switch', { name: 'Power off the Pi when the recording finishes by itself' })
 
 test.describe('Power off the Pi when the recording finishes by itself', () => {
-  test.beforeEach(async ({ page }) => { await resetSimulators(page) })
+  test.beforeEach(async ({ page }) => {
+    await resetSimulators(page)
+    // a Mac or a Windows computer is never powered off by the box (it says so), so these tests have nothing to run there; the probe leaves the switch off
+    await skipWhereUnsupported(page, () => page.request.put('/api/power-off-when-done', { data: { enabled: true } }))
+    await page.request.put('/api/power-off-when-done', { data: { enabled: false } })
+  })
   test.afterEach(async ({ page }) => {
     await stopCapture(page)
     await page.request.put('/api/power-off-when-done', { data: { enabled: false } })
@@ -18,7 +23,7 @@ test.describe('Power off the Pi when the recording finishes by itself', () => {
     await page.request.put('/api/ui', { data: { key: 'ui.tab', value: 'camera' } }) // the app remembers the tab: the next test starts where an ordinary one does
   })
 
-  test('armed, the recording finishes by itself: a countdown, then the power-off (a dry run here)', async ({ page }) => {
+  test('armed, the recording finishes by itself: a countdown, then the power-off (a dry run here) @one-viewport', async ({ page }) => {
     test.setTimeout(90_000)
     await page.goto('/')
     await page.getByRole('tab', { name: /^Record/ }).click()
@@ -33,7 +38,7 @@ test.describe('Power off the Pi when the recording finishes by itself', () => {
     await expect(power(page)).not.toBeChecked()
   })
 
-  test('stopping the recording by hand disarms it, and says so', async ({ page }) => {
+  test('stopping the recording by hand disarms it, and says so @one-viewport', async ({ page }) => {
     test.setTimeout(60_000)
     await page.goto('/')
     await page.getByRole('tab', { name: /^Record/ }).click()

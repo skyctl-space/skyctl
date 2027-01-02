@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { api, Status } from '../api'
-import { ErrorLine } from './ui'
+import { ErrorLine, NumInput } from './ui'
 import { Modal } from './Modal'
 import { rich, t as tx } from '../i18n'
 import { formatTime, serverTime } from '../timeofday'
@@ -128,15 +128,19 @@ function useListing(path: string, refreshKey: unknown, enabled = true, device: s
   // how old what is shown is, in seconds: the server's own age when it answers from its last list, the time since the last answer when it does not answer
   const [behind, setBehind] = useState(0)
   const lastOk = useRef({ at: 0, path: '', serverAge: 0 })
+  const latest = useRef(0) // only the newest request may set the list: an answer for a folder the person has already left arrives late and must not draw over the one they are in
   const load = useCallback(() => {
     if (!enabled) { setLoading(false); return Promise.resolve() }
+    const mine = ++latest.current
     setLoading(true)
     return api<Listing>('GET', `/files/list?path=${encodeURIComponent(path)}${device ? `&device=${encodeURIComponent(device)}` : ''}`)
       .then((d) => {
+        if (mine !== latest.current) return
         lastOk.current = { at: Date.now(), path, serverAge: d.stale ? (d.age_s ?? 0) : 0 }
         setData(d); setError(null); setGone(false); setSlow(false); setBehind(Math.round(lastOk.current.serverAge))
       })
       .catch((e) => {
+        if (mine !== latest.current) return
         // a drive that is late or silent (a recording saturates it) keeps the last list on the screen with its age, or says it is busy and asks again
         const status = (e as { status?: number }).status
         if (status === undefined || status === 503) {
@@ -146,7 +150,7 @@ function useListing(path: string, refreshKey: unknown, enabled = true, device: s
         }
         setData(null); setSlow(false); setGone(status === 404); setError(e instanceof Error ? e.message : String(e))
       })
-      .finally(() => setLoading(false))
+      .finally(() => { if (mine === latest.current) setLoading(false) })
   }, [path, enabled, device])
   useEffect(() => { load() }, [load, refreshKey])
   // totals still being counted, or a list that is the last one read: ask again in a moment
@@ -617,7 +621,7 @@ export function FileManagerScreen({ status, onClose }: { status: Status | null; 
               )}
               {topGroup.length >= 2 && (
                 <div className="fm-bestbar">
-                  <label>{tx('filemanager.stack_the_best')}{' '}<input type="number" inputMode="numeric" min={2} max={topGroup.length} value={n} onChange={(e) => setBestN(Number(e.target.value) || 2)} aria-label={tx('filemanager.how_many_of_the_best')} />{' '}{tx('filemanager.of_length', { length: topGroup.length })}</label>
+                  <label>{tx('filemanager.stack_the_best')}{' '}<NumInput inputMode="numeric" min={2} max={topGroup.length} value={n} onValue={(v) => setBestN(Math.trunc(Number(v)) || 2)} aria-label={tx('filemanager.how_many_of_the_best')} />{' '}{tx('filemanager.of_length', { length: topGroup.length })}</label>
                   <button type="button" className="primary" disabled={busy || job != null} title={busy ? tx('filemanager.not_while_recording_or_writing') : tx('filemanager.the_stacker_ranks_the_frames')} onClick={() => startJob('combine')}>{job?.kind === 'combine' ? tx('filemanager.stacking') : tx('filemanager.stack_the_best_number', { number: n })}</button>
                   {scored.length > topGroup.length && <div className="hint-text">{tx('filemanager.only_bursts_taken_with_the', { length: topGroup.length, seeing: settingsWords(scored[0].seeing!) })}</div>}
                 </div>

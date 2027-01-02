@@ -31,6 +31,7 @@
     "lanes": []
   },
   "camera": null,
+  "camera_closed_cooler_on": null,
   "camera_gave_up": null,
   "capture": {
     "auto_resume": {
@@ -172,7 +173,13 @@
       "acked": false,
       "at": "<clock>",
       "id": "int",
+      "key": "notice.camera_stopped_answering_off_2",
       "level": "error",
+      "params": {
+        "a": "@drop_recording",
+        "b": "@drop_tracking",
+        "e": "camera: simulated drop"
+      },
       "text": "The camera stopped answering (camera: simulated drop). Stopped with it: the reco"
     }
   ],

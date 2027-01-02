@@ -57,6 +57,31 @@ test('the mount panel sets a park position, parks after the question and unparks
   await expect.poll(async () => (await status(page)).mount.park).toBe('unparked')
 })
 
+test('the search for the target is greyed with its reason, asks before it moves and stops at once', async ({ page }) => {
+  await page.request.post('/api/camera/close') // an earlier test may have left the camera open
+  await page.request.post('/api/mount/connect', { data: { driver: 'simulator' } })
+  await page.request.put('/api/site', { data: { latitude: 20, longitude: -100 } })
+  await open(page, 'mount')
+  const p = panel(page, 'mount')
+  await p.getByText('Search for the target', { exact: true }).click()
+  await expect(p.getByTestId('ds-hand-search-start')).toBeDisabled()
+  await expect(p.locator('#ds-hs-why')).toBeVisible() // the reason is written under the button (no camera, or no focal length yet)
+  await page.request.post('/api/camera/open', { data: { driver: 'simulator', id: 'sim0' } })
+  await page.request.put('/api/optics', { data: { focal_length_mm: 2250, binning: 1 } })
+  await expect(p.getByTestId('ds-hand-search-start')).toBeEnabled()
+  await p.getByTestId('ds-hand-search-start').click()
+  await expect(p.getByRole('alertdialog')).toBeVisible()
+  expect((await status(page)).hand_search ?? null).toBeNull() // asking moves nothing
+  await p.getByRole('alertdialog').getByRole('button', { name: 'Search around here' }).click()
+  await expect.poll(async () => (await status(page)).hand_search?.state ?? '', { timeout: 30_000 }).not.toBe('')
+  if ((await status(page)).hand_search?.state === 'searching') {
+    await expect(p.getByTestId('ds-hand-search-line')).toContainText('Looking: place')
+    await p.getByTestId('ds-hand-search-stop').click()
+  }
+  await expect.poll(async () => (await status(page)).hand_search?.state).not.toBe('searching')
+  expect((await overflowing(page)).filter((o) => !o.clippedBy)).toEqual([])
+})
+
 test('the rotator panel connects a rotator and turns it only after the question', async ({ page }) => {
   // absent, not greyed, without a rotator (the rail's rule); connecting is in Equipment
   await expect(panel(page, 'rotator')).toHaveCount(0)

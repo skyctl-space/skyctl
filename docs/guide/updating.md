@@ -77,16 +77,19 @@ If the service restarts while a real camera is tracking (an update, a crash, a r
 
 A restart of the service (an update, `systemctl restart`, a crash, a reboot) keeps what is in the settings file and the drive, and forgets what only lived in the running program.
 
-**Kept:** the site, the optical setups and the current optics (focal length, multiplier, pixel size, the binning typed in the setup), the profile, the camera's controls (gain and the others, as of their last change), the guiding calibration (for its pier side), the mount's park and pointing offsets, the session log when it was on, the cooler's target (comes back by itself for 15 minutes, see [Camera](camera.md)), the tracking mode and guiding (come back by themselves for 15 minutes when the camera and the mount are back), a recording sequence that was running, the calibration masters, the preview's **auto-stretch** switch and the power settings.
+**Kept:** the site, the optical setups and the current optics (focal length, multiplier, pixel size, the binning typed in the setup), the profile, the camera's controls (gain and the others, as of their last change), the guiding calibration (for its pier side), the mount's park and pointing offsets, the session log when it was on, the cooler's target (comes back by itself for 15 minutes, see [Camera](camera.md)), the tracking mode and guiding (come back by themselves for 15 minutes when the camera and the mount are back), a recording sequence that was running, the calibration masters, the preview's **auto-stretch** switch and the power settings. Also kept and put back (since 2026-12-31):
+
+| What | After a restart |
+| --- | --- |
+| Tracking on an **anchor** (a place you held, not a Sun or Moon disc or a planet) | put back like the other tracking modes, within 15 minutes, at the place it held at the last save (at most 20 seconds before the restart; the anchor follows its patch of the picture, so this is where that patch was). If the frame is not the one it was held in any more (another binning or region), the place is outside the picture and nothing is put back: a notice says so, hold it again. Stopping the tracking yourself means nothing is put back |
+| The camera's **binning and region (ROI)** | put back when the same camera opens first after the start, by the same steps as pressing them (the camera idle). Only that camera's own: another camera starts unbinned, full frame |
+| **Still (long exposure) mode** | put back with the camera, as above; the page still sends its own mode when it loads, and the computer then takes that mode |
+| **Power off when done** (armed) | stays armed, with a notice saying so, and its 24 hours do not start over. **Waiting for a recording to finish:** kept as it is. **A recording or sequence was running at the restart:** kept only when it really starts again by itself (*Resume an interrupted sequence* on in More, the plan inside its time window). The notice then says that the computer switches off only if the recording that starts again finishes by itself: if that recording is stopped or fails, the computer stays on, as always. It is dropped, with a notice that says why, when nothing starts it again (auto-resume off, the resume cancelled, refused or given up, or a run "until Stop" or a calibration that is never resumed), when the computer may not switch itself off any more, or when the 24 hours from the first arm run out. Once the recording has finished and the countdown is on, a restart ends it. A night run that a *Manage* key from another page started or touched leaves the computer on, restart or not |
 
 **Forgotten, set it again after a restart:**
 
 | What | After a restart |
 | --- | --- |
-| Tracking on an **anchor** (a place you held, not a Sun or Moon disc or a planet) | not resumed: it needs a place; hold it again |
-| The camera's **binning and region (ROI)** | back to the full frame, unbinned (the binning typed into the optical setup is kept) |
-| **Still (long exposure) mode** | back to Video; the page sends its own mode again when it loads, and the computer then takes that mode (the exposure it reports is never overwritten by a page that loads) |
-| **Power off when done** (armed for one recording) | disarmed |
 | The faint-object stretch | off |
 
 **The session log and the cooler.** A session log you had on stays on: SkyCtl starts a new log file after the restart or the reboot (when the capture drive is not there yet, as soon as it is). Ejecting the drive, a failed write and the log's size limit switch it off, and then it stays off. When a camera's cooler was on before a restart of the service and is not on now, the status bar says so once. SkyCtl switches no cooler on because of that message and sends it nothing: switch it on again if you want it. A cooler that came back by itself (see [Camera](camera.md#cooler-cooled-cameras)) is not mentioned. The message waits up to two minutes for the camera to open. After a reboot or a power cycle there is no such message.
@@ -95,19 +98,19 @@ Settings that a page keeps in its own browser (the exposure of each mode, the la
 
 ## Looking for updates from the app
 
-On a SkyCtl installed from the apt repository, **Settings > Updates** says which version runs, whether a newer one exists and what changes in it (a short "In short", and "Before you update" when something needs your attention). The box looks once a day by itself when it has internet (the switch "Look for updates by itself" turns that off) and never installs anything by itself. **Look for updates** asks now. With no internet the page says so calmly and shows what the box knew at the last look.
+On a SkyCtl installed from the apt repository, **Settings > Updates** says which version runs, whether a newer one exists and what changes in it (a short "In short", and "Before you update" when something needs your attention). The computer looks once a day by itself when it has internet (the switch "Look for updates by itself" turns that off) and never installs anything by itself. **Look for updates** asks now. With no internet the page says so calmly and shows what the computer knew at the last look.
 
 The version in the status bar's corner is a button that opens this page; when a newer version exists it carries a short "available" badge. A build made on your own computer (`(local ...)` in the status bar) is not installed from the repository, so the page offers nothing for it.
 
-The page also lists the versions this box has run, from 1.0.0-beta5 on. Write a note on any of them, and mark one **good**: notes and marks stay on the box through updates.
+The page also lists the versions this computer has run, from 1.0.0-beta5 on. Write a note on any of them, and mark one **good**: notes and marks stay on the computer through updates.
 
 ## Installing, going back and pinning from the app
 
-When a newer version exists, **Settings > Updates** shows **Install**. It asks once and says what will happen: your settings are copied first, the version you run stays on the box, SkyCtl restarts (about a minute without the page, on every phone and computer), and until it is back nobody can start a recording, a run or a Go to. Install is greyed, with the reason written under it, while a recording, a run, a Go to, tracking or guiding is going, and while the version is pinned. Only an admin can use it.
+When a newer version exists, **Settings > Updates** shows **Install**. It asks once and says what will happen: your settings are copied first, the version you run stays on the computer, SkyCtl restarts (about a minute without the page, on every phone and computer), and until it is back nobody can start a recording, a run or a Go to. Install is greyed, with the reason written under it, while a recording, a run, a Go to, tracking or guiding is going, and while the version is pinned. Only an admin can use it.
 
-**If the new version does not start**, the box notices: when it does not answer within 4 minutes, or stops again in its first minute, the box puts the previous version back with the settings it had, by itself, and the page says so in a red box that stays until you read it (the status bar's corner says "went back"). Nothing tries that version again by itself.
+**If the new version does not start**, the computer notices: when it does not answer within 4 minutes, or stops again in its first minute, the computer puts the previous version back with the settings it had, by itself, and the page says so in a red box that stays until you read it (the status bar's corner says "went back"). Nothing tries that version again by itself.
 
-**Going back to an older version** works the same way: pick it in the list and press **Go back**. You choose the settings: the copy taken when you left that version (the default; the page lists what that undoes), or today's settings. Today's are copied first either way. An older version reads what it knows of newer settings and starts a section it does not understand from its defaults, which is why the copy is the default. Recordings, calibration frames, logs, your notes and the "good" marks are never touched. The versions you can go back to start at 1.0.0-beta5; older ones are done from a terminal (see below). The box keeps the installers of the last three versions it ran and of every version you marked good, so going back works in a field with no internet; other versions are downloaded.
+**Going back to an older version** works the same way: pick it in the list and press **Go back**. You choose the settings: the copy taken when you left that version (the default; the page lists what that undoes), or today's settings. Today's are copied first either way. An older version reads what it knows of newer settings and starts a section it does not understand from its defaults, which is why the copy is the default. Recordings, calibration frames, logs, your notes and the "good" marks are never touched. The versions you can go back to start at 1.0.0-beta5; older ones are done from a terminal (see below). The computer keeps the installers of the last three versions it ran and of every version you marked good, so going back works in a field with no internet; other versions are downloaded.
 
 **Stay on this version (pin)** holds the app together with its camera-library and sky-picture packages (`apt-mark hold`): neither the app nor `apt upgrade` changes them until you turn the pin off. Install and Go back are greyed while it is on.
 
@@ -115,7 +118,7 @@ On a computer where a package tool cannot take a version away without removing s
 
 ## Going back from a terminal
 
-Versions before 1.0.0-beta5 have no Updates page, so going back to one is done with apt, from a terminal on the box. Take a copy of `/var/lib/skyctl` first (without `captures`), stop the service, install the version, and start it again:
+Versions before 1.0.0-beta5 have no Updates page, so going back to one is done with apt, from a terminal on the computer. Take a copy of `/var/lib/skyctl` first (without `captures`), stop the service, install the version, and start it again:
 
 ```sh
 apt-cache madison skyctl                                   # the versions the repository has

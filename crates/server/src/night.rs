@@ -74,6 +74,10 @@ pub struct PlanRequest {
     /// Switch the camera's cooler off after the plan ends by itself (done, dawn, low or time). Never after Stop or a failure. Default false.
     #[serde(default)]
     pub cooler_off: bool,
+    /// Warm the camera up over this many minutes (5 to 30) after the mount is parked or home, instead of switching the cooler off at once
+    /// (ADR 0099). Takes the place of `cooler_off`; the End waits for the warm-up to finish. Left out: none.
+    #[serde(default)]
+    pub warm_min: Option<u32>,
     /// The target (`dso:`, `star:` or `user:` id): the meridian flip goes to it again, and re-centres on it.
     pub object_id: Option<String>,
     /// The meridian flip for a night target: when the mount is this many minutes past its meridian (0 to 15), the plan pauses between frames, goes to the
@@ -126,6 +130,12 @@ pub struct DitherRequest {
     pub settle_s: Option<f64>,
     /// The seed of the walk: the same seed, the same nudges (default 1).
     pub seed: Option<u64>,
+    /// How the places are chosen: `walk` (the default: ADR 0077's seeded walk), `random` or `spiral` (PHD2's). The two of PHD2 are for the star guider; without it the walk is used.
+    #[serde(default)]
+    pub mode: Option<String>,
+    /// Dither along right ascension only (the walk and PHD2's patterns; PHD2's also do it when Dec guiding is off).
+    #[serde(default)]
+    pub ra_only: Option<bool>,
 }
 
 /// One stage of the night's meridian flip, for the timeline.
@@ -240,6 +250,11 @@ pub struct Night {
     /// Set when the mount did not do what it was told (a Go to that timed out, a flip that did not turn over): the night's End then sends only stops
     /// (error-handling.md, section 3 and question 7). Cleared when a plan starts and taken when its End runs.
     pub(crate) mount_fault: Mutex<Option<&'static str>>,
+    /// Set while the mount's own geometry says a Go to to the target would NOT turn it over yet (`flip_geometry_watch`): the flip, though due by the clock, waits.
+    /// Unset when the geometry says it would, when the driver cannot say, or when the wait is over.
+    pub(crate) flip_wait: AtomicBool,
+    /// Tests only: the minutes past the meridian after which the flip stops waiting for the geometry (`FLIP_WAIT_MAX_MIN` when `None`).
+    pub(crate) flip_wait_cap_min: Mutex<Option<f64>>,
     /// The name of the target whose failure the plan answered with `wait` (`on_error.then`), until the run's end has used it.
     pub(crate) policy_wait: Mutex<Option<String>>,
     /// Set when the camera has been stuck in its driver long enough that the run waits (`stallwatch.rs`): the seconds it had been stalled. Cleared when a plan
@@ -492,6 +507,61 @@ pub fn flip_due(armed: bool, flip_after_min: Option<f64>, minutes_to_meridian: O
     armed && matches!((flip_after_min, minutes_to_meridian), (Some(f), Some(m)) if m <= -f)
 }
 
+/// How long past its meridian (minutes) the runner waits for a mount that reports its pose to be able to turn over, before it tries the flip anyway (the flip then stops
+/// the run as a mount fault if the mount did not turn over, gap 1 of the audit). A Sky-Watcher keeps its counterweight side up to about 5 degrees (20 minutes) past the
+/// meridian; a mount that still would not turn at 45 minutes is not going to, and the person should look. The mount's own limits (an allowed hour angle, the Sun
+/// guard) are those of the Go to: a Go to that would be refused ends the wait at once.
+pub const FLIP_WAIT_MAX_MIN: f64 = 45.0;
+
+/// How often the geometry is asked while the flip is due by the clock.
+const FLIP_GEOMETRY_EVERY: Duration = Duration::from_secs(2);
+
+/// Owner's decision of 2027-01-01 (4): on a mount that reports its pose (`Mount::pier_pose`: Sky-Watcher, the simulator), the flip waits until the mount's geometry says a Go to
+/// to the target would turn it over (`recentre::would_turn_over`, the driver's own `goto_preview`), instead of trying at `flip_after_min` and stopping the run when the
+/// Go to keeps the side. While it waits the frames go on. A mount with no pose, or a driver that cannot preview, flips at `flip_after_min` as it always did. The flag
+/// starts set (the flip waits) and this task clears it; it is cleared for good when the task ends.
+async fn flip_geometry_watch(engine: Handle, night: Arc<Night>, req: PlanRequest, st: AppState) {
+    let Some(aim) = req.aim() else { night.flip_wait.store(false, Ordering::Relaxed); return };
+    let cap = night.flip_wait_cap_min.lock().unwrap_or_else(|e| e.into_inner()).unwrap_or(FLIP_WAIT_MAX_MIN);
+    let mut said = false;
+    loop {
+        let s = engine.status_now();
+        let due = flip_due(true, req.flip_after_min, minutes_to_meridian(&s));
+        if due {
+            let past = minutes_to_meridian(&s).map_or(0.0, |m| -m);
+            if s.mount.as_ref().and_then(|m| m.pier_pose).is_none() {
+                break;
+            }
+            if past >= cap {
+                crate::nightrun::note(&night, "flip_wait_over", json!({"minutes_past": past}));
+                break;
+            }
+            match crate::recentre::would_turn_over(&st, &aim, req.allow_unsynced_clock).await {
+                crate::recentre::TurnCheck::Stays => {
+                    if !said {
+                        said = true;
+                        crate::nightrun::note(&night, "flip_waiting_for_turn", json!({"minutes_past": past}));
+                        night.set(|p| { let (m, k, par) = say("night.flip_waiting_for_turn", &[("minutes", format!("{past:.0}"))]); (p.message, p.message_key, p.message_params) = (m, k, par); });
+                    }
+                }
+                _ => break,
+            }
+        }
+        tokio::time::sleep(FLIP_GEOMETRY_EVERY).await;
+    }
+    if said { crate::nightrun::note(&night, "flip_geometry_ready", json!({})); }
+    night.flip_wait.store(false, Ordering::Relaxed);
+}
+
+/// Ends the geometry watch with the run.
+struct FlipWatch(Option<tokio::task::AbortHandle>, Arc<Night>);
+impl Drop for FlipWatch {
+    fn drop(&mut self) {
+        if let Some(h) = self.0.take() { h.abort(); }
+        self.1.flip_wait.store(false, Ordering::Relaxed);
+    }
+}
+
 /// The walk of the dither: a seeded stream of places inside a disc around where the plan started. A move is the step from the place the mount is at
 /// to the next one, so the mount never wanders off (the same seed gives the same places).
 #[derive(Debug)]
@@ -585,6 +655,31 @@ pub(crate) fn take_mount_fault(night: &Night) -> Option<&'static str> {
 }
 
 pub(crate) async fn end_area(engine: &Handle, night: &Night, req: &PlanRequest, why: End) {
+    end_area_mount(engine, night, req, why).await;
+    // the warm-up comes last, after the mount is parked or home (ADR 0099, ADR 0074): the box stays up until it is over, so a power-off after it is safe
+    if let Some(m) = req.warm_min { warm_at_end(engine, night, m).await }
+}
+
+/// Start the ramp and wait for it to end (it ends by itself: power, time cap, or a person's Cancel). A camera that is gone or a cooler that is off says so in the journal.
+async fn warm_at_end(engine: &Handle, night: &Night, minutes: u32) {
+    let on = engine.status_now().camera.as_ref().is_some_and(|c| c.cooler.available && c.cooler.on);
+    if !on {
+        crate::nightrun::note(night, "warm_camera", serde_json::json!({"ok": false, "why": "cooler_not_on"}));
+        return;
+    }
+    let r = engine.call(Command::WarmUp { minutes: Some(minutes), then: crate::engine::WarmThen::Stay, by: "plan" }).await;
+    crate::nightrun::note(night, "warm_camera", serde_json::json!({"ok": r.is_ok(), "minutes": minutes}));
+    if r.is_err() { return; }
+    // the ramp is at most twice its length (the engine's own cap); wait a little longer than that, then leave it to the engine
+    let t0 = std::time::Instant::now();
+    let cap = std::time::Duration::from_secs(u64::from(minutes) * 120 + 120);
+    while t0.elapsed() < cap {
+        tokio::time::sleep(std::time::Duration::from_millis(500)).await;
+        if engine.status_now().camera.as_ref().is_none_or(|c| c.cooler.warmup.is_none()) { break; }
+    }
+}
+
+async fn end_area_mount(engine: &Handle, night: &Night, req: &PlanRequest, why: End) {
     let then = req.then.as_deref().unwrap_or("tracking_off");
     let fault = matches!(why, End::MountFault(_));
     // the decision first, on the disk: what this End will do and what it will not, and why
@@ -664,6 +759,9 @@ pub fn check(req: &PlanRequest) -> Result<Flat, String> {
     if req.end_when_sun_above_deg.is_some_and(|d| !(-30.0..=0.0).contains(&d)) || req.end_when_below_deg.is_some_and(|d| !(0.0..=80.0).contains(&d)) {
         return Err(crate::msg::keyed("error.night.plan_limits", &[]));
     }
+    if req.warm_min.is_some_and(|m| !(5..=30).contains(&m)) {
+        return Err(crate::msg::keyed("error.night.plan_warm_min", &[]));
+    }
     if !matches!(req.then.as_deref(), None | Some("none") | Some("tracking_off") | Some("home") | Some("park")) {
         return Err(crate::msg::keyed("error.night.plan_then", &[]));
     }
@@ -682,6 +780,9 @@ pub fn check(req: &PlanRequest) -> Result<Flat, String> {
     if let Some(d) = &req.dither {
         if d.every_frames.is_some_and(|n| !(1..=100).contains(&n)) || d.arcsec.is_some_and(|a| !a.is_finite() || !(1.0..=60.0).contains(&a)) || d.settle_s.is_some_and(|x| !x.is_finite() || !(0.0..=120.0).contains(&x)) {
             return Err(crate::msg::keyed("error.night.plan_dither_numbers", &[]));
+        }
+        if d.mode.as_deref().is_some_and(|m| skyctl_tracking::stardither::DitherPattern::from_word(m).is_none()) {
+            return Err(crate::msg::keyed("error.night.plan_dither_mode", &[]));
         }
     }
     crate::nightnodes::check(req)?;
@@ -725,6 +826,8 @@ enum Took {
     Done(u32),
     /// The meridian flip came due: the recording was stopped after this many frames.
     Flip(u32),
+    /// The mount stopped tracking during the step (F14): the recording was stopped after this many frames, and the run waits for a person.
+    TrackingLost(u32),
     Ended(EndWhy, u32),
     Stopped(u32),
     /// A person asked for a skip, an end or a pause: the frame in progress was finished and the recording stopped.
@@ -750,7 +853,7 @@ async fn take(engine: &Handle, night: &Night, req: &PlanRequest, flat: &Flat, st
     let took = take_inner(engine, night, req, flat, step, frames, home_when_done, flip_armed, &node).await;
     let last = engine.status_now().capture.last_file;
     if last != before { crate::nightrun::seen(night, &node, &last); }
-    let result = match &took { Took::Failed(..) => "failed", Took::Stopped(_) => "stopped", _ => "done" };
+    let result = match &took { Took::Failed(..) | Took::TrackingLost(_) => "failed", Took::Stopped(_) => "stopped", _ => "done" };
     crate::nightrun::guide_rms(night, guide_rms_now(&engine.status_now()));
     crate::nightrun::node_ended(night, &node, step.filter.as_deref(), result);
     took
@@ -759,6 +862,9 @@ async fn take(engine: &Handle, night: &Night, req: &PlanRequest, flat: &Flat, st
 #[allow(clippy::too_many_arguments)]
 async fn take_inner(engine: &Handle, night: &Night, req: &PlanRequest, flat: &Flat, step: &PlanStep, frames: u32, home_when_done: bool, flip_armed: bool, node: &str) -> Took {
     let last_file = engine.status_now().capture.last_file;
+    // a mount that tracks when the step begins and is seen not tracking for `TRACKING_LOST_S` with no move of its own is a mount that stopped (F14)
+    let tracked_at_start = engine.status_now().mount.as_ref().is_some_and(|m| m.tracking);
+    let mut tracking_off_since: Option<Instant> = None;
     let start = Command::CaptureBursts {
         name: step_name(&flat.name, step.filter.as_deref()),
         frames: Some(frames),
@@ -838,7 +944,7 @@ async fn take_inner(engine: &Handle, night: &Night, req: &PlanRequest, flat: &Fl
                 return Took::Done(done_here.max(engine.status_now().capture.done).min(frames));
             }
         }
-        if flip_due(flip_armed, req.flip_after_min, minutes_to_meridian(&st)) {
+        if flip_due(flip_armed, req.flip_after_min, minutes_to_meridian(&st)) && !night.flip_wait.load(Ordering::Relaxed) {
             let _ = engine.call(Command::CaptureStop).await;
             wait_idle(engine).await;
             return Took::Flip(done_here);
@@ -849,6 +955,19 @@ async fn take_inner(engine: &Handle, night: &Night, req: &PlanRequest, flat: &Fl
             return Took::Failed(done_here, say("night.reconnect_camera_gone", &[]));
         }
         if c.state != "idle" {
+            if tracked_at_start {
+                let off = st.mount.as_ref().is_some_and(|m| !m.tracking && m.slewing != Some(true));
+                if !off { tracking_off_since = None; }
+                else if tracking_off_since.get_or_insert_with(Instant::now).elapsed() >= TRACKING_LOST_S {
+                    let _ = engine.call(Command::CaptureStop).await;
+                    wait_idle(engine).await;
+                    return Took::TrackingLost(done_here.max(engine.status_now().capture.done).min(frames));
+                } else if tracking_off_since.is_some_and(|t| t.elapsed() >= TRACKING_GAP_S) {
+                    // off for longer than a guide pulse makes it read: the frame in progress is trailed even if tracking comes back (frame tags)
+                    engine.frame_tags.raise_once(crate::frametags::TRACKING_GAP);
+                }
+            }
+            crate::frametags::watch(engine, &st, req.run.guide);
             crate::nightrun::seen(night, node, &c.file);
             saw_active = true;
             done_here = c.done.min(frames);
@@ -875,6 +994,12 @@ async fn take_inner(engine: &Handle, night: &Night, req: &PlanRequest, flat: &Fl
         }
     }
 }
+
+/// How long the mount is seen not tracking, with no move of its own, before a frame is given up (the AM3's guide pulses and the engine's own window make
+/// `tracking` read false for a moment; the engine itself waits 6 s before it says the mount stopped).
+const TRACKING_LOST_S: Duration = Duration::from_secs(8);
+/// How long the mount is seen not tracking before the frame being taken is tagged `tracking_gap` (the tag is for a loss that recovers; a loss that does not ends the run at `TRACKING_LOST_S`).
+const TRACKING_GAP_S: Duration = Duration::from_secs(2);
 
 pub(crate) fn minutes_to_meridian(st: &crate::status::Status) -> Option<f64> {
     st.mount.as_ref().and_then(|m| m.pointing.as_ref()).and_then(|p| p.minutes_to_meridian)
@@ -943,8 +1068,10 @@ fn flip_phase(night: &Night, phase: &'static str) {
 
 /// The meridian flip of a night target: the recording is already stopped (between frames, or the frame in progress was given up). Go to the same
 /// target again (the mount turns over: the engine's Go to applies the pointing offset of the side it ends on), settle, re-centre by a solve, and
-/// the caller carries on. Nothing here sends a move except the server's own Go to (the Sun guard and the limits hold) and the solve's sync.
-async fn night_flip(cx: &Ctx<'_>) -> Result<(), Say> {
+/// the caller carries on. The mount must have turned over: where its driver reports the pose of the telescope (`Mount::pier_pose`) it is compared before and after, and a
+/// flip that left it as it was (a Sky-Watcher a few minutes past its meridian) fails with no second try (error-handling.md, question 3). The answer is whether the turn-over was
+/// seen (`false`: the driver cannot tell). Nothing here sends a move except the server's own Go to (the Sun guard and the limits hold) and the solve's sync.
+async fn night_flip(cx: &Ctx<'_>) -> Result<bool, Say> {
     let (Some(reach), Some(aim)) = (cx.reach, cx.req.aim()) else { return Err(say("night.flip_unavailable", &[])) };
     let stopped = || cx.night.stop.load(Ordering::Relaxed);
     flip_phase(cx.night, "running");
@@ -956,6 +1083,7 @@ async fn night_flip(cx: &Ctx<'_>) -> Result<(), Say> {
         if t0.elapsed() > Duration::from_secs(60) { return Err(say("night.flip_mount_busy", &[])); }
         tokio::time::sleep(POLL).await;
     }
+    let pose_before = cx.engine.status_now().mount.and_then(|m| m.pier_pose);
     flip_stage(cx.night, "going", say("night.flip_going", &[]));
     if let Err(e) = crate::recentre::goto_and_wait(&reach.st, &aim, cx.req.allow_unsynced_clock, &stopped).await {
         if stopped() { let _ = cx.engine.call(Command::MountStop).await; return Err(say("night.plan_stopped", &[])); }
@@ -968,6 +1096,20 @@ async fn night_flip(cx: &Ctx<'_>) -> Result<(), Say> {
         if stopped() { return Err(say("night.plan_stopped", &[])); }
         tokio::time::sleep(POLL).await;
     }
+    let pose_after = cx.engine.status_now().mount.and_then(|m| m.pier_pose);
+    let turned = match (pose_before, pose_after) {
+        (Some(a), Some(b)) if a == b => {
+            // the mount did not do what it was told: only stops from here (mount-fault rule), no second flip; the run waits for a person (ADR 0079's answers)
+            crate::nightrun::note(cx.night, "flip_not_turned_over", json!({"pose": a}));
+            flip_stage(cx.night, "not_turned_over", say("night.flip_not_turned_over", &[]));
+            return Err(say("night.flip_not_turned_over", &[]));
+        }
+        (Some(_), Some(_)) => true,
+        _ => {
+            crate::nightrun::note(cx.night, "flip_turn_unverified", json!({"before": pose_before, "after": pose_after}));
+            false
+        }
+    };
     // the Go to turns sidereal tracking on at the end of its slew; a mount that does not track would trail every frame that follows
     let st = cx.engine.status_now();
     if st.mount.as_ref().is_some_and(|m| !m.tracking) {
@@ -980,11 +1122,14 @@ async fn night_flip(cx: &Ctx<'_>) -> Result<(), Say> {
             if stopped() { return Err(say("night.plan_stopped", &[])); }
             // the night goes on at the Go to's aim: a solve that failed (no stars, no index) must not cost the rest of it
             flip_stage(cx.night, "not_centred", say("night.flip_not_centred", &[("why", e)]));
+            crate::frametags::set_level(cx.engine, cx.night, crate::frametags::POINTING_UNVERIFIED, true);
+        } else {
+            crate::frametags::set_level(cx.engine, cx.night, crate::frametags::POINTING_UNVERIFIED, false);
         }
     }
     flip_phase(cx.night, "done");
     flip_stage(cx.night, "resuming", say("night.flip_resuming", &[]));
-    Ok(())
+    Ok(turned)
 }
 
 /// One dither through the star guider, then the wait for it to settle (by measurement: the engine judges it on the guide frames, this only watches the status).
@@ -992,7 +1137,7 @@ async fn night_flip(cx: &Ctx<'_>) -> Result<(), Say> {
 async fn dither_through_guider(cx: &Ctx<'_>, skipped_total: &mut u32, count: &mut u32) {
     let req = cx.req.dither.as_ref();
     let (arcsec, seed, settle_s) = (req.and_then(|r| r.arcsec).unwrap_or(10.0), req.and_then(|r| r.seed).unwrap_or(1), req.and_then(|r| r.settle_s));
-    let r = cx.engine.call(Command::StarGuideDither { arcsec, seed, tolerance_px: None, settle_s, timeout_s: None, restart_walk: false }).await;
+    let r = cx.engine.call(Command::StarGuideDither { arcsec, seed, tolerance_px: None, settle_s, timeout_s: None, restart_walk: false, pattern: req.and_then(|r| r.mode.as_deref()).and_then(skyctl_tracking::stardither::DitherPattern::from_word), ra_only: req.and_then(|r| r.ra_only).unwrap_or(false) }).await;
     let log = |count: u32, skipped: u32, at: (f64, f64), m: (String, Option<String>, Option<serde_json::Map<String, serde_json::Value>>)| {
         cx.night.set(|p| p.dither = Some(DitherLog { count, skipped, offset_ra_arcsec: at.0, offset_dec_arcsec: at.1, message: m.0.clone(), message_key: m.1.clone(), message_params: m.2.clone() }));
     };
@@ -1070,12 +1215,14 @@ pub async fn run(engine: Handle, night: Arc<Night>, req: PlanRequest, flat: Flat
         let _ = skyctl_access::store::write_durable(m, &m.with_extension("run.tmp"), b"night\n");
     }
     crate::nightrun::begin(&night, &req, &flat, &engine.status_now());
+    crate::frametags::clear(&engine);
     let _ = take_mount_fault(&night);
     *night.outcome.lock().unwrap_or_else(|e| e.into_inner()) = None;
     let watch = crate::mountwatch::spawn(engine.clone(), night.clone());
     run_plan(engine.clone(), night.clone(), req.clone(), flat, reach).await;
     watch.abort();
     finish_failed_night(&engine, &night, &req).await;
+    crate::frametags::clear(&engine);
     crate::nightrun::finish(&night);
     if let Some(m) = &mark { let _ = std::fs::remove_file(m); }
 }
@@ -1094,6 +1241,18 @@ pub(crate) async fn run_plan(engine: Handle, night: Arc<Night>, req: PlanRequest
         night.set(|p| p.flip = Some(NightFlip { phase, stages: vec![] }));
         if !flip_armed { night.set(|p| { let (m, k, par) = say("night.flip_not_armed", &[]); (p.message, p.message_key, p.message_params) = (m, k, par); }); }
     }
+    // the flip waits for the mount's own geometry where the mount reports its pose (decision 4 of 2027-01-01)
+    night.flip_wait.store(false, Ordering::Relaxed);
+    let _flip_watch = FlipWatch(
+        match (&reach, flip_armed, engine.status_now().mount.as_ref().is_some_and(|m| m.pier_pose.is_some())) {
+            (Some(r), true, true) if req.aim().is_some() => {
+                night.flip_wait.store(true, Ordering::Relaxed);
+                Some(tokio::spawn(flip_geometry_watch(engine.clone(), night.clone(), req.clone(), r.st.clone())).abort_handle())
+            }
+            _ => None,
+        },
+        night.clone(),
+    );
     let mut dither = req.dither.as_ref().map(|d| Dither::new(d.seed.unwrap_or(1), d.arcsec.unwrap_or(10.0)));
     let every = req.dither.as_ref().and_then(|d| d.every_frames).unwrap_or(1);
     let (mut nudges, mut skipped) = (0u32, 0u32);
@@ -1171,15 +1330,15 @@ pub(crate) async fn run_plan(engine: Handle, night: Arc<Night>, req: PlanRequest
                 None => {}
             }
             // a flip that is already due is done before a frame is started that it would cut in two
-            if flip_due(flip_armed, req.flip_after_min, minutes_to_meridian(&engine.status_now())) {
+            if flip_due(flip_armed, req.flip_after_min, minutes_to_meridian(&engine.status_now())) && !night.flip_wait.load(Ordering::Relaxed) {
                 // guiding is stopped before the flip and started again after it, on a new calibration (the pier side changes)
                 let guiding = req.run.guide || crate::runguide::active(&engine.status_now());
                 if guiding { crate::runguide::stop(&engine, &night, "flip").await; }
                 let mid = crate::nightrun::motion_intent(&night, "flip");
                 let flipped = night_flip(&cx).await;
-                crate::nightrun::motion_done(&night, mid, "flip", match &flipped { Ok(()) => "done", Err(_) if night.stop.load(Ordering::Relaxed) => "stopped", Err(_) => "failed" });
+                crate::nightrun::motion_done(&night, mid, "flip", match &flipped { Ok(_) => "done", Err(_) if night.stop.load(Ordering::Relaxed) => "stopped", Err(_) => "failed" });
                 match flipped {
-                    Ok(()) => {
+                    Ok(turned) => {
                         flip_armed = false;
                         if let Some(d) = dither.as_mut() { d.reset() }
                         crate::runtriggers::centred(&night);
@@ -1189,7 +1348,9 @@ pub(crate) async fn run_plan(engine: Handle, night: Arc<Night>, req: PlanRequest
                             }
                             since_focus = 0;
                         }
-                        if guiding && crate::runcontrol::cut(&night).is_none() { crate::runguide::start(&engine, &night, true, &|| night.stop.load(Ordering::Relaxed) || crate::runcontrol::cut(&night).is_some()).await; }
+                        // the calibration turns over with the mount (guiding-sources.md 5.2) when the turn-over was seen; when it could not be checked, it is measured again
+                        if turned && guiding { let _ = engine.call(Command::StarGuideFlipped).await; }
+                        if guiding && crate::runcontrol::cut(&night).is_none() { crate::runguide::start(&engine, &night, !turned, &|| night.stop.load(Ordering::Relaxed) || crate::runcontrol::cut(&night).is_some()).await; }
                         crate::runtriggers::guided_again(&night);
                         if crate::runcontrol::cut(&night).is_some() { continue; }
                     }
@@ -1304,6 +1465,15 @@ pub(crate) async fn run_plan(engine: Handle, night: Arc<Night>, req: PlanRequest
                         crate::runtriggers::Cloud::Over(why) => return early(&engine, &night, &req, before, why).await,
                     }
                     if let Err(e) = apply_controls().await { return end(&night, "failed", before, plain(e)); }
+                }
+                Took::TrackingLost(n) => {
+                    // decided (error-handling.md, `tracking_off`): the box does not switch tracking on by itself and sends no second move; the frame in progress is given up
+                    // and the run waits for a person. Frames finished in the seconds before may be trailed: raw data is kept, and the journal says from when
+                    before += n;
+                    night.set(|p| p.frames_done = before);
+                    raise_mount_fault(&night, "tracking_lost");
+                    crate::nightrun::note(&night, "tracking_lost", serde_json::json!({"frames_done": before, "maybe_trailed_s": TRACKING_LOST_S.as_secs() + 6}));
+                    return end(&night, "failed", before, say("night.tracking_lost", &[]));
                 }
                 Took::Ended(why, n) => return early(&engine, &night, &req, before + n, why).await,
                 Took::Stopped(n) => return end(&night, "stopped", before + n, say("night.plan_stopped", &[])),
@@ -1487,7 +1657,7 @@ mod tests {
     use super::*;
 
     fn req(steps: Vec<PlanStep>) -> PlanRequest {
-        PlanRequest { name: Some("M 31".into()), steps, rounds: None, format: None, on_full: None, home_when_done: false, end_when_sun_above_deg: None, end_when_below_deg: None, then: None, end_at_unix: None, cooler_off: false, object_id: None, flip_after_min: None, flip_recentre: None, flip_settle_s: None, allow_unsynced_clock: false, dither: None, loop_for_s: None, autofocus: None, reconnect_camera: None, start_nodes: vec![], end_nodes: vec![], run: Default::default() }
+        PlanRequest { name: Some("M 31".into()), steps, rounds: None, format: None, on_full: None, home_when_done: false, end_when_sun_above_deg: None, end_when_below_deg: None, then: None, end_at_unix: None, cooler_off: false, warm_min: None, object_id: None, flip_after_min: None, flip_recentre: None, flip_settle_s: None, allow_unsynced_clock: false, dither: None, loop_for_s: None, autofocus: None, reconnect_camera: None, start_nodes: vec![], end_nodes: vec![], run: Default::default() }
     }
     fn step(f: Option<&str>, n: u32) -> PlanStep {
         PlanStep { filter: f.map(String::from), frames: n, exposure_s: Some(30.0), gain: None, offset: None, bin: None, disabled: false }
@@ -1732,11 +1902,11 @@ mod tests {
         r.flip_after_min = Some(40.0);
         assert!(check(&r).is_err());
         r.flip_after_min = None;
-        r.dither = Some(DitherRequest { every_frames: Some(0), arcsec: None, settle_s: None, seed: None });
+        r.dither = Some(DitherRequest { every_frames: Some(0), arcsec: None, settle_s: None, seed: None, mode: None, ra_only: None });
         assert!(check(&r).is_err());
-        r.dither = Some(DitherRequest { every_frames: Some(2), arcsec: Some(500.0), settle_s: None, seed: None });
+        r.dither = Some(DitherRequest { every_frames: Some(2), arcsec: Some(500.0), settle_s: None, seed: None, mode: None, ra_only: None });
         assert!(check(&r).is_err());
-        r.dither = Some(DitherRequest { every_frames: Some(2), arcsec: Some(12.0), settle_s: Some(3.0), seed: Some(7) });
+        r.dither = Some(DitherRequest { every_frames: Some(2), arcsec: Some(12.0), settle_s: Some(3.0), seed: Some(7), mode: None, ra_only: None });
         assert!(check(&r).is_ok());
         for p in ["sun_white", "sun_ha", "moon", "planet"] { assert!(profile_forbids_dither(p), "{p}"); }
         assert!(!profile_forbids_dither("other") && !profile_forbids_dither("deep_sky"));
@@ -1769,6 +1939,59 @@ mod tests {
         assert_eq!(nudge_speed(&[1.0, 16.0, 64.0]), 16.0);
         assert_eq!(nudge_speed(&[0.5, 1.0]), 0.5);
         assert_eq!(nudge_speed(&[]), 2.0);
+    }
+
+    /// Waits until `cond` holds of the status (a deadline scaled to the machine).
+    async fn status_until(h: &Handle, what: &str, cond: impl Fn(&crate::status::Status) -> bool) {
+        let t0 = Instant::now();
+        while !cond(&h.status_now()) { assert!(t0.elapsed().as_secs() < 90, "waited for {what}"); tokio::time::sleep(Duration::from_millis(100)).await; }
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn the_live_views_flat_follows_the_filter_wheel_and_stops_when_none_fits() {
+        let (h, dir) = engine("flatfollow");
+        ready(&h).await;
+        h.call(Command::SetControl { id: "sim_scene".into(), value: 1.0 }).await.unwrap(); // the simulator's flat field
+        h.call(Command::SetControl { id: "exposure_us".into(), value: 300.0 }).await.unwrap();
+        // a flat for each of two filters (L, then R)
+        let mut names: Vec<String> = Vec::new();
+        for (slot, filter) in [(0u32, "L"), (4u32, "R")] {
+            h.call(Command::FilterWheelSelect { slot: Some(slot), name: None }).await.unwrap();
+            status_until(&h, "the wheel", |s| s.filter_wheel.as_ref().is_some_and(|w| w.position == Some(slot))).await;
+            h.call(Command::CaptureFlats { name: Some(filter.to_lowercase()), frames: 3, level: Some(0.5) }).await.unwrap();
+            status_until(&h, "the flats", |s| s.capture.state == "idle" && s.flats.available && s.flats.name.as_deref().is_some_and(|n| !names.contains(&n.to_string()))).await;
+            names.push(h.status_now().flats.name.unwrap());
+        }
+        // back to L: the L flat is the live one again
+        h.call(Command::FilterWheelSelect { slot: Some(0), name: None }).await.unwrap();
+        status_until(&h, "the L flat", |s| s.flats.name.as_deref() == Some(names[0].as_str()) && s.flats.applied).await;
+        // a filter with no flat: not applied, and the status bar says why
+        h.call(Command::FilterWheelSelect { slot: Some(1), name: None }).await.unwrap();
+        status_until(&h, "the flat to stop", |s| s.filter_wheel.as_ref().is_some_and(|w| w.position == Some(1)) && !s.flats.applied).await;
+        let st = h.status_now();
+        assert!(st.notices.iter().any(|n| n.key.as_deref() == Some("notice.flat_stopped_for_filter")), "{:?}", st.notices.iter().map(|n| n.text.clone()).collect::<Vec<_>>());
+        assert!(st.flats.available && st.flats.differs.contains(&"filter"), "the line says what differs: {:?}", st.flats.differs);
+        // a filter that has one switches it on again
+        h.call(Command::FilterWheelSelect { slot: Some(4), name: None }).await.unwrap();
+        status_until(&h, "the R flat", |s| s.flats.name.as_deref() == Some(names[1].as_str()) && s.flats.applied).await;
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn a_cooler_target_outside_the_range_is_brought_into_it_and_said() {
+        let (h, dir) = engine("coolclamp");
+        ready(&h).await;
+        let r = h.call(Command::SetCooler { req: skyctl_core::CoolerRequest { on: Some(true), target_c: Some(-100.0), fan: None, heater: None } }).await.unwrap();
+        let lo = h.status_now().camera.unwrap().cooler.target_min_c.unwrap();
+        assert_eq!(r["target_clamped"]["asked_c"], -100.0);
+        assert_eq!(r["target_clamped"]["applied_c"], lo);
+        let st = h.status_now();
+        assert_eq!(st.camera.unwrap().cooler.target_c, Some(lo), "the camera got the limit, not -100");
+        assert!(st.notices.iter().any(|n| n.key.as_deref() == Some("notice.cooler_target_limited")), "{:?}", st.notices.iter().map(|n| n.text.clone()).collect::<Vec<_>>());
+        // a target inside the range is answered with nothing to say
+        let r = h.call(Command::SetCooler { req: skyctl_core::CoolerRequest { on: None, target_c: Some(lo + 5.0), fan: None, heater: None } }).await.unwrap();
+        assert!(r.get("target_clamped").is_none());
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[tokio::test(flavor = "multi_thread")]
@@ -1820,6 +2043,21 @@ mod tests {
         let n = Arc::new(Night::default());
         n.set_runs(dir.join("state"), dir.join("data"));
         (h, dir, n, r)
+    }
+
+    /// ADR 0099: a plan that says "warm the camera" parks first, then ramps the target and waits for the cooler to be switched off by the ramp (simulated cooled camera).
+    #[tokio::test(flavor = "multi_thread")]
+    async fn a_plan_that_warms_the_camera_parks_first_and_ends_with_the_cooler_off() {
+        let (h, dir, n, mut r) = end_rig("end-warm", Some("park")).await;
+        r.cooler_off = false;
+        r.warm_min = Some(5);
+        end_area(&h, &n, &r, End::Normal).await;
+        until_mount(&h, "never parked", |s| s.mount.as_ref().and_then(|m| m.park) == Some(skyctl_core::ParkState::Parked)).await;
+        let s = h.status_now();
+        let c = s.camera.as_ref().unwrap();
+        assert!(!c.cooler.on && c.cooler.warmup.is_none(), "the ramp switched the cooler off and is over");
+        assert!(c.cooler.warmup_last.as_ref().is_some_and(|w| w.ended_by == "done"), "ended by the ramp itself");
+        let _ = std::fs::remove_dir_all(dir);
     }
 
     #[tokio::test(flavor = "multi_thread")]
@@ -1923,7 +2161,7 @@ mod tests {
         tracking_mount(&h).await;
         let (o0, t0) = (sky.offset(), Instant::now());
         let mut r = req(vec![step(Some("L"), 3)]);
-        r.dither = Some(DitherRequest { every_frames: Some(1), arcsec: Some(30.0), settle_s: Some(0.0), seed: Some(3) });
+        r.dither = Some(DitherRequest { every_frames: Some(1), arcsec: Some(30.0), settle_s: Some(0.0), seed: Some(3), mode: None, ra_only: None });
         let flat = check(&r).unwrap();
         let n = Arc::new(Night::default());
         begin(&n, &flat);
@@ -1956,7 +2194,7 @@ mod tests {
         ready(&h).await;
         tracking_mount(&h).await;
         let mut r = req(vec![step(Some("L"), 3)]);
-        r.dither = Some(DitherRequest { every_frames: Some(1), arcsec: Some(20.0), settle_s: Some(0.0), seed: Some(3) });
+        r.dither = Some(DitherRequest { every_frames: Some(1), arcsec: Some(20.0), settle_s: Some(0.0), seed: Some(3), mode: None, ra_only: None });
         r.then = Some("park".into());
         r.cooler_off = true;
         let flat = check(&r).unwrap();
@@ -1985,7 +2223,7 @@ mod tests {
         tracking_mount(&h).await;
         h.call(Command::MountTracking { enabled: Some(false), rate: None }).await.unwrap();
         let mut r = req(vec![step(Some("L"), 2)]);
-        r.dither = Some(DitherRequest { every_frames: Some(1), arcsec: Some(10.0), settle_s: Some(0.0), seed: None });
+        r.dither = Some(DitherRequest { every_frames: Some(1), arcsec: Some(10.0), settle_s: Some(0.0), seed: None, mode: None, ra_only: None });
         let flat = check(&r).unwrap();
         let n = Arc::new(Night::default());
         begin(&n, &flat);
@@ -2001,18 +2239,35 @@ mod tests {
 
     use tower::ServiceExt;
 
-    async fn rig(name: &str) -> (axum::Router, Handle, PathBuf) {
+    async fn rig(name: &str) -> (axum::Router, Handle, PathBuf) { rig_sky(name, skyctl_core::sim::SimSky::default()).await }
+
+    /// `rig` with the simulated sky the test chose (a hook of the simulated mount is kept per sky).
+    async fn rig_sky(name: &str, sim: skyctl_core::sim::SimSky) -> (axum::Router, Handle, PathBuf) {
         let dir = std::env::temp_dir().join(format!("skyctl-night-{name}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(dir.join("data")).unwrap();
         skyctl_sky::testpack::write_test_pack(&dir.join("pack")).unwrap();
         let storage = Arc::new(crate::storage::Storage::load(dir.join("cfg.json"), dir.join("data")));
-        let (h, _t) = crate::engine::spawn(storage.clone(), Default::default(), Default::default());
+        let (h, _t) = crate::engine::spawn_with_sky(storage.clone(), Default::default(), Default::default(), sim);
         let sky = Arc::new(crate::skyapi::Sky::with_pool(vec![dir.join("pack")], crate::skyapi::SkyPool::new(2, 8)).with_store(crate::skystore::SkyStore::memory().unlimited()));
         let opts = crate::api::Options { sky, night: Arc::new(Night::default()), ..Default::default() };
         let app = crate::api::router(AppState { engine: h.clone(), storage, stretch: Default::default(), demand: Default::default(), access: crate::access_http::Access::temp(), opts }, dir.clone());
         ready(&h).await;
         tracking_mount(&h).await;
+        (app, h, dir)
+    }
+
+    /// A rig with the simulator camera `sim0`, the one the star-field sweep of `starfocus.rs` is tested with (the cooled simulator's picture does not give the sweep enough positions).
+    async fn rig_star_field(name: &str, sim: skyctl_core::sim::SimSky) -> (axum::Router, Handle, PathBuf) {
+        let dir = std::env::temp_dir().join(format!("skyctl-night-{name}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(dir.join("data")).unwrap();
+        let storage = Arc::new(crate::storage::Storage::load(dir.join("cfg.json"), dir.join("data")));
+        let (h, _t) = crate::engine::spawn_with_sky(storage.clone(), Default::default(), Default::default(), sim);
+        let app = crate::api::router(AppState { engine: h.clone(), storage, stretch: Default::default(), demand: Default::default(), access: crate::access_http::Access::temp(), opts: Default::default() }, dir.clone());
+        h.call(Command::OpenCamera { driver: "simulator".into(), id: "sim0".into() }).await.unwrap();
+        let t0 = Instant::now();
+        while h.status_now().camera.is_none_or(|c| c.width == 0) { assert!(t0.elapsed().as_secs_f64() < 60.0 * crate::engine::test_slack(), "no frame"); tokio::time::sleep(Duration::from_millis(100)).await; }
         (app, h, dir)
     }
 
@@ -2031,7 +2286,7 @@ mod tests {
     }
 
     /// Goes to M 31 and then moves the site so that the mount stands `minutes_past` minutes past its meridian (negative: before it).
-    async fn at_the_meridian(app: &axum::Router, h: &Handle, minutes_past: f64) {
+    async fn goto_m31(app: &axum::Router, h: &Handle) {
         let (s, v) = call(app, "POST", "/api/mount/goto", json!({ "object_id": "dso:M 31", "confirm": true, "allow_unsynced_clock": true })).await;
         assert_eq!(s, StatusCode::OK, "{v}");
         let t0 = Instant::now();
@@ -2042,10 +2297,14 @@ mod tests {
             tokio::time::sleep(Duration::from_millis(200)).await;
         }
         tokio::time::sleep(Duration::from_millis(1500)).await;
+    }
+
+    async fn at_the_meridian(app: &axum::Router, h: &Handle, minutes_past: f64) {
+        goto_m31(app, h).await;
         let p = h.status_now().mount.unwrap().pointing.unwrap();
         let dlon = (minutes_past / 60.0 - p.hour_angle_h.unwrap()) * 15.0;
         // the hour angle is anything in +-12 h, so the longitude it needs can leave -180..180 at some hours of the day: wrapped, it is the same place
-        let longitude = (10.0 + dlon + 540.0).rem_euclid(360.0) - 180.0;
+        let longitude = (h.status_now().site.map_or(10.0, |s| s.longitude) + dlon + 540.0).rem_euclid(360.0) - 180.0;
         h.call(Command::SetSite { latitude: 60.0, longitude }).await.unwrap();
         let t1 = Instant::now();
         loop {
@@ -2054,6 +2313,8 @@ mod tests {
             assert!(t1.elapsed().as_secs() < 30, "the mount says {m} minutes to its meridian, wanted {}", -minutes_past);
             tokio::time::sleep(Duration::from_millis(200)).await;
         }
+        // the Go to of the first place was sent from another site: a mount sent here again knows which side of the pier it is on (`Mount::pier_pose`)
+        goto_m31(app, h).await;
     }
 
     async fn plan_state(app: &axum::Router) -> serde_json::Value { call(app, "GET", "/api/night/plan", json!({})).await.1 }
@@ -2083,6 +2344,323 @@ mod tests {
         assert_eq!(last["flip"]["phase"], "done");
         assert_eq!(goto_events() - before, 1, "one Go to to the same target for the flip");
         assert!(h.status_now().mount.unwrap().tracking, "the mount tracks after the flip");
+        assert_eq!(h.status_now().mount.unwrap().pier_pose, Some(1), "the mount turned over: its pose changed from the first side's");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// The hole of the runner's own 15-minute window: a calibration of the other side is refused by the engine whatever the hour angle, and the runner then
+    /// measures a new one on this side before it starts. Slow: a calibration on the simulators.
+    #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+    #[ignore = "slow: runs on main and nightly (ci.yml, Slow simulations, sequencer)"]
+    async fn a_run_that_finds_a_calibration_of_the_other_side_measures_a_new_one_before_it_guides() {
+        let _turn = crate::engine::real_time_turn().await;
+        let (app, h, dir) = rig("other-side-start").await;
+        h.call(Command::GuideCameraConnect { driver: "simulator-guide".into(), id: "simg0".into() }).await.unwrap();
+        h.call(Command::GuideCameraSettings { exposure_s: Some(0.1), gain: None, binning: None, focal_mm: Some(480.0), pixel_um: Some(3.75) }).await.unwrap();
+        until_mount(&h, "guide frames", |s| s.guide_camera.as_ref().is_some_and(|g| g.frames >= 3)).await;
+        at_the_meridian(&app, &h, -10.0).await;
+        let a = 20f64.to_radians();
+        let rate = skyctl_core::sim::PX_PER_SIDEREAL * crate::simguidecam::GUIDE_PX_PER_MAIN_PX * 0.5;
+        h.call(Command::TestStarCalibrationSide(skyctl_tracking::starguide::StarCalibration { ra_dir: skyctl_core::Vec2::new(a.cos(), a.sin()), dec_dir: skyctl_core::Vec2::new(-a.sin(), a.cos()), ra_rate: rate, dec_rate: rate, dec_deg: 0.0 }, "west")).await.unwrap();
+        let n = Night::default();
+        assert!(crate::runguide::start(&h, &n, false, &|| false).await, "guiding after a new calibration");
+        let c = h.status_now().guide.and_then(|g| g.calibration).expect("a calibration");
+        assert_eq!(c.side, Some("east"), "measured again, for the side the mount is on (ten minutes before its meridian)");
+        assert!(!c.turned_over);
+        let _ = h.call(Command::StarGuideStop).await;
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// The plan's state when it is no longer running.
+    async fn plan_ended(app: &axum::Router, secs: u64) -> serde_json::Value {
+        let t0 = Instant::now();
+        loop {
+            let v = plan_state(app).await;
+            if v["phase"] != "running" { return v }
+            assert!(t0.elapsed().as_secs() < secs, "still running: {v}");
+            tokio::time::sleep(Duration::from_millis(250)).await;
+        }
+    }
+
+    /// Time passes: the mount stands `minutes_past` minutes past its meridian. The server's view moves with the site (its longitude), the simulated mount
+    /// reads the sky's clock, which is moved by the same time (the mount's own place and clock stay as a Go to wrote them, as on the real mount).
+    async fn let_time_pass_to(sim: &skyctl_core::sim::SimSky, h: &Handle, minutes_past: f64) {
+        let p = h.status_now().mount.unwrap().pointing.unwrap();
+        let passed = minutes_past - p.hour_angle_h.unwrap() * 60.0;
+        let dlon = passed / 60.0 * 15.0;
+        let longitude = (h.status_now().site.map_or(10.0, |s| s.longitude) + dlon + 540.0).rem_euclid(360.0) - 180.0;
+        h.call(Command::SetSite { latitude: 60.0, longitude }).await.unwrap();
+        sim.set_clock_offset_s(sim.clock_offset_s() + passed * 60.0);
+        let t1 = Instant::now();
+        loop {
+            let m = minutes_to_meridian(&h.status_now()).unwrap();
+            if (m + minutes_past).abs() < 0.3 { break }
+            assert!(t1.elapsed().as_secs() < 30, "the mount says {m} minutes to its meridian, wanted {}", -minutes_past);
+            tokio::time::sleep(Duration::from_millis(200)).await;
+        }
+    }
+
+    /// Gap 1 of the audit, the Sky-Watcher case, after the flip learned to wait (decision 4 of 2027-01-01): a Go to a few minutes past the meridian keeps the counterweight
+    /// side (`set_sim_flip_margin_min`, 15 minutes). The runner waits for the geometry; when the wait is over (here at once: the cap is 0) it tries, the flip is checked,
+    /// the run stops with its keyed reason, no second Go to is sent (error-handling.md, question 3) and the mount is left as it is.
+    #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+    async fn a_flip_that_leaves_the_mount_on_the_same_side_stops_the_run_and_sends_no_second_go_to() {
+        let sim = skyctl_core::sim::SimSky::default();
+        skyctl_mount::simulator::set_sim_flip_margin_min(&sim, 15.0);
+        let (app, h, dir) = rig_sky("flip-same-side", sim).await;
+        at_the_meridian(&app, &h, -0.5).await;
+        assert_eq!(h.status_now().mount.unwrap().pier_pose, Some(-1), "the first side");
+        let goto_events = || h.journal.since(0, 5000).events.iter().filter(|e| e["event"] == "goto").count();
+        let before = goto_events();
+        let mut r = req(vec![PlanStep { filter: None, frames: 40, exposure_s: Some(1.0), gain: None, offset: None, bin: None, disabled: false }]);
+        r.name = Some("M31".into());
+        r.format = Some("fits".into());
+        r.object_id = Some("dso:M 31".into());
+        r.flip_after_min = Some(0.0);
+        r.flip_recentre = Some(false);
+        r.flip_settle_s = Some(1.0);
+        r.allow_unsynced_clock = true;
+        r.then = Some("none".into());
+        let n = Arc::new(Night::default());
+        // the wait for the geometry is over at once: the flip is tried as it was before it waited
+        *n.flip_wait_cap_min.lock().unwrap() = Some(0.0);
+        let flat = check(&r).unwrap();
+        begin(&n, &flat);
+        let st = app_state(&h, &dir, &n);
+        run(h.clone(), n.clone(), r, flat, Some(Reach { st })).await;
+        let last = serde_json::to_value(n.plan_status().unwrap()).unwrap();
+        assert_eq!(last["phase"], "failed", "{last}");
+        // the End area says why the night ended (the mount did not do what it was told: only stops are sent); the flip's own last stage says what failed
+        assert_eq!((last["message_key"].as_str(), last["message_params"]["why"].as_str()), (Some("run.end_mount_fault"), Some("flip_failed")), "{last}");
+        assert_eq!(last["flip"]["phase"], "failed", "{last}");
+        assert_eq!(last["flip"]["stages"].as_array().unwrap().last().unwrap()["message_key"], "night.flip_not_turned_over", "{last}");
+        let stages: Vec<String> = last["flip"]["stages"].as_array().unwrap().iter().map(|x| x["stage"].as_str().unwrap().to_string()).collect();
+        assert_eq!(stages, ["pausing", "going", "settling", "not_turned_over"], "{last}");
+        assert!(last["frames_done"].as_u64().unwrap() < 40, "no frame was taken after the failed flip: {last}");
+        assert_eq!(goto_events() - before, 1, "one Go to for the flip and no second one");
+        assert_eq!(h.status_now().mount.unwrap().pier_pose, Some(-1), "still on the first side: nothing moved it again");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// Decision 4 of 2027-01-01: on a mount that reports its pose, the flip waits for its geometry. The Sky-Watcher case (the simulated one keeps its side for the first 15
+    /// minutes past the meridian): the flip is due at the meridian, the frames go on and no Go to is sent while the preview says the mount would stay; when the time has
+    /// passed (the site's clock is moved) the flip goes, the mount turns over, and the run carries on. Nothing was tried that would have stopped the run.
+    #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+    async fn a_flip_waits_until_the_mounts_geometry_says_a_go_to_would_turn_it_over() {
+        let sim = skyctl_core::sim::SimSky::default();
+        skyctl_mount::simulator::set_sim_flip_margin_min(&sim, 15.0);
+        let (app, h, dir) = rig_sky("flip-waits", sim.clone()).await;
+        at_the_meridian(&app, &h, -0.5).await;
+        let goto_events = || h.journal.since(0, 5000).events.iter().filter(|e| e["event"] == "goto").count();
+        let before = goto_events();
+        let (s, v) = call(&app, "POST", "/api/night/plan", json!({
+            "name": "M31", "format": "fits", "steps": [{ "frames": 400, "exposure_s": 1.0 }],
+            "object_id": "dso:M 31", "flip_after_min": 0.0, "flip_recentre": false, "flip_settle_s": 1.0, "allow_unsynced_clock": true, "then": "none",
+        })).await;
+        assert_eq!(s, StatusCode::OK, "{v}");
+        // the flip is armed (the mount was before its meridian when the plan began) before time passes
+        let t_arm = Instant::now();
+        while plan_state(&app).await["flip"]["phase"] != "armed" { assert!(t_arm.elapsed().as_secs() < 60, "the flip was never armed"); tokio::time::sleep(Duration::from_millis(100)).await; }
+        // three minutes past the meridian: the flip is due by the clock, and the geometry says the mount would stay
+        let_time_pass_to(&sim, &h, 3.0).await;
+        let t0 = Instant::now();
+        let waiting = loop {
+            let v = plan_state(&app).await;
+            if v["message_key"] == "night.flip_waiting_for_turn" { break v }
+            assert!(v["phase"] == "running" && t0.elapsed().as_secs() < 60, "{v}");
+            tokio::time::sleep(Duration::from_millis(200)).await;
+        };
+        let frames_then = waiting["frames_done"].as_u64().unwrap();
+        // the frames go on while it waits, with no Go to and no flip
+        let t1 = Instant::now();
+        while plan_state(&app).await["frames_done"].as_u64().unwrap() < frames_then + 2 { assert!(t1.elapsed().as_secs() < 60, "the frames stopped"); tokio::time::sleep(Duration::from_millis(200)).await; }
+        let v = plan_state(&app).await;
+        assert_eq!((v["phase"].as_str(), v["flip"]["phase"].as_str()), (Some("running"), Some("armed")), "{v}");
+        assert_eq!(goto_events(), before, "no Go to while the mount would stay");
+        assert_eq!(h.status_now().mount.unwrap().pier_pose, Some(-1));
+        // time passes: 16 minutes past, a Go to would turn it over
+        let_time_pass_to(&sim, &h, 16.0).await;
+        let t2 = Instant::now();
+        let done = loop {
+            let v = plan_state(&app).await;
+            if v["flip"]["phase"] == "done" { break v }
+            assert!(v["phase"] == "running" && t2.elapsed().as_secs() < 120, "{v}");
+            tokio::time::sleep(Duration::from_millis(250)).await;
+        };
+        assert_eq!(h.status_now().mount.unwrap().pier_pose, Some(1), "the mount turned over: {done}");
+        assert_eq!(goto_events() - before, 1, "one Go to, the flip's");
+        assert_eq!(call(&app, "POST", "/api/night/plan/stop", json!({})).await.0, StatusCode::OK);
+        plan_ended(&app, 60).await;
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// F14: a mount that stops tracking in the middle of a step is noticed by the runner. The frame in progress is given up, nothing switches tracking on again
+    /// (error-handling.md, `tracking_off`: a person did, or the limit did) and the run ends with its keyed reason.
+    #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+    async fn a_mount_that_stops_tracking_during_a_step_ends_the_run_and_is_left_alone() {
+        let (app, h, dir) = rig("tracking-lost").await;
+        let (s, v) = call(&app, "POST", "/api/night/plan", json!({ "name": "T", "format": "fits", "steps": [{ "frames": 200, "exposure_s": 1.0 }], "then": "none" })).await;
+        assert_eq!(s, StatusCode::OK, "{v}");
+        let t0 = Instant::now();
+        while plan_state(&app).await["frames_done"].as_u64().unwrap_or(0) < 2 { assert!(t0.elapsed().as_secs() < 60, "no frames"); tokio::time::sleep(Duration::from_millis(200)).await; }
+        h.call(Command::MountTracking { enabled: Some(false), rate: None }).await.unwrap();
+        let last = plan_ended(&app, 120).await;
+        assert_eq!(last["phase"], "failed", "{last}");
+        assert_eq!((last["message_key"].as_str(), last["message_params"]["why"].as_str()), (Some("run.end_mount_fault"), Some("tracking_lost")), "{last}");
+        let done = last["frames_done"].as_u64().unwrap();
+        assert!((2..200).contains(&done), "the frames taken before are kept and counted, none after: {last}");
+        assert!(!h.status_now().mount.unwrap().tracking, "nothing switched tracking on again");
+        assert_eq!(h.status_now().capture.state, "idle");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// The FITS frames under a folder, in name order, with the tags each carries.
+    fn tagged_frames(dir: &Path) -> Vec<(String, Vec<String>)> {
+        fn walk(d: &Path, out: &mut Vec<PathBuf>) {
+            for e in std::fs::read_dir(d).into_iter().flatten().flatten() {
+                let p = e.path();
+                if p.is_dir() { walk(&p, out) } else if p.extension().is_some_and(|x| x == "fits") { out.push(p) }
+            }
+        }
+        let mut files = vec![];
+        walk(dir, &mut files);
+        files.sort();
+        files.into_iter().map(|p| (p.file_name().unwrap().to_string_lossy().to_string(), skyctl_capture::fits::read_flags(&p))).collect()
+    }
+
+    /// Frame tags, the tracking case: the mount stops tracking for a few seconds and starts again (something, or somebody, switched it back on); the run goes on
+    /// and the frames that were exposed through the gap carry `tracking_gap` in their header. The frames before it carry nothing.
+    #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+    async fn a_tracking_loss_that_recovers_tags_the_frames_taken_through_it() {
+        let _turn = crate::engine::real_time_turn().await;
+        let (app, h, dir) = rig("tracking-gap").await;
+        let (s, v) = call(&app, "POST", "/api/night/plan", json!({ "name": "T", "format": "fits", "steps": [{ "frames": 14, "exposure_s": 1.0 }], "then": "none" })).await;
+        assert_eq!(s, StatusCode::OK, "{v}");
+        let done = || async { plan_state(&app).await["frames_done"].as_u64().unwrap_or(0) };
+        let t0 = Instant::now();
+        while done().await < 2 { assert!(t0.elapsed().as_secs() < 60, "no frames"); tokio::time::sleep(Duration::from_millis(100)).await; }
+        let at = done().await;
+        h.call(Command::MountTracking { enabled: Some(false), rate: None }).await.unwrap();
+        // the fault is held until three more frames have been exposed through it (more than the runner's 2 s, less than its 8 s)
+        let t1 = Instant::now();
+        while done().await < at + 3 { assert!(t1.elapsed().as_secs() < 60, "no frames while off"); tokio::time::sleep(Duration::from_millis(100)).await; }
+        h.call(Command::MountTracking { enabled: Some(true), rate: None }).await.unwrap();
+        let last = plan_ended(&app, 120).await;
+        assert_eq!(last["phase"], "done", "a loss that recovered does not end the run: {last}");
+        let frames = tagged_frames(&dir.join("data"));
+        assert_eq!(frames.len(), 14, "{frames:?}");
+        let tagged: Vec<usize> = frames.iter().enumerate().filter(|(_, f)| f.1 == vec!["tracking_gap"]).map(|(i, _)| i).collect();
+        assert!(!tagged.is_empty() && tagged.len() <= 4, "the frames exposed through the gap, and only those: {frames:?}");
+        assert!(tagged.iter().all(|i| *i >= 2), "none before the gap: {frames:?}");
+        assert!(frames.iter().all(|f| f.1.is_empty() || f.1 == vec!["tracking_gap"]), "no other tag: {frames:?}");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// Frame tags, the autofocus case (error-handling.md, `autofocus_failed`): a sweep that fails is tried once more after a wait, and when that fails too the
+    /// night goes on and every frame after it is tagged `focus_suspect`. The frames before the sweep carry nothing. (No focuser is open: the sweep fails at once.)
+    #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+    async fn an_autofocus_that_fails_twice_tags_the_frames_after_it_and_a_run_that_ends_clears_the_tag() {
+        let _turn = crate::engine::real_time_turn().await;
+        crate::nightnodes::set_retry_delay_for_tests(Some(Duration::from_millis(300)));
+        let (_app, h, dir) = rig("focus-suspect").await;
+        let mut r = req(vec![PlanStep { filter: None, frames: 6, exposure_s: Some(0.5), gain: None, offset: None, bin: None, disabled: false }]);
+        r.autofocus = Some(crate::nightnodes::AutofocusTrigger { every_frames: 2, every_min: None, on_filter_change: false, on_temp_c: None, span: Some(200), points: Some(5), exposure_s: Some(0.2), then_finer: Some(false) });
+        r.format = Some("fits".into());
+        r.then = Some("none".into());
+        let n = Arc::new(Night::default());
+        let flat = check(&r).unwrap();
+        begin(&n, &flat);
+        let st = app_state(&h, &dir, &n);
+        run(h.clone(), n.clone(), r, flat, Some(Reach { st })).await;
+        crate::nightnodes::set_retry_delay_for_tests(None);
+        let v = serde_json::to_value(n.plan_status().unwrap()).unwrap();
+        // after frame 2 and after frame 4, each a sweep and its second try
+        assert_eq!(v["autofocus"]["count"], 4, "{v}");
+        assert_eq!(v["autofocus"]["failed"], 4, "{v}");
+        let frames = tagged_frames(&dir.join("data"));
+        assert_eq!(frames.len(), 6, "{frames:?}");
+        assert!(frames[..2].iter().all(|f| f.1.is_empty()), "before the sweep: {frames:?}");
+        assert!(frames[2..].iter().all(|f| f.1 == vec!["focus_suspect"]), "after it: {frames:?}");
+        assert!(h.frame_tags.level().is_empty(), "the run's end clears what it raised");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// The second try of a failed autofocus (error-handling.md, `autofocus_failed`), on the simulated star field with fault injection: the pictures of the first
+    /// sweep are blank (a cloud), the fault is cleared while the run waits, and the second sweep finds the focus. The frames carry no `focus_suspect`.
+    #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+    async fn a_failed_autofocus_is_tried_once_more_and_when_that_works_no_frame_is_tagged() {
+        let _turn = crate::engine::real_time_turn().await;
+        let _focus = crate::seq_tests::FOCUS_TURN.lock().await;
+        crate::nightnodes::set_retry_delay_for_tests(Some(Duration::from_secs(2)));
+        let sim = skyctl_core::sim::SimSky::default();
+        let (app, h, dir) = rig_star_field("focus-retry", sim.clone()).await;
+        h.call(Command::SetProfile { id: "other".into() }).await.unwrap();
+        h.call(Command::OpenFocuser { driver: "simulator".into(), id: "sim_eaf".into() }).await.unwrap();
+        h.call(Command::SetControl { id: "sim_scene".into(), value: 4.0 }).await.unwrap();
+        h.call(Command::SetManualExposure { enabled: true }).await.unwrap();
+        h.call(Command::SetControl { id: skyctl_core::camera::CTRL_EXPOSURE_US.into(), value: 200_000.0 }).await.unwrap();
+        // near the best focus, so that the sweep's wings are not the flat ones of a far defocus
+        h.call(Command::FocuserMove { to: Some((skyctl_core::sim::SIM_BEST_FOCUS - 100) as u32), by: None }).await.unwrap();
+        until_mount(&h, "the focuser is there", |s| s.focuser.as_ref().is_some_and(|f| !f.moving && f.position == (skyctl_core::sim::SIM_BEST_FOCUS - 100) as u32)).await;
+        sim.set_starless_frames(10_000);
+        let (s, v) = call(&app, "POST", "/api/night/plan", json!({ "format": "fits", "steps": [{ "frames": 4, "exposure_s": 0.2 }], "autofocus": { "every_frames": 2, "exposure_s": 0.2, "span": 500, "points": 7, "then_finer": false } })).await;
+        assert_eq!(s, StatusCode::OK, "{v}");
+        let t0 = Instant::now();
+        let last = loop {
+            let v = plan_state(&app).await;
+            // the fault is cleared while the run waits for its second try
+            if v["message_key"] == "night.autofocus_retry" { sim.set_starless_frames(0) }
+            if v["phase"] != "running" { break v }
+            assert!(t0.elapsed().as_secs_f64() < 400.0 * crate::engine::test_slack(), "still running: {v}");
+            tokio::time::sleep(Duration::from_millis(100)).await;
+        };
+        crate::nightnodes::set_retry_delay_for_tests(None);
+        assert_eq!(last["phase"], "done", "{last}");
+        assert_eq!(last["autofocus"]["count"], 2, "the failed sweep and the one that worked: {last}");
+        assert_eq!(last["autofocus"]["failed"], 1, "{last}");
+        assert!(tagged_frames(&dir.join("data")).iter().all(|f| f.1.is_empty()), "a good focus tags nothing");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// Gap 3 of the audit: a flip that was seen to turn the mount over turns the loaded star calibration over with it (and saves it for the new side), and a
+    /// manual Start of a guider whose calibration is for the other side is refused. (A mount that does not track at the start of a step, by a person's choice, is
+    /// not one that stopped: `a_dither_is_skipped_with_its_reason_when_the_mount_does_not_track` runs a whole plan like that.)
+    #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+    async fn a_flip_that_turned_the_mount_over_turns_the_star_calibration_over_and_a_start_on_the_wrong_side_is_refused() {
+        let _turn = crate::engine::real_time_turn().await;
+        let (app, h, dir) = rig("flip-calibration").await;
+        h.call(Command::GuideCameraConnect { driver: "simulator-guide".into(), id: "simg0".into() }).await.unwrap();
+        h.call(Command::GuideCameraSettings { exposure_s: Some(0.1), gain: None, binning: None, focal_mm: Some(240.0), pixel_um: Some(3.75) }).await.unwrap();
+        until_mount(&h, "guide frames", |s| s.guide_camera.as_ref().is_some_and(|g| g.frames >= 3)).await;
+        let a = 20f64.to_radians();
+        let rate = skyctl_core::sim::PX_PER_SIDEREAL * crate::simguidecam::GUIDE_PX_PER_MAIN_PX * 0.5;
+        h.call(Command::TestStarCalibrationSide(skyctl_tracking::starguide::StarCalibration { ra_dir: skyctl_core::Vec2::new(a.cos(), a.sin()), dec_dir: skyctl_core::Vec2::new(-a.sin(), a.cos()), ra_rate: rate, dec_rate: rate, dec_deg: 0.0 }, "east")).await.unwrap();
+        at_the_meridian(&app, &h, -0.5).await;
+        let mut r = req(vec![PlanStep { filter: None, frames: 40, exposure_s: Some(1.0), gain: None, offset: None, bin: None, disabled: false }]);
+        r.object_id = Some("dso:M 31".into());
+        r.flip_after_min = Some(0.0);
+        r.flip_settle_s = Some(1.0);
+        r.flip_recentre = Some(false);
+        r.allow_unsynced_clock = true;
+        r.then = Some("none".into());
+        r.run = crate::runtriggers::RunRules { guide: true, ..Default::default() };
+        let n = Arc::new(Night::default());
+        let flat = check(&r).unwrap();
+        begin(&n, &flat);
+        let st = app_state(&h, &dir, &n);
+        run_plan(h.clone(), n.clone(), r, flat, Some(Reach { st })).await;
+        let v = serde_json::to_value(n.plan_status().unwrap()).unwrap();
+        assert_eq!(v["flip"]["phase"], "done", "{v}");
+        // the calibration in use was turned over with the mount, not measured again (a measured one is not `turned_over`), and is kept for the side the mount is on now
+        let c = h.status_now().guide.and_then(|g| g.calibration).expect("a calibration");
+        assert!(c.turned_over && !c.restored, "side {:?}", c.side);
+        assert_eq!(c.side, Some("west"));
+        let saved = std::fs::read_to_string(dir.join("cfg.json")).unwrap();
+        assert!(saved.contains("\"west\""), "saved for the new side: {saved}");
+        // a manual Start with the mount sent back to the first side is refused: the calibration is for the other side (ADR 0037)
+        at_the_meridian(&app, &h, -40.0).await;
+        let e = h.call(Command::StarGuideStart { source: None }).await.unwrap_err();
+        assert_eq!(crate::msg::lookup(&e).map(|k| k.0), Some("error.guide.calibration_other_side".to_string()), "{e}");
         let _ = std::fs::remove_dir_all(&dir);
     }
 
@@ -2289,11 +2867,16 @@ mod tests {
     async fn the_plan_refocuses_after_every_n_frames_and_never_while_a_frame_exposes() {
         let _turn = crate::engine::real_time_turn().await;
         let _focus = crate::seq_tests::FOCUS_TURN.lock().await;
-        let (app, h, dir) = rig("autofocus").await;
+        // the star-field camera, and a focuser near the best focus: a sweep that fails now would be retried (a minute later), and it must not fail here
+        let (app, h, dir) = rig_star_field("autofocus", Default::default()).await;
+        h.call(Command::SetProfile { id: "other".into() }).await.unwrap();
         h.call(Command::OpenFocuser { driver: "simulator".into(), id: "sim_eaf".into() }).await.unwrap();
         h.call(Command::SetControl { id: "sim_scene".into(), value: 4.0 }).await.unwrap();
         h.call(Command::SetManualExposure { enabled: true }).await.unwrap();
-        let (s, v) = call(&app, "POST", "/api/night/plan", json!({ "steps": [{ "frames": 4, "exposure_s": 0.2 }], "autofocus": { "every_frames": 2, "exposure_s": 0.2, "span": 800, "points": 5, "then_finer": false } })).await;
+        h.call(Command::SetControl { id: skyctl_core::camera::CTRL_EXPOSURE_US.into(), value: 200_000.0 }).await.unwrap();
+        h.call(Command::FocuserMove { to: Some((skyctl_core::sim::SIM_BEST_FOCUS - 100) as u32), by: None }).await.unwrap();
+        until_mount(&h, "the focuser is there", |s| s.focuser.as_ref().is_some_and(|f| !f.moving && f.position == (skyctl_core::sim::SIM_BEST_FOCUS - 100) as u32)).await;
+        let (s, v) = call(&app, "POST", "/api/night/plan", json!({ "steps": [{ "frames": 4, "exposure_s": 0.2 }], "autofocus": { "every_frames": 2, "exposure_s": 0.2, "span": 500, "points": 7, "then_finer": false } })).await;
         assert_eq!(s, StatusCode::OK, "{v}");
         let t0 = Instant::now();
         let last = loop {
@@ -2306,6 +2889,7 @@ mod tests {
         assert_eq!(last["phase"], "done", "{last}");
         assert_eq!(last["frames_done"], 4, "{last}");
         assert_eq!(last["autofocus"]["count"], 1, "after frame 2, and not after the last: {last}");
+        assert_eq!(last["autofocus"]["failed"], 0, "the sweep found its focus: {last}");
         // refused with the reason: no focuser on the Sun profile
         h.call(Command::SetProfile { id: "sun_white".into() }).await.unwrap();
         let (s, v) = call(&app, "POST", "/api/night/plan", json!({ "steps": [{ "frames": 2 }], "autofocus": { "every_frames": 1 } })).await;

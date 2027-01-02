@@ -33,7 +33,7 @@ ble = ["skyctl-mount/ble"]
 skyctl-shell-logic = { path = "../../desktop/shell/logic" }
 # the box's power boot file (`powerout/boot.rs`): edited keeping what a person wrote in it
 toml_edit = "0.25"
-skyctl-core.workspace = true
+skyctl-core = { workspace = true, features = ["native"] }
 skyctl-camera.workspace = true
 skyctl-mount.workspace = true
 skyctl-focuser.workspace = true
@@ -165,6 +165,7 @@ assets = [
   # the release notes of this version and every older one: Settings > Updates shows them with no internet (ADR 0098), as text only
   ["../../docs/release-notes/*.md", "usr/share/doc/skyctl/release-notes/", "644"],
   ["../../LICENSE.vidoxide", "usr/share/doc/skyctl/", "644"],
+  ["../../LICENSE.phd2", "usr/share/doc/skyctl/", "644"],
   ["../../packaging/licenses/PlayerOne-SDK-LICENSE.txt", "usr/share/doc/skyctl/", "644"],
   # (the vendors' licence texts and acknowledgements, ZWO's, Player One's wheel, ToupTek's and QHY's, travel with their libraries in /usr/share/doc/skyctl-driver-<vendor>/, ADR 0090)
 ]

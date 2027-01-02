@@ -3,7 +3,9 @@
   "request": "GET /api/boxes/nearby",
   "route": "GET /api/boxes/nearby",
   "shape": {
-    "error": "string"
+    "available": "bool",
+    "boxes": [],
+    "source": "string"
   },
-  "status": 404
+  "status": 200
 }

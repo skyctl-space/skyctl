@@ -7,9 +7,9 @@
 //! * A missing `box` key is a new box (step `name`, mode `solar`, the default name) unless the settings file has any other key besides
 //!   `box_id`: then it is an existing box, and [`migrate`] (run once at start, before the engine) writes it as `done`, so it never sees the wizard.
 //! * The step moves only forward, or to `done`. `password` and `phone` are reserved for the security slice and are not reachable yet.
-//! * `mode` is `solar` or `deepsky`. Deep sky is offered only while [`deepsky_offered`] says so (the one place that reads `SKYCTL_DEEPSKY`); otherwise asking
-//!   for it is answered with `error.box.mode_not_supported_yet`, and a box that already is a deep-sky box keeps that stored, works as a solar box, and says so
-//!   (`status.box.unavailable_mode`).
+//! * `mode` is `solar` or `deepsky`. Deep sky is offered on every box, labelled Beta (owner's decision of 2026-12-31, as the fleet was, ADR 0093 addendum);
+//!   solar stays the default. `SKYCTL_DEEPSKY` is gone. The first switch to Deep sky is asked once by the page, and the answer is kept here as
+//!   `deepsky_beta_ack` (the box's, so another phone or tablet is not asked again); the API refuses nothing for want of it.
 
 use crate::api::{error_body, AppState};
 use axum::extract::State;
@@ -30,9 +30,9 @@ pub const KEY: &str = "box";
 pub const API_VERSION: u32 = 1;
 /// A name is 1 to this many characters.
 pub const NAME_MAX: usize = 40;
-/// The modes that are always offered.
-pub const MODES: [&str; 1] = ["solar"];
-/// The deep-sky mode: offered while [`deepsky_offered`] is true.
+/// The modes a box offers (Deep sky is Beta, in the interface).
+pub const MODES: [&str; 2] = ["solar", MODE_DEEPSKY];
+/// The deep-sky mode.
 pub const MODE_DEEPSKY: &str = "deepsky";
 /// The setup steps in order. `password` and `phone` are reserved for the security slice.
 pub const STEPS: [&str; 6] = ["name", "mode", "location", "password", "phone", "done"];
@@ -47,10 +47,10 @@ pub struct BoxStatus {
     pub name: String,
     /// What kind of imaging the computer is for, and so which screen it opens (`solar`, `deepsky`).
     pub mode: String,
-    /// The stored mode, when this box cannot offer it: `mode` is then `solar`. Absent otherwise.
-    #[serde(skip_serializing_if = "Option::is_none")]
+    /// The person has read the Beta notice of Deep sky on this computer (asked once, the first time it is switched to). Absent until then.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
     #[schemars(skip)]
-    pub unavailable_mode: Option<String>,
+    pub deepsky_beta_ack: bool,
 }
 
 #[derive(Clone, Serialize, PartialEq, Debug, schemars::JsonSchema)]
@@ -68,6 +68,9 @@ pub struct BoxSettings {
     pub mode: String,
     #[serde(default)]
     pub setup: SetupSettings,
+    /// The Beta notice of Deep sky was shown and accepted (once per computer).
+    #[serde(default)]
+    pub deepsky_beta_ack: bool,
 }
 
 #[derive(Clone, Serialize, Deserialize, PartialEq, Debug)]
@@ -86,7 +89,7 @@ impl Default for SetupSettings {
     fn default() -> Self { SetupSettings { step: first_step(), done_at: None } }
 }
 impl Default for BoxSettings {
-    fn default() -> Self { BoxSettings { name: None, mode: default_mode(), setup: SetupSettings::default() } }
+    fn default() -> Self { BoxSettings { name: None, mode: default_mode(), setup: SetupSettings::default(), deepsky_beta_ack: false } }
 }
 
 /// An error answer: the HTTP status and the message key with its parameters (the text comes from the catalog).
@@ -106,6 +109,8 @@ pub struct Update {
     pub name: Option<String>,
     pub mode: Option<String>,
     pub setup: Option<SetupUpdate>,
+    /// `true` once the page has shown the Beta notice and the person said OK; it is never taken back.
+    pub deepsky_beta_ack: Option<bool>,
 }
 
 #[derive(Deserialize, Debug, Clone)]
@@ -137,12 +142,10 @@ pub fn validate_name(raw: &str) -> Result<String, Refusal> {
     Ok(name.to_string())
 }
 
-/// The mode to store, or the refusal (`deepsky` while it is not offered; anything else is unknown).
-pub fn validate_mode(mode: &str, offered: bool) -> Result<String, Refusal> {
-    if MODES.contains(&mode) || (offered && mode == MODE_DEEPSKY) {
+/// The mode to store, or the refusal (anything but `solar` and `deepsky` is unknown).
+pub fn validate_mode(mode: &str) -> Result<String, Refusal> {
+    if MODES.contains(&mode) {
         Ok(mode.to_string())
-    } else if mode == MODE_DEEPSKY {
-        Err(refuse(400, "error.box.mode_not_supported_yet"))
     } else {
         Err(Refusal { status: 400, key: "error.box.mode_unknown", params: vec![("mode", mode.chars().take(40).collect())] })
     }
@@ -207,8 +210,7 @@ static LOCK: Mutex<()> = Mutex::new(());
 /// The `box` settings of a file; a missing or unreadable key is the defaults of a new box.
 pub fn load(file: &Path) -> BoxSettings {
     let mut b: BoxSettings = crate::config::read(file).get(KEY).and_then(|v| serde_json::from_value(v.clone()).ok()).unwrap_or_default();
-    // a stored deep-sky mode is kept even while it is not offered: see [`effective_mode`]
-    if !MODES.contains(&b.mode.as_str()) && b.mode != MODE_DEEPSKY {
+    if !MODES.contains(&b.mode.as_str()) {
         b.mode = default_mode();
     }
     if !STEPS.contains(&b.setup.step.as_str()) {
@@ -266,7 +268,7 @@ pub fn migrate(file: &Path) -> bool {
     }
     let host = hostname();
     let name = host.as_deref().filter(|h| default_name(Some(h), "") != "skyctl").map(|h| default_name(Some(h), ""));
-    let b = BoxSettings { name, mode: default_mode(), setup: SetupSettings { step: "done".into(), done_at: Some(now_rfc3339()) } };
+    let b = BoxSettings { name, mode: default_mode(), setup: SetupSettings { step: "done".into(), done_at: Some(now_rfc3339()) }, deepsky_beta_ack: false };
     match store(file, &b) {
         Ok(()) => {
             log::info!("an existing computer: the first-run setup counts as done");
@@ -279,30 +281,24 @@ pub fn migrate(file: &Path) -> bool {
     }
 }
 
-/// The mode the box works as, and the stored one it cannot offer.
-pub fn effective_mode(stored: &str, offered: bool) -> (String, Option<String>) {
-    if stored == MODE_DEEPSKY && !offered { (default_mode(), Some(stored.to_string())) } else { (stored.to_string(), None) }
-}
-
 /// Validates an update against what is stored and writes it, all or nothing. `recording`: a recording is running (a mode change is refused).
 pub fn apply(file: &Path, u: &Update, recording: bool) -> Result<BoxSettings, Refusal> {
-    apply_offering(file, u, recording, deepsky_offered())
-}
-
-fn apply_offering(file: &Path, u: &Update, recording: bool, offered: bool) -> Result<BoxSettings, Refusal> {
     let _g = LOCK.lock().unwrap_or_else(|e| e.into_inner());
     let mut b = load(file);
     if let Some(n) = &u.name {
         b.name = Some(validate_name(n)?);
     }
     if let Some(m) = &u.mode {
-        let m = validate_mode(m, offered)?;
+        let m = validate_mode(m)?;
         if m != b.mode {
             if recording {
                 return Err(refuse(409, "error.box.mode_change_while_recording"));
             }
             b.mode = m;
         }
+    }
+    if u.deepsky_beta_ack == Some(true) {
+        b.deepsky_beta_ack = true;
     }
     if let Some(s) = &u.setup {
         check_step(&b.setup.step, &s.step)?;
@@ -356,23 +352,13 @@ pub fn effective_name(b: &BoxSettings, box_id: &str) -> String {
     b.name.clone().unwrap_or_else(|| default_name(hostname().as_deref(), box_id))
 }
 
-/// `SKYCTL_DEEPSKY=1` switches the deep-sky screen on for review. Any other value, or none, leaves it off.
-fn deepsky_flag(value: Option<&str>) -> bool { value == Some("1") }
-
-/// Whether Deep sky is a mode this box offers. The only reader of `SKYCTL_DEEPSKY`, which holds the mode back until it ships: shipping it is `true` here.
-pub fn deepsky_offered() -> bool {
-    static ON: OnceLock<bool> = OnceLock::new();
-    *ON.get_or_init(|| deepsky_flag(std::env::var("SKYCTL_DEEPSKY").ok().as_deref()))
-}
-
 /// Puts `box` and `setup` on a status (the HTTP side completes the status, as it does `server_tz`; the engine does not know them).
 pub fn stamp(s: &mut crate::status::Status, file: &Path, box_id: &str) {
     let b = load_cached(file);
-    let offered = deepsky_offered();
-    let (mode, unavailable_mode) = effective_mode(&b.mode, offered);
-    s.box_info = Some(BoxStatus { id: box_id.to_string(), name: effective_name(&b, box_id), mode, unavailable_mode });
+    s.box_info = Some(BoxStatus { id: box_id.to_string(), name: effective_name(&b, box_id), mode: b.mode.clone(), deepsky_beta_ack: b.deepsky_beta_ack });
     s.setup = Some(SetupStatus { step: b.setup.step });
-    s.deepsky = offered.then_some(true);
+    // always there since 2026-12-31 (an older page reads `deepsky: true` to know the mode is offered)
+    s.deepsky = Some(true);
 }
 
 static PORTS: OnceLock<Vec<u16>> = OnceLock::new();
@@ -462,7 +448,8 @@ fn full(st: &AppState, b: &BoxSettings) -> Value {
     json!({
         "box_id": id,
         "name": effective_name(b, id),
-        "mode": effective_mode(&b.mode, deepsky_offered()).0,
+        "mode": b.mode,
+        "deepsky_beta_ack": b.deepsky_beta_ack,
         "setup": { "step": b.setup.step, "done_at": b.setup.done_at },
         "hostname": host,
         "addresses": addresses,
@@ -480,7 +467,7 @@ pub async fn hello(State(st): State<AppState>) -> Response {
         "name": effective_name(&b, id),
         "version": crate::status::build_version(),
         "api": API_VERSION,
-        "mode": effective_mode(&b.mode, deepsky_offered()).0,
+        "mode": b.mode,
         "setup": b.setup.step,
         "auth": st.access.auth_word(),
         "ports": ports(),
@@ -489,11 +476,9 @@ pub async fn hello(State(st): State<AppState>) -> Response {
     if let Some(system) = st.opts.desktop() {
         body["platform"] = json!(system);
     }
-    // only with the fleet on (ADR 0093): another box's page tells "switched off" from "the key is gone" by it
-    if st.access.fleet() {
-        body["fleet"] = json!(true);
-        body["scope"] = scope(st.storage.config_file(), id);
-    }
+    // ADR 0093 and its addendum of 2026-12-31: always there (older pages read `fleet: true`)
+    body["fleet"] = json!(true);
+    body["scope"] = scope(st.storage.config_file(), id);
     let mut r = Json(body).into_response();
     r.headers_mut().insert(header::ACCESS_CONTROL_ALLOW_ORIGIN, HeaderValue::from_static("*"));
     r
@@ -527,7 +512,12 @@ pub async fn sim_box_setup(State(st): State<AppState>, Json(b): Json<Value>) -> 
     let file = st.storage.config_file();
     let _g = LOCK.lock().unwrap_or_else(|e| e.into_inner());
     let mut s = load(file);
-    // the stored mode as given, offered or not: how a test makes a deep-sky box on a server that does not offer the mode
+    // the stored mode as given, and the Beta notice as given (`deepsky_beta_ack`, default: not read yet): how a test makes a box in a given state
+    if let Some(a) = b.get("deepsky_beta_ack").and_then(Value::as_bool) {
+        s.deepsky_beta_ack = a;
+    } else {
+        s.deepsky_beta_ack = false;
+    }
     if let Some(m) = b.get("mode").and_then(Value::as_str) {
         s.mode = m.to_string();
     }
@@ -586,16 +576,6 @@ mod tests {
         assert_eq!(super::overridden(None), None);
     }
 
-    #[test]
-    fn the_deep_sky_flag_is_off_and_absent_from_the_status_unless_it_is_1() {
-        for v in [None, Some(""), Some("0"), Some("true")] {
-            assert!(!super::deepsky_flag(v), "{v:?}");
-        }
-        assert!(super::deepsky_flag(Some("1")));
-        let off = serde_json::to_value(crate::status::Status::default()).unwrap();
-        assert!(!off.as_object().unwrap().contains_key("deepsky"), "with the flag off the status is as before");
-    }
-
     use super::*;
 
     fn dir(name: &str) -> PathBuf {
@@ -605,7 +585,7 @@ mod tests {
         d
     }
     fn upd(name: Option<&str>, mode: Option<&str>, step: Option<&str>) -> Update {
-        Update { name: name.map(Into::into), mode: mode.map(Into::into), setup: step.map(|s| SetupUpdate { step: s.into() }) }
+        Update { name: name.map(Into::into), mode: mode.map(Into::into), setup: step.map(|s| SetupUpdate { step: s.into() }), deepsky_beta_ack: None }
     }
 
     #[test]
@@ -629,28 +609,28 @@ mod tests {
     }
 
     #[test]
-    fn deep_sky_is_a_mode_only_while_it_is_offered() {
-        for offered in [false, true] {
-            assert_eq!(validate_mode("solar", offered).unwrap(), "solar");
-            assert_eq!(validate_mode("lunar", offered).unwrap_err().key, "error.box.mode_unknown");
-        }
-        let d = validate_mode("deepsky", false).unwrap_err();
-        assert_eq!((d.status, d.key), (400, "error.box.mode_not_supported_yet"));
-        assert_eq!(validate_mode("deepsky", true).unwrap(), "deepsky");
+    fn deep_sky_is_a_mode_on_every_box_and_solar_stays_the_default() {
+        assert_eq!(validate_mode("solar").unwrap(), "solar");
+        assert_eq!(validate_mode("deepsky").unwrap(), "deepsky");
+        assert_eq!(validate_mode("lunar").unwrap_err().key, "error.box.mode_unknown");
+        assert_eq!(BoxSettings::default().mode, "solar");
+        assert!(!BoxSettings::default().deepsky_beta_ack);
     }
 
     #[test]
-    fn a_deep_sky_box_keeps_its_mode_while_it_is_not_offered_and_works_as_solar() {
-        let file = dir("deepsky-kept").join("cfg.json");
-        assert_eq!(apply_offering(&file, &upd(None, Some("deepsky"), None), false, true).unwrap().mode, "deepsky");
-        // started without the variable: stored as before, shown as solar with the reason; a rename does not lose it
-        apply_offering(&file, &upd(Some("roof"), None, None), false, false).unwrap();
-        assert_eq!(load(&file).mode, "deepsky");
-        assert_eq!(effective_mode("deepsky", false), ("solar".to_string(), Some("deepsky".to_string())));
-        assert_eq!(effective_mode("deepsky", true), ("deepsky".to_string(), None));
-        // keeping solar is the person's own change; a recording refuses it like any mode change
-        assert_eq!(apply_offering(&file, &upd(None, Some("solar"), None), true, false).unwrap_err().status, 409);
-        assert_eq!(apply_offering(&file, &upd(None, Some("solar"), None), false, false).unwrap().mode, "solar");
+    fn the_beta_notice_is_kept_once_and_never_taken_back_and_is_not_needed_to_switch() {
+        let file = dir("beta-ack").join("cfg.json");
+        // the API refuses nothing for want of it
+        let b = apply(&file, &upd(None, Some("deepsky"), None), false).unwrap();
+        assert_eq!((b.mode.as_str(), b.deepsky_beta_ack), ("deepsky", false));
+        let ack = Update { deepsky_beta_ack: Some(true), ..Update::default() };
+        assert!(apply(&file, &ack, false).unwrap().deepsky_beta_ack);
+        // a rename, a switch back to solar and `false` do not lose it
+        apply(&file, &upd(Some("roof"), Some("solar"), None), false).unwrap();
+        apply(&file, &Update { deepsky_beta_ack: Some(false), ..Update::default() }, false).unwrap();
+        assert!(load(&file).deepsky_beta_ack);
+        // a recording refuses the mode change as it does for any mode
+        assert_eq!(apply(&file, &upd(None, Some("deepsky"), None), true).unwrap_err().status, 409);
     }
 
     #[test]
@@ -765,8 +745,8 @@ mod tests {
         let b = apply(&f, &upd(Some(" Roof "), Some("solar"), Some("mode")), false).unwrap();
         assert_eq!((b.name.as_deref(), b.setup.step.as_str()), (Some("Roof"), "mode"));
         // one bad part refuses the whole update: the good name is not written
-        let e = apply(&f, &upd(Some("Garden"), Some("deepsky"), None), false).unwrap_err();
-        assert_eq!(e.key, "error.box.mode_not_supported_yet");
+        let e = apply(&f, &upd(Some("Garden"), Some("lunar"), None), false).unwrap_err();
+        assert_eq!(e.key, "error.box.mode_unknown");
         let e = apply(&f, &upd(Some("Garden"), None, Some("name")), false).unwrap_err();
         assert_eq!(e.key, "error.box.setup_step_backward");
         assert_eq!(load(&f).name.as_deref(), Some("Roof"));
@@ -851,7 +831,12 @@ mod route_tests {
         assert!(!v["name"].as_str().unwrap().is_empty() && v["version"].is_string());
         // nothing private: exactly these keys
         let keys: Vec<&String> = v.as_object().unwrap().keys().collect();
-        assert_eq!(keys.len(), 8, "{keys:?}");
+        assert_eq!(keys.len(), 10, "{keys:?}");
+        // the fleet is always there (ADR 0093, addendum of 2026-12-31): `fleet` and the scope's id, name and role, nothing else
+        assert_eq!(v["fleet"], serde_json::json!(true));
+        let mut scope: Vec<&String> = v["scope"].as_object().unwrap().keys().collect();
+        scope.sort();
+        assert_eq!(scope, ["id", "name", "role"]);
         let _ = std::fs::remove_dir_all(&dir);
     }
 
@@ -875,9 +860,8 @@ mod route_tests {
     #[tokio::test]
     async fn refusals_carry_their_key_and_write_nothing() {
         let (dir, app) = setup("refuse", None);
-        let (st, _, v) = call(&app, "PUT", "/api/box", Some(json!({ "name": "Garden", "mode": "deepsky" }))).await;
-        assert_eq!((st, v["key"].as_str()), (StatusCode::BAD_REQUEST, Some("error.box.mode_not_supported_yet")));
-        assert_eq!(v["error"], "this mode is not available yet");
+        let (st, _, v) = call(&app, "PUT", "/api/box", Some(json!({ "name": "Garden", "mode": "lunar" }))).await;
+        assert_eq!((st, v["key"].as_str()), (StatusCode::BAD_REQUEST, Some("error.box.mode_unknown")));
         let (st, _, v) = call(&app, "PUT", "/api/box", Some(json!({ "name": "a\nb" }))).await;
         assert_eq!((st, v["key"].as_str()), (StatusCode::BAD_REQUEST, Some("error.box.name_characters")));
         let (_, _, v) = call(&app, "PUT", "/api/box", Some(json!({ "name": "x".repeat(41) }))).await;

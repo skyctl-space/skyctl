@@ -264,7 +264,12 @@ pub(super) fn analyse_sweep(points: &[[f64; 3]], start: u32) -> (Option<u32>, Sa
 impl Engine {
     pub(super) fn open_focuser(&mut self, driver: &str, id: &str) -> Result<(), String> {
         let d = self.focus.drivers.iter().find(|d| d.name() == driver).ok_or_else(|| format!("no focuser driver {driver}"))?;
-        let mut dev = d.open(id).map_err(s)?;
+        let dev = d.open(id).map_err(s)?;
+        self.adopt_focuser(driver, id, dev)
+    }
+
+    /// Takes a focuser that was opened (by `open_focuser`, or by the search of `port_probe.rs` on a thread of its own) as the open one.
+    pub(super) fn adopt_focuser(&mut self, driver: &str, id: &str, mut dev: Box<dyn skyctl_core::Focuser>) -> Result<(), String> {
         let settings = dev.settings().map_err(s)?;
         let state = dev.state().map_err(s)?;
         log::info!("focuser {driver}/{id} open: {} at {}", dev.name(), state.position);
@@ -301,7 +306,7 @@ impl Engine {
             setup: self.cam.setups.active.clone(),
             setup_position: self.cam.setups.active_setup().and_then(|s| s.focuser_position),
             autofocus: self.autofocus_status(),
-            ranges: { let (r, src) = self.refocus_span(); crate::status::FocusRangesStatus { find: self.focus.range_find.unwrap_or(FIND_SPAN), find_set: self.focus.range_find.is_some(), refocus: r, refocus_set: src == "set", refocus_learned: src == "learned" } },
+            ranges: { let (r, src) = self.refocus_span(); crate::status::FocusRangesStatus { find: self.focus.range_find.unwrap_or(FIND_SPAN), find_set: self.focus.range_find.is_some(), refocus: r, refocus_set: src == "set", refocus_learned: src == "learned", star_span: self.star_span() } },
             found: self.current_found(),
             undo_to: self.focus.undo,
             refocus: self.refocus_status(),
@@ -702,6 +707,30 @@ impl Engine {
         Ok(json!({ "from": from, "target": to }))
     }
 
+    /// The width the star autofocus learned for the active optical setup, else since the app started.
+    pub(super) fn star_span(&self) -> Option<u32> {
+        self.cam.setups.active_setup().map(|s| s.star_focus_span).unwrap_or(self.focus.star_span)
+    }
+
+    /// Keeps the width of a star sweep that worked (smoothed with the one before: half and half, so a noisy night does not swing it) for the active setup.
+    pub(super) fn cmd_star_focus_span(&mut self, span: u32) -> Reply {
+        let span = span.clamp(50, 200_000);
+        let kept = match self.star_span() { Some(old) => ((f64::from(old) + f64::from(span)) / 2.0).round() as u32, None => span };
+        match self.cam.setups.active.clone() {
+            Some(name) => {
+                let mut next = self.cam.setups.clone();
+                next.set_star_focus_span(&name, kept)?;
+                next.persist(self.storage.config_file())?;
+                self.cam.setups = next;
+            }
+            None => self.focus.star_span = Some(kept),
+        }
+        self.event("star_focus_span", json!({ "learned": span, "kept": kept }));
+        self.refresh_focuser_status();
+        self.publish();
+        Ok(json!({ "star_span": kept }))
+    }
+
     /// The ranges of Find focus and Refocus (steps either side of where the focuser is); 0 clears one.
     pub(super) fn cmd_set_focus_ranges(&mut self, find: Option<u32>, refocus: Option<u32>) -> Reply {
         let check = |v: u32, lo: u32, hi: u32| -> Result<Option<u32>, String> {
@@ -725,7 +754,13 @@ impl Engine {
             if self.cam.startup.enabled && self.focus.last_try.elapsed() >= Duration::from_secs(5) {
                 self.focus.last_try = self.now();
                 if let Some((driver, id)) = self.cam.startup.focuser.clone() {
-                    if self.open_focuser(&driver, &id).is_ok() { self.publish(); }
+                    // a Gemini focuser sits on an adapter with no serial number: it is found by what it answers, also on another port (`port_probe.rs`)
+                    let opened = if driver == "gemini" { self.reconnect_gemini_focuser(&id) } else { self.open_focuser(&driver, &id).is_ok() };
+                    if opened {
+                        let name = self.focus.focuser.as_ref().map(|f| f.dev.name()).unwrap_or_default();
+                        self.say_device_back("focuser", name);
+                        self.publish();
+                    }
                 }
             }
             return;
@@ -749,6 +784,7 @@ impl Engine {
             Err(e) => {
                 let name = f.dev.name();
                 self.close_focuser();
+                self.note_device_lost("focuser");
                 self.notice_key("error", "notice.the_focuser_stopped_answering_it_is", &[("name", name.to_string()), ("e", e.to_string())]);
                 self.publish();
             }

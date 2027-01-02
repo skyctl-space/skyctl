@@ -210,14 +210,14 @@ pub struct Access {
     secure_host: std::sync::RwLock<Option<String>>,
     /// When each key of another box's page last started or resumed a night.
     starts: std::sync::Mutex<std::collections::HashMap<String, Instant>>,
+    /// The write allowance of each key of another box's page (a bucket: [`REMOTE_WRITE_BURST`], refilled one a second).
+    writes: std::sync::Mutex<std::collections::HashMap<String, (f64, Instant)>>,
     /// The last Start or Resume from another box's page (memory only: the journal and the audit log keep it).
     remote_run: std::sync::Mutex<Option<RemoteRun>>,
     basic_seen: Mutex<HashMap<String, (bool, Instant)>>,
     env_password_set: AtomicBool,
     /// Raised by every password set, change, removal and reset: a socket opened with HTTP Basic is alive only while it is the value it was checked at.
     password_gen: AtomicU64,
-    /// The fleet is on (`SKYCTL_FLEET=1`, ADR 0093): set by the router. Off, no page of another box is let in and no header names one.
-    fleet: AtomicBool,
     /// SHA-256 of the current local read-only token (see [`LOCAL_TOKEN_FILE`]); memory only, new at every start and at every password change.
     local_read: Mutex<String>,
     /// `SKYCTL_TEST_NO_REMINDER=1` (the browser tests' default server only): an open box says `reminder: false`, so the chip and the gear's dot stay away.
@@ -257,6 +257,11 @@ impl Access {
     }
 
     pub fn with_remote(state_dir: &std::path::Path, journal: Arc<crate::journal::Journal>, remote: Arc<crate::remote::Remote>) -> Arc<Access> {
+        Access::with_hosts(state_dir, journal, remote, &std::env::var("SKYCTL_ALLOWED_HOSTS").unwrap_or_default())
+    }
+
+    /// `extra` is the owner's list of host names (`SKYCTL_ALLOWED_HOSTS`, comma separated). A test passes it here: the process's environment is shared by tests that run at once.
+    pub fn with_hosts(state_dir: &std::path::Path, journal: Arc<crate::journal::Journal>, remote: Arc<crate::remote::Remote>, extra: &str) -> Arc<Access> {
         let acc = Arc::new(Access {
             store: Store::open(state_dir),
             limiter: Limiter::default(),
@@ -268,14 +273,14 @@ impl Access {
             gate: Arc::new(tokio::sync::Semaphore::new(ARGON_AT_ONCE)),
             waiting: Arc::new(AtomicUsize::new(0)),
             routes: crate::openapi::route_table().into_iter().map(compile).collect(),
-            extra_hosts: std::env::var("SKYCTL_ALLOWED_HOSTS").unwrap_or_default().split(',').map(|h| h.trim().trim_end_matches('.').to_ascii_lowercase()).filter(|h| !h.is_empty()).collect(),
+            extra_hosts: extra.split(',').map(|h| h.trim().trim_end_matches('.').to_ascii_lowercase()).filter(|h| !h.is_empty()).collect(),
             secure_host: std::sync::RwLock::new(None),
             starts: Default::default(),
+            writes: Default::default(),
             remote_run: Default::default(),
             basic_seen: Mutex::new(HashMap::new()),
             env_password_set: AtomicBool::new(false),
             password_gen: AtomicU64::new(0),
-            fleet: AtomicBool::new(false),
             local_read: Mutex::new(String::new()),
             // only on a test server (SKYCTL_TEST_ROUTES=1): a production box never hides its "no password" reminder (review 2 of #507, N8)
             no_reminder: reminder_hidden(std::env::var("SKYCTL_TEST_NO_REMINDER").ok().as_deref(), crate::api::Options::from_env().test_routes),
@@ -459,14 +464,6 @@ impl Access {
 
     // ------------------------------------------------------------------ the fleet (ADR 0093): pages of other boxes
 
-    pub fn set_fleet(&self, on: bool) {
-        self.fleet.store(on, Ordering::Relaxed);
-    }
-
-    pub fn fleet(&self) -> bool {
-        self.fleet.load(Ordering::Relaxed)
-    }
-
     /// Is this caller a key that was made for another box's page?
     pub fn is_bound(&self, who: &Principal) -> bool {
         who.kind == PKind::Token && who.id.as_deref().is_some_and(|id| self.store.token_binding(id).is_some())
@@ -480,6 +477,23 @@ impl Access {
         }
         g.insert(id.to_string(), now);
         Ok(before)
+    }
+
+    /// One write by a key of another box's page: a bucket of [`REMOTE_WRITE_BURST`] that fills one a second. `Err` says how long until the next.
+    pub(crate) fn take_write(&self, id: &str, now: Instant) -> Result<(), Duration> {
+        let mut g = self.writes.lock().unwrap_or_else(|p| p.into_inner());
+        let (have, at) = g.get(id).copied().unwrap_or((REMOTE_WRITE_BURST, now));
+        let have = (have + now.saturating_duration_since(at).as_secs_f64() * REMOTE_WRITE_PER_S).min(REMOTE_WRITE_BURST);
+        if have < 1.0 {
+            g.insert(id.to_string(), (have, now));
+            return Err(Duration::from_secs_f64((1.0 - have) / REMOTE_WRITE_PER_S));
+        }
+        // keys that ended are not kept: the table never holds more than the keys that wrote lately
+        if g.len() > 256 {
+            g.retain(|_, (n, t)| *n + now.saturating_duration_since(*t).as_secs_f64() * REMOTE_WRITE_PER_S < REMOTE_WRITE_BURST);
+        }
+        g.insert(id.to_string(), (have - 1.0, now));
+        Ok(())
     }
 
     pub(crate) fn give_back_start_slot(&self, id: &str, before: Option<Instant>) {
@@ -501,6 +515,13 @@ impl Access {
         }
     }
 
+    /// Writes down a plan or edit that another box's page made on this box: the audit log and the journal.
+    fn note_remote_write(&self, what: &str, origin: &str, who: &Principal, address: &str) {
+        let detail = json!({ "action": what, "origin": origin });
+        self.record("remote.write", who.actor().as_ref(), Some(address), detail.clone());
+        self.journal.append(json!({ "t": chrono::Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Millis, true), "event": "remote_write", "action": what, "origin": origin }));
+    }
+
     /// `status.remote_run`: while the run that another box's page started (or resumed) goes on.
     pub fn stamp_remote_run(&self, s: &mut crate::status::Status) {
         let last = self.remote_run.lock().unwrap_or_else(|p| p.into_inner()).clone();
@@ -516,14 +537,11 @@ impl Access {
 
     /// A key that was made for this origin is alive (so the origin may ask, and be answered).
     fn origin_has_key(&self, origin: &str) -> bool {
-        self.fleet() && self.store.origin_has_token(origin.trim().trim_end_matches('/'), skyctl_access::unix_now())
+        self.store.origin_has_token(origin.trim().trim_end_matches('/'), skyctl_access::unix_now())
     }
 
     /// May a page that holds a key for its origin be let ask for this? Only for what one of those keys reaches.
     fn origin_may_ask(&self, origin: &str, method: &str, path: &str) -> bool {
-        if !self.fleet() {
-            return false;
-        }
         let rights = self.store.origin_rights(origin.trim().trim_end_matches('/'), skyctl_access::unix_now());
         Method::from_bytes(method.as_bytes()).is_ok_and(|m| {
             let resolved = self.resolve(&m, path);
@@ -531,10 +549,10 @@ impl Access {
         })
     }
 
-    /// The other box's page that is asking to pair, if this request is that: the fleet is on, the route is `POST` (or the preflight of)
+    /// The other box's page that is asking to pair, if this request is that: the route is `POST` (or the preflight of)
     /// `/api/auth/pair`, the `Origin` is not the box's own, and it is one an admin listed or one that looks like a box on the local network.
     fn pairing_page(&self, path: &str, origin: Option<&str>, host: Option<&str>, secure: bool) -> Option<String> {
-        if !self.fleet() || path != "/api/auth/pair" {
+        if path != "/api/auth/pair" {
             return None;
         }
         let o = origin?;
@@ -806,7 +824,7 @@ async fn authenticate(acc: &Arc<Access>, method: &Method, uri: &axum::http::Uri,
     }
     // another box's page opening its status socket (ADR 0093): a browser adds this box's cookie to it where the two share a site, and the ticket
     // is what that page came with. The cookie stays this box's own page's.
-    if acc.fleet() && *method == Method::GET && h.get(header::ORIGIN).and_then(|v| v.to_str().ok()).is_some_and(|o| !acc.origin_allowed(o, Some(&conn.host), conn.secure, true)) {
+    if *method == Method::GET && h.get(header::ORIGIN).and_then(|v| v.to_str().ok()).is_some_and(|o| !acc.origin_allowed(o, Some(&conn.host), conn.secure, true)) {
         if let Some(mut p) = query_param(uri, "ticket").and_then(|t| acc.tickets.redeem(&t, uri.path(), Instant::now())) {
             if acc.principal_alive(&p) && acc.is_bound(&p) {
                 p.ambient = false;
@@ -900,6 +918,39 @@ impl Access {
 
 /// The shortest time between two Starts or Resumes by one key of another box's page.
 pub const REMOTE_START_EVERY: Duration = Duration::from_secs(30);
+
+/// A key of another box's page may write (make, save or delete a plan, add a target, change or undo a live edit, keep a frame) in a burst of this
+/// many, then one a second: a page gone wrong or a hostile one cannot fill the disk with plans or rewrite a running night in a loop.
+pub const REMOTE_WRITE_BURST: f64 = 10.0;
+/// How fast the allowance fills again.
+pub const REMOTE_WRITE_PER_S: f64 = 1.0;
+
+/// The writes of a Manage key that are limited, by name: every route in `api-routes.json` with `"remote": "manage"` that is not a read must be here
+/// or in [`UNLIMITED_MANAGE`] (a test walks them), so a new write is a visible decision.
+pub fn limited_write(method: &str, path: &str) -> Option<&'static str> {
+    let rest = path.strip_prefix("/api/")?;
+    let parts: Vec<&str> = rest.split('/').collect();
+    Some(match (method, parts.as_slice()) {
+        ("POST", ["plans"]) => "plan_create",
+        ("POST", ["plans", "import"]) => "plan_import",
+        ("PUT", ["plans", "active"]) => "plan_active",
+        ("PUT", ["plans", _]) => "plan_save",
+        ("DELETE", ["plans", _]) => "plan_delete",
+        ("POST", ["plans", _, "targets"]) => "target_add",
+        ("POST", ["sky", "user-objects", "copy"]) => "object_copy",
+        ("POST", ["run", _, "edit"]) => "run_edit",
+        ("POST", ["run", _, "undo"]) => "run_undo",
+        ("POST", ["run", _, "frames", "keep"]) => "frame_keep",
+        _ => return None,
+    })
+}
+
+/// Manage routes that change something and are NOT limited here, and why: Start and Resume have their own one-in-30-s slot; Pause, Wait, Skip, End,
+/// Stop motion and Abort make things safe and are never held back; the socket ticket and the key's own end write nothing of the box's.
+pub const UNLIMITED_MANAGE: [&str; 9] = [
+    "POST /api/run", "POST /api/run/:id/resume", "POST /api/run/:id/pause", "POST /api/run/:id/wait", "POST /api/run/:id/skip", "POST /api/run/:id/end",
+    "POST /api/mount/stop", "POST /api/night/plan/stop", "POST /api/auth/ws-ticket",
+];
 
 /// What another box's page did to this box's night.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -1142,10 +1193,6 @@ pub async fn layer(State(acc): State<Arc<Access>>, mut req: Request, next: Next)
             return deny(StatusCode::FORBIDDEN, "error.access.origin_not_allowed", &[]);
         }
     }
-    // with the fleet switched off (`SKYCTL_FLEET`) every such key is suspended: not revoked, it works again when the fleet is on
-    if binding.is_some() && !acc.fleet() && !resolved.public && !resolved.page {
-        return deny(StatusCode::UNAUTHORIZED, "error.fleet.off", &[]);
-    }
     if binding.is_some() {
         req.extensions_mut().insert(BoundKey);
     }
@@ -1153,7 +1200,7 @@ pub async fn layer(State(acc): State<Arc<Access>>, mut req: Request, next: Next)
     if binding.as_ref().is_some_and(|b| !key_may(&b.rights, method.as_str(), &resolved)) {
         let why = if binding.as_ref().is_some_and(|b| b.rights == skyctl_access::store::RIGHTS_MANAGE) { "error.fleet.own_page" } else { "error.fleet.watch_only" };
         let mut r = deny(StatusCode::FORBIDDEN, why, &[]);
-        if let Some(o) = origin.as_deref().filter(|_| acc.fleet()) {
+        if let Some(o) = origin.as_deref() {
             cors_headers(&mut r, o);
         }
         return r;
@@ -1206,7 +1253,7 @@ pub async fn layer(State(acc): State<Arc<Access>>, mut req: Request, next: Next)
             Ok(slot) => Some(slot),
             Err(wait) => {
                 let mut r = deny(StatusCode::TOO_MANY_REQUESTS, "error.fleet.start_too_soon", &[("seconds", wait.as_secs().max(1).to_string())]);
-                if let Some(o) = origin.as_deref().filter(|_| acc.fleet()) {
+                if let Some(o) = origin.as_deref() {
                     cors_headers(&mut r, o);
                 }
                 return r;
@@ -1214,6 +1261,20 @@ pub async fn layer(State(acc): State<Arc<Access>>, mut req: Request, next: Next)
         },
         _ => None,
     };
+
+    // and every write it makes is limited per key, audited and journalled (ADR 0093, addendum of 2026-12-31)
+    let write = binding.as_ref().and_then(|_| limited_write(method.as_str(), &path));
+    if let (Some(_), Some(id)) = (write, who.id.as_deref()) {
+        if let Err(wait) = acc.take_write(id, Instant::now()) {
+            let secs = wait.as_secs_f64().ceil().max(1.0) as u64;
+            let mut r = deny(StatusCode::TOO_MANY_REQUESTS, "error.fleet.writes_too_fast", &[("seconds", secs.to_string())]);
+            r.headers_mut().insert(header::RETRY_AFTER, HeaderValue::from(secs));
+            if let Some(o) = origin.as_deref() {
+                cors_headers(&mut r, o);
+            }
+            return r;
+        }
+    }
 
     req.extensions_mut().insert(who.clone());
     req.extensions_mut().insert(conn.clone());
@@ -1229,16 +1290,21 @@ pub async fn layer(State(acc): State<Arc<Access>>, mut req: Request, next: Next)
             acc.give_back_start_slot(id, slot);
         }
     }
+    if let (Some(what), Some(bound)) = (write, bound) {
+        if res.status().is_success() {
+            acc.note_remote_write(what, bound, &who, &conn.address);
+        }
+    }
     // and whatever a bound key is answered, the site, the paths and the serial numbers are not in it
     if binding.is_some() {
         res = scrubbed(res).await;
         res.headers_mut().append(header::ACCESS_CONTROL_EXPOSE_HEADERS, HeaderValue::from_static("etag"));
     }
-    if let Some(o) = origin.as_deref().filter(|o| acc.origin_listed(o) || pairing_page.is_some() || (acc.fleet() && bound.is_some_and(|b| b.eq_ignore_ascii_case(o)))) {
+    if let Some(o) = origin.as_deref().filter(|o| acc.origin_listed(o) || pairing_page.is_some() || bound.is_some_and(|b| b.eq_ignore_ascii_case(o))) {
         cors_headers(&mut res, o);
     }
     // the page names the other boxes in its policy only for somebody who is signed in (or on an open box): their names are not for a stranger
-    if acc.fleet() && who.role.is_some() {
+    if who.role.is_some() {
         let peers: Vec<String> = acc.store.fleet_peers().into_iter().map(|p| p.origin).collect();
         if !peers.is_empty() {
             res.extensions_mut().insert(crate::webheaders::Peers(peers));
@@ -1579,7 +1645,7 @@ pub async fn pairing_create(State(st): State<AppState>, Extension(conn): Extensi
     }
     let Ok(label) = clean_label(&b.label, "Device") else { return deny(StatusCode::BAD_REQUEST, "error.access.label_invalid", &[("max", MAX_LABEL_CHARS.to_string())]) };
     let page_rights = b.page_rights.as_deref();
-    if page_rights.is_some_and(|r| !acc.fleet() || !matches!(r, skyctl_access::store::RIGHTS_WATCH | skyctl_access::store::RIGHTS_MANAGE)) {
+    if page_rights.is_some_and(|r| !matches!(r, skyctl_access::store::RIGHTS_WATCH | skyctl_access::store::RIGHTS_MANAGE)) {
         return deny(StatusCode::BAD_REQUEST, "error.access.role_not_grantable", &[]);
     }
     let made = match acc.pairing.make_for_page(&label, page_rights, Instant::now()) {
@@ -1814,9 +1880,63 @@ pub fn valid_origin(o: &str) -> Option<String> {
     Some(o)
 }
 
-/// `GET /api/security`: `{allowed_origins}`.
+/// The host of a page origin (`http://[fe80::1]:8080` gives `fe80::1`, `https://Box.local` gives `box.local`), without port, brackets or a final dot.
+fn origin_host(o: &str) -> Option<String> {
+    let o = o.trim().trim_end_matches('/').to_ascii_lowercase();
+    let rest = o.strip_prefix("http://").or_else(|| o.strip_prefix("https://"))?;
+    let host = if let Some(v6) = rest.strip_prefix('[') {
+        v6.split(']').next()?.to_string()
+    } else {
+        rest.rsplit_once(':').map_or(rest, |(h, port)| if port.chars().all(|c| c.is_ascii_digit()) { h } else { rest }).to_string()
+    };
+    let host = host.trim_end_matches('.').to_string();
+    (!host.is_empty()).then_some(host)
+}
+
+fn ipv4_is_private(a: std::net::Ipv4Addr) -> bool {
+    let [b0, b1, ..] = a.octets();
+    a.is_loopback() || a.is_private() || a.is_link_local() || (b0 == 100 && (64..128).contains(&b1))
+}
+
+/// Is this page origin on the user's own side of the router (F18 of #656: owner's decision of 2026-12-31)? Allowed: loopback, private ranges (RFC 1918,
+/// link-local, CGNAT 100.64/10 for Tailscale, IPv6 unique-local and link-local), `.local`, `.ts.net` and a name of one label. Anything else, a public
+/// IP or a name that resolves through the public DNS, is refused: a listed origin may call the whole API with a token, and a public site is somebody else's page.
+pub fn origin_is_private(o: &str) -> bool {
+    let Some(h) = origin_host(o) else { return false };
+    if let Ok(a) = h.parse::<std::net::Ipv4Addr>() {
+        return ipv4_is_private(a);
+    }
+    if let Ok(a) = h.parse::<std::net::Ipv6Addr>() {
+        if let Some(v4) = a.to_ipv4_mapped() {
+            return ipv4_is_private(v4);
+        }
+        let s = a.segments()[0];
+        return a.is_loopback() || (s & 0xfe00) == 0xfc00 || (s & 0xffc0) == 0xfe80;
+    }
+    if h.contains(':') || h.contains('[') || h.contains(']') {
+        return false;
+    }
+    if h.ends_with(".local") || h.ends_with(".ts.net") {
+        return h.split('.').all(|l| !l.is_empty());
+    }
+    // one label: a name on the local network, unless a browser would read it as a number ("16843009" and "0x01010101" are 1.1.1.1)
+    !h.contains('.') && !h.is_empty() && !h.chars().all(|c| c.is_ascii_digit()) && !h.starts_with("0x")
+}
+
+/// The listed origins that are not private: kept loaded and honoured (a box that had one must not lose a client silently), reported, never accepted again.
+fn public_origins(list: &[String]) -> Vec<String> {
+    list.iter().filter(|o| !origin_is_private(o)).cloned().collect()
+}
+
+/// `GET /api/security`: `{allowed_origins, public_origins}` (`public_origins` are the listed origins that a save would now refuse).
 pub async fn security_get(State(st): State<AppState>) -> Response {
-    no_store(Json(json!({ "allowed_origins": st.access.store.allowed_origins() })).into_response())
+    let list = st.access.store.allowed_origins();
+    no_store(Json(json!({ "public_origins": public_origins(&list), "allowed_origins": list })).into_response())
+}
+
+/// The listed origins of a box that is starting that are public, for the notice (none on a box that never listed one).
+pub fn public_origins_at_start(acc: &Access) -> Vec<String> {
+    public_origins(&acc.store.allowed_origins())
 }
 
 /// `PUT /api/security {allowed_origins}`.
@@ -1840,10 +1960,13 @@ pub async fn security_put(State(st): State<AppState>, Extension(conn): Extension
             None => return deny(StatusCode::BAD_REQUEST, "error.access.origin_invalid", &[("origin", o.chars().take(80).collect())]),
         }
     }
+    if let Some(p) = public_origins(&list).into_iter().next() {
+        return deny(StatusCode::BAD_REQUEST, "error.access.origin_public", &[("origin", p.chars().take(80).collect())]);
+    }
     match acc.store.set_allowed_origins(list.clone()) {
         Ok(()) => {
             acc.record("security.allowed_origins_changed", who.actor().as_ref(), Some(&conn.address), json!({ "count": list.len() }));
-            no_store(Json(json!({ "allowed_origins": list })).into_response())
+            no_store(Json(json!({ "public_origins": Vec::<String>::new(), "allowed_origins": list })).into_response())
         }
         Err(e) => save_failed(e),
     }

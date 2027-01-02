@@ -7,16 +7,26 @@ const post = (page: Page, path: string, body: unknown = {}) => page.request.post
 const put = (page: Page, path: string, body: unknown) => page.request.put(`/api${path}`, { data: body })
 const sim = (page: Page, body: Record<string, unknown>) => post(page, '/debug/sim-power', body)
 
+/**
+ * The power choices as a new box has them. The keep-awake choice goes alone and first: a Mac or Windows box refuses a request that switches a stop on (the
+ * low-battery stop, `unsupported.rs`), and a refused request changes nothing, so the keep-awake choice sent together with it stayed on 'always' and every
+ * later spec's screen showed the 'Kept awake' chip (it moved the picture under the region handles of region-ui).
+ */
+async function restorePower(page: Page) {
+  await put(page, '/power', { keep_awake: 'recording' })
+  await put(page, '/power', { low_battery_stop: true, low_battery_percent: 5, low_battery_poweroff: false, undervoltage_stop_s: 0 })
+}
+
 test.beforeEach(async ({ page }) => {
   await resetSimulators(page)
   await post(page, '/camera/open', { driver: 'simulator', id: 'sim0' })
   await put(page, '/ui', { key: 'ui.tab', value: 'camera' })
-  await put(page, '/power', { keep_awake: 'recording', low_battery_stop: true, low_battery_percent: 5, low_battery_poweroff: false, undervoltage_stop_s: 0 })
+  await restorePower(page)
 })
 test.afterEach(async ({ page }) => {
   // the settings first: with the hook cleared while 'always' is still chosen, the engine would try the machine's real logind (which a CI runner may not
   // have) and back off for 30 s, and the next test's simulated hold would wait for that
-  await put(page, '/power', { keep_awake: 'recording', low_battery_stop: true, low_battery_percent: 5, low_battery_poweroff: false, undervoltage_stop_s: 0 })
+  await restorePower(page)
   await sim(page, { clear: true })
   await put(page, '/ui', { key: 'ui.tab', value: 'camera' })
   await stopCapture(page)

@@ -1,4 +1,6 @@
 import { expect, Page, test } from '@playwright/test'
+import fs from 'node:fs'
+import path from 'node:path'
 import { resetSimulators, stopCapture } from './reset'
 
 // The collimation aid (issue #562) on the Focus tab, against the simulator's scene 5: a defocused star with the secondary's shadow in it, and a made-up telescope whose
@@ -30,6 +32,8 @@ test.describe('collimation', () => {
     await stopCapture(page)
     await post(page, '/debug/sim-collimation', { reset: true })
     await put(page, '/camera/control', { id: 'sim_scene', value: 0 })
+    // the saved rings are a folder at the top of the file manager, which a later test in the same server (the Files tests of ui.spec.ts) must not find
+    fs.rmSync(path.resolve('.e2e-data/data/collimation'), { recursive: true, force: true })
     await put(page, '/profile', { id: 'sun_ha' })
     await page.request.delete(`/api/optics/setups/${encodeURIComponent(setup)}`)
   })
@@ -94,7 +98,7 @@ test.describe('collimation', () => {
     await expect(rec).toBeEnabled()
   })
 
-  test('teach two screws, follow the instructions to collimated, and the rings are kept', async ({ page }) => {
+  test('teach two screws, follow the instructions to collimated, and the rings are kept @one-viewport', async ({ page }) => {
     test.setTimeout(300_000)
     const start = await startRow(page)
     await start.click()

@@ -72,11 +72,13 @@ impl Engine {
     /// Reads the cooler into the status (an uncooled camera gets `available: false`).
     pub(super) fn refresh_cooler(&mut self) {
         let st = self.cam.camera.cooler();
+        let (warmup, last, minutes) = (self.warmup_view(), self.cam.warmup_last.clone(), self.warmup_minutes_for_camera());
         let Some(c) = self.out.status.camera.as_mut() else { return };
         c.cooler = match st {
             Some(s) => CoolerView {
                 available: true, on: s.on, target_c: s.target_c, target_min_c: s.target_min_c, target_max_c: s.target_max_c,
                 power_pct: s.power_pct, temp_c: c.temperature_c, fan: s.fan, heater: s.heater,
+                warmup, warmup_last: last, warmup_minutes: minutes,
             },
             None => CoolerView::default(),
         };
@@ -96,6 +98,8 @@ impl Engine {
         self.sun.model.reset();
         self.eclipse.occluder.reset();
         self.out.status.occluder = None;
+        if self.cam.warmup.is_some() { self.stop_warmup("camera_closed"); }
+        self.cam.warmup_last = None;
         self.cam.camera.close();
         self.focus.state = None;
         self.collim_close();
@@ -160,10 +164,11 @@ impl Engine {
     pub(super) fn camera_failed(&mut self, e: Error) {
         log::error!("camera failed: {e}");
         // say what the drop took with it before it is gone: the recording, the tracker and the guiding all stop, and the Sun is no longer held
+        // what the drop took with it, as the ids of the catalog's terms (`term.drop_*`): the page writes them in its language
         let was = [
-            match &self.capture.job { Job::Capture(_) => Some("the recording"), Job::Darks(_) => Some("the darks"), Job::Flats(_) => Some("the flats"), Job::Prominence(_) => Some("the prominence pair"), _ => None },
-            self.sun.tracker.is_some().then_some("tracking"),
-            matches!(self.guide.state, GuideState::Guiding(_) | GuideState::Calibrating(_)).then_some("guiding"),
+            match &self.capture.job { Job::Capture(_) => Some("drop_recording"), Job::Darks(_) => Some("drop_darks"), Job::Flats(_) => Some("drop_flats"), Job::Prominence(_) => Some("drop_prominence"), _ => None },
+            self.sun.tracker.is_some().then_some("drop_tracking"),
+            matches!(self.guide.state, GuideState::Guiding(_) | GuideState::Calibrating(_)).then_some("drop_guiding"),
         ];
         let stopped: Vec<&str> = was.into_iter().flatten().collect();
         // Issue #329: a camera that opens and never gives a picture is not reopened for ever. Openings in a row that failed without a frame are
@@ -173,16 +178,20 @@ impl Engine {
         let reconnect = self.cam.startup.enabled && self.cam.startup.camera.is_some() && !give_up;
         // tracking (not an anchor, which needs a place) and guiding come back by themselves once the picture is back and the target is found
         let resume = self.out.status.tracking.as_ref().filter(|t| t.mode != "anchor").map(|t| {
-            ResumeAfterDrop { since: self.now(), mode: t.mode, radius: t.radius, guide: self.guide_was_centred(), last_try: self.now() }
+            ResumeAfterDrop { since: self.now(), mode: t.mode, radius: t.radius, guide: self.guide_was_centred(), anchor: None, last_try: self.now() }
         });
-        let seq_note = if matches!(self.capture.job, Job::Capture(_)) && self.plan.current.is_some() && self.plan.seq_on { " The sequence starts again by itself (the next burst, the numbering carried on) once the camera is back." } else { "" };
+        // a schedule of bursts goes on with the next burst; a single take (one burst, no interval) has no next one and is recorded again whole, as a new file
+        let single = matches!(self.plan.last_capture, Some(ResumeSpec::Bursts { interval_s: None, .. }));
+        // one key for the whole sentence (ADR 0053): the tail says what happens next, and the count says how many things the drop stopped
+        let in_sequence = matches!(self.capture.job, Job::Capture(_)) && self.plan.current.is_some() && self.plan.seq_on;
+        let tail = if !reconnect { "off" } else if in_sequence { if single { "seq_single" } else { "seq_next" } } else if resume.is_some() { "resume" } else { "reconnect" };
         if give_up { return self.camera_given_up(e, &stopped); }
-        let text = format!(
-            "The camera stopped answering ({e}).{}{seq_note} {}",
-            if stopped.is_empty() { String::new() } else { format!(" Stopped with it: {}.", stopped.join(", ")) },
-            if reconnect && resume.is_some() { "It is being reconnected; tracking and guiding start again by themselves once the picture is back and the target is found." } else if reconnect { "It is being reconnected; start what you need again once the picture is back." } else { "Connect it again (Camera tab); automatic reconnecting is off." },
-        );
+        let key = camera_drop_key(tail, stopped.len());
+        let mut params: Vec<(&str, String)> = vec![("e", e.to_string())];
+        for (name, id) in ["a", "b", "c"].into_iter().zip(&stopped) { params.push((name, crate::msg::term(id))); }
+        let text = crate::msg::render(key, &params);
         self.note_usb_trouble("camera", &format!("{e}"));
+        if reconnect { self.note_device_lost("camera"); }
         self.seq_after_drop();
         self.abort_job("camera error");
         self.close_camera();
@@ -191,7 +200,7 @@ impl Engine {
             self.cam.auto_until = Some(self.now() + Duration::from_secs(60));
         }
         self.out.status.error = Some(crate::msg::keyed("error.camera_error", &[("e", e.to_string())]));
-        self.notice("error", text);
+        self.push_notice("error", text, Some(key.to_string()), Some(crate::msg::params_object(&params)));
         self.publish();
     }
 
@@ -232,4 +241,10 @@ impl Engine {
         let target = if c.cooler.available && c.cooler.on { c.cooler.target_c } else { None };
         (temp, target)
     }
+}
+
+/// The key of the notice for a camera that stopped answering: `tail` is `off`, `reconnect`, `resume`, `seq_next` or `seq_single`, `n` the things it stopped (0 to 3).
+fn camera_drop_key(tail: &str, n: usize) -> &'static str {
+    macro_rules! keys { ($($t:literal),*) => { match (tail, n.min(3)) { $( ($t, 0) => concat!("notice.camera_stopped_answering_", $t, "_0"), ($t, 1) => concat!("notice.camera_stopped_answering_", $t, "_1"), ($t, 2) => concat!("notice.camera_stopped_answering_", $t, "_2"), ($t, _) => concat!("notice.camera_stopped_answering_", $t, "_3"), )* _ => "notice.camera_stopped_answering_reconnect_0" } } }
+    keys!("off", "reconnect", "resume", "seq_next", "seq_single")
 }

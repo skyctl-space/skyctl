@@ -11,7 +11,7 @@ default = []
 eaf = ["dep:libloading", "dep:log"]
 
 [dependencies]
-skyctl-core.workspace = true
+skyctl-core = { workspace = true, features = ["native"] }
 serde_json.workspace = true
 # default-features = false: no libudev (the by-id folder is read directly, as the mount drivers do)
 serialport = { version = "4", default-features = false }

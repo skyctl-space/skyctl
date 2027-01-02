@@ -269,3 +269,30 @@ async fn pausing_corrections_while_recording_sends_them_between_bursts_and_the_s
     assert!(st.pulses_between >= 1 && st.pulses_forced == 0, "counts {} {} {} {}", st.pulses_capturing, st.pulses_between, st.pulses_held, st.pulses_forced);
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// The setting "real-length pulses" (issue #540): off by default and absent from the status then, kept in the settings file, left alone by a
+/// save of the other guiding numbers, and read again by a new engine. (What the pulses then are is the tracking crate's closed-loop tests; the
+/// engine applies them over a USB link only, and the simulator has none.)
+#[tokio::test]
+async fn real_length_pulses_are_a_kept_setting_that_the_other_guiding_numbers_leave_alone() {
+    let dir = std::env::temp_dir().join(format!("skyctl-realpulses-test-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    {
+        let storage = Arc::new(Storage::load(dir.join("cfg.json"), dir.join("data")));
+        let (h, _jh) = spawn_with_sky(storage, Arc::new(std::sync::atomic::AtomicBool::new(false)), Arc::new(preview::Demand::default()), SimSky::new());
+        assert!(!h.status.borrow().guide_params.real_pulses, "off by default");
+        h.call(Command::SetGuideRealPulses { enabled: true }).await.unwrap();
+        assert!(h.status.borrow().guide_params.real_pulses);
+        let gp = h.status.borrow().guide_params.clone();
+        h.call(Command::SetGuideParams { window_s: gp.window_s, deadband_px: 4.0, gain: gp.gain, speed: gp.speed, fast_speed: gp.fast_speed, fast_above_px: gp.fast_above_px, pause_while_recording: None }).await.unwrap();
+        assert!(h.status.borrow().guide_params.real_pulses, "a save of the other numbers turned it off");
+        assert!(std::fs::read_to_string(dir.join("cfg.json")).unwrap().contains("\"real_pulses\": true"));
+    }
+    let storage = Arc::new(Storage::load(dir.join("cfg.json"), dir.join("data")));
+    let (h, _jh) = spawn_with_sky(storage, Arc::new(std::sync::atomic::AtomicBool::new(false)), Arc::new(preview::Demand::default()), SimSky::new());
+    assert!(h.status.borrow().guide_params.real_pulses && h.status.borrow().guide_params.deadband_px == 4.0, "not read again at start");
+    h.call(Command::SetGuideRealPulses { enabled: false }).await.unwrap();
+    assert!(!h.status.borrow().guide_params.real_pulses);
+    let _ = std::fs::remove_dir_all(&dir);
+}

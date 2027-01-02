@@ -1,4 +1,4 @@
-import { expect, Locator, Page } from '@playwright/test'
+import { expect, Locator, Page, test } from '@playwright/test'
 import { clearPlans } from './plan-target'
 
 /**
@@ -34,6 +34,7 @@ export async function resetSimulators(page: Page) {
   expect((await post('/debug/sim-reset')).ok()).toBe(true)
   await post('/mount/connect', { driver: 'simulator' })
   await put('/profile', { id: 'sun_ha' })
+  await put('/sky/darkness', { level: 'unknown' }) // the site's sky darkness (box-level, kept with the site): a test that set one would change every later ranking line
   await put('/coronagraph', { enabled: false, scale: 1.03 }) // left on, the next test's first tap on Prominence switches it OFF
   // a camera keeps its exposure and the stretch between sessions: a test that set a long one (Still mode) must not slow every test after it
   await put('/camera/control', { id: 'exposure_us', value: 2000 }); await put('/preview', { stretch: false })
@@ -46,6 +47,10 @@ export async function resetSimulators(page: Page) {
   await put('/ui', { key: 'calibration.ready', value: {} })
   // and the plan a test made with Choose or Skip (kept per camera and profile on the box): back to the profile's default
   for (const kind of ['dark', 'flat', 'flat_dark']) await put('/calibration/plan', { kind, choice: 'default' })
+  // "Power off when done" armed by a test that failed before it switched it off would power the box off at the end of every later recording (a dry run on the test server, but a notice that takes the status bar)
+  await put('/power-off-when-done', { enabled: false })
+  await put('/power', { keep_awake: 'recording' }) // a spec that chose 'always' leaves the chip "Kept awake" on every later screen (it takes room from the picture)
+  await put('/ui', { key: 'ui.show_simulators', value: true }) // the pickers hide simulators by default (one box setting); the tests use them, and the spec of the box turns it off again
   await put('/ui', { key: 'ui.more_open', value: '' }) // More remembers the row that was open: a test that opened one would make the next test's first tap close it
   await post('/notices/ack')
 }
@@ -74,4 +79,45 @@ export async function openSettings(page: Page, id: string): Promise<Locator> {
   await page.getByTestId(`settings-row-${id}`).click()
   await expect(pg).toHaveAttribute('data-section', id)
   return pg
+}
+
+/**
+ * Skips the running test where the box does not offer a thing on this operating system (the server answers with a key `error.macos.*` or
+ * `error.windows.*`, see `crates/server/src/unsupported.rs`): the CI runs Linux, where it always does, so a local run on a Mac or on Windows
+ * skips these with the server's own words instead of failing. `enable` is the call that would turn the thing on.
+ */
+export async function skipWhereUnsupported(page: Page, enable: () => ReturnType<Page['request']['put']>) {
+  const r = await enable()
+  if (r.ok()) return
+  const body = (await r.json().catch(() => ({}))) as { key?: string; error?: string }
+  test.skip(/^error\.(macos|windows)\./.test(body.key ?? ''), `the box refuses on this operating system: ${body.error ?? body.key}`)
+}
+
+/**
+ * The page sees a box that runs on Linux, whatever the machine under the test server is (the status says `platform`, from the status route and from every frame of
+ * the page's socket). For a spec that is about the Raspberry Pi's or the mini PC's own page: on a Mac or on Windows the page shows that system's note instead, and the
+ * CI always runs Linux. A spec about the Mac or Windows page is `windows.spec.ts`, which does the same the other way round.
+ */
+export async function asLinuxBox(page: Page) {
+  await page.routeWebSocket(/\/api\/ws/, (ws) => {
+    const server = ws.connectToServer()
+    server.onMessage((m) => {
+      const s = JSON.parse(String(m))
+      if (s && typeof s === 'object' && 'capture' in s) Object.assign(s, { platform: 'linux' })
+      ws.send(JSON.stringify(s))
+    })
+  })
+  await page.route('**/api/status', async (route) => {
+    const r = await route.fetch()
+    await route.fulfill({ response: r, json: { ...(await r.json()), platform: 'linux' } })
+  })
+}
+
+/**
+ * Skips the running test on a Mac or Windows app: the box there does not offer what the test drives (the Wi-Fi, the 12 V ports, a Raspberry Pi's own settings; the list
+ * is `crates/server/src/unsupported.rs`, the pages say so). The CI runs Linux. `what` names it in the skip message.
+ */
+export async function skipOnDesktopApp(page: Page, what: string) {
+  const platform = ((await (await page.request.get('/api/status')).json()) as { platform?: string }).platform
+  test.skip(platform === 'macos' || platform === 'windows', `${what} is not offered by the ${platform === 'macos' ? 'Mac' : 'Windows'} app, which refuses it (crates/server/src/unsupported.rs)`)
 }

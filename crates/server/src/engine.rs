@@ -35,6 +35,9 @@ fn reconnected_detail(driver: &str, after: Option<(u32, u64)>) -> Value {
 
 mod solve;
 mod wheel;
+mod usb_firmware;
+mod port_probe;
+mod device_back;
 mod rotator;
 #[cfg(test)]
 mod rotator_tests;
@@ -52,8 +55,11 @@ use state::*;
 use camera_port::CameraPort;
 use inbox::Input;
 mod cooler_restore;
+mod cooler_warmup;
 pub(crate) use cooler_restore::boot_id;
+pub(crate) use camera_thread::{is_camera_busy, BUSY_MARK};
 pub use cooler_restore::record_service_stop;
+pub(crate) use cooler_warmup::WarmThen;
 mod after_restart;
 mod panic_guard;
 mod afterburst;
@@ -64,6 +70,7 @@ mod power;
 mod plan;
 mod flip;
 mod goto;
+mod hand_search;
 mod polar;
 pub mod goto_point;
 mod pointing;
@@ -81,6 +88,7 @@ mod camera;
 mod camera_port;
 mod camera_thread;
 mod guide_camera;
+mod guide_subframe;
 mod star_guide;
 mod star_calibrate;
 mod guide_assist;
@@ -163,6 +171,8 @@ pub struct Engine {
     star_log: Option<star_log::StarLog>,
     goto: GotoUnit,
     polar: polar::PolarUnit,
+    /// The search for a target by hand, while one runs (issue #1333).
+    hand_search: Option<hand_search::HandSearch>,
     park: ParkUnit,
     flip: FlipUnit,
     sun: SunUnit,
@@ -203,7 +213,10 @@ impl Engine {
             self.poll_mount();
             self.poll_focuser();
             self.poll_wheel();
+            self.poll_usb_firmware(); // a QHY camera plugged in as a blank loader gets its firmware without a camera search
+            self.follow_filter_flat(); // the live view's flat goes with the filter in the light path
             self.cam.camera.housekeeping(); // the driver's small regular chores (the QHY cooler's once-a-second call)
+            self.step_warmup();
             self.poll_rotator();
             self.step_guide_camera();
             self.step_star_guide();
@@ -215,6 +228,7 @@ impl Engine {
             self.step_after_restart();
             self.step_camera_away();
             self.step_goto();
+            self.step_hand_search();
             self.step_polar();
             self.step_park();
             self.step_solve();
@@ -422,11 +436,22 @@ impl Engine {
         }
     }
 
+    /// The object in the picture, for the commands that refuse when there is none (a flip, a sync, a prominence frame). ADR 0021: the API refuses
+    /// nothing because of the profile, so the answer is the same whatever the profile: a profile that tracks has measured it already; a profile that
+    /// does not (`other`, `deep_sky`) is asked once now, of the last picture, with the same detector as the Sun's. (#549)
+    pub(super) fn object_in_view(&self) -> Option<skyctl_tracking::tracker::SunLocation> {
+        if let Some(l) = self.out.status.sun { return Some(l) }
+        if !matches!(self.profile, Profile::DeepSky | Profile::Other) { return None }
+        let frame = self.cam.last_frame.as_ref()?;
+        detect_target(Profile::SunWhite, frame, self.radius_hint(), self.sun.expected_radius, None)
+    }
+
     /// Where the mount points and where the Sun is in the picture right now, for the flip to come back to.
     fn snapshot_pre(&mut self, now_unix: f64) -> Result<Value, String> {
         let cam = self.out.status.camera.as_ref().ok_or("no camera open")?;
         let (w, h) = (cam.width as f64, cam.height as f64);
-        let sun = self.out.status.sun.as_ref().ok_or_else(|| format!("the {} must be in view to record its position", self.noun()))?;
+        let sun = self.object_in_view().ok_or_else(|| format!("the {} must be in view to record its position", self.noun()))?;
+        let sun = &sun;
         let (sx, sy, sr) = (sun.pos.x, sun.pos.y, sun.radius);
         let (ra, dec) = self.mnt.mount.equatorial().ok_or("no mount connected")?.map_err(s)?.ok_or("this mount does not report where it points, so the position cannot be recorded")?;
         let site = self.site_time.site.map(|st| skyctl_tracking::solar::local_sidereal_hours(now_unix, st.longitude));
@@ -516,6 +541,7 @@ impl Engine {
         // a command that moves, stops, points, connects or asks the mount (from a request or from the engine itself) finds a parked sync finished first
         if Self::touches_mount(&cmd) { self.settle_sync_readback(); }
         if let Some(busy) = self.polar_busy(&cmd) { return Err(busy); } // a polar turn owns the mount
+        if let Some(busy) = self.hand_search_busy(&cmd) { return Err(busy); } // so does a search by hand
         match cmd {
             Command::ListCameras => self.cmd_list_cameras(),
             Command::GuideCameraList => self.cmd_guide_camera_list(),
@@ -523,14 +549,24 @@ impl Engine {
             Command::GuideCameraDisconnect => self.cmd_guide_camera_disconnect(),
             Command::StarGuideStart { source } => self.cmd_star_guide_start(source),
             Command::StarGuideStop => self.cmd_star_guide_stop(),
+            Command::StarGuideFlipped => self.cmd_star_guide_flipped(),
             Command::StarGuideSettings(patch) => self.cmd_star_guide_settings(patch),
             Command::StarGuideCalibrate => self.cmd_star_guide_calibrate(),
             Command::GuideAssistantStart { seconds, backlash } => self.cmd_guide_assistant_start(seconds, backlash),
             Command::GuideAssistantStop => self.cmd_guide_assistant_stop(),
             Command::GuideAssistant => self.cmd_guide_assistant(),
-            Command::StarGuideDither { arcsec, seed, tolerance_px, settle_s, timeout_s, restart_walk } => self.cmd_star_guide_dither(arcsec, seed, tolerance_px, settle_s, timeout_s, restart_walk),
+            Command::StarGuideDither { arcsec, seed, tolerance_px, settle_s, timeout_s, restart_walk, pattern, ra_only } => self.cmd_star_guide_dither(arcsec, seed, tolerance_px, settle_s, timeout_s, restart_walk, pattern, ra_only),
             #[cfg(test)]
             Command::TestStarCalibration(c) => self.cmd_test_star_calibration(c),
+            #[cfg(test)]
+            Command::TestStarCalibrationSide(c, side) => {
+                let r = self.cmd_test_star_calibration(c);
+                let side = if side == "west" { crate::calstore::Side::West } else { crate::calstore::Side::East };
+                self.star.cal_info = Some(star_guide::CalInfo { at: chrono::Utc::now().timestamp(), side: Some(side), restored: false, turned_over: false, backlash_ms: None, meta: None });
+                r
+            }
+            #[cfg(test)]
+            Command::TestStarCalResult(r) => { self.star_cal_accept(r); self.publish(); Ok(json!({})) }
             #[cfg(test)]
             Command::TestSimGuideBacklash(px) => { self.guide_cam.sim.set_dec_backlash_px(px); Ok(json!({})) }
             #[cfg(test)]
@@ -539,6 +575,12 @@ impl Engine {
                 self.guide_cam.sim.hide_star_near(p);
                 Ok(json!({}))
             }
+            #[cfg(test)]
+            Command::TestSimGuideBlank(n) => { self.guide_cam.sim.blank_frames(n); Ok(json!({})) }
+            #[cfg(test)]
+            Command::TestSimGuideSensor(w, h) => { self.guide_cam.sim.set_sensor(w, h); Ok(json!({})) }
+            #[cfg(test)]
+            Command::TestSimGuideFrames => Ok(json!(self.guide_cam.sim.frame_log())),
             Command::GuideCameraSettings { exposure_s, gain, binning, focal_mm, pixel_um } => self.cmd_guide_camera_settings(exposure_s, gain, binning, focal_mm, pixel_um),
             Command::SimGuideCameraDrop => self.cmd_sim_guide_camera_drop(),
             Command::ListFilterWheels => self.cmd_list_filter_wheels(),
@@ -565,6 +607,7 @@ impl Engine {
             Command::AutofocusStart { span, points, bursts, mode } => self.cmd_autofocus_start(span, points, bursts, mode),
             Command::AutofocusUndo => self.cmd_autofocus_undo(),
             Command::SetFocusRanges { find, refocus } => self.cmd_set_focus_ranges(find, refocus),
+            Command::StarFocusSpan { span } => self.cmd_star_focus_span(span),
             Command::SetRefocusRecording { enabled, trigger, interval_min, softer_pct, try_now } => self.cmd_set_refocus_recording(enabled, trigger, interval_min, softer_pct, try_now),
             Command::SetEclipse { mode, trace } => self.cmd_set_eclipse(mode, trace),
             Command::EclipseRehearsal { action, mode, totality_s, depth_pct, speed } => self.cmd_eclipse_rehearsal(action, mode, totality_s, depth_pct, speed),
@@ -580,6 +623,8 @@ impl Engine {
             Command::CloseCamera => self.cmd_close_camera(),
             Command::SetControl { id, value } => self.cmd_set_control(id, value),
             Command::SetCooler { req } => self.cmd_set_cooler(req),
+            Command::WarmUp { minutes, then, by } => self.cmd_warm_up(minutes, then, by),
+            Command::CancelWarmUp => self.cmd_cancel_warm_up(),
             Command::ConnectMount { driver, device } => self.cmd_connect_mount(driver, device),
             Command::DisconnectMount => self.cmd_disconnect_mount(),
             Command::SetStartup { enabled } => self.cmd_set_startup(enabled),
@@ -633,6 +678,7 @@ impl Engine {
             Command::MountSetParkPosition => self.cmd_mount_set_park_position(),
             Command::SetFlatApplied { enabled } => self.cmd_set_flat_applied(enabled),
             Command::SetGuideParams { window_s, deadband_px, gain, speed, fast_speed, fast_above_px, pause_while_recording } => self.cmd_set_guide_params(window_s, deadband_px, gain, speed, fast_speed, fast_above_px, pause_while_recording),
+            Command::SetGuideRealPulses { enabled } => self.cmd_set_guide_real_pulses(enabled),
             Command::RefreshCatalog { path } => self.cmd_refresh_catalog(path),
             Command::GetTags => self.cmd_get_tags(),
             Command::SetTag { scope, full, tag } => self.cmd_set_tag(scope, full, tag),
@@ -757,6 +803,7 @@ impl Engine {
             Command::SetDirectIo { enabled } => self.cmd_set_direct_io(enabled),
             Command::SetAfterBurst { patch } => self.cmd_set_after_burst(patch),
             Command::AckNotices { id } => self.cmd_ack_notices(id),
+            Command::PostNotice { level, key, params } => { let p: Vec<(&str, String)> = params.into_iter().collect(); self.notice_key(level, key, &p); Ok(json!({})) }
             Command::SetBuffer { mb } => self.cmd_set_buffer(mb),
             Command::CaptureFlats { name, frames, level } => self.cmd_capture_flats(name, frames, level),
             Command::SetOptics { focal_length_mm, focal_multiplier, pixel_size_um, binning } => self.cmd_set_optics(focal_length_mm, focal_multiplier, pixel_size_um, binning),
@@ -766,6 +813,11 @@ impl Engine {
             Command::DeleteSetup { name } => self.cmd_delete_setup(name),
             Command::SaveDrawing { name, text } => self.cmd_save_drawing(name, text),
             Command::ResetDrawing { name } => self.cmd_reset_drawing(name),
+            Command::HandSearchStart { max_looks, radius_deg, allow_unsynced_clock } => self.cmd_hand_search_start(max_looks, radius_deg, allow_unsynced_clock),
+            Command::HandSearchStop => self.cmd_hand_search_stop(),
+            Command::SetGuideOffset { name, body } => self.cmd_set_guide_offset(name, body),
+            Command::ClearGuideOffset { name } => self.cmd_clear_guide_offset(name),
+            Command::CorrectGuideSolve { name, ra_hours, dec_deg, side } => self.cmd_correct_guide_solve(name, ra_hours, dec_deg, side),
             Command::ApplySetup { name } => self.apply_setup(&name),
             Command::CapturePause => self.cmd_capture_pause(),
             Command::CaptureResume => self.cmd_capture_resume(),
@@ -880,6 +932,7 @@ impl Engine {
         if !self.cam.camera.is_open() {
             return Err(crate::msg::keyed("error.no_camera_open", &[]));
         }
+        if self.cam.warmup.is_some() { return Err(crate::msg::keyed("error.cooler_warming_up", &[])); } // ADR 0099: Cancel the warm-up first
         self.require_idle()?;
         if self.collim.is_some() { return Err(crate::msg::keyed("error.collimation_running", &[])) }
         // the Guiding Assistant leaves the guider uncorrected and may move the mount: no frames are started under it
@@ -902,6 +955,7 @@ impl Engine {
     fn open_camera(&mut self, driver: &str, id: &str) -> Result<(), String> {
         if self.guide_camera_holds(driver, id) { return Err(crate::msg::keyed("error.guide_camera.is_open_as_the_guide_camera", &[])); }
         self.close_camera();
+        self.out.status.camera_closed_cooler_on = None; // a camera is open again: the warning about the one left cold is over
         let d = self.cam.drivers.iter().find(|d| d.name() == driver).ok_or(format!("unknown driver {driver}"))?.clone();
         // What opening needs, owned: it runs on the camera thread when there is one (a vendor library then sees one thread for the whole life of a handle).
         let (id, saved, dir, sky) = (id.to_string(), self.cam.controls.clone(), self.storage.dir(), self.cam.sky.clone());
@@ -933,6 +987,7 @@ impl Engine {
         self.refresh_cooler();
         self.restore_cooler_after_restart();
         self.apply_deep_sky_camera();
+        self.restore_camera_after_restart();
         Ok(())
     }
 
@@ -977,7 +1032,12 @@ impl Engine {
         if !self.cam.camera.is_open() && !self.cam.camera_gave_up {
             if let Some((driver, id)) = self.cam.startup.camera.clone() {
                 match self.open_camera(&driver, &id) {
-                    Ok(()) => { log::info!("reconnected camera {driver}/{id}"); changed = true; }
+                    Ok(()) => {
+                        log::info!("reconnected camera {driver}/{id}");
+                        let name = self.out.status.camera.as_ref().map(|c| c.name.clone()).unwrap_or_else(|| id.clone());
+                        self.say_device_back("camera", name);
+                        changed = true;
+                    }
                     Err(e) => log::debug!("auto camera {driver}/{id}: {e}"),
                 }
             }
@@ -1261,16 +1321,29 @@ impl Engine {
     }
 
     fn sidecar(&self, kind: &str, extra: Value) -> Value {
+        self.sidecar_for(kind, extra, None)
+    }
+
+    /// The filter wheel as a note: name, slot and slots (`None` without a wheel).
+    pub(super) fn wheel_note(&self) -> Option<Value> {
+        self.wheel.wheel.as_ref().map(|w| json!({ "name": w.dev.name(), "slot": w.position, "slots": w.dev.slots() }))
+    }
+
+    /// The note beside a recording. A burst gives the filter and wheel it began with (`at_start`): written at the end, they would be lost when the wheel
+    /// dropped before it (an interrupted recording said `filter: null` although the wheel was on L, issue #1300).
+    fn sidecar_for(&self, kind: &str, extra: Value, at_start: Option<&WheelAtStart>) -> Value {
         let cam = self.out.status.camera.as_ref();
         let (sensor_temp_c, set_temp_c) = self.sensor_temps();
+        let filter = at_start.and_then(|a| a.filter.clone()).or_else(|| self.current_filter());
+        let wheel = at_start.and_then(|a| a.wheel.clone()).or_else(|| self.wheel_note());
         json!({
             "sensor_temp_c": sensor_temp_c,
             "cooler_target_c": set_temp_c,
             "kind": kind,
             "written_utc": chrono::Utc::now().to_rfc3339(),
             "calibration_key": self.cal_key(),
-            "filter": self.current_filter(),
-            "filter_wheel": self.wheel.wheel.as_ref().map(|w| json!({ "name": w.dev.name(), "slot": w.position, "slots": w.dev.slots() })),
+            "filter": filter,
+            "filter_wheel": wheel,
             "rotator": self.rotator_note(),
             "camera": cam.map(|c| &c.name),
             "controls": cam.map(|c| c.controls.iter().map(|c| (c.id.clone(), c.value)).collect::<std::collections::BTreeMap<_, _>>()),

@@ -70,7 +70,7 @@ const withField = (l: Record<string, boolean | number | null>, has: boolean) => 
 
 const safe = <T,>(f: () => T): T | undefined => { try { return f() } catch (e) { console.warn('sky map:', (e as Error)?.message ?? e); return undefined } }
 
-export function SkyMap({ status, theme, selectedId, covered, layers, timeOffset, apiRef, onSuggest, onState, onWidth, onFramed, start = 'selected', list, markers, onMarker, fieldAngle, slow = false, fixed }: {
+export function SkyMap({ status, theme, selectedId, covered, layers, timeOffset, apiRef, onSuggest, onState, onWidth, onFramed, start = 'selected', list, markers, onMarker, fieldAngle, slow = false, detail = 'auto', onDetail, fixed }: {
   /** a still picture of one place, north up (the Frame screen): the sky view at this centre and width, no horizon, no following of the selection */
   fixed?: { ra_deg: number; dec_deg: number; fov_deg: number }
   status: Status | null
@@ -99,14 +99,17 @@ export function SkyMap({ status, theme, selectedId, covered, layers, timeOffset,
   fieldAngle?: number | null
   /** slow mode is on (Safari without its JIT): the draws are capped (hostKnobs) */
   slow?: boolean
+  /** the component's own `detail` attribute (auto, low, off) and what it tells when it lowers or raises how finely it draws */
+  detail?: 'auto' | 'low' | 'off'
+  onDetail?: (lowered: boolean) => void
 }) {
   const host = useRef<HTMLDivElement>(null)
   const elRef = useRef<SkyViewEl | null>(null)
   const [state, setState] = useState<MapState>('loading')
   const [attempt, setAttempt] = useState(0)
   countRender('SkyMap')
-  const latest = useRef({ status, covered, selectedId, layers, timeOffset, onSuggest, onMarker, onWidth, onFramed, start, slow, fixed })
-  latest.current = { status, covered, selectedId, layers, timeOffset, onSuggest, onMarker, onWidth, onFramed, start, slow, fixed }
+  const latest = useRef({ status, covered, selectedId, layers, timeOffset, onSuggest, onMarker, onWidth, onFramed, start, slow, fixed, detail, onDetail })
+  latest.current = { status, covered, selectedId, layers, timeOffset, onSuggest, onMarker, onWidth, onFramed, start, slow, fixed, detail, onDetail }
   const deepBase = useRef<string | null>(null)
   const framed = useRef(false)
   const timed = useRef(false) // the component has a time of its own set (the slider is off the present)
@@ -194,6 +197,8 @@ export function SkyMap({ status, theme, selectedId, covered, layers, timeOffset,
       }
       el.theme = skyTheme(document.documentElement.dataset.theme)
       applyKnobs(el, hostKnobs(window.matchMedia('(max-width: 700px)').matches, latest.current.slow))
+      el.setAttribute('detail', latest.current.detail ?? 'auto')
+      el.addEventListener('sky-detail', ((e: CustomEvent) => latest.current.onDetail?.(e.detail?.lowered === true)) as EventListener)
       el.setAttribute('density', window.matchMedia('(max-width: 700px)').matches ? '1.3' : '1')
       el.addEventListener('sky-tap', ((e: CustomEvent) => { const id = suggestion(e.detail); if (id) latest.current.onSuggest(id) }) as EventListener)
       el.addEventListener('sky-marker', ((e: CustomEvent) => { const id = e.detail?.id; if (typeof id === 'string') latest.current.onMarker?.(id) }) as EventListener)
@@ -377,6 +382,7 @@ export function SkyMap({ status, theme, selectedId, covered, layers, timeOffset,
     safe(() => { el.setMarkers(markers) })
   }, [state, markersKey]) // eslint-disable-line react-hooks/exhaustive-deps
 
+  useEffect(() => { const el = elRef.current; if (state === 'ready' && el) el.setAttribute('detail', detail) }, [state, detail])
   // slow mode comes and goes after the map started (the probe takes a moment, the person can switch it)
   useEffect(() => { const el = elRef.current; if (state === 'ready' && el) applyKnobs(el, hostKnobs(window.matchMedia('(max-width: 700px)').matches, slow)) }, [state, slow])
 

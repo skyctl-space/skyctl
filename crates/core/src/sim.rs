@@ -49,6 +49,8 @@ struct State {
     /// Where the simulated focuser of this sky is (steps), when one is open: the simulated camera blurs its picture by the distance from
     /// [`SIM_BEST_FOCUS`]. Kept per sky (the engine that owns the focuser writes it), so tests that run side by side do not blur each other's picture.
     focus: Option<u32>,
+    /// Tests only: how many of the next star-field pictures (scene 4) show no stars (a cloud, a dropped frame), see `set_starless_frames`.
+    starless: u32,
     /// Tests only: no drift while tracking (a perfectly polar aligned mount), see `set_no_drift`.
     no_drift: bool,
     /// Tests only: no drift at all, also while not tracking (during a slew), see `set_still`.
@@ -108,6 +110,15 @@ impl State {
 #[derive(Clone, Debug)]
 pub struct SimSky(Arc<Mutex<State>>, u64);
 
+/// Where the simulated planet's moons are at a Unix time, in the planet's radii from its centre on the SCREEN (x right, y down; the simulated picture
+/// is north up with east on the left). Set once by the server (which has the ephemeris; this crate does not), read by the camera simulator's planet scene
+/// (`crate::sim::planet_moons_at`); until it is set, and in every test of the crates below the server, the scene draws its two fixed dots.
+pub type PlanetMoonsSource = fn(f64) -> Vec<(f64, f64)>;
+static PLANET_MOONS: std::sync::OnceLock<PlanetMoonsSource> = std::sync::OnceLock::new();
+pub fn set_planet_moons_source(f: PlanetMoonsSource) { let _ = PLANET_MOONS.set(f); }
+/// The simulated planet's moons at `unix`, or `None` when no source was set.
+pub fn planet_moons_at(unix: f64) -> Option<Vec<(f64, f64)>> { PLANET_MOONS.get().map(|f| f(unix)) }
+
 impl SimSky {
     /// A number no other simulated sky has: test hooks of the simulated mount are kept per sky, so tests that run side by side cannot take each other's.
     pub fn id(&self) -> u64 { self.1 }
@@ -117,6 +128,17 @@ impl SimSky {
 
     /// How far this sky's clock is from the system clock (0 outside tests).
     pub fn clock_offset_s(&self) -> f64 { self.0.lock().unwrap().clock_offset_s }
+
+    /// Tests only (fault injection): the next `n` pictures of the simulated star field (scene 4) show no stars, as under a passing cloud.
+    pub fn set_starless_frames(&self, n: u32) { self.0.lock().unwrap().starless = n; }
+
+    /// Whether this picture of the star field is one of the blank ones (`set_starless_frames`); counts it off.
+    pub fn take_starless_frame(&self) -> bool {
+        let mut g = self.0.lock().unwrap();
+        if g.starless == 0 { return false }
+        g.starless -= 1;
+        true
+    }
 
     /// Where the simulated focuser looking at this sky is (None: no simulated focuser open). Written by the engine that owns it.
     pub fn set_focus(&self, position: Option<u32>) { self.0.lock().unwrap().focus = position; }
@@ -140,6 +162,7 @@ impl SimSky {
             clock_offset_s: 0.0,
             turn: [1.0, 1.0],
             focus: None,
+            starless: 0,
             no_drift: false,
             still: false,
             alt_az: None,

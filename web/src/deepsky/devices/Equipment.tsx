@@ -1,3 +1,4 @@
+import { Badge } from '../../components/Badge'
 import { Fragment, useState, useSyncExternalStore, type ReactNode } from 'react'
 import type { Status } from '../../api'
 import { FilterWheelPanel } from '../../components/FilterWheelPanel'
@@ -24,7 +25,7 @@ import { calibration, cameraExtras, cover, optics } from './index'
 import { liveView } from '../real'
 import { BeforeNight, useTaskBadges } from './BeforeNight'
 import { useBox } from './box'
-import { DarksMatch } from './CameraInspector'
+import { CameraDisconnect, DarksMatch } from './CameraInspector'
 import { deviceCount, drawingName, Rig } from './Rig'
 import { useRigSpec } from './rigSpec'
 import { deviceState } from './state'
@@ -132,9 +133,9 @@ function Row({ r, c, on, pick, task }: { r: RowDef; c: PanelCtx; on: boolean; pi
     <li>
       <button type="button" className={`eq-row${on ? ' on' : ''}`} data-testid={`eq-row-${r.id}`} data-device={r.group === 'devices' ? r.id : undefined} aria-pressed={on} onClick={pick}>
         <span className="eq-name">{t(r.title)}</span>
-        {r.group === 'optics' && s?.rig?.setup && <span className="badge eq-badge" data-testid="eq-state-optics">{t('deepsky.rig.in_use')}</span>}
+        {r.group === 'optics' && s?.rig?.setup && <Badge className="eq-badge" data-testid="eq-state-optics">{t('deepsky.rig.in_use')}</Badge>}
         {r.group === 'devices' && (
-          <span className={`badge eq-badge${up ? ' ok' : ''}`}><ToneIcon tone={up ? 'ok' : 'off'} size={10} /> {up ? t('deepsky.equipment.connected') : t('deepsky.devices.not_connected')}</span>
+          <Badge tone={up ? 'ok' : 'plain'} className="eq-badge" icon={<ToneIcon tone={up ? 'ok' : 'off'} size={10} />}>{up ? t('deepsky.equipment.connected') : t('deepsky.devices.not_connected')}</Badge>
         )}
         {r.group === 'tasks' && st && task && <span className={`badge eq-badge ${task.tone}`} data-testid={`eq-state-${r.id}`} data-state={st.key.split('state_')[1]}><ToneIcon tone={task.tone} size={10} /> {task.text}</span>}
         {(name || line) && <span className="eq-line">{[name, line].filter(Boolean).join(' · ')}</span>}
@@ -244,7 +245,7 @@ function Camera({ c }: { c: PanelCtx }) {
       <DarksMatch status={s} />
       <DeepSkyProfile s={s} />
       <CameraAdvanced s={s} />
-      <Device kind={KINDS.camera} status={s} bare noState />
+      <CameraDisconnect status={s} />
     </>
   )
 }

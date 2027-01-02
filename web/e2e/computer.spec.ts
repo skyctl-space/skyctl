@@ -1,5 +1,5 @@
 import { expect, Page, test } from '@playwright/test'
-import { openSettings } from './reset'
+import { openSettings, skipOnDesktopApp } from './reset'
 
 /**
  * Settings > Power and Settings > Computer (the box, its USB 3 and Wi-Fi state, the antenna, Restart and Shut down) against a server with a simulated ASIAIR or
@@ -18,6 +18,7 @@ async function networkRow(page: Page) {
 const put = (page: Page, path: string, data: unknown) => page.request.put(`/api${path}`, { data })
 
 test.beforeEach(async ({ page }) => {
+  await skipOnDesktopApp(page, 'The simulated Raspberry Pi or ASIAIR with its 12 V ports')
   await sim(page, { kind: 'asiair' })
   for (const [id, name, role] of [['dc1', 'Mount', 'none'], ['dc2', '', 'none'], ['dc3', '', 'none'], ['dc4', '', 'none']]) {
     expect((await put(page, `/power/outputs/${id}/config`, { name, role, boot_on: false })).ok()).toBe(true)
@@ -31,7 +32,15 @@ test('on an ASIAIR the list has Power and Computer, and Computer says what the b
   await expect(list.getByTestId('settings-row-power')).toBeVisible()
   await expect(list.getByTestId('settings-row-computer')).toBeVisible()
   await expect(list.getByTestId('settings-row-power-outputs')).toHaveCount(0)
+  // the row says a state, not a fixed list (UI review F21)
+  await expect(list.getByTestId('settings-sum-computer')).toContainText(/ASIAIR Plus.* · \d+ °C$/)
   const pg = await openSettings(page, 'computer')
+  // the SkyCtl version lives in Updates; Computer links to it (F20)
+  await expect(pg.getByTestId('cmp-skyctl-updates')).toHaveText('SkyCtl: see Updates')
+  await pg.getByTestId('cmp-skyctl-updates').click()
+  await expect(page.getByTestId('settings-page')).toHaveAttribute('data-section', 'updates')
+  await page.goto('/#settings/computer')
+  await expect(page.getByTestId('settings-page')).toHaveAttribute('data-section', 'computer')
   await expect(pg.getByTestId('cmp-id')).toContainText('ASIAIR Plus')
   await expect(pg.getByTestId('cmp-unverified')).toContainText('not been checked on a real unit')
   await expect(pg.getByTestId('cmp-usb3')).toContainText('Working')
@@ -109,6 +118,62 @@ test('Shut down shows the 12 V ports switch on by default and sends the choice; 
   expect((await ports(page)).filter((p) => p.on)).toEqual([])
 })
 
+// ADR 0099: Shut down with a cooler on warms the camera up first (simulated cooled camera, 1 degree a second; nothing is powered off)
+const cool = async (page: Page) => {
+  await page.request.post('/api/camera/close', { data: {} })
+  expect((await page.request.post('/api/camera/open', { data: { driver: 'simulator', id: 'sim_cooled' } })).ok()).toBe(true)
+  expect((await put(page, '/camera/cooler', { on: true, target_c: 12 })).ok()).toBe(true)
+  await expect.poll(async () => { await put(page, '/camera/cooler', { on: true, target_c: 12 }); return ((await (await page.request.get('/api/status')).json()).camera?.temperature_c as number | undefined) ?? 99 }, { timeout: 30_000 }).toBeLessThan(13.5)
+}
+
+test('Shut down with the cooler on offers Warm up the camera first, on; the box shuts down after the ramp, with the cooler off and the ports off before the power @one-viewport', async ({ page }) => {
+  expect((await put(page, '/power/outputs/dc1', { on: true })).ok()).toBe(true)
+  await cool(page)
+  await page.goto('/')
+  const pg = await openSettings(page, 'computer')
+  await pg.getByTestId('cmp-shutdown').click()
+  const ask = pg.getByTestId('cmp-ask')
+  await expect(ask.getByRole('switch', { name: 'Warm up the camera first' })).toBeChecked()
+  await ask.getByTestId('cmp-confirm').click()
+  await expect(pg.getByTestId('cmp-warming')).toBeVisible()
+  expect((await sim(page)).last_action).toBeNull()
+  await expect.poll(async () => (await sim(page)).last_action, { timeout: 60_000 }).toEqual({ action: 'poweroff', ports_off_first: true })
+  const st = await (await page.request.get('/api/status')).json()
+  expect(st.camera.cooler.on).toBe(false)
+  expect((await ports(page)).filter((p) => p.on)).toEqual([])
+})
+
+test('Cancel the shut down cancels the warm-up and nothing is powered off @one-viewport', async ({ page }) => {
+  await cool(page)
+  await page.goto('/')
+  const pg = await openSettings(page, 'computer')
+  await pg.getByTestId('cmp-shutdown').click()
+  await pg.getByTestId('cmp-confirm').click()
+  await expect(pg.getByTestId('cmp-warming')).toBeVisible()
+  await pg.getByTestId('cmp-cancel-shutdown').click()
+  await expect(pg.getByTestId('cmp-warming')).toHaveCount(0)
+  await expect(pg.getByTestId('cmp-shutdown')).toBeEnabled()
+  await page.waitForTimeout(2500)
+  expect((await sim(page)).last_action).toBeNull()
+  const st = await (await page.request.get('/api/status')).json()
+  expect(st.camera.cooler.on).toBe(true)
+  expect(st.notices.some((n: { key?: string }) => n.key === 'notice.shutdown_warmup_cancelled')).toBe(true)
+  await put(page, '/camera/cooler', { on: false })
+  await page.request.post('/api/camera/close', { data: {} })
+})
+
+test('Shut down with the warm-up switch off powers off at once as before @one-viewport', async ({ page }) => {
+  await cool(page)
+  await page.goto('/')
+  const pg = await openSettings(page, 'computer')
+  await pg.getByTestId('cmp-shutdown').click()
+  await pg.getByRole('switch', { name: 'Warm up the camera first' }).uncheck()
+  await pg.getByTestId('cmp-confirm').click()
+  await expect.poll(async () => (await sim(page)).last_action).toMatchObject({ action: 'poweroff' })
+  await put(page, '/camera/cooler', { on: false })
+  await page.request.post('/api/camera/close', { data: {} })
+})
+
 test('Shut down with the switch off leaves the ports; Restart has no such switch and asks first', async ({ page }) => {
   expect((await put(page, '/power/outputs/dc1', { on: true })).ok()).toBe(true)
   await page.goto('/')
@@ -122,7 +187,7 @@ test('Shut down with the switch off leaves the ports; Restart has no such switch
   await page.goto('/')
   const again = await openSettings(page, 'computer')
   await again.getByTestId('cmp-restart').click()
-  await expect(again.getByTestId('cmp-ask')).toContainText('Restart the box?')
+  await expect(again.getByTestId('cmp-ask')).toContainText('Restart the computer?')
   await expect(again.getByRole('switch')).toHaveCount(0)
   expect((await sim(page)).last_action).toBeNull()
   await again.getByTestId('cmp-confirm').click()

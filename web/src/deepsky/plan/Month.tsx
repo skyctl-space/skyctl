@@ -1,6 +1,10 @@
 import { useEffect, useState } from 'react'
 import { ErrorLine } from '../../components/ui'
 import { fmtDate, fmtNumber, t, tr } from '../../i18n'
+import { ComingUp, useEvents } from '../../sky/ComingUp'
+import { describe } from '../../sky/eventWords'
+import { useStatus } from '../../api'
+import { profileOf } from '../../profile'
 import { TargetDisc } from '../TargetDisc'
 import { editPlan, showPlans, usePlans } from './api'
 import { Menu } from './Menu'
@@ -54,6 +58,10 @@ export function MonthBody({ close }: { close: () => void }) {
   const [err, setErr] = useState<string | null>(null)
   const [read, again] = useMonth(month, p.doc?.id ?? null, p.doc?.rev ?? null)
   const locked = !!p.running
+  const { status } = useStatus()
+  const tz = status?.server_tz?.name
+  const events = useEvents()
+  const eventNights = new Set((events ?? []).map((e) => describe(e, tz).night))
   const doc = read.kind === 'ok' ? read.doc : null
   const shown = month ?? doc?.month ?? null
   const choose = async (date: string) => {
@@ -68,6 +76,7 @@ export function MonthBody({ close }: { close: () => void }) {
   const first = doc ? (dateOf(`${doc.month}-01`).getUTCDay() + 6) % 7 : 0
   const chosen = p.doc?.night ?? doc?.tonight ?? null
   return (
+    <div className="mo-wrap">
     <div className="mo" data-testid="mo" data-month={doc?.month}>
       <div className="mo-head">
         <button type="button" data-testid="mo-prev" aria-label={t('plan.month.prev')} disabled={!shown} onClick={() => shown && setMonth(shift(shown, -1))}>{'\u2039'}</button>
@@ -92,7 +101,7 @@ export function MonthBody({ close }: { close: () => void }) {
               const past = n.date < dayBefore(doc.tonight) // the night that just ended stays one tap away; older ones are over
               const label = `${short(n.date)}: ${count > 0 ? t('plan.month.cell_best', { hours: hoursText(n.dark_s), percent: String(Math.round(n.moon_illuminated * 100)), count }) : t('plan.month.cell', { hours: hoursText(n.dark_s), percent: String(Math.round(n.moon_illuminated * 100)) })}`
               return (
-                <button key={n.date} type="button" role="gridcell" className="mo-day" data-testid="mo-day" data-date={n.date} data-best={count || undefined} data-tonight={n.date === doc.tonight ? '' : undefined}
+                <button key={n.date} type="button" role="gridcell" className="mo-day" data-testid="mo-day" data-date={n.date} data-best={count || undefined} data-event={eventNights.has(n.date) ? '' : undefined} data-tonight={n.date === doc.tonight ? '' : undefined}
                   aria-label={label} aria-pressed={n.date === chosen} title={why ?? (past ? t('plan.month.past') : label)} disabled={!!why || past} onClick={() => void choose(n.date)}>
                   <span className="mo-n">{Number(n.date.slice(8))}</span>
                   <span className="mo-lit" aria-hidden="true"><i style={{ width: `${Math.round(n.moon_illuminated * 100)}%` }} /></span>
@@ -117,6 +126,8 @@ export function MonthBody({ close }: { close: () => void }) {
           </ul>
         </>
       )}
+    </div>
+    <ComingUp events={events} profile={profileOf(status)} tz={tz} disabledWhy={why} onPick={(r) => void choose(r.night)} />
     </div>
   )
 }

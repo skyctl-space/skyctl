@@ -3,7 +3,7 @@ import en from './en.json' with { type: 'json' }
 import tourData from '../content/tour.json' with { type: 'json' }
 import glossaryData from '../content/glossary.json' with { type: 'json' }
 import { contentEntries } from './contentKeys.mjs'
-import { detectLanguage as detect, formatNumber, interpolate as fill, Lang, Params, resolve, termResolver } from './core'
+import { detectLanguage as detect, formatNumber, interpolate as fill, parseNumber, Lang, Params, resolve, termResolver } from './core'
 import { formatTime, serverTime } from '../timeofday'
 
 /**
@@ -95,6 +95,7 @@ function warnMissing(key: string) {
 }
 
 /** A number in the language's decimal separator, with no grouping (English reads as it always did). */
+export { parseNumber }
 export function fmtNumber(n: number, opts?: Intl.NumberFormatOptions): string {
   return formatNumber(lang, n, opts)
 }
@@ -111,6 +112,9 @@ export function fmtDate(d: Date, opts: Intl.DateTimeFormatOptions = { dateStyle:
 export const interpolate = (text: string, params?: Params): string => fill(lang, text, params, termResolver(dicts[lang], EN))
 
 /** The text for a key in the language of the page, `{params}` filled. A key the language lacks gives the English (logged in development), then the key itself. */
+/** Whether the page has a text for the key (an optional text, such as a feature's description), without the missing-key warning. */
+export const hasKey = (key: string): boolean => !!lookup(key)
+
 export function t(key: string, params?: Params): string {
   const r = lookup(key, params)
   if (!r) { warnMissing(key); return key }

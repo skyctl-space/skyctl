@@ -1,5 +1,5 @@
 import { expect, Page, test } from '@playwright/test'
-import { resetSimulators } from './reset'
+import { resetSimulators, skipWhereUnsupported } from './reset'
 import { readFileSync } from 'node:fs'
 import path from 'node:path'
 import { resolve } from '../src/i18n/core'
@@ -32,6 +32,8 @@ const holds = async (page: Page, where: string) => {
 
 test.describe('Spanish', () => {
   test.beforeEach(async ({ page }) => { await resetSimulators(page) })
+  // the tests below arm "power off when done" and switch it off again in their body: a failure between the two must not leave it armed
+  test.afterEach(async ({ page }) => { await page.request.put('/api/power-off-when-done', { data: { enabled: false } }) })
 
   test('the language is the browser\'s, the tabs and the Language row are in it, and the choice is kept', async ({ page }) => {
     await page.goto('/')
@@ -89,11 +91,11 @@ test.describe('Spanish', () => {
     })
   }
 
-  test('a server notice is shown in Spanish, and the API still says it in English with its key', async ({ page }) => {
+  test('a server notice is shown in Spanish, and the API still says it in English with its key @one-viewport', async ({ page }) => {
     test.setTimeout(90_000)
     await page.goto('/')
     await page.request.post('/api/notices/ack', { data: {} })
-    await page.request.put('/api/power-off-when-done', { data: { enabled: true } })
+    await skipWhereUnsupported(page, () => page.request.put('/api/power-off-when-done', { data: { enabled: true } }))
     // a short recording that finishes by itself: the power-off is announced (a dry run on the test server, see playwright.config.ts)
     expect((await page.request.post('/api/capture/sequence', { data: { name: 'i18n-notice', frames: 5, format: 'ser' } })).ok()).toBe(true)
     const found = async () => ((await (await page.request.get('/api/status')).json()).notices as { text: string; key?: string; params?: object; acked: boolean }[]).find((x) => !x.acked && x.key === 'notice.dry_run_the_pi_would_be')

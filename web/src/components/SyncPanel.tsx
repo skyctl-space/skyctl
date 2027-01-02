@@ -50,6 +50,7 @@ export function SyncPanel({ status, disabled }: { status: Status; disabled: bool
     : m.park === 'parked' || m.park === 'parking' ? t('syncpanel.the_mount_is_parked')
     : target === '' ? t('syncpanel.choose_the_object_you_centred')
     : alt != null && alt < 0 ? t('syncpanel.name_is_below_the_horizon', { name })
+    : target !== '' && status.sync_crossed?.some((c) => c.target === target) ? t('syncpanel.tracked_across_the_meridian', { name })
     : !cam ? t('syncpanel.open_the_camera')
     : null
   const whyObject = whyBase ?? (!loc ? t('syncpanel.no_object_is_found_in') : null)

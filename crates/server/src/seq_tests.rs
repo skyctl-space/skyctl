@@ -619,7 +619,6 @@ async fn raw(app: &axum::Router, method: &str, path: &str, headers: &[(&str, &st
 
 /// Gives the rig a password and a Manage key for the other box's page. From here every call needs one or the other.
 async fn manage_key_of(r: &Rig) -> String {
-    r.st.access.set_fleet(true);
     let me = [("origin", "http://localhost")];
     let (s, h, v) = raw(&r.app, "PUT", "/api/auth/password", &me, json!({ "new": "correct horse battery", "remember": true })).await;
     assert_eq!(s, StatusCode::OK, "{v}");

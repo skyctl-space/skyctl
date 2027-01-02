@@ -6,7 +6,10 @@ const put = (page: Page, path: string, body: unknown) => page.request.put(`/api$
 const status = async (page: Page) => (await page.request.get('/api/status')).json()
 
 test.beforeEach(async ({ page }) => { await resetSimulators(page) })
-test.afterEach(async ({ page }) => { await put(page, '/camera/control', { id: 'sim_scene', value: 0 }); await stopCapture(page) })
+// the flats this spec takes stay in the library (there is no way to delete a master), and a flat does not depend on the gain: at 2x2, which no other spec works at, they never
+// become the flat of a spec that expects none (darks-flats.spec.ts)
+test.beforeEach(async ({ page }) => { await put(page, '/camera/binning', { bin: 2 }) })
+test.afterEach(async ({ page }) => { await put(page, '/camera/binning', { bin: 1 }); await put(page, '/camera/control', { id: 'sim_scene', value: 0 }); await stopCapture(page) })
 
 test('after flats the sheet offers flat darks, each flat row says whether its dark matches, and they are not compulsory (issue 289)', async ({ page }) => {
   const darkBefore = (await status(page)).darks.name // a dark an earlier test left in the live view is not this test's business

@@ -364,7 +364,12 @@ mod tests {
         let (st, v) = post("/api/site/handshake", String::new()).await;
         assert_eq!(st, StatusCode::OK);
         assert_eq!(v["expires_in"], 600);
-        assert_eq!(v["return_urls"][0], "http://localhost:8080/");
+        // Windows and macOS never offer the app window's own `localhost` (a phone cannot open it): the computer's number, if it has one
+        if cfg!(any(windows, target_os = "macos")) {
+            assert_eq!(v["return_urls"].get(0).and_then(|u| u.as_str()).map(str::to_string), local_ip().map(|ip| format!("http://{ip}:8080/")));
+        } else {
+            assert_eq!(v["return_urls"][0], "http://localhost:8080/");
+        }
         let nonce = v["nonce"].as_str().unwrap().to_string();
         let (_, v) = post("/api/site/handshake/check", json!({ "nonce": "0".repeat(32) }).to_string()).await;
         assert_eq!(v["ok"], false);

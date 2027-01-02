@@ -1,5 +1,6 @@
 import { Fragment, useEffect, useState } from 'react'
 import { t } from '../../i18n'
+import { useBoxSrc } from '../../fleet/boxSrc'
 import { ToneIcon } from '../../components/ui'
 import { PanelMenu } from '../../shell/PanelFrame'
 import { formatTime } from '../../timeofday'
@@ -54,10 +55,12 @@ function Thumb({ runId, n, label }: { runId: string; n: number; label: string })
     const id = window.setTimeout(() => { setTries(wait); setWait(null) }, 2000)
     return () => window.clearTimeout(id)
   }, [wait])
+  // on a managed computer the picture is fetched from THAT computer with its key (ADR 0093); '' while it is on its way
+  const src = useBoxSrc(`/api/run/${encodeURIComponent(runId)}/frames/${n}/thumb.jpg?try=${tries}`)
   if (lost) return null
   return (
     <figure className="lg-thumb">
-      <span className="lg-pic"><img data-testid="logs-thumb" src={`/api/run/${encodeURIComponent(runId)}/frames/${n}/thumb.jpg?try=${tries}`} alt={label} onError={() => (tries < 5 ? setWait(tries + 1) : setLost(true))} /></span>
+      <span className="lg-pic">{src ? <img data-testid="logs-thumb" src={src} alt={label} onError={() => (tries < 5 ? setWait(tries + 1) : setLost(true))} /> : null}</span>
       <figcaption>{label}</figcaption>
     </figure>
   )
@@ -75,9 +78,11 @@ export function frameNear(r: Row, frames: Frame[]): Frame | null {
   return best
 }
 
-export function EventCard({ row, runId, frames, names, setNames, around, setAround, head }: {
+export function EventCard({ row, runId, frames, names, setNames, around, setAround, head, analyse }: {
   row: Row; runId: string | null; frames: Frame[]; names: boolean; setNames: (v: boolean) => void
   around?: boolean; setAround?: (v: boolean) => void; head?: boolean
+  /** a Guiding event opens the guide analysis on the stretch it belongs to (not on a phone: its reduced view comes later) */
+  analyse?: (ms: number) => void
 }) {
   const [site, setSite] = useState(false)
   const [copied, setCopied] = useState<'yes' | 'no' | null>(null)
@@ -110,6 +115,7 @@ export function EventCard({ row, runId, frames, names, setNames, around, setArou
         {setAround && (
           <div className="btnrow">
             {f && <button type="button" data-testid="logs-review" onClick={() => { window.location.hash = '#/review' }}>{t('deepsky.logs.show_review')}</button>}
+            {analyse && row.lane === 'guiding' && <button type="button" data-testid="logs-analyse" onClick={() => analyse(row.ms)}>{t('deepsky.ga_log.open_event')}</button>}
             <button type="button" className="quiet" aria-pressed={around} onClick={() => setAround(!around)}>{around ? t('deepsky.logs.whole_night') : t('deepsky.logs.around')}</button>
           </div>
         )}

@@ -1,0 +1,9 @@
+{
+  "content_type": "application/json",
+  "request": "DELETE /api/optics/setups/:name/guide-offset",
+  "route": "DELETE /api/optics/setups/:name/guide-offset",
+  "shape": {
+    "error": "string"
+  },
+  "status": 404
+}

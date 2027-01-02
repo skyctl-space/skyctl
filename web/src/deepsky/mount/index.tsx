@@ -15,6 +15,7 @@ import { Disclosure, ErrorLine, useAction } from '../../components/ui'
 import { t } from '../../i18n'
 import type { PanelCtx, PanelSpec } from '../../shell/types'
 import { motionNow } from '../motion'
+import { HandSearch } from './HandSearch'
 
 /** Park, Unpark and Set park position (ADR 0074). Park and Set ask first; Unpark moves nothing. */
 function Park({ status, recording }: { status: Status; recording: boolean }) {
@@ -68,6 +69,9 @@ function Mount({ c }: { c: PanelCtx }) {
       <Disclosure title={t('deepsky.mount.sync')}>
         {m.can_sync ? <SyncPanel status={status} disabled={parked || !!status.goto} /> : <p className="hint-text">{t('deepsky.mount.no_sync')}</p>}
       </Disclosure>
+      <Disclosure title={t('deepsky.mount.hs_title')}>
+        <HandSearch status={status} parked={parked} recording={recording} />
+      </Disclosure>
       <PointingOffset status={status} />
       <SendHome status={status} disabled={parked || recording} reason={parked ? t('deepsky.mount.parked_why') : recording ? t('deepsky.mount.recording_why') : null} />
       <Park status={status} recording={recording} />
@@ -78,7 +82,7 @@ function Mount({ c }: { c: PanelCtx }) {
 }
 
 export const mount: Partial<PanelSpec> = {
-  data: { status: ['mount.*', 'goto', 'capture.state', 'sky_targets'] },
+  data: { status: ['mount.*', 'goto', 'capture.state', 'sky_targets', 'camera.*', 'optics.*', 'hand_search'] },
   actions: [
     { id: 'stop_motion', route: 'POST /api/mount/stop', tag: 'session', confirm: 'none', rescue: true },
     { id: 'connect', route: 'POST /api/mount/connect', tag: 'session', confirm: 'none' },
@@ -91,6 +95,8 @@ export const mount: Partial<PanelSpec> = {
     { id: 'unpark', route: 'POST /api/mount/unpark', tag: 'moves', confirm: 'none' },
     { id: 'set_park_position', route: 'PUT /api/mount/park-position', tag: 'moves', confirm: 'inline' },
     { id: 'offset', route: 'POST /api/mount/pointing-offset', tag: 'settings', confirm: 'none' },
+    { id: 'hand_search', route: 'POST /api/mount/hand-search/start', tag: 'moves', confirm: 'inline' },
+    { id: 'hand_search_stop', route: 'POST /api/mount/hand-search/stop', tag: 'session', confirm: 'none', rescue: true },
   ],
   summary: (c) => {
     const m = c.status?.mount

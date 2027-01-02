@@ -8,19 +8,21 @@ pub(crate) enum ResumeSpec {
 }
 
 /// What a restart of the service would put back, as the config keeps it: the tracking mode and radius, whether guiding was on (and whether it held the
-/// middle of the frame), and when (Unix seconds).
-pub(super) fn resume_to_json(mode: &str, radius: Option<f64>, guide: Option<bool>, at: u64) -> serde_json::Value {
-    json!({ "mode": mode, "radius": radius, "guide": guide, "at": at })
+/// middle of the frame), the place held when the mode is an anchor, and when (Unix seconds).
+pub(super) fn resume_to_json(mode: &str, radius: Option<f64>, guide: Option<bool>, anchor: Option<(f64, f64)>, at: u64) -> serde_json::Value {
+    json!({ "mode": mode, "radius": radius, "guide": guide, "anchor": anchor.map(|(x, y)| json!({ "x": x, "y": y })), "at": at })
 }
 
 /// The record back, when it is fresh (at most 15 minutes old: a restart for an update or after a crash, not a session from yesterday) and names a mode
-/// that can be started again by itself (not an anchor, which needs a place).
+/// that can be started again by itself (an anchor only with the place it held, #771).
 pub(super) fn resume_from_json(v: &serde_json::Value, now_unix: u64, instant_now: Instant) -> Option<ResumeAfterDrop> {
     let at = v.get("at")?.as_u64()?;
     if now_unix.saturating_sub(at) > 900 { return None; }
-    let mode: &'static str = match v.get("mode")?.as_str()? { "sun_disc" => "sun_disc", "limb" => "limb", "planet" => "planet", _ => return None };
+    let mode: &'static str = match v.get("mode")?.as_str()? { "sun_disc" => "sun_disc", "limb" => "limb", "planet" => "planet", "anchor" => "anchor", _ => return None };
+    let anchor = v.get("anchor").and_then(|a| Some((a.get("x")?.as_f64()?, a.get("y")?.as_f64()?))).filter(|(x, y)| x.is_finite() && y.is_finite());
+    if mode == "anchor" && anchor.is_none() { return None; }
     let guide = v.get("guide").and_then(|g| g.as_bool());
-    Some(ResumeAfterDrop { since: instant_now, mode, radius: v.get("radius").and_then(|r| r.as_f64()), guide, last_try: instant_now })
+    Some(ResumeAfterDrop { since: instant_now, mode, radius: v.get("radius").and_then(|r| r.as_f64()), guide, anchor, last_try: instant_now })
 }
 
 /// Where a resumed recording carries on from (issue #299): read once by the capture handler.
@@ -51,6 +53,8 @@ pub(super) struct ResumeAfterDrop {
     pub(super) radius: Option<f64>,
     /// `Some(centred)` when guiding was running: held at the middle of the frame, or where the target was.
     pub(super) guide: Option<bool>,
+    /// The place an anchor held (a restart only: after a camera drop an anchor is not put back).
+    pub(super) anchor: Option<(f64, f64)>,
     pub(super) last_try: Instant,
 }
 
@@ -80,9 +84,20 @@ impl Engine {
         }
         if !self.cam.camera.is_open() || self.cam.last_frame.is_none() || r.last_try.elapsed() < Duration::from_secs(2) { return; }
         r.last_try = Instant::now();
-        let (mode, radius, guide) = (r.mode, r.radius, r.guide);
+        let (mode, radius, guide, anchor) = (r.mode, r.radius, r.guide, r.anchor);
         if self.sun.tracker.is_none() {
-            if self.handle(Command::StartTracking { mode: mode.to_string(), x: None, y: None, radius }).is_err() { return; }
+            // a held place is only a place in the picture it was held in: when the frame is not that one any more (another binning or region), it is not put back
+            if let (Some((ax, ay)), Some(f)) = (anchor, self.cam.last_frame.as_ref()) {
+                if ax < 0.0 || ay < 0.0 || ax >= f.width as f64 || ay >= f.height as f64 {
+                    self.clear_resume();
+                    self.event("tracking_not_resumed", json!({ "mode": mode, "why": "the held place is outside the picture" }));
+                    self.notice_key("warning", "notice.restart_held_place_outside_picture", &[]);
+                    self.publish();
+                    return;
+                }
+            }
+            let (x, y) = (anchor.map(|a| a.0), anchor.map(|a| a.1));
+            if self.handle(Command::StartTracking { mode: mode.to_string(), x, y, radius }).is_err() { return; }
             self.event("tracking_resumed", json!({ "mode": mode, "after": "camera drop" }));
         }
         if self.sun.lost { return; }
@@ -275,7 +290,13 @@ impl Engine {
                 self.plan.seq_pending = None;
                 self.plan.last_resume = Some(LastResumeStatus { at: now_unix, after, gap_s: gap, burst: first });
                 self.event("sequence_resumed", json!({ "after": after, "gap_s": gap, "burst": first, "of": plan.bursts_total, "resumes_in_hour": resumes.len() }));
-                self.notice("info", format!("{} was started again after {}: burst {first}{}.", Self::plan_what(&plan), if after == "camera_drop" { "the camera dropped" } else { "the app restarted" }, plan.bursts_total.map(|t| format!(" of {t}")).unwrap_or_default()));
+                let why_again = if after == "camera_drop" { "the camera dropped" } else { "the app restarted" };
+                if plan.is_single() {
+                    // one take has no next burst: it is recorded again from its first frame, as a new file
+                    self.notice("info", format!("{} was started again after {why_again}, from its first frame (a single take is recorded again in full, as a new file).", Self::plan_what(&plan)));
+                } else {
+                    self.notice("info", format!("{} was started again after {why_again}: burst {first}{}.", Self::plan_what(&plan), plan.bursts_total.map(|t| format!(" of {t}")).unwrap_or_default()));
+                }
             }
             Err(e) => {
                 self.plan.resume_start = None;
@@ -346,6 +367,7 @@ impl Engine {
             Ok(_) => self.event("capture_resumed", json!({ "after": "meridian flip" })),
             Err(e) => {
                 self.plan.resume_start = None;
+                self.flip_pause_given_up(); // not resumed: not a run that finishes by itself
                 self.out.status.error = Some(crate::msg::keyed("error.could_not_resume_the_recording_after", &[("e", e.to_string())]));
             }
         }
@@ -355,10 +377,13 @@ impl Engine {
     pub(super) fn persist_resume(&mut self) {
         if self.plan.last_resume_save.elapsed() < Duration::from_secs(20) { return; }
         self.plan.last_resume_save = self.now();
-        if self.out.status.camera.as_ref().map_or(true, |c| c.driver == "simulator") { return; }
-        let Some(t) = self.out.status.tracking.as_ref().filter(|t| t.mode != "anchor") else { return };
+        // a simulated camera is not resumed in a real run (a developer's session is not put back); the tests ask for it
+        if !cfg!(test) && self.out.status.camera.as_ref().map_or(true, |c| c.driver == "simulator") { return; }
+        if self.out.status.camera.is_none() { return; }
+        let Some(t) = self.out.status.tracking.as_ref() else { return };
         let at = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs());
-        let _ = crate::config::set(self.storage.config_file(), "resume", resume_to_json(t.mode, t.radius, self.guide_was_centred(), at));
+        let anchor = (t.mode == "anchor").then_some((t.x, t.y));
+        let _ = crate::config::set(self.storage.config_file(), "resume", resume_to_json(t.mode, t.radius, self.guide_was_centred(), anchor, at));
     }
 
     pub(super) fn clear_resume(&mut self) {

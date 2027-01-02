@@ -31,6 +31,7 @@
     "lanes": []
   },
   "camera": null,
+  "camera_closed_cooler_on": null,
   "camera_gave_up": null,
   "capture": {
     "auto_resume": {
@@ -176,6 +177,7 @@
       "position": null,
       "unavailable": null
     },
+    "pier_pose": "int",
     "pointing": {
       "altitude_deg": "float",
       "azimuth_deg": "float",
@@ -214,7 +216,8 @@
   "rotator": null,
   "site": {
     "latitude": "float",
-    "longitude": "float"
+    "longitude": "float",
+    "magnetic_declination_deg": "float"
   },
   "solve": null,
   "sun": null,

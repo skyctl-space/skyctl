@@ -1,0 +1,25 @@
+log = "dataset01.csv.gz"
+about = "A file from PHD2's test data that is not a replayable guide log (no header, or not a guide log at all): the importer must read what it can and report the rest, never panic."
+source = "OpenPHDGuiding/phd2 at 9174a180, contributions/MPI_IS_gaussian_process/tests/gaussian_process/dataset01.csv (BSD-3-Clause, LICENSE.phd2)"
+
+[replay]
+mode = "open"
+compare_logged = "phd2_3dp"
+reset_on_resume = true
+reset_on_dither = false
+
+[[expect]]
+name = "what the importer reads"
+sections = 1
+problems = 0
+
+[[expect]]
+name = "the ra axis cannot be replayed yet"
+axis = "ra"
+replayable = false
+
+[[expect]]
+name = "the dec axis cannot be replayed yet"
+axis = "dec"
+replayable = false
+

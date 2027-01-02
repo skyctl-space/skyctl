@@ -14,7 +14,7 @@
 //! display names. A declination (the target's, needed to judge the RA rate) and the side of the pier are the only sky numbers.
 
 use crate::starcal::{CalDirection, CalStepRecord, GuideSource, PierSide, StarCalResult};
-use crate::starguide::{GuideStep, Measurement};
+use crate::starguide::{AxisAlgo, AxisParams, DecMode, GuideParams, GuideStep, Measurement, StarCalibration};
 use std::fmt::Write as _;
 
 /// The version the first line claims (PHD2's), and the log format's version.
@@ -47,6 +47,29 @@ pub struct GuidingStart {
     pub focal_mm: f64,
     pub dec_deg: Option<f64>,
     pub pier: Option<PierSide>,
+    /// What the guider runs with (slice 0 of the guide-log analysis): written as PHD2's own header lines. `None` writes none of them.
+    pub setup: Option<GuideSetup>,
+}
+
+/// Where the calibration in force came from.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum CalOrigin {
+    /// Made in this run of the program (its own `Calibration Begins` section is in the same file).
+    Made,
+    /// Read back from a saved calibration.
+    Restored,
+    /// Turned over after a meridian flip.
+    TurnedOver,
+}
+
+/// The settings a stretch of guiding starts with: the calibration in force, both axes' algorithms and the limits (PHD2 prints these at each
+/// `Guiding Begins`), and the settle rule a dither uses unless it names its own.
+#[derive(Clone, Debug)]
+pub struct GuideSetup {
+    pub calibration: Option<(StarCalibration, CalOrigin)>,
+    pub params: GuideParams,
+    /// Tolerance (pixels), time (seconds) and time-out (seconds).
+    pub settle: Option<(f64, f64, f64)>,
 }
 
 /// One frame of the guiding table. Distances are pixels of the source camera; a pulse is signed milliseconds (positive RA+ is W, Dec+ is N).
@@ -93,6 +116,15 @@ pub enum LogEvent {
     Dither { dx: f64, dy: f64, lock_x: f64, lock_y: f64 },
     CameraLost,
     CameraBack,
+    /// PHD2's `Server received PAUSE` and `RESUME`.
+    Pause,
+    Resume,
+    /// PHD2's `Guiding parameter change, <RA|DEC> <algorithm> <parameter> = <value>` (aggression and hysteresis in percent).
+    ParamChange { axis: &'static str, algo: String, param: &'static str, value: f64 },
+    /// The settle rule a dither is judged by: tolerance (px), settle time (s), time-out (s).
+    SettleRule { tolerance_px: f64, settle_s: f64, timeout_s: f64 },
+    /// The mount turned over the meridian and the calibration with it (`pier` is "East" or "West" when known).
+    Flip { pier: Option<&'static str> },
     /// Free text from the program (cleaned).
     Note(String),
 }
@@ -102,6 +134,61 @@ pub struct GuideLogWriter {
     buf: String,
     in_guiding: bool,
     mount: String,
+}
+
+/// `X guide algorithm = ...` as PHD2 prints it (a name, then its parameters; the layouts of PHD2's published logs).
+fn algo_text(p: &AxisParams) -> String {
+    match (p.algorithm, p.resist_switch) {
+        (AxisAlgo::LowPass, _) => format!("Lowpass, Slope weight = {:.3}, Minimum move = {:.3}", p.slope_weight, p.min_move_px),
+        (AxisAlgo::LowPass2, _) => format!("Lowpass2, Aggressiveness = {:.3}, Minimum move = {:.3}", p.aggressiveness, p.min_move_px),
+        (AxisAlgo::ZFilter, _) => format!("ZFilter, Exp-factor={:.1}, Minimum move = {:.3}", p.exp_factor, p.min_move_px),
+        (AxisAlgo::Standard, true) => format!("Resist Switch, Minimum move = {:.3} Aggression = {:.0}% FastSwitch = {}", p.min_move_px, p.aggression * 100.0, if p.fast_switch { "enabled" } else { "disabled" }),
+        (AxisAlgo::Standard, false) => format!("Hysteresis, Hysteresis = {:.3}, Aggression = {:.3}, Minimum move = {:.3}", p.hysteresis, p.aggression, p.min_move_px),
+    }
+}
+
+fn algo_name(p: &AxisParams) -> &'static str {
+    match (p.algorithm, p.resist_switch) {
+        (AxisAlgo::LowPass, _) => "Lowpass",
+        (AxisAlgo::LowPass2, _) => "Lowpass2",
+        (AxisAlgo::ZFilter, _) => "ZFilter",
+        (AxisAlgo::Standard, true) => "Resist switch",
+        (AxisAlgo::Standard, false) => "Hysteresis",
+    }
+}
+
+fn dec_mode_word(m: DecMode) -> &'static str {
+    match m {
+        DecMode::Both => "Auto",
+        DecMode::NorthOnly => "North",
+        DecMode::SouthOnly => "South",
+        DecMode::Off => "Off",
+    }
+}
+
+/// The `Guiding parameter change` events between two sets of settings (what a person changed while guiding). Only what a line of PHD2's
+/// vocabulary can say: each axis's aggression, hysteresis and minimum move, and the longest pulse of each axis.
+pub fn param_changes(old: &GuideParams, new: &GuideParams) -> Vec<LogEvent> {
+    let mut out = Vec::new();
+    for (axis, o, n) in [("RA", &old.ra, &new.ra), ("DEC", &old.dec, &new.dec)] {
+        let algo = algo_name(n).to_string();
+        if (o.aggression - n.aggression).abs() > 1e-9 {
+            out.push(LogEvent::ParamChange { axis, algo: algo.clone(), param: "aggression", value: n.aggression * 100.0 });
+        }
+        if !n.resist_switch && (o.hysteresis - n.hysteresis).abs() > 1e-9 {
+            out.push(LogEvent::ParamChange { axis, algo: algo.clone(), param: "hysteresis", value: n.hysteresis * 100.0 });
+        }
+        if (o.min_move_px - n.min_move_px).abs() > 1e-9 {
+            out.push(LogEvent::ParamChange { axis, algo, param: "minimum move", value: n.min_move_px });
+        }
+    }
+    if (old.max_ra_ms - new.max_ra_ms).abs() > 1e-9 {
+        out.push(LogEvent::ParamChange { axis: "RA", algo: String::new(), param: "Max Duration", value: new.max_ra_ms });
+    }
+    if (old.max_dec_ms - new.max_dec_ms).abs() > 1e-9 {
+        out.push(LogEvent::ParamChange { axis: "DEC", algo: String::new(), param: "Max Duration", value: new.max_dec_ms });
+    }
+    out
 }
 
 fn opt(v: Option<f64>) -> String {
@@ -139,12 +226,16 @@ impl GuideLogWriter {
     }
 
     /// A finished calibration: its table and the two axes' results.
-    pub fn calibration(&mut self, begins_at: &str, mount: &str, r: &StarCalResult) {
+    /// `issue` is PHD2's word for the advice the calibration raised (`Last Cal Issue`), when it raised one.
+    pub fn calibration(&mut self, begins_at: &str, mount: &str, r: &StarCalResult, issue: Option<&str>) {
         self.calibration_table(begins_at, &r.steps);
         let c = &r.calibration;
         let _ = writeln!(self.buf, "West calibration complete. Angle = {:.1} deg, Rate = {:.3} px/sec", r.ra_angle_deg, c.ra_rate);
         let _ = writeln!(self.buf, "North calibration complete. Angle = {:.1} deg, Rate = {:.3} px/sec, Parity = {}", r.dec_angle_deg, c.dec_rate, if r.mirrored { "Mirrored" } else { "Normal" });
         let _ = writeln!(self.buf, "INFO: Calibration declination = {:.1} deg, Dec backlash = {:.2} px ({:.0} ms)", c.dec_deg, r.backlash_px, r.backlash_ms);
+        if let Some(w) = issue {
+            let _ = writeln!(self.buf, "INFO: Last Cal Issue = {}", clean(w));
+        }
         let _ = writeln!(self.buf, "Calibration complete, mount = {}.\n", clean(mount));
     }
 
@@ -166,6 +257,9 @@ impl GuideLogWriter {
         let _ = writeln!(self.buf, "Guiding Begins at {}", g.begins_at);
         let _ = writeln!(self.buf, "Pixel scale = {:.2} arc-sec/px, Binning = {}, Focal length = {:.0} mm", g.pixel_scale_arcsec, g.binning, g.focal_mm);
         let _ = writeln!(self.buf, "Exposure = {:.0} ms", g.exposure_ms);
+        if let Some(setup) = &g.setup {
+            self.setup_lines(setup, mount);
+        }
         let mut l = String::new();
         if let Some(d) = g.dec_deg {
             let _ = write!(l, "Dec = {d:.1} deg");
@@ -179,6 +273,34 @@ impl GuideLogWriter {
         let _ = writeln!(self.buf, "Frame,Time,mount,dx,dy,RARawDistance,DECRawDistance,RAGuideDistance,DECGuideDistance,RADuration,RADirection,DECDuration,DECDirection,XStep,YStep,StarMass,SNR,ErrorCode");
         self.in_guiding = true;
         self.mount = clean(mount);
+    }
+
+    /// PHD2's header lines for the settings in force: the mount line with the calibration (angles in degrees, rates in pixels per second, as
+    /// PHD2 prints them), both algorithms, the backlash compensation, the longest pulses and the Dec mode, then ours: where the calibration
+    /// came from and the settle rule (`INFO:` lines, which PHD2 Log Viewer shows as text).
+    fn setup_lines(&mut self, s: &GuideSetup, mount: &str) {
+        let mut m = format!("Mount = {},  connected, guiding enabled", clean(mount));
+        if let Some((c, _)) = &s.calibration {
+            let ang = |v: skyctl_core::Vec2| v.y.atan2(v.x).to_degrees();
+            let _ = write!(m, ", xAngle = {:.1}, xRate = {:.3}, yAngle = {:.1}, yRate = {:.3}", ang(c.ra_dir), c.ra_rate, ang(c.dec_dir), c.dec_rate);
+        }
+        let _ = writeln!(self.buf, "{m},");
+        let _ = writeln!(self.buf, "X guide algorithm = {}", algo_text(&s.params.ra));
+        let _ = writeln!(self.buf, "Y guide algorithm = {}", algo_text(&s.params.dec));
+        let bl = s.params.dec_backlash_ms;
+        let _ = writeln!(self.buf, "Backlash comp = {}, pulse = {:.0} ms", if bl > 0.0 { "enabled" } else { "disabled" }, bl);
+        let _ = writeln!(self.buf, "Calibration step = n/a, Max RA duration = {:.0}, Max DEC duration = {:.0}, DEC guide mode = {}", s.params.max_ra_ms, s.params.max_dec_ms, dec_mode_word(s.params.dec_mode));
+        if let Some((c, origin)) = &s.calibration {
+            let how = match origin {
+                CalOrigin::Made => "made in this run",
+                CalOrigin::Restored => "restored from a saved one",
+                CalOrigin::TurnedOver => "turned over for the pier side",
+            };
+            let _ = writeln!(self.buf, "INFO: Calibration in force, {how}, declination = {:.1} deg", c.dec_deg);
+        }
+        if let Some((t, d, o)) = s.settle {
+            self.event(&LogEvent::SettleRule { tolerance_px: t, settle_s: d, timeout_s: o });
+        }
     }
 
     pub fn frame(&mut self, f: &FrameRecord) {
@@ -202,6 +324,11 @@ impl GuideLogWriter {
             LogEvent::Dither { dx, dy, lock_x, lock_y } => format!("INFO: DITHER by {dx:.3}, {dy:.3}, new lock pos = {lock_x:.3}, {lock_y:.3}"),
             LogEvent::CameraLost => "INFO: Guide camera lost".to_string(),
             LogEvent::CameraBack => "INFO: Guide camera back".to_string(),
+            LogEvent::Pause => "INFO: Server received PAUSE".to_string(),
+            LogEvent::Resume => "INFO: Server received RESUME".to_string(),
+            LogEvent::ParamChange { axis, algo, param, value } => format!("INFO: Guiding parameter change, {axis} {}{param} = {value:.2}", if algo.is_empty() { String::new() } else { format!("{algo} ") }),
+            LogEvent::SettleRule { tolerance_px, settle_s, timeout_s } => format!("INFO: Settle rule, {tolerance_px:.2} px for {settle_s:.0} s, timeout {timeout_s:.0} s"),
+            LogEvent::Flip { pier } => format!("INFO: Meridian flip, calibration turned over{}", pier.map(|p| format!(", pier side = {p}")).unwrap_or_default()),
             LogEvent::Note(t) => format!("INFO: {}", clean(t)),
         };
         let _ = writeln!(self.buf, "{line}");
@@ -241,6 +368,8 @@ pub struct ParsedLog {
     pub header: Vec<(String, String)>,
     pub calibrations: Vec<ParsedCalibration>,
     pub sections: Vec<ParsedSection>,
+    /// `INFO:` lines between sections (a flip while no guiding runs), each with the number of guiding sections before it.
+    pub notes: Vec<(usize, String)>,
 }
 
 fn split_fields(line: &str) -> Vec<String> {
@@ -333,7 +462,9 @@ pub fn parse(text: &str) -> ParsedLog {
         }
         match s {
             S::Head => {
-                if let Some((k, v)) = line.split_once(" = ") {
+                if let Some(info) = line.strip_prefix("INFO: ") {
+                    log.notes.push((log.sections.len(), info.to_string()));
+                } else if let Some((k, v)) = line.split_once(" = ") {
                     log.header.push((k.to_string(), v.to_string()));
                 }
             }
@@ -386,12 +517,29 @@ mod tests {
     use crate::starcal::CalParams;
     use crate::starguide::{GuideParams, StarGuide, StarTracker, TrackParams};
 
+    /// The log's distances are PHD2's numbers: the raw distance along the mount axis in PHD2's sign (positive is where the star has to go West or South) and
+    /// the algorithm's output, unclipped by the Dec mode or the cap, and the direction letters follow the pulse.
+    #[test]
+    fn the_log_writes_phd2s_raw_and_guide_distances() {
+        use crate::starguide::{AxisParams, Measurement, StarCalibration};
+        use skyctl_core::Vec2;
+        let cal = StarCalibration { ra_dir: Vec2::new(1.0, 0.0), dec_dir: Vec2::new(0.0, 1.0), ra_rate: 1.0, dec_rate: 1.0, dec_deg: 0.0 };
+        let ra = AxisParams { aggression: 0.5, hysteresis: 0.0, min_move_px: 0.1, ..AxisParams::ra() };
+        let mut g = StarGuide::new(cal, GuideParams { ra, max_ra_ms: 300.0, ..GuideParams::default() });
+        // the star is 2 px along RA+: PHD2's offset is -2 (where it has to go), the move -1, a pulse of 1000 ms cut to the cap of 300 ms, East
+        let step = g.step(Vec2::new(2.0, 0.0), 0.0);
+        let m = Measurement { offset: Some(Vec2::new(2.0, 0.0)), primary: None, snr: 20.0, mass: 1000.0, hfd: 2.0, used: 1, tracked: 1, quality: Default::default(), lost_frames: 0 };
+        let fr = FrameRecord::from_measurement(1, 2.0, &m, Some(&step));
+        assert_eq!((fr.ra_raw, fr.ra_guide, fr.ra_ms), (Some(-2.0), Some(-1.0), -300.0));
+        assert_eq!(dir_ra(fr.ra_ms), ("E", "300".to_string()));
+    }
+
     fn header() -> LogHeader {
         LogHeader { app_version: "0.26.0".into(), enabled_at: "2026-12-20 21:00:00".into(), profile: "Deep sky, \"C11\"".into(), camera: "Guide cam, mono".into(), mount: "Sim mount".into(), source: GuideSource::GuideCamera }
     }
 
     fn start() -> GuidingStart {
-        GuidingStart { begins_at: "2026-12-20 21:05:00".into(), exposure_ms: 2000.0, pixel_scale_arcsec: 3.2, binning: 1, focal_mm: 240.0, dec_deg: Some(30.0), pier: Some(PierSide::West) }
+        GuidingStart { begins_at: "2026-12-20 21:05:00".into(), exposure_ms: 2000.0, pixel_scale_arcsec: 3.2, binning: 1, focal_mm: 240.0, dec_deg: Some(30.0), pier: Some(PierSide::West), setup: None }
     }
 
     #[test]
@@ -412,7 +560,7 @@ mod tests {
         let p = CalParams::for_optics(sim.config().scale(), 0.5, 30.0, true);
         let res = drive(&mut sim, p).0.expect("cal");
         let mut w = GuideLogWriter::new(&header());
-        w.calibration("2026-12-20 21:01:00", "Sim mount", &res);
+        w.calibration("2026-12-20 21:01:00", "Sim mount", &res, None);
 
         let (wd, ht) = (sim.width(), sim.height());
         let f0 = sim.expose(2.0);
@@ -511,6 +659,86 @@ mod tests {
             w.event(&e);
             assert_eq!(w.take().trim_end(), want);
         }
+    }
+
+    /// Slice 0 of the guide-log analysis: the settings in force are written as PHD2's own lines, and PHD2's reader (`phd2::log`) reads them back.
+    #[test]
+    fn the_settings_in_force_are_written_and_read_back_by_the_phd2_reader() {
+        use crate::phd2::log::{import, AlgoKind, Event};
+        use skyctl_core::Vec2;
+        let cal = StarCalibration { ra_dir: Vec2::new(0.0, 1.0), dec_dir: Vec2::new(-1.0, 0.0), ra_rate: 2.378, dec_rate: 2.227, dec_deg: 30.0 };
+        let mut params = GuideParams { max_ra_ms: 1500.0, max_dec_ms: 900.0, dec_mode: DecMode::NorthOnly, dec_backlash_ms: 250.0, ..GuideParams::default() };
+        params.ra.hysteresis = 0.3;
+        params.ra.aggression = 0.6;
+        params.ra.min_move_px = 0.1;
+        params.dec.aggression = 0.8;
+        params.dec.min_move_px = 0.2;
+        let mut w = GuideLogWriter::new(&header());
+        w.take();
+        let setup = GuideSetup { calibration: Some((cal, CalOrigin::Restored)), params, settle: Some((1.5, 10.0, 60.0)) };
+        w.guiding_begins(&GuidingStart { setup: Some(setup), ..start() }, "Sim mount");
+        w.frame(&FrameRecord { frame: 1, time_s: 2.0, dx: Some(0.1), dy: Some(0.2), ra_raw: Some(0.1), dec_raw: Some(0.2), ra_guide: Some(0.1), dec_guide: Some(0.2), ra_ms: 100.0, dec_ms: -50.0, mass: 1000.0, snr: 20.0, error_code: 0 });
+        w.event(&LogEvent::ParamChange { axis: "RA", algo: "Hysteresis".into(), param: "aggression", value: 70.0 });
+        w.event(&LogEvent::ParamChange { axis: "DEC", algo: String::new(), param: "Max Duration", value: 800.0 });
+        w.event(&LogEvent::Pause);
+        w.event(&LogEvent::Resume);
+        w.event(&LogEvent::SettleRule { tolerance_px: 0.5, settle_s: 5.0, timeout_s: 30.0 });
+        w.event(&LogEvent::Flip { pier: Some("East") });
+        w.guiding_ends("2026-12-20 21:06:00");
+        let text = w.take();
+        let log = import(&text);
+        assert!(log.problems.is_empty(), "{:?}", log.problems);
+        let sec = log.guiding().next().unwrap();
+        let h = &sec.header;
+        assert_eq!(h.x_angle_deg, Some(90.0));
+        assert_eq!(h.y_angle_deg, Some(180.0));
+        assert_eq!((h.x_rate, h.y_rate), (Some(2.378), Some(2.227)));
+        assert_eq!(h.mount.as_deref(), Some("Sim mount"));
+        assert_eq!((h.max_ra_ms, h.max_dec_ms), (Some(1500.0), Some(900.0)));
+        assert_eq!(h.dec_mode.as_deref(), Some("North"));
+        assert_eq!((h.backlash_enabled, h.backlash_ms), (Some(true), Some(250.0)));
+        assert_eq!(h.pier_side.as_deref(), Some("West"));
+        assert_eq!(h.dec_deg, Some(30.0));
+        assert_eq!(h.ra_algo.as_ref().unwrap().kind(), AlgoKind::Hysteresis { hysteresis: 0.3, aggression: 0.6, min_move: 0.1 });
+        assert_eq!(h.dec_algo.as_ref().unwrap().kind(), AlgoKind::ResistSwitch { aggression: 0.8, min_move: 0.2, fast_switch: true });
+        let events: Vec<&Event> = sec.items.iter().filter_map(|i| if let crate::phd2::log::Item::Event(e) = i { Some(e) } else { None }).collect();
+        assert!(events.contains(&&Event::CalibrationInForce { how: "restored from a saved one".into() }));
+        assert!(events.contains(&&Event::SettleRule { tolerance_px: 1.5, settle_s: 10.0, timeout_s: 60.0 }));
+        assert!(events.contains(&&Event::SettleRule { tolerance_px: 0.5, settle_s: 5.0, timeout_s: 30.0 }));
+        assert!(events.contains(&&Event::ParamChange { axis: Some(crate::phd2::log::Axis::Ra), algo: "Hysteresis".into(), param: "aggression".into(), value: 0.7 }));
+        assert!(events.contains(&&Event::ParamChange { axis: Some(crate::phd2::log::Axis::Dec), algo: "Max".into(), param: "duration".into(), value: 800.0 }));
+        assert!(events.contains(&&Event::Pause) && events.contains(&&Event::Resume));
+        assert!(events.contains(&&Event::Flip { pier: Some("East".into()) }));
+        // our own reader keeps the lines too, and the table is not disturbed
+        let ours = parse(&format!("first line\n{text}"));
+        assert_eq!(ours.sections[0].frames.len(), 1);
+        assert!(ours.sections[0].infos.iter().any(|(_, t)| t == "Server received PAUSE"));
+    }
+
+    #[test]
+    fn param_changes_name_only_what_changed() {
+        let a = GuideParams::default();
+        assert!(param_changes(&a, &a).is_empty());
+        let mut b = a;
+        b.ra.aggression = 0.5;
+        b.dec.min_move_px = 0.3;
+        b.max_dec_ms = 1000.0;
+        let lines: Vec<String> = param_changes(&a, &b).iter().map(|e| { let mut w = GuideLogWriter::default(); w.event(e); w.take().trim_end().to_string() }).collect();
+        assert_eq!(lines, vec![
+            "INFO: Guiding parameter change, RA Hysteresis aggression = 50.00",
+            "INFO: Guiding parameter change, DEC Resist switch minimum move = 0.30",
+            "INFO: Guiding parameter change, DEC Max Duration = 1000.00",
+        ]);
+    }
+
+    #[test]
+    fn a_flip_between_sections_is_kept_as_a_note() {
+        let mut w = GuideLogWriter::new(&header());
+        w.guiding_begins(&start(), "m");
+        w.guiding_ends("2026-12-20 21:06:00");
+        w.event(&LogEvent::Flip { pier: None });
+        let log = parse(&w.take());
+        assert_eq!(log.notes, vec![(1, "Meridian flip, calibration turned over".to_string())]);
     }
 
     #[test]

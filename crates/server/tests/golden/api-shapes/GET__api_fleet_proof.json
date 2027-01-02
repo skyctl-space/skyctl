@@ -1,0 +1,11 @@
+{
+  "content_type": "application/json",
+  "request": "GET /api/fleet/proof",
+  "route": "GET /api/fleet/proof",
+  "shape": {
+    "error": "string",
+    "key": "string",
+    "params": {}
+  },
+  "status": 404
+}

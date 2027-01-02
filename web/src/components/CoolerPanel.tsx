@@ -1,7 +1,8 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 import { api, Cooler } from '../api'
-import { Disclosure, ErrorLine, RangeField, Snow, Switch, useAction } from './ui'
-import { t as tx } from '../i18n'
+import { Disclosure, ErrorLine, NumInput, Snow, Switch, useAction } from './ui'
+import { t as tx, parseNumber } from '../i18n'
+import { WarmupEnded, WarmupProgress, WarmupSheet } from './Warmup'
 
 type Sample = { t: number; temp: number | null; power: number | null }
 
@@ -28,16 +29,22 @@ function History({ samples }: { samples: Sample[] }) {
 }
 
 /** Cooler of a cooled camera: switch, target temperature, power and sensor temperature, fan and anti-dew where the camera has them. */
-export function CoolerPanel({ cooler }: { cooler: Cooler }) {
+export function CoolerPanel({ cooler, recording = false }: { cooler: Cooler; /** a recording, a dark or flat run or a run's frames go: Warm up waits (ADR 0099) */ recording?: boolean }) {
   const { err, run } = useAction()
+  const [sheet, setSheet] = useState(false)
+  const warming = cooler.warmup ?? null
   const hist = useRef<Sample[]>([])
   const [, tick] = useState(0)
   const lastPush = useRef(0)
   const lo = cooler.target_min_c ?? -30, hi = cooler.target_max_c ?? 30
-  const [target, setTarget] = useState(cooler.target_c ?? Math.min(hi, Math.max(lo, 0)))
+  const inRange = (v: number) => Math.min(hi, Math.max(lo, v))
+  // a target outside the range the camera gives (a stored value nobody chose) is shown at the nearest end of it, never off the slider
+  const [target, setTarget] = useState(inRange(cooler.target_c ?? 0))
+  const [typed, setTyped] = useState<string | null>(null)
+  const targetId = useId()
   const dragging = useRef(false)
   const timer = useRef<number>()
-  useEffect(() => { if (!dragging.current && cooler.target_c != null) setTarget(cooler.target_c) }, [cooler.target_c])
+  useEffect(() => { if (!dragging.current && cooler.target_c != null) setTarget(inRange(cooler.target_c)) }, [cooler.target_c, lo, hi])  // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     const now = Date.now() / 1000
     if (now - lastPush.current < 2.5) return
@@ -56,7 +63,7 @@ export function CoolerPanel({ cooler }: { cooler: Cooler }) {
   const cold = cooler.temp_c != null && cooler.temp_c < 15
 
   return (
-    <Disclosure title={tx('coolerpanel.cooler')} open={cooler.on || undefined} summary={<>{cooler.on && <Snow />}{cooler.on ? tx('coolerpanel.on_target_target_c', { target: Math.round(target) }) : 'off'}{cooler.temp_c != null ? ` · ${cooler.temp_c.toFixed(1)} °C` : ''}{cooler.on && cooler.power_pct != null ? ` · ${Math.round(cooler.power_pct)} %` : ''}</>}>
+    <Disclosure title={tx('coolerpanel.cooler')} open={cooler.on || undefined} summary={<>{cooler.on && <Snow />}{warming ? tx('coolerpanel.warming_up') : cooler.on ? tx('coolerpanel.on_target_target_c', { target: Math.round(target) }) : tx('coolerpanel.off')}{cooler.temp_c != null ? ` · ${cooler.temp_c.toFixed(1)} °C` : ''}{cooler.on && cooler.power_pct != null ? ` · ${Math.round(cooler.power_pct)} %` : ''}</>}>
       <Switch
         label={tx('coolerpanel.cooler')}
         checked={cooler.on}
@@ -64,9 +71,34 @@ export function CoolerPanel({ cooler }: { cooler: Cooler }) {
         onChange={(on) => put(on ? { on, target_c: Math.round(target) } : { on })}
         hint={cooler.on ? tx('coolerpanel.holding_the_sensor_at_the') : tx('coolerpanel.off_switching_on_cools_the')}
       />
-      <RangeField label={tx('coolerpanel.target_temperature')} value={target} min={lo} max={hi} step={1} show={`${Math.round(target)} °C`} onChange={changeTarget} />
+      {cooler.on && !warming && (
+        <div className="warm-action">
+          <div className="warm-action-row">
+            <button type="button" data-testid="warmup-open" disabled={recording} aria-describedby={recording ? 'warm-why' : undefined} onClick={() => setSheet(true)}>{tx('coolerpanel.warm_up')}</button>
+            {!recording && <span className="hint-text">{tx('coolerpanel.warm_up_hint')}</span>}
+          </div>
+          {recording && <p className="hint-text gate-why" id="warm-why">{tx('coolerpanel.warm_up_not_recording')}</p>}
+        </div>
+      )}
+      {warming && <WarmupProgress cooler={cooler} warmup={warming} />}
+      {!warming && <WarmupEnded cooler={cooler} />}
+      <div className="ctl">
+        <div className="ctl-head">
+          <label htmlFor={targetId}>{tx('coolerpanel.target_temperature')}</label>
+          {/* the slider's value can be typed: the server brings a number outside the range into it and says so in the status bar */}
+          <NumInput inputMode="text" className="ctl-num" data-testid="cooler-target-typed" aria-label={tx('coolerpanel.target_temperature_typed', { lo, hi })} min={lo} max={hi} step={1}
+            disabled={!!warming} aria-describedby={warming ? 'cooler-target-why' : undefined}
+            value={typed ?? String(Math.round(target))}
+            onFocus={(e) => e.currentTarget.select()}
+            onValue={setTyped}
+            onBlur={() => { const v = parseNumber(typed ?? ''); setTyped(null); if (Number.isFinite(v)) { setTarget(inRange(Math.round(v))); void put({ target_c: Math.round(v) }) } }}
+            onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur() }} />
+        </div>
+        <input id={targetId} type="range" min={lo} max={hi} step={1} value={target} disabled={!!warming} aria-describedby={warming ? 'cooler-target-why' : undefined} onChange={(e) => changeTarget(parseFloat(e.target.value))} />
+        {warming && <p className="hint-text gate-why" id="cooler-target-why" role="note">{tx('coolerpanel.target_locked_warming')}</p>}
+      </div>
       <dl className="specs">
-        <div><dt>{tx('coolerpanel.sensor')}</dt><dd data-testid="cooler-temp">{cooler.temp_c != null ? `${cooler.temp_c.toFixed(1)} °C` : 'n/a'}</dd></div>
+        <div><dt>{tx('coolerpanel.sensor')}</dt><dd data-testid="cooler-temp">{cooler.temp_c != null ? `${cooler.temp_c.toFixed(1)} °C` : tx('coolerpanel.not_available')}</dd></div>
         {cooler.power_pct != null && <div><dt>{tx('coolerpanel.cooler_power')}</dt><dd data-testid="cooler-power">{Math.round(cooler.power_pct)} %</dd></div>}
       </dl>
       <History samples={hist.current} />
@@ -76,6 +108,7 @@ export function CoolerPanel({ cooler }: { cooler: Cooler }) {
         {tx('coolerpanel.switching_the_cooler_off_is')}</p>
       {cold && !cooler.on && <p className="hint-text">{tx('coolerpanel.the_sensor_is_still_cold')}</p>}
       <ErrorLine error={err} />
+      {sheet && <WarmupSheet cooler={cooler} onClose={() => setSheet(false)} />}
     </Disclosure>
   )
 }

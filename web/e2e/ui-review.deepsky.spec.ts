@@ -122,16 +122,22 @@ test('the Logs lanes mark what the story tells', async ({ page }, info) => {
   await page.request.post('/api/focuser/close')
 })
 
-test('a box with real gear offers no simulated camera', async ({ page }, info) => {
+test('a simulated camera is not offered until Show simulators is ticked', async ({ page }, info) => {
   test.skip(isPhone(info.project.name), 'read only on a phone')
   await page.request.post('/api/camera/close')
   await page.request.post('/api/mount/disconnect')
+  await page.request.put('/api/ui', { data: { key: 'ui.show_simulators', value: false } })
   await page.route('**/api/cameras', (r) => json(r, 200, [{ driver: 'asi', id: '0', name: 'ZWO ASI2600MM Pro' }, { driver: 'simulator', id: 'sim0', name: 'Simulated solar camera' }]))
   await page.goto('/#/equipment')
+  // the page read the setting when it loaded (ticked, by resetSimulators): a hash change does not load it again
+  await page.reload()
   await page.getByTestId('eq-row-camera').click()
   const p = page.locator('[data-panel="ds.device_inspector"]')
   await expect(p.getByRole('button', { name: /ASI2600MM/ })).toBeVisible()
   await expect(p.getByRole('button', { name: /Simulated/ })).toHaveCount(0)
+  await p.locator('#ds-sim-camera').check()
+  await expect(p.getByRole('button', { name: /Simulated/ })).toBeVisible()
+  await page.request.put('/api/ui', { data: { key: 'ui.show_simulators', value: true } })
 })
 
 /** A stand-in for the sky map's component: the element the page drives, drawing nothing (the real one is not in the repository). */

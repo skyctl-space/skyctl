@@ -8,6 +8,9 @@ import { clockDriftS, phoneZone } from '../setup/steps/Place'
 import { openWizard } from '../setup/state'
 import type { BoxInfo } from '../setup/types'
 import { closeSettings } from './route'
+import { BetaBadge } from '../fleet/Beta'
+import { betaAsked, DeepSkyBetaAsk } from './DeepSkyBetaAsk'
+import { goTo } from '../shell/route'
 import type { Ctx } from './registry'
 import { onDesktop, onMac } from '../platform'
 
@@ -28,6 +31,8 @@ export function BoxPage({ c }: { c: Ctx }) {
   const dirtyRef = useRef(false)
   const hostDirtyRef = useRef(false)
   dirtyRef.current = dirty
+  const nameRef = useRef('')
+  nameRef.current = name
   hostDirtyRef.current = hostDirty
   const rename = useAction()
   const hostAct = useAction()
@@ -47,15 +52,21 @@ export function BoxPage({ c }: { c: Ctx }) {
   }), []) // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { void reload() }, [reload])
   // the name arrives with the status too: show it until the person types
-  useEffect(() => { if (!dirty && status?.box?.name) setName(status.box.name) }, [status?.box?.name, dirty])
+  // only when the status's own name changes: running it when `dirty` turned false (after a save or a discard) put the status's OLDER name back over the
+  // draft for as long as the status was late, and a person who typed in that window lost the edit
+  useEffect(() => { if (!dirtyRef.current && status?.box?.name) setName(status.box.name) }, [status?.box?.name])
 
   const recording = c.recording
   // the computer's name, clock and time zone are set in Windows itself
   const desktop = onDesktop(status)
   const mac = onMac(status)
   const saveName = () => rename.run(async () => {
-    const b = await api<BoxInfo>('PUT', '/box', { name: name.trim() })
-    setBox(b); setName(b.name); setDirty(false); setSaved(true)
+    const sent = name.trim()
+    const b = await api<BoxInfo>('PUT', '/box', { name: sent })
+    setBox(b)
+    // the answer is for what was sent: a person who has typed something else since keeps the new draft (the answer never wipes a newer edit)
+    if (nameRef.current.trim() !== sent) return
+    setName(b.name); setDirty(false); setSaved(true)
   })
   const saveHost = () => hostAct.run(async () => {
     const r = await api<{ hostname: string; mdns_name: string }>('PUT', '/box/hostname', { hostname: hostFromName(host) })
@@ -74,9 +85,9 @@ export function BoxPage({ c }: { c: Ctx }) {
   const hostName = hostFromName(host)
 
   const mode = status?.box?.mode ?? box?.mode ?? 'solar'
-  const offered = !!status?.deepsky
-  const unavailable = status?.box?.unavailable_mode
-  const saveMode = (m: string) => change.run(async () => { setBox(await api<BoxInfo>('PUT', '/box', { mode: m })); setPending(null) })
+  // the first switch to Deep sky on this computer is asked once (Beta); later ones, and a computer that is already on Deep sky, are not
+  const askBeta = pending === 'deepsky' && !betaAsked(status) && mode !== 'deepsky'
+  const saveMode = (m: string) => change.run(async () => { setBox(await api<BoxInfo>('PUT', '/box', m === 'deepsky' ? { mode: m, deepsky_beta_ack: true } : { mode: m })); setPending(null) })
 
   return (
     <div data-testid="box-page">
@@ -95,10 +106,11 @@ export function BoxPage({ c }: { c: Ctx }) {
       <h2 className="subhead">{t('settings.box_mode')}</h2>
       <Segmented value={mode} onChange={(m) => setPending(m === mode ? null : m)} label={t('settings.box_mode')}
         options={[
-          { id: 'solar', label: t('settings.mode_solar'), off: offered && recording ? t('settings.box_recording') : undefined },
-          { id: 'deepsky', label: t('setup.mode_deepsky'), off: !offered ? t('setup.mode_deepsky_off') : recording ? t('settings.box_recording') : undefined },
+          { id: 'solar', label: t('settings.mode_solar'), off: recording ? t('settings.box_recording') : undefined },
+          { id: 'deepsky', label: t('setup.mode_deepsky'), badge: <BetaBadge />, off: recording ? t('settings.box_recording') : undefined },
         ]} />
-      {pending && (
+      {pending && askBeta && <DeepSkyBetaAsk busy={change.busy || recording} onOk={() => saveMode('deepsky')} onCancel={() => setPending(null)} />}
+      {pending && !askBeta && (
         <div className="confirm" role="alertdialog" aria-label={t('settings.box_mode')}>
           <p>{t(pending === 'deepsky' ? 'settings.box_mode_to_deepsky' : 'settings.box_mode_to_solar')}</p>
           <div className="btnrow end">
@@ -108,13 +120,7 @@ export function BoxPage({ c }: { c: Ctx }) {
         </div>
       )}
       <ErrorLine error={change.err} />
-      {unavailable && (
-        <>
-          <p className="hint-text gate-why" role="note">{t('messages.mode_unavailable_detail')}</p>
-          <button type="button" data-testid="box-mode-keep-solar" disabled={change.busy || recording} onClick={() => saveMode('solar')}>{t('settings.box_mode_keep_solar')}</button>
-        </>
-      )}
-      <p className="hint-text">{t(offered ? 'settings.box_mode_hint_offered' : 'settings.box_mode_hint')}</p>
+      <p className="hint-text">{t('settings.box_mode_hint_offered')}</p>
 
       <h2 className="subhead">{t('settings.box_reach')}</h2>
       <Reach addresses={box?.addresses ?? []} boxId={undefined} desktop={desktop} mac={mac} blocked={status?.phone_blocked} />
@@ -159,6 +165,13 @@ export function BoxPage({ c }: { c: Ctx }) {
 
       <h2 className="subhead">{t('settings.box_setup')}</h2>
       <p className="hint-text">{step && step !== 'done' ? t('settings.box_setup_unfinished') : t('settings.box_setup_done')}</p>
+      {status?.fleet && status.box?.mode === 'deepsky' && (
+        <>
+          <h2 className="subhead">{t('fleet.settings_title')} <BetaBadge /></h2>
+          <p className="hint-text">{t('fleet.settings_hint')}</p>
+          <button type="button" data-testid="box-add-scope" onClick={() => { closeSettings(); goTo('#fleet') }}>{t('fleet.add')}</button>
+        </>
+      )}
       <button type="button" data-testid="box-setup" onClick={() => { closeSettings(); window.setTimeout(openWizard, 200) }}>{step && step !== 'done' ? t('settings.box_finish_setup') : t('settings.box_run_setup')}</button>
     </div>
   )

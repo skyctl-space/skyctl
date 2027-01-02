@@ -35,6 +35,8 @@ export interface ShellProps {
   cover?: ReactNode
   /** Workspaces that have something to look at: a warn dot on their rail item. */
   attention?: string[]
+  /** A mark beside a destination's name on the phone (the fleet's Beta, ADR 0093). */
+  badges?: Record<string, ReactNode>
   /** With several boxes (ADR 0093): what wraps the rig name (the switcher), and the phone gets its Scopes destination. */
   rigMenu?: (rig: ReactNode) => ReactNode
   /** Drawn in place of the workspace's panels (another box's screen). */
@@ -43,6 +45,8 @@ export interface ShellProps {
   without?: string[]
   /** Rail items that stay on another page: greyed, with where under the name. They still open, and say so. */
   off?: Partial<Record<string, string>>
+  /** a badge after the name in the top bar's left side (the deep-sky screen is Beta) */
+  badge?: ReactNode
   /** Chips of the top bar's right side. */
   extra?: ReactNode
 }
@@ -90,6 +94,7 @@ export function Shell(p: ShellProps) {
       <div className="tb-left">
         <img className="mark" src={p.logo} alt={t('app.mark')} width="26" height="26" />
         {!phone && <h1>Sky<span>Ctl</span></h1>}
+        {p.badge}
         {(p.rigMenu ?? ((r: ReactNode) => r))(<div className="tb-rig" data-testid="rig" data-tour="rig"><b title={rigName}>{rigName}</b><small title={under}>{under}</small></div>)}
       </div>
       <NightClock serverMs={status?.server_time_unix_ms} connected={connected} band={!phone} />
@@ -105,7 +110,7 @@ export function Shell(p: ShellProps) {
   )
 
   const navItem = (id: string, label: string, on: boolean, go: () => void) => (
-    <button key={id} type="button" className={`nav-item${on ? ' on' : ''}${p.off?.[id] ? ' off' : ''}`} aria-current={on ? 'page' : undefined} data-testid={`ds-nav-${id}`} title={p.off?.[id] ?? label} onClick={go}><Icon name={id} /><span>{label}</span>{p.off?.[id] && <small>{p.off[id]}</small>}{!on && p.attention?.includes(id) && <i className="nav-dot" data-testid={`ds-nav-dot-${id}`} aria-hidden="true" />}</button>
+    <button key={id} type="button" className={`nav-item${on ? ' on' : ''}${p.off?.[id] ? ' off' : ''}`} aria-current={on ? 'page' : undefined} data-testid={`ds-nav-${id}`} title={p.off?.[id] ?? label} onClick={go}><Icon name={id} /><span>{label}</span>{p.badges?.[id]}{p.off?.[id] && <small>{p.off[id]}</small>}{!on && p.attention?.includes(id) && <i className="nav-dot" data-testid={`ds-nav-dot-${id}`} aria-hidden="true" />}</button>
   )
   const nav = portrait ? null : (
     <nav className="rail" data-slot="rail" aria-label={t('shell.workspaces')} data-scrolls="">

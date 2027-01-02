@@ -5,6 +5,16 @@ pub(super) enum CapPhase {
     Capturing { stem: PathBuf, started: Instant, taken: u32 },
 }
 
+/// The filter and the wheel as they were when a burst began, for its note (the wheel may have dropped by the time the note is written).
+#[derive(Clone, Debug, Default)]
+pub(super) struct WheelAtStart {
+    pub(super) filter: Option<String>,
+    pub(super) wheel: Option<Value>,
+    /// The exposure (s) of the frame that opened the burst: it was exposed before the burst was timed, so the burst's `duration_s` adds it (a one-frame
+    /// 10 s recording said 0.048 s).
+    pub(super) lead_s: f64,
+}
+
 /// A sequence (one burst) or a schedule of bursts. Frames go through `sink`: a RAM buffer drained to disk
 /// by a writer thread, so slow storage never throttles the camera (ADR 0012).
 /// One HDR bracket lane: an exposure setting captured into its own directory.
@@ -74,6 +84,8 @@ pub(super) struct CaptureJob {
     pub(super) burst_time_sum: f64,
     /// This run carries on an earlier one (`camera_drop`, `restart`, `pause`) and the gap before it: written into each burst's note.
     pub(super) resumed: Option<(&'static str, f64)>,
+    /// The filter and wheel when the burst being captured began.
+    pub(super) at_start: Option<WheelAtStart>,
     /// The filter of a burst or sequence recording (a lane has its own in its spec); the wheel is turned to it before every burst.
     pub(super) filter: Option<String>,
     /// This burst's frames are turned 180 degrees before they reach the disk (issue #81): decided when the burst
@@ -223,6 +235,7 @@ impl Engine {
             pointing: self.mnt.pointing.filter(|(_, at)| at.elapsed() < Duration::from_secs(60)).map(|(p, _)| p),
             focus_pos: self.focus.focuser.as_ref().map(|f| f.state.position as f64),
             focus_temp_c: self.focus.focuser.as_ref().and_then(|f| f.state.temperature_c),
+            tag_source: Some(self.hk.frame_tags.clone()),
             ..Default::default()
         }
     }
@@ -350,14 +363,34 @@ impl Engine {
         }
     }
 
+    /// A run that ends before it finished by itself: "power off when done" and "cooler off when done" are dropped, with their notices (the existing
+    /// path). `keep_power_arm`: a restart ends the run too and keeps the arm for the run that starts again by itself (`after_restart.rs`): its record stays on file.
+    pub(super) fn run_ended_unfinished(&mut self, keep_power_arm: bool) {
+        let cooler = self.power.cooler_off_armed.take().is_some();
+        if self.power.off.is_some() {
+            if !keep_power_arm { self.power_off_disarm(Some(if cooler { "The recording was stopped or failed before it finished by itself: the Pi will not be powered off, and the cooler is left as it is." } else { "The recording was stopped or failed before it finished by itself: the Pi will not be powered off." })); }
+        } else if cooler {
+            self.notice_key("warning", "notice.the_recording_was_stopped_or_failed", &[]);
+            self.event("cooler_off_cancelled", json!({ "why": "the recording did not finish by itself" }));
+        }
+    }
+
+    /// The paused recording of an automatic flip is given up (the flip did not finish, was aborted or the person stopped): the arms it kept are dropped.
+    pub(super) fn flip_pause_given_up(&mut self) {
+        self.run_ended_unfinished(false);
+    }
+
     pub(super) fn abort_job(&mut self, why: &str) {
-        if matches!(self.capture.job, Job::Capture(_)) {
-            let cooler = self.power.cooler_off_armed.take().is_some();
-            if self.power.off.is_some() {
-                self.power_off_disarm(Some(if cooler { "The recording was stopped or failed before it finished by itself: the Pi will not be powered off, and the cooler is left as it is." } else { "The recording was stopped or failed before it finished by itself: the Pi will not be powered off." }));
-            } else if cooler {
-                self.notice_key("warning", "notice.the_recording_was_stopped_or_failed", &[]);
-                self.event("cooler_off_cancelled", json!({ "why": "the recording did not finish by itself" }));
+        // the automatic flip's pause is not a stop and not a failure: the run starts again after the flip, so it keeps its arms; they are dropped
+        // where the run is given up (`flip_pause_given_up`). Only when the flip really holds a run to resume.
+        let flip_pause = why == "paused for the automatic meridian flip" && self.flip.resume_after_flip.is_some();
+        // a camera drop in a sequence that goes on by itself is a pause too: the arms wait for that run (`step_power_off_drop_watch`)
+        let drop_pause = why == "camera error" && self.plan.seq_pending.as_ref().is_some_and(|p| p.after == "camera_drop");
+        if matches!(self.capture.job, Job::Capture(_)) && !flip_pause {
+            if drop_pause {
+                if self.power.off.is_some() || self.power.cooler_off_armed.is_some() { self.hk.after_restart.power_waiting_resume = false; /* the restart's own wait is over: the run did start */ self.power.waiting_drop_resume = true; self.event("power_off_kept_for_resume", json!({ "after": "camera_drop" })); }
+            } else {
+                self.run_ended_unfinished(why == "shutting down");
             }
         }
         if !matches!(why, "camera error" | "shutting down" | "paused for the automatic meridian flip") {
@@ -385,10 +418,10 @@ impl Engine {
             }
             Job::Capture(job) => {
                 self.restore_lanes(&job);
-                let CaptureJob { sink, sink_no, phase, kind, name, burst_no, resumed, flip_rotation, .. } = *job;
+                let CaptureJob { sink, sink_no, phase, kind, name, burst_no, resumed, flip_rotation, at_start, .. } = *job;
                 if let CapPhase::Capturing { stem, taken, started } = phase {
                     sink.end();
-                    let sc = self.sidecar(if kind == "burst" { "burst" } else { "sequence" }, json!({ "name": name, "burst": burst_no, "frames": taken, "duration_s": started.elapsed().as_secs_f64(), "stopped_early": why, "resumed_after": resumed.map(|r| r.0), "gap_s": resumed.map(|r| r.1), "flip_rotation": flip_rotation.clone() }));
+                    let sc = self.sidecar_for(if kind == "burst" { "burst" } else { "sequence" }, json!({ "name": name, "burst": burst_no, "frames": taken, "duration_s": started.elapsed().as_secs_f64() + at_start.as_ref().map_or(0.0, |a| a.lead_s), "stopped_early": why, "resumed_after": resumed.map(|r| r.0), "gap_s": resumed.map(|r| r.1), "flip_rotation": flip_rotation.clone() }), at_start.as_ref());
                     self.write_sidecar(&stem, &sc);
                     self.note_turned_drops(flip_rotation.is_some(), sink.dropped(), burst_no);
                 }
@@ -576,6 +609,7 @@ impl Engine {
             self.out.status.capture.done = 0;
             self.out.status.capture.file = Some(rel(&self.data_dir(), &stem));
             job.disc_track.clear();
+            job.at_start = Some(WheelAtStart { filter: self.current_filter(), wheel: self.wheel_note(), lead_s: (self.exposure() / 1e6).max(0.0) });
             job.phase = CapPhase::Capturing { stem, started: now, taken: 0 };
             job.rotate180 = rotation.is_some();
             job.flip_rotation = rotation.map(|r| r.sidecar());
@@ -691,17 +725,18 @@ impl Engine {
         }
         let dropped = job.sink.dropped();
         self.note_turned_drops(job.rotate180, dropped, job.burst_no);
-        let sc = self.sidecar(
+        let sc = self.sidecar_for(
             if job.kind == "burst" { "burst" } else { "sequence" },
             json!({ "name": job.name, "burst": job.burst_no, "of": job.total_bursts, "frames": taken,
                     "format": match job.format { Format::Png => "png", Format::Fits => "fits", Format::Ser => "ser" },
                     "dropped_frames": dropped,
-                    "duration_s": started.elapsed().as_secs_f64(), "stopped_early": stop.clone().or_else(|| full.then(|| "drive full".into())),
+                    "duration_s": started.elapsed().as_secs_f64() + job.at_start.as_ref().map_or(0.0, |a| a.lead_s), "stopped_early": stop.clone().or_else(|| full.then(|| "drive full".into())),
                     "resumed_after": job.resumed.map(|r| r.0), "gap_s": job.resumed.map(|r| r.1),
                     "flip_rotation": job.flip_rotation,
-                    "filter": self.current_filter(), "filter_turn_s": job.turn_s,
+                    "filter": job.at_start.as_ref().and_then(|a| a.filter.clone()).or_else(|| self.current_filter()), "filter_turn_s": job.turn_s,
                     "lane": job.lanes.as_ref().map(|l| l.specs[l.current].name.clone()),
                     "disc_track": if job.disc_track.is_empty() { Value::Null } else { json!(job.disc_track) } }),
+            job.at_start.as_ref(),
         );
         self.write_sidecar(&stem, &sc);
         if let Some(why) = stop {
@@ -1068,6 +1103,7 @@ impl Engine {
                                 st.dark_gain = Some(d.gain);
                             }
                             self.save_flat_choice();
+                            self.notice_key("info", "notice.the_dark_is_applied_to_the_live_view", &[]);
                         }
                         let sc = self.sidecar("darks", json!({ "frames": d.frames, "exposure_us": d.exposure_us, "gain": d.gain, "master": rel_png, "calibration_key": self.cal_key(), "flat_for": d.flat_for }));
                         self.write_sidecar(&d.stem, &sc);
@@ -1110,7 +1146,7 @@ impl Engine {
         }
         match p.disc.take() {
             None => {
-                let Some(sun) = self.out.status.sun.as_ref().map(|s| (s.pos.x, s.pos.y, s.radius)) else {
+                let Some(sun) = self.object_in_view().map(|s| (s.pos.x, s.pos.y, s.radius)) else {
                     self.out.status.error = Some(crate::msg::keyed("error.prominence_the_sun_was_lost_from", &[]));
                     self.finish_capture(None, "failed");
                     return Job::Idle;

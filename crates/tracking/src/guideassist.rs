@@ -1,14 +1,17 @@
 //! The Guiding Assistant (slice GA3 of docs/project/deep-sky/guiding-assistant/server-design.md): the pure parts, with no I/O and no clock of
-//! their own. PHD2's published measurements and thresholds, written again from its manual; no PHD2 code.
+//! their own. PHD2's published measurements and thresholds written again from its manual, except the seeing measure (PHD2's 1 s high-pass
+//! filter) and the minimum-move recommendation (PHD2's `GetMinMoveRecs`), which are ported in `phd2::smartmove` (stage 4 of the PHD2
+//! parity plan) and called from here.
 //!
-//! * [`MeasureStats`]: the star left alone. Fast motion (the seeing), drift of both axes, RA peak to peak and largest RA rate, polar error.
+//! * [`MeasureStats`]: the star left alone. Fast motion (the seeing, PHD2's high-pass RMS), drift of both axes, RA peak to peak and largest RA rate, polar error.
 //! * [`BacklashTest`]: Dec pulses north until the star moves steadily, then equal steps north, the same steps south, and back to where it
 //!   started. The backlash is the south time that did not move the star, corrected for the drift.
-//! * [`recommend`]: min move, Dec mode and backlash compensation from the two.
+//! * [`recommend`]: Dec mode and backlash compensation from the two, with the minimum moves PHD2's recommendation gives.
 //!
 //! Positions are pixels along the calibration's axes (`StarCalibration::to_axes`): positive is the way a positive pulse moves the star, and a
 //! positive Dec pulse is what `DecMode::NorthOnly` allows.
 
+use crate::phd2::smartmove::{DescriptiveStats, HighPassFilter};
 use crate::starguide::DecMode;
 
 /// The shortest and longest a measurement may be asked for (seconds).
@@ -31,6 +34,8 @@ pub struct Sample {
 #[derive(Clone, Debug, Default)]
 pub struct MeasureStats {
     samples: Vec<Sample>,
+    /// The guide exposure (seconds): the high-pass filter's sample period, at least one second as in PHD2.
+    exposure_s: f64,
 }
 
 /// What the measurement says, in pixels and seconds.
@@ -38,7 +43,8 @@ pub struct MeasureStats {
 pub struct Measured {
     pub frames: usize,
     pub seconds: f64,
-    /// RMS of the motion from one frame to the next, divided by the square root of two (the slow drift does not count).
+    /// PHD2's high-pass RMS (its Guiding Assistant's "RA HPF-RMS" and "Dec HPF-RMS"): the sigma of the offsets after a high-pass filter of
+    /// 1 s cutoff, `alpha = 1 / (1 + max(1, exposure))`. The slow drift does not count.
     pub hf_ra_px: f64,
     pub hf_dec_px: f64,
     pub ra_drift_px_s: f64,
@@ -63,6 +69,16 @@ fn fit(s: &[Sample], v: impl Fn(&Sample) -> f64) -> (f64, f64) {
 }
 
 impl MeasureStats {
+    /// A run at this guide exposure (seconds).
+    pub fn new(exposure_s: f64) -> MeasureStats {
+        MeasureStats { samples: Vec::new(), exposure_s }
+    }
+
+    /// The Dec positions with their times, the series PHD2's recommendation reads.
+    pub fn dec_series(&self) -> Vec<(f64, f64)> {
+        self.samples.iter().map(|s| (s.t, s.dec)).collect()
+    }
+
     pub fn push(&mut self, s: Sample) {
         if s.t.is_finite() && s.ra.is_finite() && s.dec.is_finite() {
             self.samples.push(s);
@@ -78,10 +94,13 @@ impl MeasureStats {
         if s.len() < MIN_SAMPLES {
             return None;
         }
+        let exposure = self.exposure_s;
         let hf = |v: &dyn Fn(&Sample) -> f64| {
-            let d: Vec<f64> = s.windows(2).map(|w| v(&w[1]) - v(&w[0])).collect();
-            let mean = d.iter().sum::<f64>() / d.len() as f64;
-            (d.iter().map(|x| (x - mean) * (x - mean)).sum::<f64>() / d.len() as f64 / 2.0).sqrt()
+            let (mut f, mut st) = (HighPassFilter::new(1.0, exposure), DescriptiveStats::default());
+            for x in s {
+                st.add(f.add(v(x)));
+            }
+            st.sigma()
         };
         let lo = s.iter().map(|x| x.ra).fold(f64::INFINITY, f64::min);
         let hi = s.iter().map(|x| x.ra).fold(f64::NEG_INFINITY, f64::max);
@@ -398,17 +417,15 @@ impl BacklashTest {
 pub struct Recommendation {
     pub min_move_ra_px: f64,
     pub min_move_dec_px: f64,
+    /// The minimum moves are the smart default of the rig (PHD2 falls back to it when the seeing estimate is not credible).
+    pub min_move_is_smart_default: bool,
     pub dec_mode: DecMode,
     pub backlash_ms: f64,
 }
 
-/// Min move from the fast motion: once and a half of it, to the nearest 0.05 px, between 0.10 and 1.00 (our rule).
-pub fn min_move_px(hf_px: f64) -> f64 {
-    ((hf_px * 1.5 / 0.05).round() * 0.05).clamp(0.10, 1.0)
-}
-
-/// What to set. `now` is the Dec mode and compensation in use: they stay when the backlash was not measured.
-pub fn recommend(m: &Measured, backlash: Option<BacklashResult>, now: (DecMode, f64)) -> Recommendation {
+/// What to set. `now` is the Dec mode and compensation in use: they stay when the backlash was not measured. `min_move` is PHD2's
+/// recommendation (`phd2::smartmove::min_move_recs`: RA, Dec) and `smart` whether it fell back to the rig's smart default.
+pub fn recommend(m: &Measured, backlash: Option<BacklashResult>, now: (DecMode, f64), min_move: (f64, f64), smart: bool) -> Recommendation {
     let (dec_mode, backlash_ms) = match backlash {
         None => now,
         Some(b) if b.ms < COMPENSATE_MS => (DecMode::Both, 0.0),
@@ -416,7 +433,7 @@ pub fn recommend(m: &Measured, backlash: Option<BacklashResult>, now: (DecMode, 
         // the guider pulses against the drift: a star drifting toward +Dec needs south pulses only
         Some(_) => (if m.dec_drift_px_s > 0.0 { DecMode::SouthOnly } else { DecMode::NorthOnly }, 0.0),
     };
-    Recommendation { min_move_ra_px: min_move_px(m.hf_ra_px), min_move_dec_px: min_move_px(m.hf_dec_px), dec_mode, backlash_ms }
+    Recommendation { min_move_ra_px: min_move.0, min_move_dec_px: min_move.1, min_move_is_smart_default: smart, dec_mode, backlash_ms }
 }
 
 #[cfg(test)]
@@ -426,7 +443,7 @@ mod tests {
 
     #[test]
     fn a_drift_and_seeing_are_read_back() {
-        let mut m = MeasureStats::default();
+        let mut m = MeasureStats::new(2.0);
         let mut r = crate::simguide::Rng::new(3);
         for i in 0..200 {
             let t = i as f64 * 2.0;
@@ -434,7 +451,8 @@ mod tests {
         }
         let v = m.measured().unwrap();
         assert!((v.dec_drift_px_s - 0.01).abs() < 0.0015, "{v:?}");
-        assert!((v.hf_ra_px - 0.3).abs() < 0.06 && (v.hf_dec_px - 0.2).abs() < 0.04, "{v:?}");
+        // PHD2's 1 s high-pass at a 2 s exposure (alpha 1/3) keeps about 0.45 of white noise, and none of the slow motion
+        assert!((v.hf_ra_px - 0.135).abs() < 0.03 && (v.hf_dec_px - 0.09).abs() < 0.03 && v.hf_ra_px > v.hf_dec_px, "{v:?}");
         assert!(v.ra_peak_px > 3.5 && v.ra_peak_px < 6.0 && v.ra_rate_max_px_s > 0.01, "{v:?}");
         assert!(MeasureStats::default().measured().is_none());
     }
@@ -538,12 +556,13 @@ mod tests {
         let m = Measured { hf_ra_px: 0.2, hf_dec_px: 0.02, dec_drift_px_s: -0.01, ..Measured::default() };
         let b = |ms| Some(BacklashResult { ms, px: 1.0, at_least: false });
         let now = (DecMode::Off, 70.0);
-        let r = recommend(&m, None, now);
-        assert_eq!((r.min_move_ra_px, r.min_move_dec_px, r.dec_mode, r.backlash_ms), (0.30000000000000004, 0.1, DecMode::Off, 70.0));
-        assert_eq!(recommend(&m, b(60.0), now).backlash_ms, 0.0);
-        let r = recommend(&m, b(1234.0), now);
-        assert_eq!((r.dec_mode, r.backlash_ms), (DecMode::Both, 1230.0));
-        assert_eq!(recommend(&m, b(3400.0), now).dec_mode, DecMode::NorthOnly);
-        assert_eq!(recommend(&Measured { dec_drift_px_s: 0.01, ..m }, b(3400.0), now).dec_mode, DecMode::SouthOnly);
+        let mm = (0.3, 0.45);
+        let r = recommend(&m, None, now, mm, false);
+        assert_eq!((r.min_move_ra_px, r.min_move_dec_px, r.dec_mode, r.backlash_ms), (0.3, 0.45, DecMode::Off, 70.0));
+        assert_eq!(recommend(&m, b(60.0), now, mm, false).backlash_ms, 0.0);
+        let r = recommend(&m, b(1234.0), now, mm, true);
+        assert_eq!((r.dec_mode, r.backlash_ms, r.min_move_is_smart_default), (DecMode::Both, 1230.0, true));
+        assert_eq!(recommend(&m, b(3400.0), now, mm, false).dec_mode, DecMode::NorthOnly);
+        assert_eq!(recommend(&Measured { dec_drift_px_s: 0.01, ..m }, b(3400.0), now, mm, false).dec_mode, DecMode::SouthOnly);
     }
 }

@@ -33,7 +33,7 @@ colors:
   red-raised: "#160000"
   red-line: "#5c0000"
   red-ink: "#ff0000"
-  red-ink-dim: "#e00000"
+  red-ink-dim: "#f40000"
   red-control-line: "#c00000"
 typography:
   body:
@@ -141,10 +141,12 @@ Every target has its number AND a colour, the same in every view: `--target-1` o
 ### Named Rules
 **The One Ember Rule.** At most one filled ember button per region and one per state of a workspace; a second action is a plain button.
 **The Word Beside the Colour Rule.** Colour is never the only signal: a state has a word (a badge), a shape (`ToneIcon`: check, triangle, diamond, ring, dot) or a number. This is what makes the red theme possible.
+**The One Name Rule.** On screen the machine is the *computer* in every sentence (owner, 2026-12-30); *box* is a word of the docs and the ADRs only. One thing, one word: search `en.json` before naming.
+**The Notice Tone Rule.** A server notice keeps the tone of its level: `error` is **Bad**, `warning` is **Warn**, `info` is **Info**, `ok` is **OK**. Never all of them amber.
 **The No Literal Colour Rule.** Components use the CSS variables only. A fixed colour that cannot be avoided gets its red override in the red block at the end of `styles.css`.
 
 ### The red night theme (`data-theme="red"`)
-Strict red, **green = blue = 0 in every colour** (owner, 2026-12-16): two ink levels (`#ff0000` text, `#e00000` dim), near-black red grounds. There is no orange, green, blue, grey or white anywhere in the chrome. Rank comes from size, weight and outline: a primary or selected control is a 2 px outline, a greyed one is dashed, a danger is a double line, and **STOP / Stop motion is the only filled control** (bars that show a quantity excepted). The sky map and pictures are drawn in red (multiply over grayscale). Checked by `web/scripts/check-theme-contrast.mjs` and `web/e2e/theme-red.spec.ts`. Picture: `docs/project/deep-sky/cohesion/shots/01-monitor-red.png`.
+Strict red, **green = blue = 0 in every colour** (owner, 2026-12-16): two ink levels (`#ff0000` text, `#f40000` dim text; owner's decision of 2027-01-02: dim raised from `#e00000` 4.1:1 to 4.5:1 or more on every ground, selected rows included; greyed text (`--disabled-fg`) stays `#c00000`, about 3:1 (3.04 to 3.22), dimmer on purpose so that it reads as off, with the dashed border and the reason; `#c00000` is also the control line and track, which are not text), near-black red grounds. There is no orange, green, blue, grey or white anywhere in the chrome. Rank comes from size, weight and outline: a primary or selected control is a 2 px outline, a greyed one is dashed, a danger is a double line, and **STOP / Stop motion is the only filled control** (bars that show a quantity excepted). The sky map and pictures are drawn in red (multiply over grayscale). Checked by `web/scripts/check-theme-contrast.mjs` and `web/e2e/theme-red.spec.ts`. Picture: `docs/project/deep-sky/cohesion/shots/01-monitor-red.png`.
 
 ### Day theme (`data-theme="day"`)
 Light grounds (`#f6f3ef`, `#ffffff`), dark ink, ember darkened to `#b03d0b`. For sunlight on the solar side; checked once on main, not in every pull request.
@@ -186,7 +188,13 @@ Chips and badges are pills (99px). Cards 9 to 10px. Controls (buttons, inputs, s
 On deep sky, a short list whose items are edited one at a time is rows you tap with one editor box for the selected row ([design/deepsky.md](docs/project/design/deepsky.md#elements)). A switch that does not apply is greyed and dashed, with its reason under it.
 
 ### State badges
-`.badge` (`web/src/shell/shell.css`; `.ok`, `.warn`, `.bad`, `.info`): uppercase word in a pill, coloured border and ink, no fill. Running uses the ember. The words are the state table of each guide; the same word everywhere for the same state.
+`Badge` (`web/src/components/Badge.tsx`, one component for both products; it replaces `.badge`, `.upd-badge`, `.sbar-ver-badge`, `.warm-badge`, `.eq-badge` and `.runbar-badge`; tones `ok`, `warn`, `bad`, `info`, `run`, `plain`): an uppercase word (CSS `text-transform`, the catalog is in sentence case) in a pill, coloured border and ink, no fill, 11 px 700 0.04em on deep sky and the same in `rem` on the solar screen. Running and *in progress* use the ember. The words come from the state table of each guide ([solar](docs/project/design/solar.md#state-words-solar), [deep sky](docs/project/design/deepsky.md)); the same word everywhere for the same state.
+
+### Task box
+A task that runs for minutes on the screen where it was started: `--surface` ground, 1.5 px border in the tone of its state (ember while running, info when cancelled, warn when stopped), the badge and the time left on the first line, one big number (24 px rule), a bar of 4 px, one plain Cancel. Never a second ember button inside it.
+
+### Confirmation with three answers
+`.confirm` with a column of buttons: the safe answer first as the primary of that question (filled), the risky answer second as a danger outline, *Keep ...* last and plain (`ColdCameraAsk`, the same in both products).
 
 ### Chips
 A pill over the picture or the map with a translucent dark ground; it never moves a control. Solar: `chipsFor` / `notesFor` in `StatusStrip.tsx`. Deep sky: `.lv-chip` (`web/src/deepsky/deepsky.css`), `.ds-chip` (map search).
@@ -218,3 +226,5 @@ Ember disc with the telescope cut out; `logo-mark.svg` (small variant) in the he
 - **Don't** put orange, green, blue, grey or white in the red theme.
 - **Don't** hide a control because of the profile (greyed with a reason; the decided exceptions are in the guides).
 - **Don't** draw anything "coming soon" as a control.
+
+*Owner's decisions of 2026-12-30:* One Name Rule (computer), Notice Tone Rule, one `Badge`, the task box and the three-answer confirmation, from the [whole-UI review](docs/project/ui-review-2026-12-30.md).

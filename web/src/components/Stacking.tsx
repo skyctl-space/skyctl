@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react'
 import { api, reportError, Status } from '../api'
-import { Disclosure, ErrorLine, Field, Segmented, Switch, useAction } from './ui'
+import { Disclosure, ErrorLine, Field, NumInput, Segmented, Switch, useAction } from './ui'
 import { useLibrary } from './CalibrationModal'
-import { t as tx, rich } from '../i18n'
+import { t as tx, rich, parseNumber } from '../i18n'
 
 export interface StackEntry {
   source: string
@@ -111,13 +111,13 @@ export function Stacking({ info, status, reload, onOpenFiles }: { info: StackInf
         {() => <Segmented label={tx('stacking.when_to_stack')} value={c.policy} options={POLICIES.map((p) => ({ id: p.id, label: p.label }))} disabled={busy} onChange={(v) => save({ policy: v })} />}
       </Field>
       <Field label={tx('stacking.keep_best_stacked_from_a')} hint={tx('stacking.the_best_of_each_recording')}>
-        {(id) => <input id={id} type="number" inputMode="numeric" min={1} max={100} step={5} value={keep} onChange={(e) => setKeep(e.target.value)} onBlur={() => { const n = parseFloat(keep); if (n >= 1 && n <= 100 && n !== c.keep_percent) save({ keep_percent: n }) }} />}
+        {(id) => <NumInput id={id} inputMode="numeric" min={1} max={100} step={5} value={keep} onValue={setKeep} onBlur={() => { const n = parseNumber(keep); if (n >= 1 && n <= 100 && n !== c.keep_percent) save({ keep_percent: n }) }} />}
       </Field>
       <Switch label={tx('stacking.multi_point_alignment')} hint={tx('stacking.a_shift_for_each_patch')} checked={c.multipoint} disabled={busy} onChange={(v) => save({ multipoint: v })} />
       <Switch label={tx('stacking.black_disc_on_prominence_stacks')} hint={tx('stacking.prominence_lanes_recorded_with_the')} checked={c.disc_mask} disabled={busy} onChange={(v) => save({ disc_mask: v })} />
       {c.disc_mask && (
         <Field label={tx('stacking.black_disc_size_of_the')} hint={tx('stacking.slightly_over_100_hides_the')}>
-          {(id) => <input id={id} type="number" inputMode="numeric" min={90} max={120} step={1} defaultValue={Math.round(c.disc_scale * 100)} key={c.disc_scale} onBlur={(e) => { const n = parseFloat(e.target.value); if (n >= 90 && n <= 120 && Math.abs(n / 100 - c.disc_scale) > 1e-6) save({ disc_scale: n / 100 }) }} />}
+          {(id) => <NumInput id={id} inputMode="numeric" min={90} max={120} step={1} value={Math.round(c.disc_scale * 100)} onValue={() => {}} onBlur={(e) => { const n = parseNumber(e.currentTarget.value); if (n >= 90 && n <= 120 && Math.abs(n / 100 - c.disc_scale) > 1e-6) save({ disc_scale: n / 100 }) }} />}
         </Field>
       )}
       <Switch label={tx('stacking.also_stack_older_recordings')} hint={tx('stacking.recordings_on_the_drive_that')} checked={c.include_unmarked} disabled={busy} onChange={(v) => save({ include_unmarked: v })} />

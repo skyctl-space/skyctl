@@ -1,5 +1,5 @@
 import { expect, test, Page } from '@playwright/test'
-import { openSettings } from './reset'
+import { asLinuxBox, openSettings } from './reset'
 import { overflowing } from './overflow'
 
 /**
@@ -44,6 +44,9 @@ async function fakeApi(page: Page, over: Partial<Fake> = {}, withPolicy = true):
   void status
   return f
 }
+
+// the page of this section is the Linux box's: a Mac or Windows server would show its "not available" note instead (the stand-in below is the Linux server)
+test.beforeEach(async ({ page }) => { await asLinuxBox(page) })
 
 const open = async (page: Page) => {
   await page.goto('/')

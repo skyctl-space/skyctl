@@ -39,6 +39,7 @@ mod flipsearch;
 mod flipjump;
 mod guidediag;
 mod guidesamples;
+mod guideloganalysis;
 mod catalog;
 mod asynclog;
 mod config;
@@ -60,6 +61,7 @@ mod diag;
 mod diag_api;
 mod files;
 mod fleet;
+mod mdnsbrowse;
 mod remoteview;
 mod layout;
 mod logs;
@@ -108,6 +110,8 @@ mod announce;
 mod hostname;
 mod listen;
 mod drawing;
+mod guideoffset;
+mod handsearch;
 mod setups;
 mod mosaic;
 mod mountlimits;
@@ -120,9 +124,12 @@ mod skystore;
 mod skyimport;
 mod skystoreapi;
 mod skytonight;
+mod skycoming;
+mod overlayapi;
 mod skynights;
 mod gotoapi;
 mod night;
+mod frametags;
 mod mountwatch;
 mod trackguard;
 mod handrun;
@@ -224,6 +231,7 @@ fn main() -> std::io::Result<()> {
 
 async fn run() -> std::io::Result<()> {
     env_logger::Builder::from_env(env_logger::Env::default().default_filter_or("info,zbus=warn,tracing=warn")).init();
+    skyctl_core::sim::set_planet_moons_source(overlayapi::simulated_moons); // the simulated planet's moons follow the ephemeris
     #[cfg(windows)]
     platform::priority::raise_server_process();
     // Frames are several MB. With glibc's defaults each one is a fresh mmap that is page-faulted in and unmapped again
@@ -366,6 +374,11 @@ async fn run() -> std::io::Result<()> {
     let drive = storage.clone();
     let stop_record = storage.config_file().to_path_buf();
     let state = api::AppState { engine: handle, storage, stretch, demand, opts, access };
+    // F18 of #656: a public page listed before the save refused them stays honoured and is said out loud, a few at most
+    for o in access_http::public_origins_at_start(&state.access).into_iter().take(3) {
+        log::warn!("Security lists a public origin ({o}): it is still honoured, remove it in Settings, Security");
+        let _ = state.engine.call(engine::Command::PostNotice { level: "warning", key: "notice.public_origin_listed", params: vec![("origin", o)] }).await;
+    }
     let mut prologue_task = None;
     if let Some(p) = recovered.and_then(|r| r.pending) {
         let rig = runcheck::EngineRig { engine: state.engine.clone(), night: state.opts.night.clone(), app: Some(state.clone()) };

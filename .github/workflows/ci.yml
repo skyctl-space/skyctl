@@ -13,6 +13,8 @@ on:
     - cron: "17 3 * * *"
   # the merge queue tests each merge group with the full suite (docs/project/development.md, "CI tiers")
   merge_group:
+  # the full suite on any branch, on demand (the button "Run workflow", or scripts/ci-full.sh): the same as the label ci:full, the eclipse simulations included
+  workflow_dispatch:
 
 env:
   CARGO_TERM_COLOR: always
@@ -20,21 +22,34 @@ env:
 # a newer push to the same pull request replaces the run in progress. A run on main is never cancelled once it runs: a newer push only replaces the run
 # still waiting behind it, and checks its commits too.
 concurrency:
-  group: ci-${{ github.ref }}-${{ github.event_name }}${{ (github.event.action == 'labeled' && github.event.label.name != 'ci:full') && format('-label-{0}', github.run_id) || '' }}
+  group: ci-${{ github.ref }}-${{ github.event_name }}${{ (github.event.action == 'labeled' && github.event.label.name != 'ci:full') && format('-label-{0}', github.run_id) || '' }}${{ github.event_name == 'workflow_dispatch' && format('-{0}', github.run_id) || '' }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
-# Two tiers (the owner's decision of 2026-12-23; the whole approach, the merge queue settings and the way back: docs/project/development.md, "CI tiers").
+# Two tiers (the owner's decisions of 2026-12-23 and 2026-12-30; the whole approach, the merge queue settings and the way back: docs/project/development.md,
+# "CI tiers").
 #
-#   FAST GATE (a pull request): the docs checks, all unit tests (the server's in four parts, the other crates in one job), the app build, the smoke test and
-#     the browser tests of the areas the change touches, on one viewport per app (the solar app on the phone, deep sky on the desktop), plus the spec files
-#     it changes on both. No slow tests, packages, install tests or licence check.
-#   FULL (a merge group, a push to main, a tag, the nightly run; and a pull request that changes sensitive files or has the label `ci:full`): everything, all
-#     four browser shards with every project, the eclipse simulations and slow tests, the licence check, both packages and the install tests.
+#   FAST GATE (a pull request, whatever files it changes): the docs checks (and, for a change to the workflows or the scope script, that the workflows parse),
+#     all unit tests (the server's in four parts, the other crates in one job), the app build, the smoke test and the browser tests of the areas the change
+#     touches, on one viewport per app (the solar app on the phone, with the computer page; deep sky on the desktop), a small desktop set of the solar
+#     app (the specs that failed on main after green pull requests, theme-red, flip-timeline, notice-tone, and fixed-view), plus the spec files it changes. Two heavy jobs join it by path:
+#     the eclipse simulations (tracking, guiding, the simulators, the sun model) and the update helper against real apt (the helper, the update code, the
+#     packaging), and the licence check (seconds) when a lockfile, manifest, bundled data or NOTICE.md changes. No packages or install tests.
+#   FULL (a push to main, a merge group, the nightly run, a pull request with the label `ci:full`, and a run started by hand on any branch): everything, all five browser shards (spec files placed by the seconds they took) with every project,
+#     the slow tests, the licence check, both packages and the install tests (one job, three images). The eclipse simulations are in the nightly run, in a pull
+#     request that changes their paths, with `ci:full`, and on a tag; a push to main leaves them out.
+#   ON DEMAND: two ways to ask for the full suite, the eclipse simulations included: the label `ci:full` on a pull request, or a run by hand on any
+#     branch (`scripts/ci-full.sh [branch]`, or `gh workflow run ci.yml --ref <branch>`, or Actions > CI > Run workflow). A run by hand has its own
+#     concurrency group (never cancels or is cancelled by a pull request's run) and is not a `push` run, so neither the release tag check nor the
+#     "last green run of main" lookups count it.
+#   A RELEASE TAG (v*): looks for the newest green full run of main at or before it; when only the version and the notes (docs/, Markdown, version fields)
+#     changed since, it runs only the eclipse simulations, otherwise the complete suite (scripts/ci-tag-covered.py). release.yml publishes only after this run
+#     passes.
 #
 # The job "Which checks are needed" (scripts/ci-scope.sh, sample cases in scripts/test-ci-scope.sh) reads the changed files and decides:
 #   app        the app build, the smoke test, the browser tests: anything but documents, brand images, issue templates and the scripts that only decide what runs
 #   rust       the Rust unit tests (and in the full suite the package builds): not for a change that is only documents or only the web page
-#   sensitive  a pull request runs the full suite: engine, guiding and tracking, mount and camera drivers, access and security, packaging, workflows
+#   sim        the eclipse simulations and slow scenarios run on a pull request: tracking, guiding, the simulators, the sun model
+#   update     the update helper's test against real apt runs on a pull request
 #   areas      which browser tests the fast gate runs
 # A pull request, a merge group or a push to main that changes only documents builds nothing. The docs checks and "CI passed" always run. A job that is
 # not needed reports "skipped", and "CI passed" counts a skipped job as passed but a failed or cancelled one (and a failed job that made others skip) as
@@ -56,6 +71,8 @@ jobs:
       packages: ${{ steps.files.outputs.packages }}
       browser: ${{ steps.files.outputs.browser }}
       specs: ${{ steps.files.outputs.specs }}
+      eclipse: ${{ steps.files.outputs.eclipse }}
+      update: ${{ steps.files.outputs.update }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -70,17 +87,35 @@ jobs:
           FULL_LABEL: ${{ contains(github.event.pull_request.labels.*.name, 'ci:full') }}
           TRUST_QUEUE: ${{ vars.CI_MAIN_TRUSTS_QUEUE }}
         run: |
-          # emit app rust slow install licences packages browser specs (browser: the matrix of the browser job; specs: the changed spec files, fast gate only)
-          emit() { printf '%s\n' "app=$1" "rust=$2" "slow=$3" "install=$4" "licences=$5" "packages=$6" "browser=$7" "specs=$8" >> "$GITHUB_OUTPUT"; }
+          # emit app rust slow install licences packages browser specs eclipse update
+          #   (browser: the matrix of the browser job; specs: the changed spec files, fast gate only; slow: the slow unit scenarios; eclipse: the eclipse
+          #   simulations; update: the update helper against real apt)
+          emit() { printf '%s\n' "app=$1" "rust=$2" "slow=$3" "install=$4" "licences=$5" "packages=$6" "browser=$7" "specs=$8" "eclipse=$9" "update=${10}" >> "$GITHUB_OUTPUT"; }
           shard() { printf '{"id":"%s","name":"%s","args":"%s"}' "$1" "$2" "$3"; }
-          nothing() { emit false false false false false false '[]' ''; }
+          nothing() { emit false false false false false false '[]' '' false false; }
+          note() { echo "$*"; echo "$*" >> "$GITHUB_STEP_SUMMARY"; }
+          # the whole suite; $1 says whether the eclipse simulations are part of it (main and a merge group leave them to the nightly run and the tags)
           full() {
-            local list="" k
-            for k in 1 2 3 4; do list="$list,$(shard $k "part $k of 4" "--shard=$k/4")"; done
-            emit true true true true true true "[${list#,}]" ''
+            # five shards of about the same duration: the spec files placed by the seconds they took (scripts/ci-browser-shards.py, web/e2e/durations.json)
+            emit true true true true true true "$(python3 -I scripts/ci-browser-shards.py plan 5)" '' "$1" true
           }
           if [ "$EVENT" != pull_request ] && [ "$EVENT" != merge_group ]; then
-            if [ "$EVENT" = push ] && [ "${GITHUB_REF_TYPE:-}" != tag ]; then
+            if [ "${GITHUB_REF_TYPE:-}" = tag ]; then
+              # a release tag: main's green run covers it when only the version and the notes changed since (scripts/ci-tag-covered.py); then only what main
+              # does not run (the eclipse simulations) runs here. Anything else, or any doubt: the complete suite.
+              base="$(python3 -I scripts/ci-tag-covered.py find "$GITHUB_SHA" || true)"
+              if [ -n "$base" ] && python3 -I scripts/ci-tag-covered.py decide "$base" "$GITHUB_SHA" | tee decision.txt | tail -n 1 | grep -qx covered; then
+                { echo "### Release tag: main's run covers it"; echo; echo "Base commit with a green full run of main: \`$base\`. Only the eclipse simulations run here."; echo '```'; cat decision.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+                cat decision.txt
+                emit false false false false false false '[]' '' true false
+              else
+                note "Release tag: no green full run of main covers it (base: ${base:-none}); the complete suite runs, the eclipse simulations too."
+                [ ! -f decision.txt ] || cat decision.txt
+                full true
+              fi
+              exit 0
+            fi
+            if [ "$EVENT" = push ]; then
               # the merge queue passed everything on exactly this commit: not twice
               if [ "$TRUST_QUEUE" = true ]; then
                 passed="$(gh run list --repo "$GITHUB_REPOSITORY" --workflow ci.yml --event merge_group --commit "$GITHUB_SHA" --status success --json databaseId --jq 'length' || echo 0)"
@@ -96,9 +131,11 @@ jobs:
                   nothing; exit 0
                 fi
               fi
+              echo "A push to main runs every check but the eclipse simulations (the nightly run and the release tags run those)."
+              full false; exit 0
             fi
-            echo "A push to main, a tag, the nightly run (or a run by hand) runs every check."
-            full; exit 0
+            echo "The nightly run or a run by hand (workflow_dispatch, on any branch) runs every check, the eclipse simulations too."
+            full true; exit 0
           fi
           if [ "$EVENT" = pull_request ]; then
             git fetch --no-tags origin "$BASE_REF"
@@ -112,28 +149,39 @@ jobs:
           get() { echo "$scope" | sed -n "s/^$1=//p"; }
           if [ "$EVENT" = merge_group ]; then
             if ! echo "$scope" | grep -q '=true'; then echo "Only documents: nothing to build."; nothing; exit 0; fi
-            echo "A merge group runs the full suite."; full; exit 0
+            echo "A merge group runs the full suite (not the eclipse simulations)."; full false; exit 0
           fi
-          if [ "$FULL_LABEL" = true ] || [ "$(get sensitive)" = true ]; then
-            echo "The full suite (label ci:full: $FULL_LABEL, sensitive files: $(get sensitive))."; full; exit 0
+          if [ "$FULL_LABEL" = true ]; then
+            echo "The full suite (label ci:full)."; full true; exit 0
           fi
           # the fast gate
           areas="$(get areas)"
           list=""
           if [ "$areas" = all ]; then
-            for k in 1 2 3 4; do
-              list="$list,$(shard solar-$k "solar app, phone, $k of 4" "--project=phone --project=secured-phone --project=wifi-phone --project=outputs-phone --project=remote-phone --shard=$k/4")"
+            for k in 1 2 3; do
+              list="$list,$(shard solar-$k "solar app, phone, $k of 3" "--project=phone --project=secured-phone --project=wifi-phone --project=outputs-phone --project=remote-phone --project=computer-phone --shard=$k/3")"
             done
+            # the desktop viewport is run in the full suite only, except for the specs that failed on main after green pull requests (theme-red, flip-timeline,
+            # notice-tone) and the fixed-screen check: a small set, about two minutes (docs/project/testing.md)
+            list="$list,$(shard solar-desktop "solar app, desktop set" "--project=desktop e2e/theme-red e2e/flip-timeline e2e/notice-tone e2e/fixed-view")"
           fi
           case " $areas " in *" sky "*) list="$list,$(shard sky "sky sheet, phone" "--project=phone e2e/sky")";; esac
           case " $areas " in *" all "*|*" deepsky "*)
-            for k in 1 2; do list="$list,$(shard deepsky-$k "deep sky, desktop, $k of 2" "--project=deepsky-desktop --project=deepsky-fleet --shard=$k/2")"; done;;
+            list="$list,$(shard deepsky "deep sky, desktop" "--project=deepsky-desktop --project=deepsky-fleet")";;
           esac
           specs=""
           for f in $(echo "$files" | grep -E '^web/e2e/[^/]+\.spec\.ts$' || true); do
             [ -f "$f" ] && specs="$specs ${f#web/}"
           done
-          emit "$(get app)" "$(get rust)" false false false false "[${list#,}]" "${specs# }"
+          # a stylesheet, the shared controls or the size code changed: the sizes Standard and Compact have a spec of their own (ui-size.spec.ts, the full suite
+          # runs it on every merge); the fast gate runs it only here
+          if echo "$files" | grep -Eq '^web/src/(.*\.css|size\.ts|components/(ui|SizePicker)\.tsx)$'; then
+            case " $specs " in *" e2e/ui-size.spec.ts "*) ;; *) specs="$specs e2e/ui-size.spec.ts";; esac
+          fi
+          # the eclipse simulations and the slow scenarios only when tracking, guiding, the simulators or the sun model changed; the update helper's test against
+          # real apt only when the helper, the update code or the packaging changed
+          sim="$(get sim)"; [ "$(get app)" = true ] || sim=false
+          emit "$(get app)" "$(get rust)" "$sim" false "$(get licences)" false "[${list#,}]" "${specs# }" "$sim" "$(get update)"
 
   # the checks that need no build and take seconds: they always run, so a pull request of documents only still has them
   docs:
@@ -147,6 +195,10 @@ jobs:
           node-version: 20
       - name: The walkthrough and glossary pages match the app's tour content
         run: node web/scripts/gen-guide-docs.mjs --check
+      - name: "The page's pure logic (Vitest, web/unit/*.test.ts, the translation layer, the calibration quality, the sky map's maths; no browser, no server)"
+        run: cd web && npm ci && npm run test:unit
+      - name: The browser shards hold every spec file once (scripts/ci-browser-shards.py)
+        run: python3 -I scripts/ci-browser-shards.py check 5
       - name: The translation files (every key used exists, no file has a key English lacks, parameters, numbers and units kept, the server's messages match its catalog)
         run: node web/scripts/check-i18n.mjs
       - name: Every deep-sky panel is listed with a status in docs/project/deep-sky/panels.md
@@ -157,6 +209,12 @@ jobs:
           node web/scripts/check-html-sinks.mjs
           node web/scripts/check-time-format.mjs --self-test
           node web/scripts/check-time-format.mjs
+          node web/scripts/check-number-fields.mjs --self-test
+          node web/scripts/check-number-fields.mjs
+      - name: No font size under 12 px in a stylesheet (the interface sizes, docs/project/proposal-interface-size.md)
+        run: |
+          node web/scripts/check-font-floor.mjs --self-test
+          node web/scripts/check-font-floor.mjs --root=13.5
       - name: The red night-vision theme's palette (contrast ratios of the contract, green and blue at most 0.55 of red)
         run: node web/scripts/check-theme-contrast.mjs
       - name: The location hop page keeps nothing and only returns to private addresses (hostile URLs)
@@ -169,6 +227,12 @@ jobs:
           python3 -I scripts/check-release-notes.py
       - name: The filters that decide which checks a pull request runs (sample cases)
         run: scripts/test-ci-scope.sh
+      - name: What a release tag runs again, when main's run covers it (sample cases)
+        run: scripts/test-ci-tag-covered.sh
+      - name: The workflows parse and name only jobs that exist, and the shell scripts of CI parse (what a change to the workflows must still prove)
+        run: |
+          python3 -c 'import yaml' 2>/dev/null || sudo apt-get install -y python3-yaml
+          scripts/check-workflows.sh
       - name: Which release the site's manual shows (sample cases)
         run: scripts/test-site-manual-ref.sh
       - name: The correction of the released manual's apt address (sample cases)
@@ -203,7 +267,7 @@ jobs:
   licences:
     name: Licences (Rust and npm dependencies, bundled data)
     needs: changes
-    # the full suite only (see the top of this file)
+    # the full suite, and a pull request that changes what it checks (scripts/ci-scope.sh)
     if: needs.changes.outputs.licences == 'true'
     runs-on: ubuntu-latest
     steps:
@@ -254,6 +318,12 @@ jobs:
           else
             scripts/ci-test-parts.sh run "$PART" 4 ${skip[@]+"${skip[@]}"}
           fi
+      - name: The sky maths stay free of the serial-port code (they must build for WebAssembly; crates/sky/README.md, "Dependencies")
+        if: matrix.part == 0
+        run: |
+          rustup target add wasm32-unknown-unknown
+          cargo check -p skyctl-sky --target wasm32-unknown-unknown
+          if cargo tree -p skyctl-sky --target wasm32-unknown-unknown | grep -E 'serialport|libc'; then echo "skyctl-sky pulls in serialport or libc"; exit 1; fi
       - uses: actions/upload-artifact@v4
         if: matrix.part != 0
         with:
@@ -271,6 +341,14 @@ jobs:
         run: |
           cargo test -p skyctl-camera --features svbony
           cargo test -p skyctl-server --features svbony sdkcheck
+      - name: The other drivers behind features (ZWO cameras, ToupTek, EAF, EFW, Player One wheel, CAA), against their fake libraries
+        if: matrix.part == 0
+        run: |
+          cargo test -p skyctl-camera --features asi,toupcam
+          cargo test -p skyctl-focuser --features eaf
+          cargo test -p skyctl-filterwheel --features efw,playerone-wheel,toupcam
+          cargo test -p skyctl-rotator --features caa
+          cargo test -p skyctl-server --features asi,toupcam,eaf,efw,playerone-wheel,caa sdkcheck
 
   build:
     name: Build the app (server, stacker and web UI)
@@ -308,7 +386,7 @@ jobs:
   eclipse:
     name: Eclipse simulations (${{ matrix.name }})
     needs: changes
-    if: needs.changes.outputs.slow == 'true'
+    if: needs.changes.outputs.eclipse == 'true'
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
@@ -367,7 +445,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # the full suite: four shards of every project; the fast gate: the areas the change touches (the job "Which checks are needed")
+        # the full suite: five shards of every project (spec files placed by duration); the fast gate: the areas the change touches (the job "Which checks are needed")
         shard: ${{ fromJSON(needs.changes.outputs.browser) }}
     steps:
       - uses: actions/checkout@v4
@@ -392,6 +470,13 @@ jobs:
       - name: Browser tests that needed a retry
         if: always()
         run: cd web && node scripts/flaky-summary.mjs test-results/report.json "${{ matrix.shard.name }}"
+      # the report keeps every test's duration: node web/scripts/shard-plan.mjs reads these to balance the shards (docs/project/testing.md)
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: playwright-report-${{ matrix.shard.id }}
+          path: web/test-results/report.json
+          retention-days: 14
       - uses: actions/upload-artifact@v4
         if: failure()
         with:
@@ -470,6 +555,157 @@ jobs:
           name: playwright-traces-quarantine
           path: web/test-results
 
+  # ---- the lanes of the nightly run (and of a run by hand): what a pull request and a push to main leave out. A failure here fails "CI passed" of that run, so the
+  # job "Nightly run failed" opens its issue the same way (docs/project/testing.md, "Decided 2026-12-31"). A pull request and main never start them.
+
+  # Safari on the iPhone and iPad and the Mac app's window are WebKit; every other browser test is Chromium. A small set tagged @webkit, on an iPhone viewport.
+  webkit:
+    name: Browser tests in WebKit, iPhone (nightly)
+    needs: [changes, build]
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - uses: actions/download-artifact@v4
+        with:
+          name: app
+      - name: Browser tests (Playwright, WebKit, the tests tagged @webkit)
+        run: |
+          chmod +x target/release/skyctl-server target/release/skyctl-stack
+          cd web
+          npm ci
+          npx playwright install --with-deps webkit
+          SKYCTL_WEBKIT=1 npx playwright test --project=webkit
+      - name: Browser tests that needed a retry
+        if: always()
+        run: cd web && node scripts/flaky-summary.mjs test-results/report.json "WebKit"
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: playwright-traces-webkit
+          path: web/test-results
+
+  # CI runs in UTC, in a browser in UTC. File and folder names are local time (ADR 0031) and the night planner works in the box's time: the servers run in
+  # Pacific/Auckland (UTC+13 now, a daylight saving zone) and the pages in America/Los_Angeles, one shard of the browser tests (a fourth of everything).
+  browser-timezone:
+    name: Browser tests in other time zones (nightly)
+    needs: [changes, build]
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - uses: actions/download-artifact@v4
+        with:
+          name: app
+      - name: Browser tests (shard 1 of 4, servers in Pacific/Auckland, pages in America/Los_Angeles)
+        env:
+          SKYCTL_TZ: Pacific/Auckland
+          SKYCTL_BROWSER_TZ: America/Los_Angeles
+        run: |
+          chmod +x target/release/skyctl-server target/release/skyctl-stack
+          cd web
+          npm ci
+          npx playwright install --with-deps chromium
+          npx playwright test --shard=1/4 --grep-invert @quarantine
+      - name: Browser tests that needed a retry
+        if: always()
+        run: cd web && node scripts/flaky-summary.mjs test-results/report.json "time zones"
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: playwright-traces-timezone
+          path: web/test-results
+
+  unit-timezone:
+    name: Unit tests in another time zone (nightly)
+    needs: changes
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [0, 1, 2, 3, 4]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          save-if: false
+          shared-key: debug
+      - name: "Unit tests with TZ=Pacific/Auckland (part 0 the other crates, parts 1 to 4 the server's four)"
+        env:
+          TZ: Pacific/Auckland
+          PART: ${{ matrix.part }}
+        run: |
+          if [ "$PART" = 0 ]; then scripts/ci-rust-tests.sh --workspace --exclude skyctl-server; else scripts/ci-test-parts.sh run "$PART" 4; fi
+
+  # The multi-step scenarios on the simulators (scripts/sim/), each to its end: an exit status that is not zero or a server that panicked fails.
+  scenarios:
+    name: Scenario scripts on the simulators (nightly)
+    needs: build
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: app
+      - name: The scenarios
+        env:
+          TMPDIR: ${{ runner.temp }}
+        run: |
+          chmod +x target/release/skyctl-server target/release/skyctl-stack
+          scripts/sim/nightly.sh
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: scenario-logs
+          path: ${{ runner.temp }}/skyctl-sim
+          retention-days: 7
+
+  # A night of power cuts on the real binary: needs the crash points, which only a build with the feature `sim-faults` has (never the package).
+  power-cut-night:
+    name: A night of power cuts, on a sim-faults build (nightly)
+    needs: build
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          save-if: false
+          shared-key: release
+      - uses: actions/download-artifact@v4
+        with:
+          name: app
+          path: app
+      - name: Build the server with the crash points
+        run: cargo build --release -p skyctl-server --features sim-faults
+      - name: Eight power cuts at points the seed chooses (the seed is printed; SEED=<n> scripts/sim/power-cut-night.sh repeats a night)
+        env:
+          BIN: target/release/skyctl-server
+          WEB: ${{ github.workspace }}/app/web/dist
+          ROUNDS: "8"
+          TMPDIR: ${{ runner.temp }}
+        run: scripts/sim/power-cut-night.sh
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: power-cut-night
+          path: ${{ runner.temp }}/skyctl-sim/power-cut-night
+          retention-days: 7
+
   # one name for "everything passed", for a branch protection rule to require
   # (a run for a label other than ci:full is all skipped; it must not carry the required name, or its "skipped" would count as a pass)
   ci:
@@ -477,7 +713,7 @@ jobs:
     if: always() && (github.event.action != 'labeled' || github.event.label.name == 'ci:full')
     # every job but the quarantine is listed, "changes" and "build" too: a job that failed makes the jobs that need it "skipped", so a green "CI passed" must
     # also see the failure itself.
-    needs: [changes, docs, licences, unit, build, eclipse, smoke, browser, browser-changed, package-arm64, package-amd64, install-amd64, update-apt]
+    needs: [changes, docs, licences, unit, build, eclipse, smoke, browser, browser-changed, package-arm64, package-amd64, install-amd64, update-apt, webkit, browser-timezone, unit-timezone, scenarios, power-cut-night]
     runs-on: ubuntu-latest
     steps:
       # skipped is not a failure: a check nothing in the change can affect is not run (see the top of this file); failure and cancelled are
@@ -688,7 +924,7 @@ jobs:
   update-apt:
     name: The update helper against real apt (Ubuntu 24.04 container, the runner's own glibc)
     needs: changes
-    if: needs.changes.outputs.install == 'true'
+    if: needs.changes.outputs.update == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -702,220 +938,24 @@ jobs:
   # The closest thing to a laptop in CI: the amd64 package installed in clean Debian and Ubuntu containers (built against glibc 2.35, so Ubuntu 22.04 is
   # the proof of the floor), then the end-to-end smoke test on the simulators with the installed binary. A container has no systemd: the installer's
   # systemctl and udev steps must not break it. Nothing with a camera, USB 3 or a mount is tested here.
+  # One job, the three images one after the other (they were three jobs of about three minutes, each with its own start-up): scripts/ci/install-all.sh runs
+  # scripts/ci/install-test.sh (the steps) in each image, which are mirrored to ghcr.io by mirror-ci-images.yml and pinned by digest there
+  # (docs/project/ci-base-images.md: how to refresh).
   install-amd64:
-    name: Install the amd64 package (${{ matrix.name }}) and smoke test it
+    name: Install the amd64 package (Debian 12, Ubuntu 22.04 and 24.04) and smoke test it
     needs: [changes, package-amd64]
     if: needs.changes.outputs.install == 'true'
     runs-on: ubuntu-latest
-    strategy:
-      fail-fast: false
-      matrix:
-        # The base images are mirrored to ghcr.io by mirror-ci-images.yml, pinned here by digest (docs/project/ci-base-images.md: how to refresh).
-        include:
-          - { name: "debian:12", image: "ghcr.io/skyctl-space/ci-debian-12@sha256:bcaa875e17c4f1b71b5713e1ae5ae9ae71d1c4613ddd356fce7a6f5c27b6a82e" }
-          - { name: "ubuntu:22.04", image: "ghcr.io/skyctl-space/ci-ubuntu-22-04@sha256:9040fa528ca1bf83869d9572c53fa2047335e980ac5606774b369d3363d97591" }
-          - { name: "ubuntu:24.04", image: "ghcr.io/skyctl-space/ci-ubuntu-24-04@sha256:2cdbdced2e493da98397988c0b9d4da21e8d4e4294a9bda51ee17d2df95e246a" }
-    container: ${{ matrix.image }}
     steps:
-      # The checkout comes first so that scripts/ci/apt-retry.sh exists: without git it downloads the tree through the API (a clean image has none).
       - uses: actions/checkout@v4
-      - name: Tools the smoke test needs (a mirror's flakes are retried, see scripts/ci/apt-retry.sh)
-        run: |
-          scripts/ci/apt-retry.sh update
-          scripts/ci/apt-retry.sh install -y curl ca-certificates git brotli
       - uses: actions/download-artifact@v4
         with:
           name: skyctl-amd64-deb
           path: dist
-      - name: The package depends on adduser (its postinst calls it; a minimal Debian 13 has none, issue #1282)
-        run: |
-          dpkg-deb -f dist/skyctl_*_amd64.deb Depends | tr ',' '\n' | sed 's/^ *//; s/ .*//' | grep -qx adduser
-      - name: The package holds no path of the old name
-        run: |
-          # (a path left behind is a rename that was missed)
-          if dpkg-deb -c dist/skyctl_*_amd64.deb | awk '{print $NF}' | grep -i rustflare; then echo 'a path of the old name is in the package'; exit 1; fi # rustflare-legacy: the check for the old name
-          for f in dist/skyctl-sky-colour_*_all.deb dist/skyctl-driver-*_amd64.deb; do [ -e "$f" ] && { if dpkg-deb -c "$f" | awk '{print $NF}' | grep -i rustflare; then echo "a path of the old name is in $f"; exit 1; fi; }; done # rustflare-legacy: the check for the old name
-          if dpkg-deb -c dist/skyctl_*_amd64.deb | grep -q "opt/skyctl/sky/colour"; then echo "the app's package holds colour pictures"; exit 1; fi
-          if dpkg-deb -c dist/skyctl_*_amd64.deb | grep -q "opt/skyctl/lib/"; then echo "the app's package holds vendor libraries"; exit 1; fi
-      - name: The driver packages take the libraries over from a local build made before the split (version 0.31.0+dev, above 0.31.0-1)
-        run: |
-          # a stand-in for such a build: an app that owns every library, at a version no bound of `Breaks` can name without breaking the released 0.31.0
-          W=$(mktemp -d); mkdir -p "$W/DEBIAN" "$W/opt/skyctl/lib/qhy-firmware"
-          for f in libASICamera2.so libEFWFilter.so libEAFFocuser.so libCAA.so libPlayerOnePW.so libtoupcam.so libqhyccd.so libSVBCameraSDK.so; do echo stand-in > "$W/opt/skyctl/lib/$f"; done
-          echo stand-in > "$W/opt/skyctl/lib/qhy-firmware/QHY5III585.img"
-          echo stand-in > "$W/opt/skyctl/stand-in-app"   # a file of its own, as the app has: dpkg drops a package whose every file was taken over
-          printf 'Package: skyctl\nVersion: 0.31.0+dev202612221404.57aab9a\nArchitecture: amd64\nMaintainer: ci <ci@example.org>\nDescription: stand-in for a local build from before the split\n' > "$W/DEBIAN/control"
-          dpkg-deb -Zgzip -b "$W" /tmp/skyctl-dev-stand-in.deb >/dev/null
-          dpkg -i /tmp/skyctl-dev-stand-in.deb >/dev/null
-          # unpack only, so that apt's order (the app first would free the files and hide a missing `Replaces`) and the drivers' own dependencies play no part
-          dpkg --unpack ./dist/skyctl-driver-*_amd64.deb
-          if [ -e ./dist/skyctl-driver-zwo_*_amd64.deb ] && [ ! -e /opt/skyctl/lib/PARTIAL-BUNDLE.txt ]; then
-            dpkg -S /opt/skyctl/lib/libASICamera2.so | grep -q "skyctl-driver-zwo"
-          fi
-          # back to a clean box for the next step
-          dpkg --purge skyctl-driver-zwo skyctl-driver-toupcam skyctl-driver-qhy skyctl-driver-playerone skyctl-driver-svbony skyctl >/dev/null
-      - name: The split packages take the files over from the 0.30.0 layout (a file moves from one package to another on an upgrade)
-        run: |
-          # a stand-in for the 0.30.0 package: it owns files where the pictures and the vendor libraries were, as that release's package did
-          W=$(mktemp -d); mkdir -p "$W/DEBIAN" "$W/opt/skyctl/sky/colour/0.1.0-beta.5" "$W/opt/skyctl/lib/qhy-firmware"
-          echo stand-in > "$W/opt/skyctl/sky/colour/0.1.0-beta.5/manifest.json"
-          for f in libASICamera2.so libEFWFilter.so libEAFFocuser.so libCAA.so libPlayerOnePW.so libtoupcam.so libqhyccd.so libSVBCameraSDK.so; do echo stand-in > "$W/opt/skyctl/lib/$f"; done
-          echo stand-in > "$W/opt/skyctl/lib/qhy-firmware/QHY5III585.img"
-          printf 'Package: skyctl\nVersion: 0.30.0-1\nArchitecture: amd64\nMaintainer: ci <ci@example.org>\nDescription: stand-in for the 0.30.0 package\n' > "$W/DEBIAN/control"
-          dpkg-deb -Zgzip -b "$W" /tmp/skyctl-0.30.0-stand-in.deb >/dev/null
-          dpkg -i /tmp/skyctl-0.30.0-stand-in.deb >/dev/null
-          # a split package alone is refused while the old app is there (Breaks), all of them together are the upgrade
-          for f in ./dist/skyctl-sky-colour_*_all.deb ./dist/skyctl-driver-*_amd64.deb; do
-            [ -e "$f" ] || continue
-            if dpkg -i "$f" >/dev/null 2>&1; then echo "$f must not install over a 0.30.0 app"; exit 1; fi
-          done
-          echo "upgrading from the 0.30.0 layout happens in the next step (every package in one go)"
-      - name: Install the package (with the driver packages and the colour package it depends on, in one command, from the 0.30.0 stand-in)
-        run: |
-          # (a path that does not start with ./ is not a file to apt)
-          scripts/ci/apt-retry.sh install -y ./dist/skyctl_*_amd64.deb ./dist/skyctl-sky-colour_*_all.deb ./dist/skyctl-driver-*_amd64.deb
-          dpkg -s skyctl | grep -E '^(Package|Version|Architecture):'
-          # the app is a newer version than the stand-in, and every package it depends on came with it
-          dpkg -l 'skyctl*' | grep '^ii'
-          test "$(dpkg -l 'skyctl-driver-*' | grep -c '^ii')" = 5
-          test -x /opt/skyctl/skyctl-server && test -x /usr/bin/skyctl-stack
-          test -e /opt/skyctl/libPlayerOneCamera.so.3
-          test -e /usr/share/skyctl/10-cpu-pinning.conf.example
-          # the remote-access helper (ADR 0069): present, and refusing any verb but its two (nothing is installed from the network in CI)
-          test -x /usr/lib/skyctl/skyctl-remote && test -e /lib/systemd/system/skyctl-remote@.service
-          rc=0; /usr/lib/skyctl/skyctl-remote not-a-verb >/dev/null 2>&1 || rc=$?; test "$rc" = 64
-          # the Wi-Fi helper (ADR 0081): present, refusing any verb but its own, and nothing about Wi-Fi was started or changed by the install
-          test -x /usr/lib/skyctl/skyctl-wifi-helper && test -e /lib/systemd/system/skyctl-wifi@.service && test -e /lib/systemd/system/skyctl-wifi-boot.service
-          rc=0; /usr/lib/skyctl/skyctl-wifi-helper not-a-verb >/dev/null 2>&1 || rc=$?; test "$rc" = 64
-          test ! -e /var/lib/skyctl-wifi/config.json
-          # the update helper (ADR 0098): present, refusing any verb but its own
-          test -x /usr/lib/skyctl/skyctl-update-helper && test -e /lib/systemd/system/skyctl-update@.service
-          rc=0; /usr/lib/skyctl/skyctl-update-helper not-a-verb >/dev/null 2>&1 || rc=$?; test "$rc" = 64
-          # not a Raspberry Pi: no core pinning out of the box
-          test ! -e /etc/systemd/system/skyctl-stack.service.d/10-cpu-pinning.conf
-          # the missing library of the Player One SDK or libusb would show here
-          ldd /opt/skyctl/skyctl-server | grep -i "not found" && exit 1 || true
-      - name: The vendors' libraries ship in the driver packages and the app loads the bundled ones (no hardware needed)
-        run: |
-          # (the Ubuntu images do not unpack /usr/share/doc: ask dpkg, not the disk)
-          dpkg -L skyctl-driver-zwo | grep -q "/usr/share/doc/skyctl-driver-zwo/LICENSE-ZWO-SDK.txt"
-          dpkg -L skyctl-driver-playerone | grep -q "/usr/share/doc/skyctl-driver-playerone/LICENSE-PLAYERONE-SDK.txt"
-          dpkg -L skyctl-driver-toupcam | grep -q "/usr/share/doc/skyctl-driver-toupcam/NOTICE-TOUPTEK-SDK.txt"
-          dpkg -L skyctl-driver-qhy | grep -q "/usr/share/doc/skyctl-driver-qhy/NOTICE-QHY-SDK.txt"
-          dpkg -L skyctl-driver-svbony | grep -q "/usr/share/doc/skyctl-driver-svbony/NOTICE-SVBONY-SDK.txt"
-          # the app's package owns none of them (they are the drivers')
-          if dpkg -L skyctl | grep -q "^/opt/skyctl/lib/"; then echo "the app's package still owns vendor libraries"; exit 1; fi
-          # the SDK version the About block names comes from the installed driver package
-          test "$(cat /opt/skyctl/lib/toupcam.sdk-version)" = "$(python3 -c 'import json; print(next(f["sdk_version"] for f in json.load(open("vendor/sdk-manifest.json"))["files"] if f["file"] == "libtoupcam.so"))')"
-          if [ -e /opt/skyctl/lib/PARTIAL-BUNDLE.txt ] && [ "${{ github.event_name }}" = pull_request ]; then
-            echo "::warning::a driver package was built with an incomplete set of vendor libraries (pull request only); the bundled-library checks are skipped"
-            exit 0
-          fi
-          for f in libASICamera2.so libEFWFilter.so libEAFFocuser.so libCAA.so libPlayerOnePW.so libtoupcam.so libqhyccd.so libSVBCameraSDK.so; do test -s /opt/skyctl/lib/$f; done
-          test -s /opt/skyctl/lib/qhy-firmware/QHY5III585.img
-          test "$(ls /opt/skyctl/lib/qhy-firmware | wc -l)" -ge 100
-          # no distro libasi here: the only copy the app can find is the bundled one
-          ! dpkg -s libasi >/dev/null 2>&1
-          /opt/skyctl/skyctl-server --diag-cameras | tee diag.log || true
-          grep -q "driver asi: ZWO SDK .* loaded from /opt/skyctl/lib/libASICamera2.so (bundled with SkyCtl)" diag.log
-          grep -q "driver toupcam: ToupTek SDK 60\.[0-9]*\.[0-9]* loaded from /opt/skyctl/lib/libtoupcam.so (bundled with SkyCtl)" diag.log
-          grep -q "driver qhy: QHY SDK 26\.[0-9]*\.[0-9]* .*loaded from /opt/skyctl/lib/libqhyccd.so (bundled with SkyCtl)" diag.log
-          grep -q "driver svbony: SVBONY SDK .* loaded from /opt/skyctl/lib/libSVBCameraSDK.so (bundled with SkyCtl)" diag.log
-          # the libraries' own dependencies (libusb, libstdc++) are all there
-          for f in /opt/skyctl/lib/*.so; do ldd "$f" | grep -i "not found" && exit 1 || true; done
-          # the order of the loaders is untouched: a driver package updated alone is found where it always was
-          dpkg -L skyctl-driver-zwo | grep -q "^/opt/skyctl/lib/libASICamera2.so$"
-      - name: Updating one driver package alone (a new revision) and removing a driver keep the app installed
-        run: |
-          # a driver package of a newer revision replaces the installed one without the app (what an apt upgrade does when only a vendor library changed)
-          W=$(mktemp -d); mkdir -p "$W/DEBIAN" "$W/opt/skyctl/lib"
-          echo newer > "$W/opt/skyctl/lib/libtoupcam.so"; echo 61.0.0 > "$W/opt/skyctl/lib/toupcam.sdk-version"
-          printf 'Package: skyctl-driver-toupcam\nVersion: 61.0.0-1\nArchitecture: amd64\nMaintainer: ci <ci@example.org>\nDescription: newer\n' > "$W/DEBIAN/control"
-          dpkg-deb -Zgzip -b "$W" /tmp/skyctl-driver-toupcam-newer.deb >/dev/null
-          scripts/ci/apt-retry.sh install -y --allow-downgrades /tmp/skyctl-driver-toupcam-newer.deb
-          test "$(cat /opt/skyctl/lib/toupcam.sdk-version)" = 61.0.0
-          dpkg -s skyctl | grep -q '^Status: install ok installed'
-          # back to the one of this build (a downgrade, as a rollback would be)
-          scripts/ci/apt-retry.sh install -y --allow-downgrades ./dist/skyctl-driver-toupcam_*_amd64.deb
-          test "$(cat /opt/skyctl/lib/toupcam.sdk-version)" != 61.0.0
-      - name: The health check and the stacker memory tool do not break on a computer that is not a Pi
-        run: |
-          /usr/bin/skyctl-memcg || true
-          /usr/bin/skyctl-check || true
-      - name: The sky pack ships in the package and the installed app searches it
-        run: |
-          if [ -e /opt/skyctl/sky/pack/NOT-BUNDLED.txt ] && [ "${{ github.event_name }}" = pull_request ]; then
-            echo "::warning::package built WITHOUT the sky pack (pull request only: its source was not reachable); the sky checks are skipped"
-            exit 0
-          fi
-          test -s /opt/skyctl/sky/pack/manifest.json
-          test -s /opt/skyctl/sky/pack/objects.svo
-          # every file the pack's own manifest lists is installed (the map cannot start without the required ones), with its licence texts
-          python3 -c 'import json, os, sys; d = "/opt/skyctl/sky/pack/"; left = [f["path"] for f in json.load(open(d + "manifest.json"))["files"] if not os.path.isfile(d + f["path"])]; sys.exit("missing from the package: %s" % left if left else 0)'
-          dpkg -L skyctl | grep -q "/opt/skyctl/sky/pack/licenses/CC-BY-SA-4.0-OpenNGC.txt"
-      - name: The skyview component ships in the package when the manifest is pinned, and the installed app serves it
-        run: |
-          if [ -e /opt/skyctl/sky/skyview/NOT-BUNDLED.txt ] && [ "${{ github.event_name }}" = pull_request ]; then
-            echo "::warning::package built WITHOUT the skyview component (pull request only: its release could not be reached); its checks are skipped"
-            exit 0
-          fi
-          # every pinned file is installed, with the .br and .gz the build writes beside the compressible ones, and nothing else
-          python3 -I scripts/check-skyview-install.py vendor/skyview-manifest.json /opt/skyctl/sky/skyview
-      - name: The package carries the deep star pack, every file the pack's own manifest lists
-        run: |
-          if [ -e /opt/skyctl/sky/deep/NOT-BUNDLED.txt ] && [ "${{ github.event_name }}" = pull_request ]; then
-            echo "built without the deep star pack (pull request, release not reachable)"; exit 0
-          fi
-          python3 - <<'PY'
-          import json, os, sys
-          pin = json.load(open("vendor/sky-deep-manifest.json"))
-          d = "/opt/skyctl/sky/deep/" + pin["version"]
-          m = json.load(open(d + "/manifest.json"))
-          for f in m["files"]:
-              if os.path.getsize(os.path.join(d, f["path"])) != f["bytes"]: sys.exit(f["path"] + ": wrong size")
-          print("deep pack", pin["version"], "installed:", len(m["files"]), "files")
-          PY
-      - name: The colour package is installed, holds every tile of its pin, and the installed app serves it
-        run: |
-          if ! ls dist/skyctl-sky-colour_*_all.deb >/dev/null 2>&1; then echo "::warning::no colour package was built (pull request only: the pictures could not be reached); its checks are skipped"; exit 0; fi
-          dpkg -s skyctl-sky-colour | grep -E '^(Package|Version|Architecture|Status):'
-          dpkg -L skyctl-sky-colour | grep -q "/usr/share/doc/skyctl-sky-colour/copyright"
-          # the app's package no longer owns the pictures, the colour package does
-          if dpkg -L skyctl | grep -q "^/opt/skyctl/sky/colour/"; then echo "the app's package still owns the pictures"; exit 1; fi
-          python3 - <<'PY'
-          import json, os, sys
-          pin = json.load(open("vendor/sky-colour-manifest.json"))
-          d = "/opt/skyctl/sky/colour/" + pin["version"]
-          n = sum(f.endswith(".webp") for _, _, fs in os.walk(d) for f in fs)
-          if n != pin["tile_files"]: sys.exit(f"{n} tiles installed, the pin says {pin['tile_files']}")
-          if not os.path.isfile(d + "/" + pin["licence"]): sys.exit("the data licence is not installed beside the tiles")
-          print("colour pack", pin["version"], "installed:", n, "tiles")
-          PY
-          scripts/smoke-colour.sh /opt/skyctl/skyctl-server ready
-      - name: Smoke test on the simulators, with the installed binary
-        run: |
-          scripts/smoke.sh /opt/skyctl/skyctl-server ./data-smoke | tee smoke.log
-          # the installed app found its pack and searched it (the smoke test asks the sky first)
-          if [ ! -e /opt/skyctl/sky/pack/NOT-BUNDLED.txt ]; then
-            grep -q "pack=ready" smoke.log
-            grep -q "first=dso:NGC 224" smoke.log
-          fi
-      - name: Without the colour package (forced) the app works as before (the setup says missing, the colour routes are plain 404s; the full smoke test above ran with it)
-        run: |
-          if ! ls dist/skyctl-sky-colour_*_all.deb >/dev/null 2>&1; then echo "no colour package in this run"; exit 0; fi
-          # (dpkg, not apt: the app now depends on the colour package, so apt would take the app away with it; a development box or a forced removal is the case the app tolerates)
-          dpkg --remove --force-depends skyctl-sky-colour
-          test ! -e /opt/skyctl/sky/colour || { echo "the pictures are still there after the removal"; exit 1; }
-          dpkg -s skyctl | grep -q '^Status: install ok installed'
-          scripts/smoke-colour.sh /opt/skyctl/skyctl-server missing
-      - name: Removing the package takes the polkit rules it wrote away (the four, the diagnostics, the host-name and the remote-access ones included)
-        run: |
-          # a container has no polkit, so the postinst wrote none: stand in for what it writes on a computer that has it
-          mkdir -p /etc/polkit-1/rules.d
-          for r in stack poweroff diag hostname remote wifi; do touch /etc/polkit-1/rules.d/50-skyctl-$r.rules; done
-          DEBIAN_FRONTEND=noninteractive apt-get remove -y skyctl
-          ls /etc/polkit-1/rules.d
-          test -z "$(ls /etc/polkit-1/rules.d | grep skyctl)"
+      - name: Install and smoke test the package in each clean image, in turn
+        env:
+          CI_EVENT: ${{ github.event_name }}
+        run: scripts/ci/install-all.sh
 
   # the nightly run has nobody waiting for it: when it fails, an issue says so (one open issue at a time), with the link to the run
   nightly-report:
@@ -935,7 +975,7 @@ jobs:
           if [ "$open" = 0 ]; then
             gh label create nightly-ci --repo "$GITHUB_REPOSITORY" --color B60205 --description "the nightly CI run failed" 2>/dev/null || true
             gh issue create --repo "$GITHUB_REPOSITORY" --label nightly-ci --title "The nightly CI run failed" \
-              --body "The nightly run of main failed: $RUN_URL. It runs what a pull request skips (the package builds, the install tests on Debian 12 and Ubuntu 22.04 and 24.04, the licence check, all four browser shards, the quarantined tests). Find the red job, fix forward, close this issue."
+              --body "The nightly run of main failed: $RUN_URL. It runs what a pull request skips (the package builds, the install tests on Debian 12 and Ubuntu 22.04 and 24.04, the licence check, all five browser shards, the quarantined tests, the eclipse simulations). Find the red job, fix forward, close this issue."
           else
             echo "An issue about the nightly run is already open."
           fi

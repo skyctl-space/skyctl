@@ -142,6 +142,11 @@ pub struct FleetPeer {
     /// The scope (one mount and everything on it) the box belongs to, from its `hello`.
     #[serde(default)]
     pub scope_id: String,
+    /// The address of the page (of this box) that last added or paired it, as that page's browser said (`Origin`), if it is the address of a box.
+    /// The keys live in that browser per page address, so a page opened at another address of this box says where the scopes are
+    /// (ADR 0093, addendum of 2026-12-31). Never a key.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub added_from: String,
 }
 
 #[derive(Default, Serialize, Deserialize)]
@@ -422,6 +427,16 @@ impl Store {
         let g = self.lock();
         let t = g.data.tokens.iter().find(|t| t.id == id)?;
         Some(Binding { origin: t.origin.clone()?, rights: t.rights.clone().unwrap_or_else(|| RIGHTS_WATCH.to_string()) })
+    }
+
+    /// The stored hash and page origin of the live key bound to a page whose [`crate::fleet_kid`] is `kid` (ADR 0093, addendum of 2026-12-31: the
+    /// box proves it holds the key by an HMAC over a challenge, keyed with this hash). None for anything else.
+    pub fn fleet_proof_key(&self, kid: &str, now: i64) -> Option<(String, String)> {
+        let g = self.lock();
+        g.data.tokens.iter().filter(|t| t.expires.is_none_or(|e| e > now)).find_map(|t| {
+            let origin = t.origin.as_ref()?;
+            crate::ct_eq(crate::fleet_kid(&t.hash).as_bytes(), kid.as_bytes()).then(|| (t.hash.clone(), origin.clone()))
+        })
     }
 
     /// The rights of the live keys made for this page origin.

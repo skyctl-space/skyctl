@@ -41,6 +41,10 @@ pub(super) const ROWS: &[Row] = &[
     r("cooler_restored", None, "story.cooler_restored", Lane::Camera, false, &[P("t", "target_c", F::Text)]),
     r("cooler_restore_failed", None, "story.cooler_restore_failed", Lane::Camera, true, &[P("error", "error", F::Text)]),
     r("cooler_restore_skipped", None, "story.cooler_restore_skipped", Lane::Camera, true, &[]),
+    r("cooler_warmup_started", None, "story.cooler_warmup_started", Lane::Camera, false, &[P("from", "from_c", F::Text), P("minutes", "minutes", F::Text)]),
+    r("cooler_warmup_done", None, "story.cooler_warmup_done", Lane::Camera, false, &[P("temp", "temp_c", F::Text)]),
+    r("cooler_warmup_cancelled", None, "story.cooler_warmup_cancelled", Lane::Camera, false, &[P("temp", "temp_c", F::Text)]),
+    r("cooler_warmup_stopped", None, "story.cooler_warmup_stopped", Lane::Camera, true, &[P("temp", "temp_c", F::Text), P("reason", "reason", F::Text)]),
     r("cooler_off_armed", None, "story.cooler_off_armed", Lane::Camera, false, &[]),
     r("cooler_off_cancelled", None, "story.cooler_off_cancelled", Lane::Camera, false, &[]),
     r("cooler_off_when_done", None, "story.cooler_off_when_done", Lane::Camera, false, &[]),
@@ -132,6 +136,8 @@ pub(super) const ROWS: &[Row] = &[
     r("guide_calibration_failed", None, "story.guide_calibration_failed", Lane::Guiding, true, &[P("why", "reason", F::Text)]),
     r("guide_calibration_restored", None, "story.guide_calibration_restored", Lane::Guiding, false, &[]),
     r("guide_calibration_not_restored", None, "story.guide_calibration_not_restored", Lane::Guiding, true, &[]),
+    r("guide_calibration_turned", None, "story.guide_calibration_turned", Lane::Guiding, false, &[]),
+    r("guide_start_refused", None, "story.guide_start_refused", Lane::Guiding, true, &[]),
     r("calibration_started", None, "story.calibration_started", Lane::Guiding, false, &[]),
     r("calibration_done", None, "story.calibration_done", Lane::Guiding, false, &[]),
     r("calibration_failed", None, "story.calibration_failed", Lane::Guiding, true, &[P("why", "why", F::Text)]),
@@ -156,6 +162,11 @@ pub(super) const ROWS: &[Row] = &[
     r("guide_rms_high", None, "story.guide_rms_high", Lane::Guiding, true, &[]),
     r("guide_snr_falling", None, "story.guide_snr_falling", Lane::Guiding, true, &[]),
     r("guide_calibration_invalid", None, "story.guide_calibration_invalid", Lane::Guiding, true, &[]),
+    // a Warn finding of the guide log analysis, told once when its stretch of guiding closes (`engine/star_log.rs`); Info findings are not told
+    r("guide_finding", Some(("rule", "polar_alignment")), "story.finding.polar_alignment", Lane::Guiding, true, &[P("minutes", "minutes", F::Text)]),
+    r("guide_finding", Some(("rule", "ra_oscillation")), "story.finding.ra_oscillation", Lane::Guiding, true, &[P("minutes", "minutes", F::Text)]),
+    r("guide_finding", Some(("rule", "star_faded")), "story.finding.star_faded", Lane::Guiding, true, &[P("seconds", "seconds", F::Text)]),
+    r("guide_finding", Some(("rule", "dither_not_settled")), "story.finding.dither_not_settled", Lane::Guiding, true, &[P("count", "count", F::Text)]),
     r("dither_settled", None, "story.dither_settled", Lane::Guiding, false, &[P("s", "secs", F::One)]),
     r("dither_not_settled", None, "story.dither_not_settled", Lane::Guiding, true, &[]),
     r("tracking_lost", None, "story.tracking_lost", Lane::Guiding, true, &[P("why", "why", F::Text)]),
@@ -180,20 +191,35 @@ pub(super) const ROWS: &[Row] = &[
 /// Kinds that are never a sentence (debugging detail: the page shows them only with the event names).
 #[cfg(test)]
 pub(super) const QUIET: &[&str] = &[
+    // the search for a target by hand (#1333) says its result in a notice and `status.hand_search`; a guide camera offset (#1334) is a setting the form shows
+    "hand_search", "optics_guide_offset_set", "optics_guide_offset_cleared",
+    // a guider whose side of the pier cannot be judged near the meridian starts anyway: the divergence rule watches, and the events carry the detail
+    "guide_side_unknown",
+    // PHD2's advice about a calibration and the one-time settings notice: each is a status-bar warning or info line of its own, the events carry the detail
+    "guide_cal_alert", "guide_min_move_auto", "guide_settings_migrated",
+    // the guide camera reads a box around the star (PHD2 parity 7.1): the Guiding card and the chips say so, the events carry the detail
+    "guide_subframe_on", "guide_subframe_off", "guide_subframe_refused",
     // a copy or move between drives (ADR 0096): the status bar and the Files job line say it; the events carry the detail
     "transfer_planned", "transfer_started", "transfer_paused", "transfer_resumed", "transfer_interrupted", "transfer_file_mismatch", "transfer_unit_moved", "transfer_cancelled", "transfer_failed",
     // focus after a flip: its sweep is told by `autofocus_start` and `autofocus_end`, and the status bar says what it did
-    "autofocus_baseline", "refocus_start", "refocus_end", "refocus_held", "refocus_skipped", "refocus_settings", "autofocus_exposure", "autofocus_found", "autofocus_pass", "autofocus_undo", "focus_ranges", "autofocus_verify", "flip_autofocus_end", "flip_autofocus_settings", "flip_autofocus_skipped", "flip_autofocus_start",
+    "autofocus_baseline", "refocus_start", "refocus_end", "refocus_held", "refocus_skipped", "refocus_settings", "autofocus_exposure", "autofocus_found", "autofocus_pass", "autofocus_undo", "focus_ranges", "star_focus_span", "autofocus_verify", "flip_autofocus_end", "flip_autofocus_settings", "flip_autofocus_skipped", "flip_autofocus_start",
+    // a device that came back, found again or reached by the hot-plug: the notice says it, the event carries the detail
+    "qhy_firmware_uploaded",
+    // what a restart did not put back (#771): the notice says it, the event carries the detail
+    "power_off_not_kept", "power_off_kept_for_resumed_run", "power_off_kept_for_resume", "restart_not_restored", "tracking_not_resumed",
+    "flat_follows_filter", "flat_stopped_for_filter",
+    "serial_adapters_share_a_name", "focuser_found_on_another_port", "flat_cover_found_on_another_port",
+    "device_back",
     "collimation_start", "collimation_end", "collimation_rotated", "collimation_ring_saved",
     "after_burst_set", "auto_flip_record_failed", "auto_flip_recorded", "auto_sync_site_time", "awake_off", "awake_on",
-    "buffer_sized", "calibration_cut_short", "calibration_frames_discarded", "calibration_orphans_removed", "calibration_retry", "calibration_returning", "cooler_stop_recorded",
+    "buffer_sized", "calibration_cut_short", "calibration_frames_discarded", "calibration_orphans_removed", "calibration_retry", "calibration_returning", "cooler_stop_recorded", "cooler_left_on_at_stop", "camera_disconnected_cooler_on",
     "capture_stopped_after_drain", "capture_stopped_early", "dead_reckoning_end", "dead_reckoning_gave_up", "dead_reckoning_start", "direct_io_unavailable",
     "disc_position_missing", "dither_started", "eclipse_settings", "eclipse_state", "eclipse_trace_started", "eclipse_trace_stopped",
     "exposure", "filter_wheel_move", "flat_cover_at", "flat_cover_cap", "flat_cover_light", "flip_afterwards_done",
     "flip_afterwards_gave_up", "flip_asked", "flip_jump_cleared", "flip_jump_learned", "flip_jump_refused", "flip_jump_used",
     "flip_calibration_from_centring", "flip_calibration_from_centring_dropped", "flip_nudge", "flip_nudge_given_up", "flip_nudge_refused", "flip_nudge_skipped", "flip_pointing_offset", "flip_rotation_applied",
     "flip_rotation_dropped_frames", "flip_rotation_settings", "flip_search_sighted", "frame_gap", "frames_dropped", "guide_boost",
-    "guide_assistant_backlash", "guide_assistant_measured", "guide_backlash_adjusted", "guide_centring", "guide_correction", "guide_frames_late_during_stack", "guide_mass_changed", "guide_params_set", "guide_response", "guide_settings",
+    "guide_assistant_backlash", "guide_assistant_measured", "guide_backlash_adjusted", "guide_centring", "guide_correction", "guide_frames_late_during_stack", "guide_limit_reached", "guide_mass_changed", "guide_params_set", "guide_response", "guide_settings",
     "guide_star_replaced", "guide_stars_reselected", "guiding_backoff", "guiding_held_wrong_radius", "guiding_pulse_forced_during_capture", "job",
     "lane", "memory", "motion_intent_bounded_found", "motion_intent_other_mount", "motion_intent_recovered", "motion_intent_write_failed",
     "mount_goto_speed", "mount_goto_speed_loaded", "mount_home_changed", "mount_position_untrusted", "mount_rate_at_connect", "mount_rate_from_record", "mount_reconnect_discarded", "mount_reconnect_failed",

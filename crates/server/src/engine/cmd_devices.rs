@@ -13,6 +13,7 @@ impl Engine {
     }
     pub(super) fn cmd_open_camera(&mut self, driver: String, id: String) -> Reply {
         self.require_idle()?;
+        self.forget_device_lost("camera");
         self.open_camera(&driver, &id)?;
         // opened by hand: the count of empty openings starts again, and reconnecting by itself is allowed again
         self.cam.empty_opens = 0;
@@ -26,7 +27,14 @@ impl Engine {
     }
     pub(super) fn cmd_close_camera(&mut self) -> Reply {
         self.require_idle()?;
+        // ADR 0099: closing a camera with its cooler on leaves the cooler as it is (the app never changes it on its own) and says so, until a camera opens
+        if let Some(c) = self.out.status.camera.as_ref().filter(|c| c.cooler.available && c.cooler.on) {
+            let left = crate::status::CoolerLeftOn { at_unix_ms: unix_now() * 1000, temp_c: c.temperature_c, driver: c.driver.clone() };
+            self.event("camera_disconnected_cooler_on", json!({ "camera": format!("{}/{}", c.driver, c.id), "driver": c.driver, "temp_c": c.temperature_c, "power_pct": c.cooler.power_pct }));
+            self.out.status.camera_closed_cooler_on = Some(left);
+        }
         self.close_camera();
+        self.forget_device_lost("camera");
         self.cam.startup.camera = None; // closing on purpose: do not reopen it by itself
         self.save_startup();
         Ok(json!({}))
@@ -62,15 +70,43 @@ impl Engine {
         Ok(json!({}))
     }
     pub(super) fn cmd_set_cooler(&mut self, req: skyctl_core::CoolerRequest) -> Reply {
+        // a new target or Off is the person taking over from a warm-up (ADR 0099)
+        if self.cam.warmup.is_some() && (req.on.is_some() || req.target_c.is_some()) {
+            self.cancel_warmup(if req.on == Some(false) { "off" } else { "new_target" });
+        }
+        self.apply_cooler(req)
+    }
+    /// The cooler request itself: the person's, the restore's or a step of a warm-up.
+    pub(super) fn apply_cooler(&mut self, req: skyctl_core::CoolerRequest) -> Reply {
         self.cam.camera.ensure_open()?;
-        self.cam.camera.cooler().ok_or("this camera has no cooler")?;
+        let now = self.cam.camera.cooler().ok_or("this camera has no cooler")?;
+        // a target outside the range the camera gives is never sent: it is brought into the range and the person is told (the reply and a notice)
+        let mut req = req;
+        let mut clamped = None;
+        if let (Some(t), Some(lo), Some(hi)) = (req.target_c.filter(|t| t.is_finite()), now.target_min_c, now.target_max_c) {
+            let applied = t.round().clamp(lo, hi);
+            if (applied - t.round()).abs() > 0.0 {
+                clamped = Some((t.round(), applied));
+                req.target_c = Some(applied);
+            }
+        }
         let temp = self.cam.camera.temperature_c();
+        let before = self.out.status.camera.as_ref().map(|c| (c.cooler.on, c.cooler.power_pct));
         self.cam.camera.set_cooler(&req).map_err(s)?;
+        if let (Some((was_on, power)), Some(true)) = (before, req.on) { self.remember_uncooled_temperature(was_on, temp, power); }
+        if let Some((asked, applied)) = clamped {
+            self.notice_key("info", "notice.cooler_target_limited", &[("asked", format!("{asked:.0}")), ("applied", format!("{applied:.0}"))]);
+        }
         if let Some(c) = self.out.status.camera.as_mut() { c.temperature_c = temp.or(c.temperature_c); }
         self.refresh_cooler();
-        self.remember_cooler();
-        if let Some(on) = self.out.status.camera.as_ref().map(|c| c.cooler.on) { self.remember_cooler_on(on); }
-        Ok(json!({}))
+        if self.cam.warmup.is_none() { // a step of a warm-up is not a target to put back after a restart
+            self.remember_cooler();
+            if let Some(on) = self.out.status.camera.as_ref().map(|c| c.cooler.on) { self.remember_cooler_on(on); }
+        }
+        Ok(match clamped {
+            Some((asked, applied)) => json!({ "target_clamped": { "asked_c": asked, "applied_c": applied } }),
+            None => json!({}),
+        })
     }
     pub(super) fn cmd_set_roi(&mut self, fraction: Option<f64>, region: Option<skyctl_core::Roi>) -> Reply {
         self.require_idle()?;
@@ -99,6 +135,7 @@ impl Engine {
         self.out.status.sun = None;
         self.cam.last_frame = None;
         self.refresh_roi();
+        self.remember_camera_state();
         Ok(json!({ "width": roi.width, "height": roi.height, "x": roi.x, "y": roi.y }))
     }
     pub(super) fn cmd_set_binning(&mut self, bin: u32) -> Reply {
@@ -121,6 +158,7 @@ impl Engine {
         self.refresh_roi();
         self.event("binning", json!({ "binning": bin }));
         self.load_calibration_for_camera();
+        self.remember_camera_state();
         self.publish();
         Ok(json!({ "binning": bin }))
     }
@@ -154,12 +192,14 @@ impl Engine {
             self.cam.controls_dirty = Some(self.now());
         }
         self.refresh_roi();
+        self.remember_camera_state();
         self.event("read_mode", json!({ "read_mode": index, "name": name }));
         self.load_calibration_for_camera();
         self.publish();
         Ok(json!({ "read_mode": index }))
     }
     pub(super) fn cmd_list_focusers(&mut self) -> Reply {
+        self.warn_shared_adapters(); // two adapters with one name are told apart by their port and by what they answer
         let mut list = vec![];
         for d in &self.focus.drivers {
             match d.enumerate() {
@@ -171,6 +211,7 @@ impl Engine {
     }
     pub(super) fn cmd_open_focuser(&mut self, driver: String, id: String) -> Reply {
         self.close_focuser();
+        self.forget_device_lost("focuser");
         self.open_focuser(&driver, &id)?;
         if driver != "simulator" {
             self.cam.startup.focuser = Some((driver, id));
@@ -364,6 +405,51 @@ impl Engine {
         self.cam.setups = next;
         self.event("optics_drawing_reset", json!({ "name": name.trim() }));
         Ok(json!({ "name": name.trim(), "drawing": null }))
+    }
+    /// Keeps the guide camera's offset from the main camera for a setup, given as numbers or measured from two positions (issue #1334). Moves nothing.
+    pub(super) fn cmd_set_guide_offset(&mut self, name: String, body: Value) -> Reply {
+        let side = match body.get("side") { None | Some(Value::Null) => None, Some(Value::String(s)) => Some(s.clone()), Some(_) => return Err("side must be east or west".into()) };
+        let pos = |k: &str| -> Result<Option<(f64, f64)>, String> {
+            match body.get(k) {
+                None | Some(Value::Null) => Ok(None),
+                Some(v) => match (v.get("ra_hours").and_then(|x| x.as_f64()), v.get("dec_deg").and_then(|x| x.as_f64())) {
+                    (Some(r), Some(d)) => Ok(Some((r, d))),
+                    _ => Err(format!("{k} needs ra_hours and dec_deg")),
+                },
+            }
+        };
+        let now = Some(unix_now());
+        let offset = match (pos("guide")?, pos("main")?) {
+            (Some(g), Some(m)) => crate::guideoffset::measure(g, m, side, now)?,
+            (None, None) => {
+                let num = |k: &str| body.get(k).and_then(|x| x.as_f64()).ok_or_else(|| format!("give {k}, or the guide and main positions"));
+                crate::guideoffset::GuideOffset { east_arcmin: num("east_arcmin")?, north_arcmin: num("north_arcmin")?, side, measured_unix: now }.validate()?
+            }
+            _ => return Err("give both guide and main positions, or east_arcmin and north_arcmin".into()),
+        };
+        let mut next = self.cam.setups.clone();
+        let kept = next.set_guide_offset(&name, Some(offset))?;
+        next.persist(self.storage.config_file())?;
+        self.cam.setups = next;
+        self.event("optics_guide_offset_set", json!({ "name": name.trim() }));
+        Ok(json!({ "name": name.trim(), "guide_offset": kept }))
+    }
+    pub(super) fn cmd_clear_guide_offset(&mut self, name: String) -> Reply {
+        let mut next = self.cam.setups.clone();
+        next.set_guide_offset(&name, None)?;
+        next.persist(self.storage.config_file())?;
+        self.cam.setups = next;
+        self.event("optics_guide_offset_cleared", json!({ "name": name.trim() }));
+        Ok(json!({ "name": name.trim(), "guide_offset": null }))
+    }
+    pub(super) fn cmd_correct_guide_solve(&mut self, name: String, ra_hours: f64, dec_deg: f64, side: Option<String>) -> Reply {
+        if !ra_hours.is_finite() || !(0.0..24.0).contains(&ra_hours) || !dec_deg.is_finite() || !(-90.0..=90.0).contains(&dec_deg) {
+            return Err("ra_hours is 0 to 24 and dec_deg -90 to 90".into());
+        }
+        let setup = self.cam.setups.get(&name)?;
+        let offset = setup.guide_offset.clone().ok_or_else(|| format!("the optical setup {} has no guide offset yet", setup.name))?;
+        let (ra, dec) = crate::guideoffset::correct(&offset, (ra_hours, dec_deg), side.as_deref());
+        Ok(json!({ "name": setup.name, "ra_hours": ra, "dec_deg": dec, "offset_arcmin": { "east": offset.for_side(side.as_deref()).0, "north": offset.for_side(side.as_deref()).1 } }))
     }
     pub(super) fn cmd_set_profile(&mut self, id: String) -> Reply {
         let Some(p) = Profile::from_id(&id) else { return Err(format!("unknown profile {id} (use {})", crate::status::PROFILES.join(", "))) };

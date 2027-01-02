@@ -60,7 +60,7 @@ test('the first run asks what you want to do and does not come back', async ({ p
   await expect(page.getByRole('dialog', { name: 'Welcome to SkyCtl' })).toHaveCount(0)
 })
 
-test('on a box whose setup is not done the wizard comes first and the tour question waits for it', async ({ page }) => {
+test('on a box whose setup is not done the wizard comes first; after Not now the tour question waits for a later visit, never two pop-ups at once', async ({ page }) => {
   await put(page, '/ui', { key: 'ui.tour_seen', value: false })
   await page.request.post('/api/debug/sim-box-setup', { data: { step: 'name' } })
   try {
@@ -68,8 +68,14 @@ test('on a box whose setup is not done the wizard comes first and the tour quest
     await expect(page.getByRole('dialog', { name: 'Set up SkyCtl', exact: true })).toBeVisible()
     await expect(page.getByRole('dialog', { name: 'Welcome to SkyCtl', exact: true })).toHaveCount(0)
     await page.getByRole('button', { name: 'Not now' }).click()
+    await expect(page.getByRole('dialog', { name: 'Set up SkyCtl', exact: true })).toHaveCount(0)
+    // one pop-up on a first visit: the tour is not offered straight after the wizard was put away
+    await expect(page.getByRole('dialog', { name: 'Welcome to SkyCtl', exact: true })).toHaveCount(0)
+    // a later visit (the phone remembers its Not now): the tour is offered
+    await page.reload()
     await expect(page.getByRole('dialog', { name: 'Welcome to SkyCtl', exact: true })).toBeVisible()
   } finally {
+    await page.evaluate(() => localStorage.removeItem('sk-setup-dismissed'))
     await page.request.post('/api/debug/sim-box-setup', { data: { step: 'done' } })
     await put(page, '/ui', { key: 'ui.tour_seen', value: true })
   }

@@ -26,7 +26,7 @@ export function endLine(doc: PlanDoc, check: CheckDoc | null): string {
   return join([
     e.at_local ? t('seq.step.end_at', { time: serverTime(e.at_local) }) : check?.dark ? t('seq.step.end_dawn_at', { time: serverTime(check.dark.end.t_local) }) : t('seq.step.end_dawn', { deg: n(Math.abs(e.when_sun_above_deg ?? 12)) }),
     thenLabel(e.then),
-    e.cooler_off !== false ? t('seq.step.cooler_off') : null,
+    e.warm_min != null ? t('seq.step.warm_camera', { minutes: e.warm_min }) : e.cooler_off !== false ? t('seq.step.cooler_off') : null,
     doc.form.rules?.cover_close ? t('seq.step.cover_close') : null,
     e.panel_flats ? t('seq.step.panel_flats') : null,
     e.sky_flats ? t('seq.step.sky_flats') : null,

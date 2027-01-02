@@ -1500,3 +1500,236 @@ mod a_way_back {
         assert!(hotspot_is_on(&x));
     }
 }
+
+// ---- the installer's hotspot, handed over by the base layer (Nightbase layer contract) --------------------------------------
+
+const BASE_PSK: &str = "installer-secret-99";
+const BASE_HOTSPOT: &str = "[connection]\nid=nightbase-hotspot\nuuid=8c0e6c5e-4c8e-4e55-9d2b-6e6967687462\ntype=wifi\ninterface-name=wlan0\nautoconnect=false\n\n[wifi]\nmode=ap\nssid=Box-From-Installer\nband=a\nchannel=36\n\n[wifi-security]\nkey-mgmt=wpa-psk\nproto=rsn\npairwise=ccmp\ngroup=ccmp\npsk=installer-secret-99\n\n[ipv4]\nmethod=manual\naddress1=10.42.0.1/24\nnever-default=true\n";
+
+fn hand_over(x: &T, handed: bool) {
+    let p = x.paths().nightbase_hotspot_switch();
+    std::fs::create_dir_all(p.parent().unwrap()).unwrap();
+    std::fs::write(p, if handed { "false\n" } else { "true\n" }).unwrap();
+}
+
+fn base_profile(x: &T) {
+    std::fs::write(x.paths().nm_dir().join("nightbase-hotspot.nmconnection"), BASE_HOTSPOT).unwrap();
+}
+
+#[test]
+fn the_installers_hotspot_is_adopted_once_and_starts() {
+    let x = t("installer");
+    hand_over(&x, true);
+    base_profile(&x);
+    let r = x.run_bare("start").unwrap();
+    assert_eq!(r["started"], true);
+    let cfg = load_config(&x.paths());
+    let h = cfg.hotspot.clone().unwrap();
+    assert_eq!((h.ssid.as_str(), h.band.as_str(), h.start_rule), ("Box-From-Installer", "a", skyctl_wifi_helper::model::StartRule::Boot));
+    assert_eq!(cfg.mode, skyctl_wifi_helper::model::Mode::Hotspot);
+    let mine = the_hotspot(&x);
+    assert!(mine.contains(&format!("psk={BASE_PSK}")) && mine.contains("channel=36") && mine.contains("method=manual") && !mine.contains("shared"));
+    assert!(x.nm("nightbase-hotspot").is_none(), "never two hotspots");
+    assert!(load_state(&x.paths()).hotspot.is_some() && x.fake.w.borrow().active.iter().any(|(n, _)| n == "skyctl-hotspot-radio" || n == "skyctl-hotspot-ap"));
+    // the password is in the keyfile and nowhere else: not in a log, a command, a state file
+    assert!(!x.everything_but_keyfiles().contains(BASE_PSK));
+    // the person turns it off from Settings and the next boot does not bring the base request back
+    x.run("hotspot-off", json!({})).unwrap();
+    x.fake.reboot();
+    x.run_bare("boot").unwrap();
+    assert_eq!(x.run_bare("start").unwrap()["started"], true, "mode hotspot: at every boot");
+    assert!(x.nm("nightbase-hotspot").is_none());
+}
+
+#[test]
+fn nothing_is_adopted_when_the_base_keeps_its_hotspot_or_there_is_no_profile() {
+    let x = t("installer-not-handed");
+    hand_over(&x, false);
+    base_profile(&x);
+    x.run_bare("start").unwrap();
+    assert!(load_config(&x.paths()).hotspot.is_none() && x.nm("nightbase-hotspot").is_some(), "the base layer owns the radio");
+    let y = t("installer-no-switch");
+    base_profile(&y);
+    y.run_bare("start").unwrap();
+    assert!(load_config(&y.paths()).hotspot.is_none() && y.nm("nightbase-hotspot").is_some());
+    let z = t("installer-no-profile");
+    hand_over(&z, true);
+    assert_eq!(z.run_bare("start").unwrap()["started"], false);
+    assert!(load_config(&z.paths()).hotspot.is_none() && z.nm("skyctl-hotspot-ap").is_none());
+}
+
+#[test]
+fn nothing_is_adopted_when_this_box_already_has_a_hotspot() {
+    let x = t("installer-has-own");
+    make_hotspot_and_keep(&x, "client");
+    let before = the_hotspot(&x);
+    hand_over(&x, true);
+    base_profile(&x);
+    x.run_bare("start").unwrap();
+    assert_eq!(the_hotspot(&x), before, "the person's own hotspot is untouched");
+    assert_eq!(load_config(&x.paths()).hotspot.unwrap().ssid, "SkyCtl-box");
+}
+
+#[test]
+fn a_base_profile_that_is_not_a_wpa2_access_point_is_left_alone() {
+    let x = t("installer-bad");
+    hand_over(&x, true);
+    std::fs::write(x.paths().nm_dir().join("nightbase-hotspot.nmconnection"), BASE_HOTSPOT.replace("psk=installer-secret-99", "psk=short")).unwrap();
+    x.run_bare("start").unwrap();
+    assert!(load_config(&x.paths()).hotspot.is_none() && x.nm("nightbase-hotspot").is_some());
+    assert!(!x.everything_but_keyfiles().contains("psk=short"));
+}
+
+// ---- home networks from the installer (Nightbase `nightbase-wifi-<n>`) and the hotspot that must not take the radio off them ---
+
+const HOME_BASE_PSK: &str = "home-from-installer-11";
+const HOME2_BASE_PSK: &str = "second-home-net-22";
+
+fn base_home(x: &T, n: u32, ssid: &str, psk: &str) {
+    let text = format!("[connection]\nid=nightbase-wifi-{n}\ntype=wifi\nautoconnect=true\n\n[wifi]\nmode=infrastructure\nssid={ssid}\n\n[wifi-security]\nkey-mgmt=wpa-psk\npsk={psk}\n\n[ipv4]\nmethod=auto\n");
+    std::fs::write(x.paths().nm_dir().join(format!("nightbase-wifi-{n}.nmconnection")), text).unwrap();
+}
+
+#[test]
+fn with_a_home_network_the_installers_hotspot_is_the_rescue_and_never_takes_the_radio_first() {
+    use skyctl_wifi_helper::model::{Mode, StartRule};
+    let x = t("installer-home");
+    hand_over(&x, true);
+    base_profile(&x);
+    base_home(&x, 1, "HomeOne", HOME_BASE_PSK);
+    base_home(&x, 2, "HomeTwo", HOME2_BASE_PSK);
+    // the home network is joined by itself: the start finds an uplink and leaves the radio to it
+    x.fake.w.borrow_mut().ethernet = true;
+    assert_eq!(x.run_bare("start").unwrap()["started"], false);
+    let cfg = load_config(&x.paths());
+    assert_eq!(cfg.mode, Mode::Client);
+    assert_eq!(cfg.client.as_ref().unwrap().ssid, "HomeOne", "Settings shows the first one as the saved network");
+    let h = cfg.hotspot.unwrap();
+    assert_eq!((h.ssid.as_str(), h.start_rule), ("Box-From-Installer", StartRule::NoKnown), "the helper's own rule: when no known Wi-Fi is found");
+    assert!(load_state(&x.paths()).hotspot.is_none());
+    // one profile per network, the helper's own, joined by itself; the base ones are gone
+    assert!(x.nm("nightbase-wifi-1").is_none() && x.nm("nightbase-wifi-2").is_none() && x.nm("nightbase-hotspot").is_none());
+    let one = x.nm(&skyctl_wifi_helper::keyfile::client_profile_name("HomeOne")).unwrap();
+    assert!(one.contains(&format!("psk={HOME_BASE_PSK}")) && one.contains("autoconnect=true"));
+    assert!(x.nm(&skyctl_wifi_helper::keyfile::client_profile_name("HomeTwo")).is_none(), "a box knows one network: only the first of the seed is adopted");
+    assert!(x.logs.borrow().iter().any(|l| l.contains("1 more dropped")), "how many were dropped is logged");
+    assert!(!x.everything_but_keyfiles().contains(HOME_BASE_PSK) && !x.everything_but_keyfiles().contains(HOME2_BASE_PSK) && !x.everything_but_keyfiles().contains(BASE_PSK));
+    // the person changes nothing and the next boot with no network in reach: the rescue hotspot after 90 seconds
+    x.fake.reboot();
+    x.run_bare("boot").unwrap();
+    x.fake.w.borrow_mut().ethernet = false;
+    let r = x.run_bare("start").unwrap();
+    assert_eq!(r["rescue"], true);
+    assert!(x.fake.mono.get() >= 90_000, "it waited for the home network first");
+}
+
+#[test]
+fn home_networks_alone_are_adopted_as_saved_networks_and_nothing_else_changes() {
+    use skyctl_wifi_helper::model::Mode;
+    let x = t("installer-home-only");
+    base_home(&x, 1, "HomeOne", HOME_BASE_PSK);
+    x.run_bare("start").unwrap();
+    let cfg = load_config(&x.paths());
+    assert_eq!((cfg.mode, cfg.client.unwrap().ssid.as_str(), cfg.hotspot.is_none()), (Mode::Client, "HomeOne", true));
+    // SkyCtl already has a saved network: a later base profile is not adopted over it
+    let y = t("installer-home-has-own");
+    make_hotspot_and_keep(&y, "client");
+    base_home(&y, 1, "Other", HOME_BASE_PSK);
+    y.run_bare("start").unwrap();
+    assert_eq!(load_config(&y.paths()).client.unwrap().ssid, "HomeNet");
+    assert!(y.nm("nightbase-wifi-1").is_none(), "a seed that comes later is dropped: a box knows one network");
+    assert!(y.nm(&skyctl_wifi_helper::keyfile::client_profile_name("Other")).is_none());
+    // once adopted, nothing comes back
+    x.run_bare("start").unwrap();
+    assert!(x.nm("nightbase-wifi-1").is_none());
+}
+
+// ---- a box knows ONE client network and its hotspot (ADR 0103); what the installer gave is only a seed -------------------------------
+
+fn client_profiles(x: &T) -> Vec<String> {
+    std::fs::read_dir(x.paths().nm_dir()).unwrap().flatten().map(|e| e.file_name().to_string_lossy().into_owned()).filter(|n| n.starts_with("skyctl-net-")).collect()
+}
+
+fn other_plan() -> Value {
+    json!({"mode": "client", "network": {"ssid": "OtherNet", "password": "other-net-secret-55"}})
+}
+
+#[test]
+fn joining_another_network_replaces_the_profile_once_it_is_kept_and_leaves_the_hotspot_alone() {
+    let x = t("one-replace");
+    make_hotspot_and_keep(&x, "client");
+    let hotspot_before = the_hotspot(&x);
+    assert_eq!(client_profiles(&x).len(), 1);
+    let a = x.run("apply", json!({"id": "r2", "plan": other_plan()})).unwrap();
+    // during the trial the old one is still there (the way back needs it)
+    assert!(x.nm(&net_name()).is_some());
+    x.run("confirm", json!({"trial_id": a["trial"]["id"]})).unwrap();
+    let other = skyctl_wifi_helper::keyfile::client_profile_name("OtherNet");
+    assert_eq!(client_profiles(&x), vec![format!("{other}.nmconnection")], "exactly one client profile");
+    assert!(x.nm(&net_name()).is_none(), "the old one is gone, not left for NetworkManager to join");
+    assert_eq!(load_config(&x.paths()).client.unwrap().ssid, "OtherNet");
+    assert_eq!(the_hotspot(&x), hotspot_before, "the hotspot's profile is never touched");
+    assert!(!x.everything_but_keyfiles().contains("other-net-secret-55"));
+}
+
+#[test]
+fn a_join_that_is_not_kept_or_fails_goes_back_to_the_old_network_untouched() {
+    let x = t("one-back");
+    make_hotspot_and_keep(&x, "client");
+    let before = x.nm(&net_name()).unwrap();
+    let hotspot_before = the_hotspot(&x);
+    x.run("apply", json!({"id": "r2", "plan": other_plan()})).unwrap();
+    x.fire_revert_timer().unwrap();
+    assert_eq!(x.nm(&net_name()).unwrap(), before, "the old profile is as it was");
+    assert!(client_profiles(&x).len() == 1 && x.nm(&skyctl_wifi_helper::keyfile::client_profile_name("OtherNet")).is_none());
+    assert_eq!(load_config(&x.paths()).client.unwrap().ssid, "HomeNet");
+    assert_eq!(the_hotspot(&x), hotspot_before);
+    // Go back by the person, too
+    x.run("apply", json!({"id": "r3", "plan": other_plan()})).unwrap();
+    x.run("revert", json!({"who": "person"})).unwrap();
+    assert_eq!(x.nm(&net_name()).unwrap(), before);
+    assert_eq!(load_config(&x.paths()).client.unwrap().ssid, "HomeNet");
+    // a Keep that cannot be honest (the new network is not up) deletes nothing
+    let y = t("one-not-up");
+    make_hotspot_and_keep(&y, "client");
+    let a = y.run("apply", json!({"id": "r2", "plan": other_plan()})).unwrap();
+    y.fake.w.borrow_mut().active.clear();
+    assert_eq!(y.run("confirm", json!({"trial_id": a["trial"]["id"]})).unwrap_err().code, "not_up");
+    assert!(y.nm(&net_name()).is_some(), "the old network stays until the new one is kept");
+    assert!(!y.everything_but_keyfiles().contains("other-net-secret-55"));
+}
+
+#[test]
+fn what_the_installer_gave_is_only_a_seed_and_settings_take_over_for_good() {
+    use skyctl_wifi_helper::model::StartRule;
+    let x = t("seed-only");
+    hand_over(&x, true);
+    base_profile(&x);
+    base_home(&x, 1, "HomeOne", HOME_BASE_PSK);
+    x.fake.w.borrow_mut().ethernet = true;
+    x.run_bare("start").unwrap();
+    assert_eq!(load_config(&x.paths()).client.unwrap().ssid, "HomeOne");
+    // (b) and (c): the person joins another network and changes the hotspot (new name, started by hand only)
+    let plan = json!({"mode": "client", "network": {"ssid": "OtherNet", "password": "other-net-secret-55"},
+        "hotspot": {"ssid": "My-Own-Hotspot", "password": HOTSPOT_PW, "start_rule": "manual"}});
+    let a = x.run("apply", json!({"id": "s1", "plan": plan})).unwrap();
+    x.run("confirm", json!({"trial_id": a["trial"]["id"]})).unwrap();
+    // (a) the installer's files come back (a reflash of the base layer, a restored backup) and the box restarts more than once
+    for _ in 0..2 {
+        hand_over(&x, true);
+        base_profile(&x);
+        base_home(&x, 1, "HomeOne", HOME_BASE_PSK);
+        x.fake.reboot();
+        x.run_bare("boot").unwrap();
+        x.run_bare("start").unwrap();
+        let cfg = load_config(&x.paths());
+        assert_eq!(cfg.client.as_ref().unwrap().ssid, "OtherNet", "the seed is not re-applied over the person's network");
+        let h = cfg.hotspot.unwrap();
+        assert_eq!((h.ssid.as_str(), h.start_rule), ("My-Own-Hotspot", StartRule::Manual), "nor over the person's hotspot");
+        assert!(load_state(&x.paths()).hotspot.is_none(), "a hotspot switched to by-hand stays off at boot");
+        assert_eq!(client_profiles(&x).len(), 1);
+        assert!(x.nm(&skyctl_wifi_helper::keyfile::client_profile_name("HomeOne")).is_none(), "the seed's network does not come back");
+        assert!(the_hotspot(&x).contains("ssid=") && !the_hotspot(&x).contains(BASE_PSK));
+    }
+    assert!(!x.everything_but_keyfiles().contains(HOME_BASE_PSK) && !x.everything_but_keyfiles().contains("other-net-secret-55"));
+}

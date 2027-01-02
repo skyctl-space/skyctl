@@ -3,8 +3,12 @@ import { registerPowerSection } from './powerout/section'
 import { registerComputerSection } from './computer/section'
 import { LANGUAGES, currentLanguage, t } from '../i18n'
 import { registerGroup, registerSection } from './registry'
+import { SkyDarkness } from './SkyDarkness'
+import { darknessSummary } from '../sky/darkness'
 import { BoxPage } from './BoxPage'
-import { AdvancedPage, HelpPage, LanguagePage, SiteSettings } from './pages'
+import { AdvancedPage, HelpPage, LanguagePage, SiteSettings, SizePage } from './pages'
+import { sizeLabel } from '../components/SizePicker'
+import { readSizeChoice } from '../size'
 import { SecurityPage } from './security/SecurityPage'
 import { startRemoteSection } from './remote/section'
 import { registerSecureSection } from './secure/section'
@@ -33,7 +37,7 @@ export function registerSolarSections(): void {
     render: (c) => <BoxPage c={c} />,
   })
   registerSection({
-    id: 'security', title: () => t('settings.security'), icon: 'lock', group: 'box', order: 20, scope: 'box',
+    id: 'security', title: () => t('settings.security'), icon: 'shield', group: 'box', order: 20, scope: 'box',
     // the gear's one dot (ADR 0056) is this section's: a box with no password needs attention, nothing else does
     summary: (c) => (c.status?.access?.mode === 'open' ? { text: t('access.summary_open'), tone: 'warn', tag: t('settings.tag_set_it') } : c.status?.access?.mode === 'password' ? { text: t('access.summary_password') } : { text: t('settings.security_summary') }),
     attention: (c) => c.status?.access?.mode === 'open' && c.status.access.reminder !== false,
@@ -52,19 +56,27 @@ export function registerSolarSections(): void {
   })
 
   registerSection({
+    id: 'display', title: () => t('size.section'), icon: 'sliders', group: 'box', order: 31, scope: 'device',
+    summary: () => ({ text: sizeLabel(readSizeChoice()) }),
+    safeDuringRecording: true, keywords: ['size', 'gloves', 'standard', 'compact', 'zoom', 'bigger', 'smaller', 'buttons', 'display', 'tamano', 'taille'],
+    render: () => <SizePage />,
+  })
+
+  registerSection({
     id: 'site', title: () => t('moretab.site_and_clock'), icon: 'pin', group: 'place', order: 10, scope: 'box',
     summary: (c) => {
       const s = c.status?.site
       const ntp = c.status?.clock?.ntp_synchronized
       if (!s) return { text: t('moretab.not_set'), tone: 'warn', tag: t('settings.tag_set_it') }
-      return { text: `${s.latitude.toFixed(2)}°, ${s.longitude.toFixed(2)}°${horizonDrawn() ? ` · ${t('limits.summary_drawn')}` : ''}`, tone: ntp === false ? 'warn' : undefined }
+      const sky = darknessSummary()
+      return { text: `${s.latitude.toFixed(2)}°, ${s.longitude.toFixed(2)}°${sky ? ` · ${t('sky.darkness.summary', { sky })}` : ''}${horizonDrawn() ? ` · ${t('limits.summary_drawn')}` : ''}`, tone: ntp === false ? 'warn' : undefined }
     },
     safeDuringRecording: 'partly', keywords: ['latitude', 'longitude', 'place', 'clock', 'time'],
     // the horizon is drawn here (approved 2026-12-23): the section, or its task with the whole dialog
     wide: (task) => task === 'horizon',
     render: (c, nav) => nav.task === 'horizon'
       ? <HorizonEditor status={c.status} done={() => nav.go()} />
-      : <><SiteSettings status={c.status} /><HorizonBlock phone={window.matchMedia('(max-width: 699px), (max-height: 520px) and (max-width: 950px)').matches} edit={() => nav.go('horizon')} /></>,
+      : <><SiteSettings status={c.status} /><SkyDarkness /><HorizonBlock phone={window.matchMedia('(max-width: 699px), (max-height: 520px) and (max-width: 950px)').matches} edit={() => nav.go('horizon')} /></>,
   })
   registerSection({
     id: 'sky', title: () => t('settings.sky'), icon: 'sky', group: 'place', order: 15, scope: 'box',

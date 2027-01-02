@@ -1,5 +1,5 @@
-//! Several independent boxes seen from one page (ADR 0093). Everything here exists only with `SKYCTL_FLEET=1` ([`crate::api::Options::fleet`]):
-//! without it the routes answer 404, no header changes and no page of another box is let in.
+//! Several independent boxes seen from one page (ADR 0093). It is always there (no flag, ADR 0093 addendum of 2026-12-31); the
+//! interface labels it Beta.
 //!
 //! The page is served by one box (the home box) and talks directly to the others with a key per box that stays on the device. No box aggregates,
 //! none holds another's password. So a box has two parts to play, and both are here:
@@ -24,11 +24,6 @@ use std::time::Duration;
 
 /// How many other boxes one home box may list.
 pub const MAX_PEERS: usize = 8;
-
-/// `SKYCTL_FLEET=1` (nothing else) switches the fleet on.
-pub fn flag(value: Option<&str>) -> bool {
-    value == Some("1")
-}
 
 // ------------------------------------------------------------------ origins
 
@@ -125,13 +120,15 @@ pub async fn peers_get(State(st): State<AppState>) -> Response {
 }
 
 /// `POST /api/fleet/peers {origin, box_id?, name?, scope_id?}`: an admin names another box. The page's policy names it from the next load.
-pub async fn peers_post(State(st): State<AppState>, Extension(conn): Extension<Conn>, Extension(who): Extension<Principal>, body: Result<Json<PeerBody>, JsonRejection>) -> Response {
-    change_peers(st, conn, who, body, true)
+pub async fn peers_post(State(st): State<AppState>, headers: axum::http::HeaderMap, Extension(conn): Extension<Conn>, Extension(who): Extension<Principal>, body: Result<Json<PeerBody>, JsonRejection>) -> Response {
+    // the page that asks is of this box (an admin's request); the address it says it has is where its keys are kept
+    let page = headers.get(axum::http::header::ORIGIN).and_then(|v| v.to_str().ok()).and_then(|o| peer_origin(o).filter(|p| p.eq_ignore_ascii_case(o.trim().trim_end_matches('/'))));
+    change_peers(st, conn, who, body, true, page)
 }
 
 /// `DELETE /api/fleet/peers {origin}`.
 pub async fn peers_delete(State(st): State<AppState>, Extension(conn): Extension<Conn>, Extension(who): Extension<Principal>, body: Result<Json<PeerBody>, JsonRejection>) -> Response {
-    change_peers(st, conn, who, body, false)
+    change_peers(st, conn, who, body, false, None)
 }
 
 /// One change at a time, so two requests cannot lose each other's entry.
@@ -142,7 +139,7 @@ fn id_ok(id: &str) -> bool {
     !id.is_empty() && id.len() <= 64 && id.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_')
 }
 
-fn change_peers(st: AppState, conn: Conn, who: Principal, body: Result<Json<PeerBody>, JsonRejection>, add: bool) -> Response {
+fn change_peers(st: AppState, conn: Conn, who: Principal, body: Result<Json<PeerBody>, JsonRejection>, add: bool, page: Option<String>) -> Response {
     let Json(b) = match body {
         Ok(j) => j,
         Err(e) => return crate::access_http::bad_body(e),
@@ -168,6 +165,9 @@ fn change_peers(st: AppState, conn: Conn, who: Principal, body: Result<Json<Peer
         }
         if let Some(n) = b.name {
             entry.name = skyctl_core::clean_text(&n, skyctl_core::TextLimit { chars: 40, bytes: 160 });
+        }
+        if let Some(from) = page {
+            entry.added_from = from;
         }
         match list.iter().position(|p| p.origin == origin) {
             Some(i) => list[i] = entry,
@@ -246,6 +246,8 @@ fn alert(level: &str, key: &str, params: &[(&str, String)]) -> Value {
     let mut v = error_body(&text);
     v["text"] = v.as_object_mut().and_then(|o| o.remove("error")).unwrap_or(Value::Null);
     v["level"] = json!(level);
+    // the alerts the box makes from its state are as of now
+    v["at_unix"] = json!(chrono::Utc::now().timestamp());
     v
 }
 
@@ -268,7 +270,8 @@ pub fn glance(s: &crate::status::Status) -> Value {
         alerts.push(alert("error", "fleet.alert.run", &[]));
     }
     for n in s.notices.iter().rev().filter(|n| n.level != "info").take(3) {
-        alerts.push(json!({ "level": n.level, "text": n.text, "key": n.key, "params": n.params }));
+        let at = chrono::DateTime::parse_from_rfc3339(&n.at).map_or_else(|_| chrono::Utc::now().timestamp(), |d| d.timestamp());
+        alerts.push(json!({ "level": n.level, "text": n.text, "key": n.key, "params": n.params, "at_unix": at }));
     }
     let need = alerts.iter().any(|a| a["level"] == "error");
     let run = s.plan_run.as_ref().filter(|r| !OVER.contains(&r.state));
@@ -294,6 +297,8 @@ pub fn glance(s: &crate::status::Status) -> Value {
         })),
         "guide": s.guide.as_ref().map(|g| json!({ "state": g.state, "rms_arcsec": g.rms_arcsec, "rms_px": g.rms_px })),
         "mount": s.mount.is_some(),
+        // a mount that is parked (not unparked, not on the way): a solar computer left parked is one line on All scopes
+        "parked": s.mount.as_ref().is_some_and(|m| m.park == Some(skyctl_core::ParkState::Parked)),
         "rig": s.rig.as_ref().map(|r| json!({ "setup": r.setup, "camera": r.camera, "mount": r.mount })),
         "focal_mm": s.optics.effective_focal_mm,
     })
@@ -312,6 +317,39 @@ pub fn heads(s: &crate::status::Status, box_id: &str, last_frame_unix: Option<i6
     }])
 }
 
+#[derive(Deserialize)]
+pub struct ProofQuery {
+    /// Names the key without giving it away ([`skyctl_access::fleet_kid`]).
+    kid: String,
+    /// The page's fresh random challenge.
+    n: String,
+}
+
+/// `GET /api/fleet/proof?kid=&n=` (ADR 0093, addendum of 2026-12-31): the box proves it holds a page's key before the page sends it. Answers
+/// `{proof}`, the HMAC-SHA-256 of the challenge keyed with the key's stored hash (the page has the key, so it knows the hash). The box keeps no
+/// state: a replayed answer proves nothing about a challenge the page has not sent. Open to any page like `hello`; an unknown key, a bad shape
+/// and a key that ended are all the same 404, so the route is not an oracle for which keys exist.
+pub async fn proof_get(State(st): State<AppState>, query: Result<axum::extract::Query<ProofQuery>, axum::extract::rejection::QueryRejection>) -> Response {
+    use axum::http::{header, HeaderValue};
+    let found = query.ok().and_then(|q| {
+        let q = q.0;
+        let hex = q.kid.len() == 16 && q.kid.bytes().all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b));
+        let challenge = (16..=64).contains(&q.n.len()) && q.n.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_');
+        if !hex || !challenge {
+            return None;
+        }
+        let (hash, origin) = st.access.store.fleet_proof_key(&q.kid, skyctl_access::unix_now())?;
+        Some(skyctl_access::fleet_proof(&hash, st.engine.journal.box_id(), &origin, &q.n))
+    });
+    let mut r = match found {
+        Some(proof) => no_store(Json(json!({ "proof": proof })).into_response()),
+        None => no_store(deny(StatusCode::NOT_FOUND, "error.fleet.no_proof", &[])),
+    };
+    // like `hello`, so that any page may ask; the answer proves nothing to a page that has no key
+    r.headers_mut().insert(header::ACCESS_CONTROL_ALLOW_ORIGIN, HeaderValue::from_static("*"));
+    r
+}
+
 /// `GET /api/glance`.
 pub async fn glance_get(State(st): State<AppState>, Extension(last): Extension<LastFrame>) -> Response {
     let mut s = st.engine.status_now();
@@ -325,6 +363,8 @@ pub async fn glance_get(State(st): State<AppState>, Extension(last): Extension<L
     body["box_id"] = json!(id);
     body["name"] = json!(crate::boxinfo::effective_name(&b, id));
     body["version"] = json!(crate::status::build_version());
+    // what the computer is for (the same word `hello` says): a solar computer has no night to draw
+    body["mode"] = json!(b.mode);
     body["scope"] = crate::boxinfo::scope(st.storage.config_file(), id);
     body["events"] = json!({ "epoch": st.engine.journal.epoch(), "seq": st.engine.journal.head() });
     body["server_time_unix_ms"] = json!(chrono::Utc::now().timestamp_millis());
@@ -354,8 +394,6 @@ fn txt_value<'a>(txt: &'a str, key: &str) -> Option<&'a str> {
 /// The resolved lines of `avahi-browse -rtpk _skyctl._tcp`: `=;iface;proto;name;type;domain;host;address;port;txt`. What a neighbour announces is
 /// somebody else's text: it is cleaned, its host must pass [`peer_origin`], and `own_id` (this box) is left out.
 pub fn parse_nearby(out: &str, own_id: &str) -> Vec<Nearby> {
-    use skyctl_core::{clean_text, TextLimit};
-    let limit = TextLimit { chars: 40, bytes: 160 };
     let mut found: Vec<Nearby> = Vec::new();
     for line in out.lines() {
         let f: Vec<&str> = line.splitn(10, ';').collect();
@@ -363,13 +401,35 @@ pub fn parse_nearby(out: &str, own_id: &str) -> Vec<Nearby> {
             continue;
         }
         let (host, port, txt) = (f[6], f[8], f[9]);
-        let Some(origin) = peer_origin(&format!("http://{host}:{port}")) else { continue };
-        let Some(id) = txt_value(txt, "id").filter(|i| i.len() <= 64 && i.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_')) else { continue };
-        if id == own_id || found.iter().any(|n| n.box_id == id) || found.len() >= 32 {
-            continue;
-        }
-        let get = |k| clean_text(txt_value(txt, k).unwrap_or(""), limit);
-        found.push(Nearby { box_id: id.to_string(), name: get("name"), version: get("ver"), mode: get("mode"), origin });
+        push_nearby(&mut found, own_id, host, port, |k| txt_value(txt, k).map(str::to_string));
+    }
+    found
+}
+
+/// One announced computer, from what it said of itself (`get` reads its TXT record): somebody else's text, so it is cleaned, its host must pass
+/// [`peer_origin`], `own_id` is left out, a box heard twice is kept once, and the list stops at 32. Shared by the `avahi-browse` path and the
+/// built-in listener ([`crate::mdnsbrowse`]).
+pub fn push_nearby(found: &mut Vec<Nearby>, own_id: &str, host: &str, port: &str, get: impl Fn(&str) -> Option<String>) {
+    use skyctl_core::{clean_text, TextLimit};
+    let limit = TextLimit { chars: 40, bytes: 160 };
+    let Some(origin) = peer_origin(&format!("http://{host}:{port}")) else { return };
+    let Some(id) = get("id").filter(|i| i.len() <= 64 && i.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_')) else { return };
+    if id == own_id || found.iter().any(|n| n.box_id == id) || found.len() >= 32 {
+        return;
+    }
+    let text = |k: &str| clean_text(&get(k).unwrap_or_default(), limit);
+    found.push(Nearby { box_id: id, name: text("name"), version: text("ver"), mode: text("mode"), origin });
+}
+
+/// The computers the built-in listener heard (`avahi-browse` is not there).
+pub fn nearby_from_mdns(heard: &std::collections::HashMap<String, crate::mdnsbrowse::Heard>, own_id: &str) -> Vec<Nearby> {
+    let mut found: Vec<Nearby> = Vec::new();
+    let mut names: Vec<&String> = heard.keys().collect();
+    names.sort();
+    for inst in names {
+        let h = &heard[inst];
+        let (Some(host), Some(port)) = (h.host.as_deref(), h.port) else { continue };
+        push_nearby(&mut found, own_id, host.trim_end_matches('.'), &port.to_string(), |k| h.txt.iter().find_map(|e| e.strip_prefix(k).and_then(|r| r.strip_prefix('=')).map(str::to_string)));
     }
     found
 }
@@ -377,7 +437,7 @@ pub fn parse_nearby(out: &str, own_id: &str) -> Vec<Nearby> {
 /// How long one browse is answered again: each browse is a process of up to 8 s.
 const NEARBY_FOR: Duration = Duration::from_secs(10);
 
-/// `GET /api/boxes/nearby`: `{available, boxes}`. `available` is false where `avahi-browse` (package `avahi-utils`) or avahi is not there.
+/// `GET /api/boxes/nearby`: `{available, source, boxes}`. `avahi-browse` is asked first; where it is not there the server's own listener browses (`source` is `avahi` or `mdns`). `available` is false only when neither could.
 pub async fn nearby_get(State(st): State<AppState>) -> Response {
     static LAST: tokio::sync::Mutex<Option<(std::time::Instant, Value)>> = tokio::sync::Mutex::const_new(None);
     // held over the browse: whoever asks meanwhile waits for this one's answer
@@ -388,9 +448,14 @@ pub async fn nearby_get(State(st): State<AppState>) -> Response {
     let mut cmd = tokio::process::Command::new("avahi-browse");
     cmd.args(["--resolve", "--terminate", "--parsable", "--no-db-lookup", "_skyctl._tcp"]).kill_on_drop(true).stdin(std::process::Stdio::null());
     let out = tokio::time::timeout(Duration::from_secs(8), cmd.output()).await.ok().and_then(Result::ok).filter(|o| o.status.success());
+    let own = st.engine.journal.box_id().to_string();
     let body = match out {
-        Some(o) => json!({ "available": true, "boxes": parse_nearby(&String::from_utf8_lossy(&o.stdout), st.engine.journal.box_id()) }),
-        None => json!({ "available": false, "boxes": [] }),
+        Some(o) => json!({ "available": true, "source": "avahi", "boxes": parse_nearby(&String::from_utf8_lossy(&o.stdout), &own) }),
+        // no avahi-browse (the package `avahi-utils` is only recommended): the server listens itself, no tailnet listing (ADR 0093, 2026-12-31)
+        None => match tokio::task::spawn_blocking(|| crate::mdnsbrowse::browse(crate::mdnsbrowse::GROUP, crate::mdnsbrowse::LISTEN_FOR)).await {
+            Ok(Ok(heard)) => json!({ "available": true, "source": "mdns", "boxes": nearby_from_mdns(&heard, &own) }),
+            _ => json!({ "available": false, "source": "none", "boxes": [] }),
+        },
     };
     *last = Some((std::time::Instant::now(), body.clone()));
     no_store(Json(body).into_response())
@@ -399,14 +464,6 @@ pub async fn nearby_get(State(st): State<AppState>) -> Response {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn the_flag_is_on_only_for_1() {
-        for v in [None, Some(""), Some("0"), Some("true"), Some("yes")] {
-            assert!(!flag(v), "{v:?}");
-        }
-        assert!(flag(Some("1")));
-    }
 
     #[test]
     fn a_box_on_the_local_network_is_a_peer_and_nothing_else_is() {

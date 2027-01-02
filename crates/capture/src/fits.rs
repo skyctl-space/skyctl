@@ -47,6 +47,11 @@ pub struct FitsMeta {
     pub comments: Vec<String>,
     /// Where the picture points, from a plate solve of this very picture: the standard WCS cards (a tangent projection on the J2000 sky).
     pub wcs: Option<FitsWcs>,
+    /// Tags of what was off while the frame was taken, written as `SKYFLAGS` (a comma list). Fixed for the file.
+    pub tags: Vec<String>,
+    /// Where the tags come from when the frame is written: a night run raises them (`FrameTags`); read at each encode, which uses up the once tags.
+    /// When set it replaces `tags`.
+    pub tag_source: Option<std::sync::Arc<crate::tags::FrameTags>>,
 }
 
 /// A plate solution in FITS terms: the reference point on the sky (degrees, J2000), its pixel in this file (FITS numbering, the first pixel is 1), and
@@ -72,6 +77,70 @@ fn card(key: &str, value: &str, comment: &str) -> String {
 fn text_card(key: &str, text: &str) -> String {
     let t: String = text.chars().filter(|c| c.is_ascii() && *c != '\'').take(60).collect();
     card(key, &format!("'{t:<8}'"), "")
+}
+
+/// The keyword of the frame tags: a comma list, `SKYFLAGS= 'focus_suspect,tracking_gap'`. A list too long for one card continues on `CONTINUE` cards
+/// (the long-string convention: the text ends with `&`). Only the tag names (ASCII letters, digits, `_`, `,`) are ever written.
+pub const FLAGS_KEY: &str = "SKYFLAGS";
+
+fn flags_cards(list: &str) -> Vec<String> {
+    let clean: String = list.chars().filter(|c| c.is_ascii_alphanumeric() || *c == '_' || *c == ',').collect();
+    // 80 - 10 (the key and "= ") - 2 quotes, and one more for the `&` of a continued card
+    const ROOM: usize = 67;
+    let mut cards = Vec::new();
+    let mut rest = clean.as_str();
+    let mut first = true;
+    while !rest.is_empty() || first {
+        let last = rest.len() <= ROOM + 1;
+        let take = if last { rest.len() } else { ROOM };
+        let (chunk, tail) = rest.split_at(take);
+        let value = if last { format!("'{chunk}'") } else { format!("'{chunk}&'") };
+        cards.push(if first { format!("{:<80}", format!("{FLAGS_KEY}= {value}")) } else { format!("{:<80}", format!("CONTINUE  {value}")) });
+        first = false;
+        rest = tail;
+    }
+    cards
+}
+
+/// The tags in a FITS header's cards, read back (`SKYFLAGS` and its `CONTINUE` cards). Empty when the frame has none.
+pub fn flags_of(header_cards: &[String]) -> Vec<String> {
+    let text = |line: &str, from: usize| -> String {
+        let v = line.get(from..).unwrap_or("").trim();
+        v.strip_prefix('\'').and_then(|q| q.split('\'').next()).unwrap_or("").trim_end().to_string()
+    };
+    let mut out = String::new();
+    let mut inside = false;
+    for c in header_cards {
+        if c.starts_with(FLAGS_KEY) && c.get(8..10) == Some("= ") {
+            out = text(c, 10);
+            inside = out.ends_with('&');
+        } else if inside && c.starts_with("CONTINUE") {
+            out.pop();
+            out.push_str(&text(c, 10));
+            inside = out.ends_with('&');
+        } else {
+            inside = false;
+        }
+    }
+    out.split(',').filter(|t| !t.is_empty()).map(str::to_string).collect()
+}
+
+/// The tags of a FITS file on disk, read from its header only. Empty for a file that is not FITS, cannot be read, or has none.
+pub fn read_flags(path: &Path) -> Vec<String> {
+    use std::io::Read;
+    let Ok(mut f) = std::fs::File::open(path) else { return vec![] };
+    let mut cards = Vec::new();
+    for _ in 0..8 {
+        let mut block = [0u8; 2880];
+        if f.read_exact(&mut block).is_err() { return vec![] }
+        let mut ended = false;
+        for c in block.chunks(80) {
+            if c.starts_with(b"END     ") { ended = true; break; }
+            cards.push(String::from_utf8_lossy(c).to_string());
+        }
+        if ended { break; }
+    }
+    flags_of(&cards)
 }
 
 /// `HH MM SS.ss` (hours) or `+DD MM SS.s` (degrees, with a sign), the form `OBJCTRA` and `OBJCTDEC` take.
@@ -203,6 +272,10 @@ pub fn encode(frame: &Frame, meta: &FitsMeta) -> Vec<u8> {
         cards.push(card("EQUINOX", "2000.0", ""));
         cards.push(text_card("RADESYS", "FK5"));
     }
+    let tags = match &meta.tag_source { Some(src) => src.for_next_frame(), None => meta.tags.clone() };
+    if !tags.is_empty() {
+        cards.extend(flags_cards(&tags.join(",")));
+    }
     for c in &meta.comments {
         let t: String = c.chars().filter(|c| c.is_ascii()).take(72).collect();
         cards.push(format!("{:<80}", format!("COMMENT {t}")));
@@ -281,6 +354,43 @@ mod tests {
         for k in ["IMAGETYP", "OFFSET", "XBINNING", "XPIXSZ", "FOCALLEN"] {
             assert!(!none.contains(k), "{k} claimed without a value");
         }
+    }
+
+    #[test]
+    fn the_frame_tags_are_one_card_a_comma_list_read_back_and_nothing_without_tags() {
+        let f = Frame::new(2, 2, PixelFormat::Mono16, vec![0; 8]);
+        let head = |m: &FitsMeta| String::from_utf8_lossy(&encode(&f, m)[..2880]).to_string();
+        let cards = |h: &str| h.as_bytes().chunks(80).map(|c| String::from_utf8_lossy(c).to_string()).collect::<Vec<_>>();
+        assert!(!head(&FitsMeta::default()).contains("SKYFLAGS"), "no tag, no card");
+        let h = head(&FitsMeta { tags: vec!["focus_suspect".into(), "tracking_gap".into()], ..Default::default() });
+        assert!(h.contains("SKYFLAGS= 'focus_suspect,tracking_gap'"), "{h}");
+        assert_eq!(flags_of(&cards(&h)), vec!["focus_suspect", "tracking_gap"]);
+        // a list too long for one card continues on CONTINUE cards and reads back whole
+        let all: Vec<String> = ["cooler_off_target", "focus_suspect", "guide_snr_low", "mount_unknown", "pointing_unverified", "tracking_gap", "unguided"].iter().map(|s| s.to_string()).collect();
+        let h = head(&FitsMeta { tags: all.clone(), ..Default::default() });
+        assert!(h.contains("CONTINUE  '"), "{h}");
+        assert!(h.as_bytes().chunks(80).all(|c| c.len() == 80));
+        assert_eq!(flags_of(&cards(&h)), all);
+    }
+
+    #[test]
+    fn a_tag_source_is_read_for_each_frame_written_and_a_once_tag_goes_to_one() {
+        let f = Frame::new(2, 2, PixelFormat::Mono16, vec![0; 8]);
+        let src = std::sync::Arc::new(crate::tags::FrameTags::default());
+        src.set_level("focus_suspect", true);
+        let meta = FitsMeta { tag_source: Some(src.clone()), ..Default::default() };
+        let dir = std::env::temp_dir().join(format!("skyctl-fits-tags-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        src.raise_once("tracking_gap");
+        write_fits(&dir.join("a.fits"), &f, &meta).unwrap();
+        write_fits(&dir.join("b.fits"), &f, &meta).unwrap();
+        src.set_level("focus_suspect", false);
+        write_fits(&dir.join("c.fits"), &f, &meta).unwrap();
+        assert_eq!(read_flags(&dir.join("a.fits")), vec!["focus_suspect", "tracking_gap"]);
+        assert_eq!(read_flags(&dir.join("b.fits")), vec!["focus_suspect"]);
+        assert!(read_flags(&dir.join("c.fits")).is_empty());
+        assert!(read_flags(&dir.join("missing.fits")).is_empty());
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]

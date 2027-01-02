@@ -1,5 +1,7 @@
 import { useId, useState } from 'react'
-import { api } from '../../api'
+import { api, type Cooler } from '../../api'
+import { cancelWarmup, warmupDefault } from '../../components/Warmup'
+import { formatTime } from '../../timeofday'
 import { ErrorLine, Section, Segmented, Switch, ToneIcon, useAction } from '../../components/ui'
 import { gb } from '../../components/Storage'
 import { t } from '../../i18n'
@@ -48,9 +50,14 @@ function AntennaBlock({ f, apply }: { f: ComputerFacts; apply: (choice: string) 
 }
 
 /** Restart and Shut down: each asks first, in place; Shut down carries the switch for the 12 V ports, on by default and visible, so it is the person's act. */
-function Power({ f, onDone }: { f: ComputerFacts; onDone: () => void }) {
+function Power({ f, cooler, onDone }: { f: ComputerFacts; cooler: Cooler | null; onDone: () => void }) {
   const [asking, setAsking] = useState<'restart' | 'shutdown' | null>(null)
   const [portsOff, setPortsOff] = useState(true)
+  const [warm, setWarm] = useState(true) // ADR 0099: on by default with a cooler on
+  const cold = !!cooler?.available && cooler.on
+  const warming = cooler?.warmup?.then === 'shutdown' ? cooler.warmup : null
+  const [sentWarm, setSentWarm] = useState(false)
+  const stopped = sentWarm && cooler?.warmup_last?.ended_by === 'cancelled' // the person cancelled the warm-up, which cancels the shut down
   const [sent, setSent] = useState<'restart' | 'shutdown' | null>(null)
   const { err, busy, run } = useAction()
   const lock = f.actions.locked
@@ -58,24 +65,42 @@ function Power({ f, onDone }: { f: ComputerFacts; onDone: () => void }) {
   const whyId = useId()
   const reason = !offered ? t(f.actions.reason === 'not_here' ? 'computer.no_actions_here' : 'computer.no_actions_permission') : lock ? t(`computer.locked_${lock}`) : null
   const go = (what: 'restart' | 'shutdown') => run(async () => {
-    await api('POST', `/computer/${what}`, what === 'shutdown' ? { ports_off_first: portsOff && f.actions.has_ports } : undefined)
+    await api('POST', `/computer/${what}`, what === 'shutdown' ? { ports_off_first: portsOff && f.actions.has_ports, ...(cold ? { warm_camera_first: warm } : {}) } : undefined)
     setAsking(null)
+    setSentWarm(what === 'shutdown' && cold && warm)
     setSent(what)
     onDone()
   })
   return (
     <Section title={t('computer.restart_and_shutdown')}>
-      {sent ? (
+      {warming && cooler ? (
+        <div className="warm-box warming" role="status" data-testid="cmp-warming">
+          <h3 className="grp">{t('computer.warming_title')}</h3>
+          <p className="hint-text">{t('computer.warming_asked', { time: formatTime(new Date(warming.started_unix_ms)) })}</p>
+          <ol className="warm-steps">
+            <li className="on"><span className="warm-ring" aria-hidden="true" /> {t('computer.step_warm', { temp: cooler.temp_c != null ? cooler.temp_c.toFixed(1) : '?', power: cooler.power_pct != null ? Math.round(cooler.power_pct) : '?', minutes: Math.max(1, Math.round(warming.remaining_s / 60)) })}</li>
+            <li>{t('computer.step_cooler')}</li>
+            {f.actions.has_ports && portsOff && f.actions.ports_on > 0 && <li>{t('computer.step_ports', { count: f.actions.ports_on })}</li>}
+            <li>{t('computer.step_power')}</li>
+          </ol>
+          <div className="btnrow tight"><button type="button" className="grow" data-testid="cmp-cancel-shutdown" onClick={() => void run(async () => { await cancelWarmup() })}>{t('computer.cancel_shutdown')}</button></div>
+          <p className="hint-text">{t('computer.cancel_shutdown_note')}</p>
+          <ul className="hint-text warm-meanwhile"><li>{t('computer.meanwhile_locked')}</li><li>{t('computer.meanwhile_silent')}</li></ul>
+        </div>
+      ) : sent && !stopped ? (
         <p className="hint-text" role="status" data-testid="cmp-sent">{t(sent === 'restart' ? 'computer.restarting' : 'computer.shutting_down')}</p>
       ) : asking ? (
         <div className="confirm" role="alertdialog" aria-label={t(asking === 'restart' ? 'computer.restart' : 'computer.shutdown')} data-testid="cmp-ask">
           <p>{t(asking === 'restart' ? 'computer.ask_restart' : 'computer.ask_shutdown')}</p>
           {asking === 'shutdown' && f.actions.has_ports && (
-            <Switch label={t('computer.ports_off_first')} checked={portsOff} onChange={setPortsOff} hint={f.actions.ports_on > 0 ? t('computer.ports_off_first_hint', { count: f.actions.ports_on }) : t('computer.ports_off_first_none')} />
+            <Switch label={t('computer.ports_off_first')} checked={portsOff && f.actions.ports_on > 0} disabled={f.actions.ports_on === 0} onChange={setPortsOff} hint={f.actions.ports_on > 0 ? t('computer.ports_off_first_hint', { count: f.actions.ports_on }) : t('computer.ports_off_first_none')} />
+          )}
+          {asking === 'shutdown' && cold && cooler && (
+            <Switch label={t('computer.warm_first')} checked={warm} onChange={setWarm} hint={t(cooler.power_pct != null ? 'computer.warm_first_hint' : 'computer.warm_first_hint_nopower', { temp: cooler.temp_c != null ? cooler.temp_c.toFixed(0) : '?', power: cooler.power_pct != null ? Math.round(cooler.power_pct) : 0, minutes: warmupDefault(cooler) })} />
           )}
           <div className="btnrow tight">
             <button type="button" className="grow" onClick={() => setAsking(null)}>{t('confirm.cancel')}</button>
-            <button type="button" className="danger grow" disabled={busy || !!lock} data-testid="cmp-confirm" onClick={() => void go(asking)}>{t(asking === 'restart' ? 'computer.restart' : 'computer.shutdown')}</button>
+            <button type="button" className="danger grow" disabled={busy || !!lock} data-testid="cmp-confirm" onClick={() => void go(asking)}>{asking === 'shutdown' && cold && warm ? t('computer.warm_and_shutdown') : t(asking === 'restart' ? 'computer.restart' : 'computer.shutdown')}</button>
           </div>
         </div>
       ) : (
@@ -84,8 +109,8 @@ function Power({ f, onDone }: { f: ComputerFacts; onDone: () => void }) {
           <button type="button" data-testid="cmp-shutdown" disabled={!f.actions.shutdown || !!lock} aria-describedby={reason ? whyId : undefined} onClick={() => setAsking('shutdown')}>{t('computer.shutdown')}</button>
         </div>
       )}
-      {reason && !sent && <p id={whyId} className="hint-text gate-why" role="note" data-testid="cmp-why">{reason}</p>}
-      {!sent && <p className="hint-text">{t(f.actions.has_ports ? 'computer.ports_note' : 'computer.restart_note')}</p>}
+      {reason && !warming && (!sent || stopped) && <p id={whyId} className="hint-text gate-why" role="note" data-testid="cmp-why">{reason}</p>}
+      {!warming && (!sent || stopped) && <p className="hint-text">{t(f.actions.has_ports ? 'computer.ports_note' : 'computer.restart_note')}</p>}
       <ErrorLine error={err} />
     </Section>
   )
@@ -122,13 +147,15 @@ export function ComputerPage({ c }: { c: Ctx }) {
         </Section>
       )}
       <Section title={t('computer.system')}>
-        <Row testid="cmp-skyctl" label={t('computer.skyctl')} value={c.status?.version ?? ''} />
+        <div className="cmp-row" data-testid="cmp-skyctl">
+          <button type="button" className="linklike" data-testid="cmp-skyctl-updates" onClick={() => c.openSettings('updates')}>{t('computer.skyctl_see_updates')}</button>
+        </div>
         {f.skyctl_os && <Row testid="cmp-skyctl-os" label={t('computer.skyctl_os')} value={f.skyctl_os} />}
         {f.nightbase && <Row testid="cmp-nightbase" label={t('computer.nightbase')} value={f.nightbase} />}
         {(f.debian || f.kernel) && <Row testid="cmp-os" label={t('computer.debian_kernel')} value={t('computer.debian_kernel_value', { debian: f.debian ?? '?', kernel: f.kernel ?? '?' })} />}
         {f.uptime_s != null && <Row testid="cmp-uptime" label={t('computer.uptime')} value={hours(f.uptime_s)} />}
       </Section>
-      <Power f={f} onDone={() => void reload()} />
+      <Power f={f} cooler={c.status?.camera?.cooler ?? null} onDone={() => void reload()} />
     </div>
   )
 }

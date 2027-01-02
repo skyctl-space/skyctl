@@ -149,6 +149,25 @@ fn fit_points(samples: &[Sample], mut idx: Vec<usize>, mut dropped: Vec<usize>) 
     }
 }
 
+/// How many times the radius at the minimum the arms of the curve reach at the ends of a sweep that suits the setup: stars that are three times as wide are
+/// still measured (they are not merged into one blob) and the curve is bent clearly enough to put the minimum between two points on each side.
+pub const WING_RATIO: f64 = 3.0;
+
+/// The width of a star sweep (steps, end to end) that suits the setup this fit came from: the arms reach `WING_RATIO` times the radius at the minimum at
+/// `x0 +- w`, with `hfr^2 = h0^2 + k^2 (x - x0)^2`, so `w = sqrt(WING_RATIO^2 - 1) * h0 / k` and the span is `2 w`. `None` when the numbers are not usable.
+pub fn sweep_span_for(fit: &Fit) -> Option<u32> {
+    if !(fit.slope.is_finite() && fit.slope > 1e-9 && fit.hfr_at_best.is_finite() && fit.hfr_at_best > 0.0) { return None }
+    let w = (WING_RATIO * WING_RATIO - 1.0).sqrt() * fit.hfr_at_best / fit.slope;
+    (w.is_finite() && w >= 1.0).then(|| (2.0 * w).round().min(u32::MAX as f64) as u32)
+}
+
+/// The radius the result of a sweep may be worse than where the run began and still count as no worse: one standard deviation of the difference of two
+/// pictures that each scatter as the sweep's own points do around their curve (`fit.rms`, in pixels of radius), `sqrt(2) * rms`. Where the sweep fitted
+/// perfectly the margin is nothing.
+pub fn no_worse_margin(fit: &Fit) -> f64 {
+    if fit.rms.is_finite() && fit.rms > 0.0 { std::f64::consts::SQRT_2 * fit.rms } else { 0.0 }
+}
+
 /// The moves of a sweep that always arrives from below: a first move below the start by the backlash plus a margin, then `points` positions rising over
 /// `span`, centred on `centre`, kept inside `0..=max`.
 #[derive(Clone, Debug, PartialEq)]
@@ -189,6 +208,21 @@ mod tests {
         xs.iter().map(|&x| Sample { position: x, hfr: curve(best, h0, k, x), stars: 40 }).collect()
     }
     const XS: [f64; 9] = [4000.0, 4100.0, 4200.0, 4300.0, 4400.0, 4500.0, 4600.0, 4700.0, 4800.0];
+
+    #[test]
+    fn the_sweep_span_puts_the_ends_at_three_times_the_minimum_radius_and_the_margin_is_the_scatter_of_a_difference() {
+        let f = fit(&samples(4437.0, 1.9, 0.012, &XS)).unwrap();
+        let span = sweep_span_for(&f).unwrap();
+        // at the ends of that span the curve is at three times the radius of the minimum
+        let end = curve(4437.0, 1.9, 0.012, 4437.0 + span as f64 / 2.0);
+        assert!((end / 1.9 - WING_RATIO).abs() < 0.03, "{end} at {span}");
+        assert!(no_worse_margin(&f) < 1e-6, "a perfect curve has no scatter");
+        let mut noisy = f.clone();
+        noisy.rms = 0.1;
+        assert!((no_worse_margin(&noisy) - 0.1414).abs() < 0.001);
+        noisy.slope = 0.0;
+        assert_eq!(sweep_span_for(&noisy), None);
+    }
 
     #[test]
     fn a_known_curve_gives_back_its_minimum() {

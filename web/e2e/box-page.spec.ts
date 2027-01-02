@@ -1,5 +1,5 @@
 import { expect, Page, test } from '@playwright/test'
-import { resetSimulators, stopCapture } from './reset'
+import { asLinuxBox, resetSimulators, stopCapture } from './reset'
 
 // Settings > Box (ADR 0056, 0060, 0061): the name is edited and saved, the mode is shown with Deep sky greyed and its reason, the ways to reach the box,
 // the time zone and the box number, and the first-run setup (Finish setup while it is not done, Run setup again after).
@@ -7,10 +7,13 @@ const put = (page: Page, path: string, body: unknown) => page.request.put(`/api$
 const post = (page: Page, path: string, body: unknown = {}) => page.request.post(`/api${path}`, { data: body })
 const boxState = async (page: Page) => (await (await page.request.get('/api/box')).json()) as { name: string; box_id: string; setup: { step: string } }
 
-test.beforeEach(async ({ page }) => { await resetSimulators(page); await post(page, '/debug/sim-box-setup', { step: 'done' }) })
-test.afterEach(async ({ page }) => { await stopCapture(page); await post(page, '/debug/sim-box-setup', { step: 'done' }) })
+// the name the box starts each test with: a test that failed after saving its name would leave that name for the next one, and a name typed over itself
+// is no change (no input event), so every test after it would fail on a Save that stays greyed
+const START_NAME = 'Skybox'
+test.beforeEach(async ({ page }) => { await resetSimulators(page); await put(page, '/box', { name: START_NAME }); await post(page, '/debug/sim-box-setup', { step: 'done' }) })
+test.afterEach(async ({ page }) => { await stopCapture(page); await put(page, '/box', { name: START_NAME }); await post(page, '/debug/sim-box-setup', { step: 'done' }) })
 
-test('the name is edited, discarded and saved; the list row and the box agree @quarantine', async ({ page }) => {
+test('the name is edited, discarded and saved; the list row and the box agree', async ({ page }) => {
   const before = (await boxState(page)).name
   await page.goto('/#settings/box')
   const pg = page.getByTestId('box-page')
@@ -36,12 +39,12 @@ test('the name is edited, discarded and saved; the list row and the box agree @q
   await expect.poll(async () => (await boxState(page)).name).toBe(before)
 })
 
-test('the mode shows Deep sky greyed with its reason; the box number and the version are there; the setup can be run again', async ({ page }) => {
+test('the mode shows Deep sky, labelled Beta, with solar the default; the box number and the version are there; the setup can be run again', async ({ page }) => {
   await page.goto('/#settings/box')
   const pg = page.getByTestId('box-page')
   const deep = pg.getByRole('radio', { name: 'Deep sky' })
-  await expect(deep).toBeDisabled()
-  await expect(page.locator(`[id="${await deep.getAttribute('aria-describedby')}"]`)).toContainText('Not supported yet')
+  await expect(deep).toBeEnabled()
+  await expect(deep.getByTestId('beta-badge')).toBeVisible()
   await expect(pg.getByRole('radio', { name: 'Solar and planetary' })).toBeChecked()
   await expect(page.getByTestId('box-id')).toHaveText((await boxState(page)).box_id)
   await expect(pg).toContainText('By name')
@@ -63,6 +66,7 @@ test('a box whose setup is not done offers Finish setup', async ({ page }) => {
 })
 
 test('the network name is greyed with its reason while a recording runs', async ({ page }) => {
+  await asLinuxBox(page) // a Mac or Windows app does not rename the computer: the field is always greyed there
   // the test box may have no host name to show: the page is given one
   await page.route('**/api/box', async (route) => {
     if (route.request().method() !== 'GET') return route.continue()

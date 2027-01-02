@@ -254,7 +254,7 @@ test('Install asks once with what will happen, then shows the steps and the lock
   await page.getByTestId('updates-install').click()
   const ask = page.getByTestId('updates-ask')
   await expect(ask).toContainText('Install SkyCtl 1.0.2?')
-  await expect(ask).toContainText('1.0.1 is kept on this box')
+  await expect(ask).toContainText('1.0.1 is kept on this computer')
   await expect(ask).toContainText('goes back to 1.0.1 by itself')
   await ask.getByRole('button', { name: 'Cancel' }).click()
   await expect(ask).toHaveCount(0)
@@ -327,7 +327,7 @@ test('a version that did not start: the box went back by itself, says why, and t
   await open(page)
   const box = page.getByTestId('updates-install-box')
   await expect(box).toHaveAttribute('data-result', 'went_back')
-  await expect(box).toContainText('1.0.2 did not start, so the box went back to 1.0.1')
+  await expect(box).toContainText('1.0.2 did not start, so the computer went back to 1.0.1')
   await expect(box).toContainText('did not answer within 4 minutes')
   await box.getByText('Show what went wrong').click()
   await expect(page.getByTestId('updates-journal')).toContainText('1.0.2 did not answer')
@@ -380,5 +380,22 @@ test('the Windows app: the same page, and the sheet says it downloads, installs 
   const ask = page.getByTestId('updates-ask')
   await expect(ask).toContainText('downloads 1.0.2 now and checks its signature')
   await expect(ask).toContainText('this app asks whether to go back to 1.0.1')
-  await expect(ask).not.toContainText('kept on this box')
+  await expect(ask).not.toContainText('kept on this computer')
+})
+
+test('release notes show their small markdown as text, with no asterisks and no markup from the note', async ({ page }) => {
+  await fake(page, {
+    version: '1.0.1',
+    versions: [ver('1.0.1', { running: true, in_short: '**A beta is offered** to you, see `the log` and [the page](https://example.com/x).', before: 'Stop <b>now</b>.' })],
+  })
+  await open(page)
+  const notes = page.getByTestId('updates-release-notes')
+  await expect(notes.locator('strong')).toHaveText('A beta is offered')
+  await expect(notes.locator('code')).toHaveText('the log')
+  await expect(notes).not.toContainText('**')
+  await expect(notes).toContainText('the page.')
+  await expect(notes.locator('a')).toHaveCount(0)
+  // somebody else's tags are only text
+  await expect(notes).toContainText('Stop <b>now</b>.')
+  await expect(notes.locator('b')).toHaveCount(0)
 })

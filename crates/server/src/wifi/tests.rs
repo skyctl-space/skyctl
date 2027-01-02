@@ -169,12 +169,14 @@ async fn a_box_without_the_helper_says_it_is_not_available_here_and_changes_noth
     let g = t.send("GET", "/api/wifi", &[], None).await;
     assert_eq!(g.status, StatusCode::OK, "{}", g.text);
     assert_eq!(g.json["available"], false);
-    assert_eq!(g.json["reason"]["key"], "error.wifi.no_helper");
-    assert!(g.json["reason"]["text"].as_str().unwrap().contains("no Wi-Fi helper"));
+    // the key says why on this system: a Mac or Windows computer has its own words (`Unavailable::key`)
+    let no_helper = Unavailable::NoHelper.key();
+    assert_eq!(g.json["reason"]["key"], no_helper);
+    if no_helper == "error.wifi.no_helper" { assert!(g.json["reason"]["text"].as_str().unwrap().contains("no Wi-Fi helper")); }
     for (path, _) in ALL_POSTS {
         let r = t.send("POST", path, &[], Some(body_for(path).to_string())).await;
         assert_eq!(r.status, StatusCode::SERVICE_UNAVAILABLE, "{path}: {}", r.text);
-        assert_eq!(r.json["key"], "error.wifi.no_helper", "{path}");
+        assert_eq!(r.json["key"], no_helper, "{path}");
     }
     // and the status says nothing of Wi-Fi
     assert!(t.send("GET", "/api/status", &[], None).await.json.get("wifi").is_none());
@@ -203,7 +205,7 @@ async fn only_an_admin_changes_the_wifi_and_the_helper_is_never_asked_for_anyone
         let r = t.send("POST", path, &[("cookie", &phone), ("origin", ORIGIN)], body).await;
         assert_eq!(r.status, StatusCode::FORBIDDEN, "{path}");
     }
-    // reading the saved networks is the admin's too
+    // reading the network is the admin's too
     assert_eq!(t.send("GET", "/api/wifi", &[("cookie", &phone)], None).await.status, StatusCode::FORBIDDEN);
     assert!(f.calls().is_empty(), "the helper was asked: {:?}", f.verbs());
     // the admin gets through, each route to its own verb
@@ -755,7 +757,7 @@ async fn the_network_read_is_the_admins_and_says_not_available_without_a_helper(
     let g = t.send("GET", "/api/network", &[], None).await;
     assert_eq!(g.status, StatusCode::OK, "{}", g.text);
     assert_eq!(g.json["available"], false);
-    assert_eq!(g.json["reason"]["key"], "error.wifi.no_helper");
+    assert_eq!(g.json["reason"]["key"], Unavailable::NoHelper.key());
     // a paired phone is refused, the admin is answered, with no MAC address and nothing cached
     let t = boxed_with("net-sim", Wifi::new(Box::new(super::sim::Sim::new())));
     let admin = t.set_password().await;

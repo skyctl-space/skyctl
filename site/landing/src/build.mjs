@@ -80,7 +80,7 @@ ${inner}
   return `
 <nav class="tabs choose" aria-label="Choose your computer">${CHOICES.map(([id, label]) => `<a class="chip" href="#${id}" data-tab="${id}">${label}</a>`).join('')}</nav>
 ${panel('pi', 'On a Raspberry Pi', `${needLine(`a Raspberry Pi 5 (a Pi 4 works) with its official power supply and cooling, a microSD card of 32 GB or more, a USB stick or SSD for the recordings, and another computer to prepare the card. About half an hour.`)}
-<p class="need">Rather start from a ready card, with nothing to type? <a class="lk" href="#ready-image">SkyCtl OS</a> is a beta image with SkyCtl already installed.</p>
+<p class="need">Rather start from a ready card, with nothing to type? <a class="lk" href="#ready-image">SkyCtl OS</a> is a ready image with SkyCtl already installed. It is in development and not released yet.</p>
 <ol class="steps">
 <li><div><h3>Prepare the card</h3>${download('https://www.raspberrypi.com/software/', 'Get Raspberry Pi Imager', `In Imager choose your Pi and Raspberry Pi OS (64-bit). Under <em>Edit settings</em>, give it a name such as ${ic('astropi')}, a user and password, your Wi-Fi and Wi-Fi country, and turn SSH on.`)}</div></li>
 <li><div><h3>Log in and update once</h3>${cmd('ssh <user>@astropi.local\nsudo apt update && sudo apt full-upgrade -y')}</div></li>
@@ -169,7 +169,7 @@ function footer() {
 <div><a class="brand" href="/" aria-label="SkyCtl, home">${mark(26)}<span>SkyCtl</span></a><p class="mu" style="margin-top:10px;font-size:.95rem;max-width:22em">${TAGLINE}</p></div>
 <nav aria-label="Modes (footer)"><h2>Modes</h2><ul>${li('/solar/', 'Sun')}${li('/moon/', 'Moon')}${li('/planetary/', 'Planets')}${li('/deep-sky/', 'Deep sky (preview)')}</ul></nav>
 <nav aria-label="Learn"><h2>Learn</h2><ul>${li('/features/', 'Features')}${li('/how-it-works/', 'How it works')}${li('/#sky', 'Sky map')}${li('/hardware/', 'What you need')}${li('/install/', 'Install')}${li(MANUAL, 'The manual')}</ul></nav>
-<nav aria-label="Project"><h2>Project</h2><ul>${li('/tinkerers/', 'For tinkerers')}${li(REPO, 'GitHub')}${li(REPO + '/releases', 'Release notes')}${li(REPO + '/issues/new/choose', 'Report a problem')}${li('/contact/', 'Contact')}${li('https://github.com/sponsors/skyctl-space', 'Sponsor on GitHub')}</ul></nav></div>
+<nav aria-label="Project"><h2>Project</h2><ul>${li('/tinkerers/', 'For tinkerers')}${li(REPO, 'GitHub')}${li(REPO + '/releases', 'Release notes')}${li(REPO + '/issues/new/choose', 'Report a problem')}${li('/contact/', 'Contact')}${li('/privacy/', 'Privacy')}${li('https://github.com/sponsors/skyctl-space', 'Sponsor on GitHub')}</ul></nav></div>
 <div class="fine">
 <p>SkyCtl is MIT licensed (<a class="lk" href="${REPO}/blob/main/docs/adr/0086-the-whole-project-is-mit.md">the decision</a>, <a class="lk" href="${REPO}/blob/main/LICENSE">the licence</a>). The camera libraries and the sky data that come with it keep their own licences: see the <a class="lk" href="${REPO}/blob/main/NOTICE.md">notices</a>.</p>
 <p>Some features have so far run only on the simulators that come with SkyCtl; <a class="lk" href="${MANUAL}project/hardware-checklist/">the manual’s checklist</a> says what has been tried on real equipment.</p>
@@ -328,7 +328,7 @@ pages.push({ path: '/', file: 'index.html', cur: '', title: 'SkyCtl: the Sun and
 <p class="lead">SkyCtl is open-source software for the computer at your telescope: a Raspberry Pi or another Linux computer, with apps for Apple silicon Macs and Windows too. It aims the mount, holds the target by what the camera sees, records raw frames and stacks them, while you watch from any phone. It is open source (MIT), native on Linux, and tested on simulators before it meets your telescope.</p>
 <div class="halves"><div class="half"><a class="hpic" href="/solar/" tabindex="-1" aria-hidden="true">${pic('hero', heroAlt, '(min-width:900px) 40vw, 100vw', { cls: 'crop-ha', eager: true })}</a><h2>The Sun</h2><p>White light and hydrogen-alpha. At noon there are no stars, so SkyCtl guides on the disc itself, through passing cloud. The best-proven mode.</p><div class="actions"><a class="btn" href="/solar/">The Sun with SkyCtl</a></div></div>
 <div class="half"><a class="hpic" href="/deep-sky/" tabindex="-1" aria-hidden="true">${pic('skymap-demo', 'The sky map: a dark map of the stars around Orion, with constellation lines and a small rectangle showing where a telescope points', '(min-width:900px) 40vw, 100vw', { eager: true })}</a><h2>The deep sky</h2><p>A sky map, search and Go to, long exposures and plate solving, as a preview. Guiding on stars and a plan for the whole night are being built and have not yet had a real night.</p><div class="actions"><a class="btn" href="/deep-sky/">The deep sky with SkyCtl</a></div></div></div>
-<p class="mu halves-more">The Moon and the planets are in too: <a class="lk" href="/moon/">the Moon</a>, <a class="lk" href="/planetary/">Jupiter, Saturn and Mars</a>. A young project: <a class="lk" href="${MANUAL}project/hardware-checklist/">what has run on real equipment</a>. A ready system for a Raspberry Pi or an ASIAIR Plus, with nothing to type: <a class="lk" href="${IMAGER_PAGE}">SkyCtl Imager</a> (beta). Native apps for iPhone and iPad and for Android are in development, free: they find the SkyCtl boxes on your network, remember them and open them. Coming, with no date.</p>
+<p class="mu halves-more">The Moon and the planets are in too: <a class="lk" href="/moon/">the Moon</a>, <a class="lk" href="/planetary/">Jupiter, Saturn and Mars</a>. A young project: <a class="lk" href="${MANUAL}project/hardware-checklist/">what has run on real equipment</a>. A ready system for a Raspberry Pi, with nothing to type: <a class="lk" href="${IMAGER_PAGE}">SkyCtl Imager</a> (a first beta of the command-line tool is out, untested; the window app will follow). Native apps for iPhone and iPad and for Android are in development, free: they find the SkyCtl boxes on your network, remember them and open them. Coming, with no date.</p>
 <div class="actions"><a class="btn" href="/install/">Install SkyCtl</a><a class="ghost" href="#why">See why it is different</a></div></div></section>
 ${sec('why', 'Why it is different', `<p>Deep-sky suites guide on stars, and at noon there are none. Planetary capture programs want a laptop at the telescope. Phone-controlled boxes are closed and tied to one maker’s cameras. SkyCtl guides on the Sun, the Moon or the planet itself, runs on a computer you already own with cameras from four makers, and every part of it can be read and scripted.</p>${diffs}<div class="actions" style="margin-top:36px"><a class="btn" href="/features/#apart">All the features</a><a class="ghost" href="/tinkerers/">For tinkerers</a></div>`)}
 ${sec('made', 'How it is made', `<p>SkyCtl is inspired by the tools that came before it, and aims at one thing: software that just works.</p>${points([
@@ -548,8 +548,8 @@ ${cmd(`git clone ${REPO} && cd skyctl\ncd web && npm install && npm run build &&
 /* INSTALL */
 pages.push({ path: '/install/', file: 'install/index.html', cur: 'install', title: 'Install SkyCtl: Raspberry Pi, Linux, macOS or Windows',
   desc: 'Install SkyCtl on a Raspberry Pi, a Linux computer, a Mac with Apple silicon or a Windows PC, then open it on that computer or your phone.',
-  body: `<section class="sec"><div class="w read"><h1>Install SkyCtl</h1><p class="lead" style="margin-top:20px">SkyCtl runs on the computer at your telescope, and your phone can be its screen. Choose that computer, or <a class="lk" href="#ready-image">start from a ready system</a> on a Raspberry Pi or an ASIAIR Plus. Not sure you have the right gear? See <a class="lk" href="/hardware/">what you need</a>.</p>${installSection('h2')}
-<div id="ready-image" style="margin-top:48px;border-top:1px solid var(--rule);padding-top:6px"><h2 class="ph2">Or start from a ready system: SkyCtl OS</h2><p>Besides installing the package, a Raspberry Pi and an ASIAIR Plus can get <strong>SkyCtl OS</strong>: a ready image with SkyCtl already installed. SkyCtl Imager writes it from another computer onto the Pi’s SD card or into the ASIAIR Plus, and checks it. The window walks you through every step; there are no commands to type. It is a beta, and not every box has been tried yet.</p><p class="actions dl"><a class="btn" href="${IMAGER_PAGE}">SkyCtl Imager</a></p><p class="mu">SkyCtl is an independent project, not affiliated with or endorsed by the makers of the products it works with. All product names and trademarks belong to their owners.</p></div>
+  body: `<section class="sec"><div class="w read"><h1>Install SkyCtl</h1><p class="lead" style="margin-top:20px">SkyCtl runs on the computer at your telescope, and your phone can be its screen. Choose that computer, or read about <a class="lk" href="#ready-image">a ready system</a> for a Raspberry Pi, in development. Not sure you have the right gear? See <a class="lk" href="/hardware/">what you need</a>.</p>${installSection('h2')}
+<div id="ready-image" style="margin-top:48px;border-top:1px solid var(--rule);padding-top:6px"><h2 class="ph2">Or start from a ready system: SkyCtl OS</h2><p>Besides installing the package, a ready image called <strong>SkyCtl OS</strong> is being made, with SkyCtl already installed. SkyCtl Imager is the program that will write it from another computer onto a box and check it. A first beta of its command-line tool is out, untested; the window app will follow. The Raspberry Pi and the ASIAIR Plus (the kind built on a Raspberry Pi CM4) are in testing.</p><p class="actions dl"><a class="btn" href="${IMAGER_PAGE}">About SkyCtl Imager</a> <a class="ghost" href="https://github.com/skyctl-space/skyctl-imager/releases/tag/v0.1.0-beta.1">Download the beta</a> <a class="ghost" href="https://github.com/skyctl-space/skyctl-imager">Source code</a></p><p class="mu">SkyCtl is an independent project, not affiliated with or endorsed by the makers of the products it works with. All product names and trademarks belong to their owners.</p></div>
 <p class="more">New to SkyCtl? <a class="lk" href="${MANUAL}guide/getting-started/">Getting started</a> walks through a first session. Coming from a version before 0.25? <a class="lk" href="/404.html">Read the move notes</a>.</p></div></section>
 <section class="sec band" id="try"><div class="w read"><h2>Try it without hardware</h2><p>An installed SkyCtl always lists a simulated camera and a simulated mount, so you can learn the screen indoors. To run it from the source on any computer:</p>
 ${cmd(`git clone ${REPO} && cd skyctl\ncd web && npm install && npm run build && cd ..\ncargo run --release -p skyctl-server        # http://localhost:8080`)}</div></section>
@@ -598,6 +598,75 @@ ${contactForm}
 pages.push({ path: '/contact/sent/', file: 'contact/sent/index.html', cur: 'contact', noindex: true, title: 'Message sent: SkyCtl',
   desc: 'Your message was sent.',
   body: `<section class="sec"><div class="w cw"><h1>Thank you</h1><p class="lead" style="margin-top:20px">Your message was sent. If you left an email address, we will answer there.</p><div class="actions" style="margin-top:26px"><a class="btn" href="/">Back to SkyCtl</a></div></div></section>` });
+
+/* PRIVACY: what each product sends, to whom, and what stays on your own hardware. Every line is backed by the code (the pull request that added it lists
+   the file and line for each). When a product starts sending something new, this page changes in the same pull request, with a new date. */
+const PRIV_UPDATED = '2027-01-01';
+const ph2 = (id, t) => `<h2 id="${id}" style="margin-top:48px;font-size:1.9rem">${t}</h2>`;
+const ph3 = (t) => `<h3 style="margin-top:28px">${t}</h3>`;
+pages.push({ path: '/privacy/', file: 'privacy/index.html', cur: '', title: 'Privacy: SkyCtl',
+  desc: 'What SkyCtl, SkyCtl Imager, the SkyCtl apps and this site send, to whom, and what stays on your own hardware. No accounts, no analytics, no telemetry.',
+  body: `<section class="sec policy"><div class="w cw"><h1>Privacy</h1>
+<p class="lead" style="margin-top:20px">SkyCtl runs on your own hardware, and your pictures, your site and your settings stay there. This page says exactly what leaves your computer or phone, and where it goes.</p>
+<p class="mu" style="margin-top:14px">Last updated: ${PRIV_UPDATED}</p>
+
+${ph2('who', 'Who we are')}
+<p>SkyCtl is an open-source project, run by its maintainers in the <a class="lk" href="https://github.com/skyctl-space">skyctl-space organisation on GitHub</a>. This page covers the SkyCtl app (on a Raspberry Pi, a Linux computer, Windows or macOS), SkyCtl OS and Nightbase, SkyCtl Imager, the SkyCtl apps for iPhone, iPad and Android, and this website. To reach us, use <a class="lk" href="/contact/">the contact page</a> or <a class="lk" href="${REPO}/issues">GitHub issues</a>.</p>
+
+${ph2('short', 'The short version')}
+<ul>
+<li>No accounts. You never sign up with us, and we have no user database.</li>
+<li>No analytics, no telemetry, no crash reports, no advertising. None of our products reports how you use it.</li>
+<li>Your recordings, your site (where your telescope is), your logs and your passwords stay on your own hardware. We never receive them unless you send them to us yourself.</li>
+<li>What does go out over the internet is listed below: looking for updates, downloads you ask for, and a few services you switch on yourself.</li>
+</ul>
+
+${ph2('app', 'The SkyCtl app')}
+<p>The app runs on a computer at your telescope. You open its page from a phone or a computer on the same network. The page loads nothing from any other site: no fonts, scripts or pictures from elsewhere.</p>
+${ph3('What it sends by itself')}
+<ul>
+<li><strong>Looking for updates, once a day.</strong> You can switch this off in Settings. On a Raspberry Pi or a Linux computer it asks our package repository, ${ic('apt.skyctl.app')}, for the list of versions, and fetches the release notes from there. The Windows and macOS apps ask GitHub for the list of releases. These requests carry no information about you or your equipment, but like any web request they show your IP address to the server.</li>
+</ul>
+${ph3('What it sends only when you ask')}
+<ul>
+<li><strong>Installing an update</strong> downloads it from GitHub (on Linux through ${ic('apt.skyctl.app')}).</li>
+<li><strong>Plate-solving index files</strong> are downloaded from astrometry.net (${ic('data.astrometry.net')}) when you set up plate solving.</li>
+<li><strong>The colour sky picture</strong> on Windows is downloaded from GitHub when you install or when you choose to in Settings.</li>
+<li><strong>Using your phone’s location for your site.</strong> The box opens a small page of this project so the phone can share its position. The position travels back to your box inside the address (after the ${ic('#')}), which browsers never send to a server, so our host never sees it.</li>
+<li><strong>Alerts to your phone</strong> (off until you switch them on). When a night run needs you, the box sends a short message (a title and a line of text about the run) to a push service: ntfy (${ic('ntfy.sh')}) by default, or a server of your own. The message goes through that service, which has its own privacy policy.</li>
+<li><strong>Remote access through Tailscale</strong> (only if you install and sign in to Tailscale). Tailscale connects your own devices to each other. Your Tailscale account is with Tailscale, under its own privacy policy.</li>
+<li><strong>The Secure address</strong> (off until you switch it on). To give your box a trusted https address, the box registers with the project’s small name service at ${ic('skyctl.link')} (run on Cloudflare). It sends a random id, a public key and your box’s private network address (such as ${ic('192.168.1.20')}), which is then published in public DNS under that random name. The box gets its certificate from Let’s Encrypt, with no email address; like every public certificate, its name is recorded in public certificate logs. While it waits for the certificate, the box looks the name up through Cloudflare’s and Google’s public DNS resolvers.</li>
+</ul>
+<p>Other SkyCtl computers that you pair with yours talk to each other directly on your network. An AI assistant connection for SkyCtl is planned and not yet part of the app; this page will say what it sends before it is released.</p>
+${ph3('What stays on your computer')}
+<p>Your recordings, calibration files, site coordinates, equipment settings, session logs, the list of devices you let in, and a security log of sign-ins and changes (with the address of the device that made them). Your password is stored only as a salted hash. None of it is sent anywhere. If something goes wrong, the app can make a diagnostic file for you to send us; it removes your site, passwords and serial numbers, and it is sent only if you attach it to an issue or email it yourself.</p>
+
+${ph2('os', 'SkyCtl OS and Nightbase')}
+<p>SkyCtl OS is a ready system for a Raspberry Pi or a supported box, built on Nightbase. Like any Debian or Raspberry Pi OS system, it sets its clock from public internet time servers and uses the standard package archives of its operating system when it updates; SkyCtl OS also uses ${ic('apt.skyctl.app')}. It announces its name on your local network (${ic('.local')}, mDNS) so phones and computers can find it, and it can run its own Wi-Fi hotspot, with the name and password you chose, for use in the field. It sends nothing about you to the project.</p>
+
+${ph2('imager', 'SkyCtl Imager')}
+<p>SkyCtl Imager prepares a memory card or a box’s internal storage. It asks GitHub for the list of SkyCtl OS and Nightbase releases and downloads the one you choose. To start some boards over USB it downloads small boot files from GitHub (Raspberry Pi’s own ${ic('usbboot')} files, and for the ASIAIR Plus RK3568 a loader file from another open-source project’s repository on GitHub), each checked against a fixed checksum.</p>
+<p>Everything else stays on your computer: the library folder you choose (with the backups it makes of your own device, which can include the system that came on it), and the settings it remembers for next time (time zone, country, hotspot name, host name, SSH public keys, folders). It never remembers a password. The settings it writes to the card for the first start (your hotspot name and password, the host name, a hashed login password, your SSH public key) go only onto that card, and the system erases them after it has applied them.</p>
+
+${ph2('mobile', 'The apps for iPhone, iPad and Android')}
+<p>The apps find SkyCtl boxes on your local network, remember the boxes you added, and show each box’s own page. They talk only to your boxes: on your network, through your Tailscale network, or at the box’s Secure address. The list of boxes holds no password. The camera is used only to scan a QR code that a box shows. Your location is read only when you ask your box to use this device’s location, and it goes only to your box. The apps collect no data, have no analytics or tracking, and contain no third-party services.</p>
+
+${ph2('site', 'This website and the contact form')}
+<p>This site is plain pages, hosted on GitHub Pages and served through Cloudflare. It sets no cookies, runs no analytics and loads nothing from other sites: the fonts and pictures are all here. GitHub and Cloudflare, like any web host, see the IP address and browser details of each request: see <a class="lk" href="https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement">GitHub’s privacy statement</a> and <a class="lk" href="https://www.cloudflare.com/privacypolicy/">Cloudflare’s privacy policy</a>.</p>
+<p>The <a class="lk" href="/contact/">contact form</a> sends what you type (your name and email if you give them, the topic and your message) to the maintainers by email through a form service, Web3Forms (${ic('api.web3forms.com')}). Your name and email are optional; without an email we cannot answer. We use what you send only to read and answer your message. An issue you open on GitHub is public, and GitHub’s own terms apply to it.</p>
+<p>Our manual and source code live on GitHub, and links from this site to GitHub, the camera makers or other sites take you to pages with their own policies.</p>
+
+${ph2('yours', 'Data on your own hardware')}
+<p>What SkyCtl keeps is on your computer, your drive, your card and your phone, under your control. You can copy it, move it or delete it at any time, and removing the app or erasing the drive removes it. Because we never receive it, we cannot see it, lose it or hand it over.</p>
+
+${ph2('children', 'Children')}
+<p>SkyCtl is not made for children and collects no personal information from anyone, children included.</p>
+
+${ph2('changes', 'Changes to this page')}
+<p>When one of our products starts sending something new, we change this page before that version is released, and update the date at the top. The history of this page is public in <a class="lk" href="${REPO}/commits/main/site/landing/src/build.mjs">the project’s repository</a>.</p>
+
+${ph2('contact', 'How to reach us')}
+<p>Questions about privacy: write through <a class="lk" href="/contact/">the contact page</a>, or <a class="lk" href="${ISSUE_NEW}">open an issue on GitHub</a>.</p></div></section>` });
 
 // 404 / moved
 pages.push({ path: '/404.html', file: '404.html', cur: '', noindex: true, title: 'RustFlare is now SkyCtl',

@@ -57,6 +57,7 @@ pub fn spawn_with_camera_thread(storage: Arc<Storage>, stretch: Arc<std::sync::a
     };
     let journal = Arc::new(crate::journal::Journal::new(box_id, crate::journal::new_id("e_")));
     let guide_samples = Arc::new(crate::guidesamples::GuideSamples::default());
+    let frame_tags = Arc::new(skyctl_capture::FrameTags::default());
     let (tx, rx) = mpsc::channel::<Input>();
     log::info!("{}", camera_path(camera_thread));
     let alive = Arc::new(());
@@ -64,7 +65,7 @@ pub fn spawn_with_camera_thread(storage: Arc<Storage>, stretch: Arc<std::sync::a
     let guide_params = load_guide_params(&storage);
     let sampler = if cfg!(test) { (Arc::new(Mutex::new(crate::power::Snapshot::default())), Arc::new(Mutex::new(None))) } else { crate::power::spawn() };
     let mut first_status = Status::default();
-    first_status.guide_params = GuideParamsStatus { window_s: guide_params.window.as_secs_f64(), deadband_px: guide_params.deadband_px, gain: guide_params.gain, speed: guide_params.speed, fast_speed: guide_params.fast_speed, fast_above_px: guide_params.fast_above_px, pause_while_recording: load_pause_guide(&storage) };
+    first_status.guide_params = GuideParamsStatus { window_s: guide_params.window.as_secs_f64(), deadband_px: guide_params.deadband_px, gain: guide_params.gain, speed: guide_params.speed, fast_speed: guide_params.fast_speed, fast_above_px: guide_params.fast_above_px, pause_while_recording: load_pause_guide(&storage), real_pulses: guide_params.real_pulses };
     let profile = crate::config::read(storage.config_file()).get("profile").and_then(|v| v.as_str()).and_then(Profile::from_id).unwrap_or(Profile::SunHa);
     first_status.profile = profile.as_str();
     let peak_stretch = Arc::new(std::sync::atomic::AtomicBool::new(profile == Profile::Planet));
@@ -130,6 +131,9 @@ pub fn spawn_with_camera_thread(storage: Arc<Storage>, stretch: Arc<std::sync::a
             sim_silent: false,
             last_frame_at: None,
             last_temp: Instant::now(),
+            warmup: None,
+            warmup_last: None,
+            warm_minutes: crate::config::read(storage.config_file()).get("warmup_minutes").and_then(|v| v.as_object().cloned()).unwrap_or_default(),
             fps_ema: 0.0,
             rate_meter: Default::default(),
             last_preview: Instant::now(),
@@ -150,6 +154,7 @@ pub fn spawn_with_camera_thread(storage: Arc<Storage>, stretch: Arc<std::sync::a
             last_back: None,
             state: None,
             found: None,
+            star_span: None,
             undo: None,
             range_find: crate::config::read(storage.config_file()).get("focus_ranges").and_then(|v| v.get("find")).and_then(|v| v.as_u64()).map(|v| v as u32),
             range_refocus: crate::config::read(storage.config_file()).get("focus_ranges").and_then(|v| v.get("refocus")).and_then(|v| v.as_u64()).map(|v| v as u32),
@@ -232,10 +237,12 @@ pub fn spawn_with_camera_thread(storage: Arc<Storage>, stretch: Arc<std::sync::a
             last_learn: None,
             used: None,
             prompt_after: None,
+            settled: None,
         },
         power: PowerUnit {
             off: None,
             cooler_off_armed: None,
+            waiting_drop_resume: false,
             src: sampler.0,
             ntp: sampler.1,
             sdk_src: if cfg!(test) { Arc::new(Mutex::new(vec![])) } else { crate::sdkcheck::spawn() },
@@ -279,6 +286,7 @@ pub fn spawn_with_camera_thread(storage: Arc<Storage>, stretch: Arc<std::sync::a
         },
         park: Default::default(),
         polar: Default::default(),
+        hand_search: None,
         goto: GotoUnit {
             state: None,
             last_point: None,
@@ -355,6 +363,7 @@ pub fn spawn_with_camera_thread(storage: Arc<Storage>, stretch: Arc<std::sync::a
             last_good: None,
             dead: None,
             drift_model: DriftModel::default(),
+            polar: Default::default(),
             lane_prev: None,
             cal_fed: Instant::now(),
         },
@@ -413,6 +422,7 @@ pub fn spawn_with_camera_thread(storage: Arc<Storage>, stretch: Arc<std::sync::a
             slog: Default::default(),
             journal: journal.clone(),
             guide_samples: guide_samples.clone(),
+            frame_tags: frame_tags.clone(),
             heartbeat: heartbeat.clone(),
             last_prune: None,
             notice_id: 0,
@@ -422,6 +432,9 @@ pub fn spawn_with_camera_thread(storage: Arc<Storage>, stretch: Arc<std::sync::a
             mem_event_at: None,
             catalog_written: Default::default(),
             catalog_pending: Default::default(),
+            usb_fw_checked: None,
+            port_searches: Default::default(),
+            lost_devices: Vec::new(),
             drive_link: None,
             usb_events: Vec::new(),
             last_publish: Instant::now(),
@@ -474,11 +487,13 @@ pub fn spawn_with_camera_thread(storage: Arc<Storage>, stretch: Arc<std::sync::a
             pending_at: Instant::now(),
             camera: None,
             no_library_noted: false,
+            flat_filter: None,
+            flat_auto_off: false,
             lane_darks: Default::default(),
         },
     };
     let jh = std::thread::Builder::new().name("engine".into()).spawn(move || { skyctl_core::clock::set_thread_offset_s(clock_offset_s); crate::threadprio::raise_guiding_thread(crate::threadprio::Which::Engine); let mut engine = engine; engine.run_guarded(rx); log::info!("shutdown: the engine thread ended") }).expect("spawn engine");
-    (Handle { tx, _alive: alive, stop, status: status_rx, preview: jpeg_rx, guide_preview: guide_jpeg_rx, heartbeat, journal, guide_samples }, jh)
+    (Handle { tx, _alive: alive, stop, status: status_rx, preview: jpeg_rx, guide_preview: guide_jpeg_rx, heartbeat, journal, guide_samples, frame_tags }, jh)
 }
 
 pub(super) fn skyctl_config_optics(storage: &Storage) -> OpticsSettings {
@@ -496,6 +511,7 @@ pub(super) fn load_guide_params(storage: &Storage) -> GuideParams {
         if let Some(v) = f("speed").filter(|v| (0.1..=0.9).contains(v)) { p.speed = v; }
         if let Some(v) = f("fast_speed").filter(|v| (0.1..=0.9).contains(v)) { p.fast_speed = v; }
         if let Some(v) = f("fast_above_px").filter(|v| (2.0..=200.0).contains(v)) { p.fast_above_px = v; }
+        p.real_pulses = g.get("real_pulses").and_then(|v| v.as_bool()).unwrap_or(false);
     }
     p
 }

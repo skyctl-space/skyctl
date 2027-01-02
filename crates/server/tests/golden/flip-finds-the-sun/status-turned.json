@@ -49,7 +49,10 @@
       "power_pct": null,
       "target_c": null,
       "target_max_c": null,
-      "target_min_c": null
+      "target_min_c": null,
+      "warmup": null,
+      "warmup_last": null,
+      "warmup_minutes": null
     },
     "driver": "simulator",
     "exposing": false,
@@ -61,6 +64,7 @@
     "picture_ready": true,
     "width": 1280
   },
+  "camera_closed_cooler_on": null,
   "camera_gave_up": null,
   "capture": {
     "auto_resume": {
@@ -264,6 +268,7 @@
       "position": null,
       "unavailable": null
     },
+    "pier_pose": "int",
     "pointing": {
       "altitude_deg": "float",
       "azimuth_deg": "float",
@@ -330,7 +335,8 @@
   "rotator": null,
   "site": {
     "latitude": "float",
-    "longitude": "float"
+    "longitude": "float",
+    "magnetic_declination_deg": "float"
   },
   "solve": null,
   "sun": {

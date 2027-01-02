@@ -1,5 +1,6 @@
 import { expect, Locator, Page, Route, test } from '@playwright/test'
 import { resetSimulators } from './reset'
+import { needArtifact, serveArtifact } from './skyview'
 
 // The Sky sheet without the map (milestone I3): the way in and out, search, the object card, a Go to that is greyed with its reason (the server takes an
 // object in I2), the Stop strip while the mount moves, and the calm answers when the sky is busy, waits for a recording or has no data. The sky's own routes
@@ -11,7 +12,7 @@ const NOW = Math.floor(Date.now() / 1000)
 const m33 = { id: 'dso:M 33', name: 'M 33', names: ['M 33', 'Triangulum Galaxy'], kind: 'galaxy', group: 'dso', source: 'catalogue', epoch: 'j2000', ra_hours: 1.5641, dec_deg: 30.66, mag: 5.7, size_arcmin: [70.8, 41.7], pa_deg: 23, constellation: 'Triangulum', match: 'designation', copies_catalogue: false }
 const m31 = { ...m33, id: 'dso:NGC 224', name: 'M 31', names: ['M 31', 'Andromeda Galaxy'], mag: 3.4, size_arcmin: [190, 60], constellation: 'Andromeda' }
 const vis = (alt: number) => ({
-  site: { lat_deg: 40, lon_deg: -105 }, t: NOW, limit_deg: 30, now: { alt_deg: alt, az_deg: 225, above_limit: alt >= 30 }, state: 'crosses',
+  site: { lat_deg: 40, lon_deg: -105 }, t: NOW, limit_deg: 30, now: { alt_deg: alt, az_deg: 225, above_limit: alt >= 30, look: { compass: 'sw', fists: alt < 0 ? 0 : Math.max(1, Math.round(alt / 10)), level: alt < 0 ? 'below' : alt < 10 ? 'low' : alt >= 80 ? 'overhead' : 'above' } }, state: 'crosses',
   rise: NOW + 3600, transit: NOW + 7200, set: NOW + 20000, transit_alt_deg: 71, sun: { alt_deg: -30, separation_deg: 124 }, moon: { separation_deg: 95 },
 })
 const json = (route: Route, status: number, body: unknown, headers: Record<string, string> = {}) => route.fulfill({ status, headers, contentType: 'application/json', body: JSON.stringify(body) })
@@ -68,11 +69,14 @@ test.describe('Sky sheet', () => {
     await expect(entry).toBeFocused()
   })
 
-  test('a link to the sheet opens it and the Go to card has the same row', async ({ page }) => {
+  test('a link to the sheet opens it and the Go to card has the same row @webkit', async ({ page }) => {
     await page.goto('/#sky')
     await expect(page.getByTestId('sky-sheet')).toBeVisible()
     await page.keyboard.press('Escape')
     await expect(page.getByTestId('sky-sheet')).toHaveCount(0)
+    const utcH = (Date.now() % 86_400_000) / 3_600_000 // the Sun must be up for the launcher to be enabled
+    await page.request.put('/api/site', { data: { latitude: 20, longitude: (((11 - utcH) * 15 + 180) % 360 + 360) % 360 - 180 } })
+    await page.reload()
     await page.getByRole('tab', { name: /^Aim/ }).click()
     await page.getByTestId('goto-launch-btn').click()
     await page.getByTestId('goto-card').getByTestId('sky-entry').click()
@@ -163,7 +167,8 @@ test.describe('Sky sheet', () => {
     await expect(page.getByTestId('sky-meta')).toContainText('magnitude 5.7')
     await expect(page.getByTestId('sky-verdict')).toContainText('Up now')
     await expect(page.getByTestId('sky-verdict')).toContainText('58° high')
-    await expect(page.getByTestId('sky-verdict')).toContainText('south-west')
+    await expect(page.getByTestId('look-title')).toHaveText('South-west, about six fists up')
+    await expect(page.getByTestId('look-sub')).toContainText('azimuth 225°, altitude 58°')
     await expect(page.getByTestId('sky-facts')).toContainText('71°')
     await expect(page.getByTestId('sky-facts')).toContainText('95° away')
     const go = page.getByTestId('sky-goto')
@@ -171,6 +176,49 @@ test.describe('Sky sheet', () => {
     await expect(page.getByTestId('sky-goto-why')).toHaveCount(0)
     expect((await go.boundingBox())!.height).toBeGreaterThanOrEqual(56)
     expect(posts).toEqual([]) // looking at a card moves nothing (the Go to question is in sky-goto.spec.ts)
+  })
+
+  test('where to look: a low object, a nearly overhead one and one below the horizon each say so in words, with the dial', async ({ page }) => {
+    const card = page.getByTestId('where-to-look')
+    await page.route(CARD, (r) => json(r, 200, { object: m33, visibility: vis(4) }))
+    await page.goto('/#sky/dso%3AM%2033')
+    await expect(page.getByTestId('look-title')).toHaveText('South-west, low: under one fist')
+    await expect(page.getByTestId('look-sub')).toContainText('trees and roofs may hide it')
+    expect((await page.getByTestId('look-dial').boundingBox())!.width).toBe(44)
+    await page.unroute(CARD)
+    await page.route(CARD, (r) => json(r, 200, { object: m31, visibility: vis(84) }))
+    await page.goto('/#sky/dso%3ANGC%20224')
+    await expect(page.getByTestId('look-title')).toHaveText('Nearly overhead')
+    await expect(page.getByTestId('look-sub')).toContainText('look straight up')
+    await page.unroute(CARD)
+    await page.route(CARD, (r) => json(r, 200, { object: m33, visibility: vis(-20) }))
+    await page.goto('/#sky/dso%3AM%2033')
+    await expect(page.getByTestId('look-title')).toHaveText('Below the horizon')
+    await expect(page.getByTestId('look-sub')).toContainText('Rises')
+    await expect(card).toHaveAttribute('data-level', 'below')
+  })
+
+  test('where to look follows the map time: moving the slider asks the card for that moment and says so', async ({ page }) => {
+    needArtifact()
+    test.setTimeout(120_000)
+    await serveArtifact(page)
+    const asked: string[] = []
+    await page.route(CARD, (r) => {
+      const t = new URL(r.request().url()).searchParams.get('t')
+      if (t) asked.push(t)
+      return json(r, 200, { object: m33, visibility: t ? { ...vis(20), now: { ...vis(20).now, az_deg: 100, look: { compass: 'e', fists: 2, level: 'above' } } } : vis(58) })
+    })
+    await page.goto('/#sky/dso%3AM%2033')
+    await expect(page.getByTestId('look-title')).toHaveText('South-west, about six fists up')
+    await expect.poll(() => page.getByTestId('sky-map').getAttribute('data-state'), { timeout: 60_000 }).toBe('ready')
+    const slider = page.getByTestId('sky-time-track')
+    await slider.focus()
+    await page.keyboard.press('Shift+ArrowRight')
+    await expect(page.getByTestId('look-title')).toHaveText('East, about two fists up')
+    await expect(page.getByTestId('look-sub')).toContainText("on the map's time")
+    expect(asked.length).toBeGreaterThan(0)
+    await page.getByTestId('sky-time-now').click()
+    await expect(page.getByTestId('look-title')).toHaveText('South-west, about six fists up')
   })
 
   test('below the horizon, with no mount, and with no site each say their own reason', async ({ page }) => {

@@ -218,27 +218,46 @@ test.describe('the map in the Sky sheet', () => {
     await page.evaluate(() => Object.keys(localStorage).filter((k) => k.startsWith('rf-sky-layers-')).forEach((k) => localStorage.removeItem(k)))
   })
 
-  test('the time slider moves the map\'s time and never the mount; Now is always there and puts it back', async ({ page }) => {
+  test('a fresh map has the Ground on, and turning it off is remembered', async ({ page }) => {
+    needArtifact()
+    await serveArtifact(page)
+    await stubSky(page)
+    await page.goto('/#sky')
+    await expect.poll(() => mapState(page), { timeout: 60_000 }).toBe('ready')
+    await expect.poll(() => el(page).evaluate((e: any) => e.layers.horizon_fill), { timeout: 30_000 }).toBe(true) // eslint-disable-line @typescript-eslint/no-explicit-any
+    await page.getByTestId('sky-layers-open').click()
+    const sw = page.getByTestId('sky-layer-horizon_fill')
+    await expect(sw).toBeChecked()
+    await sw.locator('xpath=ancestor::label').click()
+    await expect(sw).not.toBeChecked()
+    await expect.poll(() => el(page).evaluate((e: any) => e.layers.horizon_fill), { timeout: 30_000 }).toBe(false) // eslint-disable-line @typescript-eslint/no-explicit-any
+    await page.getByTestId('sky-layers-close').click()
+    await page.reload()
+    await expect.poll(() => mapState(page), { timeout: 60_000 }).toBe('ready')
+    await expect.poll(() => el(page).evaluate((e: any) => e.layers.horizon_fill), { timeout: 30_000 }).toBe(false) // eslint-disable-line @typescript-eslint/no-explicit-any
+    await page.evaluate(() => Object.keys(localStorage).filter((k) => k.startsWith('rf-sky-layers-')).forEach((k) => localStorage.removeItem(k)))
+  })
+
+  test('the sky strip moves the map\'s time and never the mount; Now is always there and puts it back', async ({ page }) => {
     needArtifact()
     await serveArtifact(page)
     await stubSky(page)
     const sent = posts(page)
     await page.goto('/#sky')
     await expect.poll(() => mapState(page), { timeout: 60_000 }).toBe('ready')
-    const slider = page.getByTestId('sky-time-slider'), now = page.getByTestId('sky-time-now')
-    await expect(page.getByTestId('sky-time-read')).toHaveText('Now')
+    const track = page.getByTestId('sky-time-track'), now = page.getByTestId('sky-time-now')
+    await expect(track).toBeVisible({ timeout: 30_000 })
     await expect(now).toBeDisabled()
     expect((await now.boundingBox())!.height).toBeGreaterThanOrEqual(44)
-    expect((await slider.boundingBox())!.height).toBeGreaterThanOrEqual(44)
-    await slider.focus()
-    for (let i = 0; i < 40; i++) await page.keyboard.press('ArrowRight') // 200 thousandths of the track: some half an hour ahead
+    expect((await track.boundingBox())!.height).toBeGreaterThanOrEqual(44)
+    await track.focus()
+    for (let i = 0; i < 3; i++) await page.keyboard.press('Shift+ArrowRight') // three hours ahead
     await expect(now).toBeEnabled()
-    await expect(page.getByTestId('sky-time-read')).not.toHaveText('Now')
+    await expect(page.getByTestId('sky-time-strip')).toHaveAttribute('data-moved', '')
     await expect.poll(() => el(page).evaluate((e: any) => e.time !== null && e.time.getTime() > Date.now() + 600_000), { timeout: 30_000 }).toBe(true) // eslint-disable-line @typescript-eslint/no-explicit-any
     expect(sent.filter((x) => /mount|goto|slew/.test(x))).toEqual([])
     expect(await page.evaluate(() => document.documentElement.scrollHeight <= window.innerHeight && document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
     await now.click()
-    await expect(page.getByTestId('sky-time-read')).toHaveText('Now')
     await expect(now).toBeDisabled()
     await expect.poll(() => el(page).evaluate((e: any) => e.time), { timeout: 30_000 }).toBeNull() // eslint-disable-line @typescript-eslint/no-explicit-any
     expect(sent.filter((x) => /mount|goto|slew/.test(x))).toEqual([])

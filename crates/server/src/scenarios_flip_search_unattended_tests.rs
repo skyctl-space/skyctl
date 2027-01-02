@@ -425,6 +425,38 @@ async fn the_aim_keeps_the_framing(minutes_past: f64, with_old: bool) {
     r.h.call(Command::FlipAnswer { answer: "abort".into(), recording: None }).await.unwrap();
 }
 
+/// The live overlay's orientation from the guiding calibration, on the simulators: after a calibration the status says where sky north lies on the
+/// picture and that it is not mirrored, as the simulated picture really is (`axis_dirs`: east is along -primary, north along -secondary), on each side
+/// of the pier; a mount that does not say what its guide axes do (no `set_sim_oriented`) gives nothing, and `/api/overlay` says which source it used.
+async fn the_calibration_gives_the_overlay_its_north(minutes_past: f64) {
+    let r = start().await;
+    r.up_at(minutes_past).await;
+    assert!(r.h.status.borrow().picture_axes.is_none(), "no calibration, no orientation");
+    r.until(30.0, "the target is held before calibrating", |s| s.tracking.as_ref().is_some_and(|t| !t.lost) && s.sun.is_some()).await;
+    // the simulated mount does not say what its axes do on the sky: nothing is guessed from the calibration
+    let cals = r.h.journal.head();
+    r.h.call(Command::Calibrate).await.unwrap();
+    r.event(120.0, "calibration_done", cals).await;
+    r.until(30.0, "the calibration is over", |s| s.guiding.state == "off").await;
+    assert!(r.h.status.borrow().picture_axes.is_none(), "the axes' meaning is not known: no orientation");
+    skyctl_mount::simulator::set_sim_oriented(&r.sky);
+    // the mount is asked again on the next publish
+    r.until(30.0, "the orientation from the calibration", |s| s.picture_axes.is_some()).await;
+    let a = r.h.status.borrow().picture_axes.clone().unwrap();
+    // the engine gives the axes; the overlay's orientation is computed from them outside the engine
+    let o = skyctl_sky::overlay::Orientation::from_axes(a.east, a.north).unwrap();
+    let (p, q) = skyctl_core::sim::axis_dirs();
+    let want = skyctl_sky::overlay::Orientation::from_axes((-p.x, -p.y), (-q.x, -q.y)).unwrap();
+    assert!(!o.mirrored && !want.mirrored, "the simulated picture is not mirrored");
+    assert!((o.north_deg() - 30.0).abs() < 5.0 && (o.north_deg() - want.north_deg()).abs() < 5.0, "north is 30 degrees clockwise from the top: {} want {}", o.north_deg(), want.north_deg());
+    assert!(a.side.is_some(), "the side the calibration holds for is kept");
+}
+
+#[tokio::test]
+async fn the_calibration_gives_the_overlay_its_north_on_the_west_side() { the_calibration_gives_the_overlay_its_north(10.0).await; }
+#[tokio::test]
+async fn the_calibration_gives_the_overlay_its_north_on_the_east_side() { the_calibration_gives_the_overlay_its_north(-10.0).await; }
+
 #[tokio::test]
 async fn the_aim_keeps_the_framing_from_the_west_side_by_the_calibration() { the_aim_keeps_the_framing(10.0, false).await; }
 #[tokio::test]
@@ -576,4 +608,94 @@ async fn a_flip_without_a_focuser_or_with_the_option_off_does_not_focus() {
     assert!(r.events(since, "flip_autofocus_start").is_empty() && r.events(since, "autofocus_start").is_empty(), "switched off: no autofocus");
     assert!(l.get("autofocus").is_none());
     r.h.call(Command::CloseFocuser).await.unwrap();
+}
+
+// ---- "power off when done" across the automatic flip's pause: a pause that the run comes back from is not a stop and not a failure
+
+impl Rig {
+    /// A Sun session 3 minutes short of the mount's meridian, the automatic flip armed, "power off when done" armed, a short recording of `bursts` bursts
+    /// running. Moving the mount's pointing past the meridian (`cross`) makes the flip start.
+    async fn armed_run_before_the_flip(&self, bursts: u32) -> (u64, impl Fn()) {
+        self.up().await;
+        let h = &self.h;
+        let (sra, sdec) = skyctl_tracking::solar::sun_equatorial(now());
+        let lon = ((sra + 10.0 / 60.0 - skyctl_tracking::solar::local_sidereal_hours(now(), 0.0)) * 15.0 + 180.0).rem_euclid(360.0) - 180.0;
+        let lst = move || skyctl_tracking::solar::local_sidereal_hours(now(), lon);
+        skyctl_mount::simulator::set_sim_pointing(&self.sky, (lst() + 3.0 / 60.0).rem_euclid(24.0), sdec);
+        self.until(15.0, "the mount is short of its meridian", |s| s.mount.as_ref().and_then(|m| m.pointing.as_ref()).is_some_and(|p| p.minutes_to_meridian.is_some_and(|m| m > 1.0 && m < 5.0))).await;
+        h.call(Command::SetAutoFlip { enabled: true, record_min: 5.0, flip_min: 1.0 }).await.unwrap();
+        self.until(20.0, "the position is recorded", |s| s.auto_flip.stage == "recorded").await;
+        self.until(30.0, "the target is held", |s| s.tracking.as_ref().is_some_and(|t| !t.lost)).await;
+        h.call(Command::StartGuiding { center: false }).await.unwrap();
+        h.call(Command::SetPowerOff { enabled: true }).await.unwrap();
+        h.call(Command::CaptureBursts { name: Some("armedflip".into()), frames: Some(3), seconds: None, interval_s: Some(3.0), bursts: Some(bursts), format: Some("ser".into()), on_full: Some("drop".into()), home_when_done: false, until_stopped: false, filter: None }).await.unwrap();
+        self.until(20.0, "the recording runs", |s| s.capture.state != "idle").await;
+        let since = h.journal.head();
+        let sky = self.sky.clone();
+        (since, move || skyctl_mount::simulator::set_sim_pointing(&sky, (lst() - 3.0 / 60.0).rem_euclid(24.0), sdec))
+    }
+    fn powered_off(&self) -> bool { crate::engine::POWER_OFF_FROM.lock().unwrap_or_else(|e| e.into_inner()).iter().any(|p| p.starts_with(&self.dir)) }
+    fn armed(&self) -> bool { self.h.status.borrow().power_off.as_ref().is_some_and(|p| p.phase == "armed") }
+}
+
+/// An armed run flips, resumes after the flip and finishes by itself: the arm survived the pause, so the computer powers off.
+#[tokio::test]
+async fn an_armed_run_that_flips_resumes_and_finishes_powers_the_box_off() {
+    let r = start().await;
+    let (since, cross) = r.armed_run_before_the_flip(3).await;
+    cross();
+    r.until(30.0, "the flip slews", |s| s.flip.as_ref().is_some_and(|f| f.phase == "slewing")).await;
+    r.event(10.0, "capture_paused", since).await;
+    assert!(r.armed(), "the pause for the flip keeps the arm");
+    r.sky.set_guide_turn(-1.0, -1.0);
+    r.sky.nudge(Vec2::new(-400.0, -200.0));
+    let l = r.finished(180.0).await;
+    assert!(l["result"].as_str().unwrap().starts_with("done"), "{l}");
+    r.event(60.0, "capture_resumed", since).await;
+    assert!(r.armed() && !r.powered_off(), "armed while the resumed run goes");
+    let t0 = Instant::now();
+    while !r.powered_off() {
+        assert!(t0.elapsed().as_secs_f64() < 120.0 * crate::engine::test_slack(), "the box never powered off after the resumed run finished");
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
+    assert!(r.h.status.borrow().notices.iter().all(|n| !n.text.contains("will not be powered off")), "no disarm notice");
+}
+
+/// An armed run flips and is then stopped by the person: the arm is dropped, with its notice, and the computer stays on.
+#[tokio::test]
+async fn an_armed_run_that_flips_and_is_then_stopped_leaves_the_box_on() {
+    let r = start().await;
+    let (since, cross) = r.armed_run_before_the_flip(100).await;
+    cross();
+    r.until(30.0, "the flip slews", |s| s.flip.as_ref().is_some_and(|f| f.phase == "slewing")).await;
+    r.event(10.0, "capture_paused", since).await;
+    assert!(r.armed(), "kept while the flip runs");
+    let _ = r.h.call(Command::CaptureStop).await; // answers "nothing is being captured" (the job is idle in the pause), and still cancels the resume
+    r.until(10.0, "the arm is dropped", |s| s.power_off.is_none()).await;
+    assert!(r.h.status.borrow().notices.iter().any(|n| n.text.contains("will not be powered off")), "the notice says why");
+    r.sky.set_guide_turn(-1.0, -1.0);
+    r.sky.nudge(Vec2::new(-400.0, -200.0));
+    r.finished(180.0).await;
+    tokio::time::sleep(Duration::from_secs(8)).await;
+    assert!(r.h.journal.since(since, 4000).events.iter().all(|e| e["event"] != "capture_resumed"), "a stopped run is not resumed");
+    assert!(!r.powered_off());
+}
+
+/// An armed run flips, the flip fails (the Sun is not found again) and the run is not resumed: the arm is dropped and the computer stays on.
+#[tokio::test]
+async fn an_armed_run_whose_flip_fails_and_is_not_resumed_leaves_the_box_on() {
+    let r = start().await;
+    r.h.call(Command::TestFlipSearch { total_s: Some(3.0), dark_s: None, settle_light_reference: true }).await.unwrap();
+    let (since, cross) = r.armed_run_before_the_flip(100).await;
+    cross();
+    r.until(30.0, "the flip slews", |s| s.flip.as_ref().is_some_and(|f| f.phase == "slewing")).await;
+    assert!(r.armed(), "kept while the flip runs");
+    r.sky.nudge(Vec2::new(1300.0, 0.0)); // the Sun is gone from the picture: the search fails
+    r.until(120.0, "the flip needs the person", |s| s.flip.is_none() && s.flip_help.is_some()).await;
+    r.until(10.0, "the arm is dropped", |s| s.power_off.is_none()).await;
+    assert!(r.h.status.borrow().notices.iter().any(|n| n.text.contains("will not be powered off")));
+    tokio::time::sleep(Duration::from_secs(8)).await;
+    assert!(r.h.journal.since(since, 4000).events.iter().all(|e| e["event"] != "capture_resumed"), "the run was not resumed");
+    assert!(!r.powered_off());
+    let _ = r.h.call(Command::CaptureStop).await;
 }

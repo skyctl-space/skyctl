@@ -254,6 +254,67 @@ mod port_tests {
     }
 }
 
+/// Do two names point at the same serial port? Equal names do; so do a `/dev/serial/by-id` and a `/dev/serial/by-path` link to one device node.
+pub fn same_port(a: &str, b: &str) -> bool {
+    a == b || matches!((std::fs::canonicalize(a), std::fs::canonicalize(b)), (Ok(x), Ok(y)) if x == y)
+}
+
+/// Opens the device that was saved at the port `saved`; when that does not work (the cables were moved: the saved port is another device's socket, or
+/// nothing is on it), looks at the other `candidates` (the ports its driver lists), skipping `skip` (ports another device of ours holds open), and
+/// takes the first that `open` accepts. `open` must be the driver's own handshake, which reads and moves nothing: a device is known by what it answers,
+/// not by the port it sat on (two CH340 adapters without serial numbers have no other name; issue #1300). Gives the port that worked, or the error of the
+/// saved port when none did.
+pub fn find_by_probe<T>(saved: &str, candidates: &[String], skip: &[String], mut open: impl FnMut(&str) -> Result<T, String>) -> Result<(String, T), String> {
+    match open(saved) {
+        Ok(t) => Ok((saved.to_string(), t)),
+        Err(first) => probe_others(saved, candidates, skip, open).ok_or(first),
+    }
+}
+
+/// The search half of [`find_by_probe`], for a caller that has tried the saved port already: the first of `candidates` (not `saved`, not in `skip`) that
+/// `open` accepts.
+pub fn probe_others<T>(saved: &str, candidates: &[String], skip: &[String], mut open: impl FnMut(&str) -> Result<T, String>) -> Option<(String, T)> {
+    for c in candidates {
+        if same_port(c, saved) || skip.iter().any(|s| same_port(s, c)) {
+            continue;
+        }
+        if let Ok(t) = open(c) {
+            return Some((c.clone(), t));
+        }
+    }
+    None
+}
+
+#[cfg(test)]
+mod probe_tests {
+    use super::find_by_probe;
+
+    fn ports() -> Vec<String> { ["/dev/p1", "/dev/p2", "/dev/p3"].iter().map(|s| s.to_string()).collect() }
+
+    #[test]
+    fn the_saved_port_is_tried_first_and_nothing_else_is_touched_when_it_answers() {
+        let mut tried = vec![];
+        let r = find_by_probe("/dev/p2", &ports(), &[], |p| { tried.push(p.to_string()); Ok::<_, String>(()) }).unwrap();
+        assert_eq!(r.0, "/dev/p2");
+        assert_eq!(tried, vec!["/dev/p2"]);
+    }
+
+    #[test]
+    fn a_saved_port_that_answers_as_another_kind_sends_the_search_to_the_other_ports_but_not_to_ports_in_use() {
+        // p1 (saved) is the other device now; p2 is held open by another of our devices; p3 is the one
+        let mut tried = vec![];
+        let r = find_by_probe("/dev/p1", &ports(), &["/dev/p2".to_string()], |p| { tried.push(p.to_string()); if p == "/dev/p3" { Ok(7) } else { Err(format!("{p}: not it")) } }).unwrap();
+        assert_eq!((r.0.as_str(), r.1), ("/dev/p3", 7));
+        assert_eq!(tried, vec!["/dev/p1", "/dev/p3"], "p2 is another device's, never opened");
+    }
+
+    #[test]
+    fn when_no_port_answers_the_saved_ports_own_error_is_given() {
+        let e = find_by_probe::<()>("/dev/p1", &ports(), &[], |p| Err(format!("{p}: no answer"))).unwrap_err();
+        assert_eq!(e, "/dev/p1: no answer");
+    }
+}
+
 #[cfg(all(test, unix))]
 mod tests {
     #[test]

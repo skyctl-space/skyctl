@@ -136,3 +136,17 @@ test('a phone has no planning screens: the status page stays', async ({ page }, 
   await expect(page.getByTestId('targets-list')).toHaveCount(0)
   await expect(page.getByTestId('ds-map-plan')).toHaveCount(0)
 })
+
+test('with the site\'s sky set, the ranking line names it and a row the sky pushed down says "faint, <sky>"', async ({ page }) => {
+  const rows = [flame, horse].map((o, i) => ({ id: o.id, name: o.name, kind: o.kind, mag: 4, best_time: NOW, max_alt_deg: 60, hours_above: 5, meets: true, moon_separation_deg: 95, warning: null, sky_penalty: i === 0 ? 0.1 : 0.7 }))
+  await page.route('**/api/sky/tonight**', (r) => json(r, 200, { site: { lat_deg: 40, lon_deg: -105 }, params: { sky: { level: 'suburb', sqm: null, sky_mag_arcsec2: 19.5 } }, objects: rows }))
+  await open(page, '#/plan')
+  await expect(page.getByTestId('targets-ranking')).toContainText('suburb sky')
+  const scores = page.getByTestId('targets-row').getByTestId('targets-score')
+  await expect(scores.filter({ hasText: 'faint, suburb' })).toHaveCount(1)
+  await expect(page.getByTestId('targets-row').filter({ hasText: 'Flame' }).getByTestId('targets-score')).not.toContainText('faint')
+  // a meter reading is named by its number
+  await page.route('**/api/sky/tonight**', (r) => json(r, 200, { site: { lat_deg: 40, lon_deg: -105 }, params: { sky: { level: 'dark', sqm: 20.4, sky_mag_arcsec2: 20.4 } }, objects: rows }))
+  await page.reload()
+  await expect(page.getByTestId('targets-ranking')).toContainText('SQM 20.4')
+})

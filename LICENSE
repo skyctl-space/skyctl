@@ -2,10 +2,6 @@ MIT License
 
 Copyright (c) 2026 SkyCtl contributors
 
-Portions are derived from Vidoxide, Copyright (c) 2020-2024 Filip Szczerek
-(ga.software@yahoo.com), and (the ZWO mount driver) Copyright (c) 2024 Diego Dompe;
-both under the MIT licence. See NOTICE.md and LICENSE.vidoxide.
-
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the "Software"), to deal
 in the Software without restriction, including without limitation the rights

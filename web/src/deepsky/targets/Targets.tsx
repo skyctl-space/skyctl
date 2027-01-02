@@ -25,9 +25,11 @@ import { useHorizon } from '../limits/horizon'
 import { selectNode } from '../sequence/model'
 import { Lanes, type Candidate } from './Lanes'
 import { ObjectBody } from './ObjectPane'
+import { skyName } from '../../sky/darkness'
 import { freeOf, longest, overlap, spansAbove, useCards, useRanked } from './data'
 import { idOf, useNights, useOtherScopes } from '../../fleet/nights'
 import { scopeName } from '../../fleet/scopeName'
+import { managed } from '../../fleet/managed'
 import '../target.css'
 import './targets.css'
 
@@ -47,6 +49,12 @@ function Switch({ view, onView }: { view: View; onView: (v: View) => void }) {
       {(['list', 'sky'] as View[]).map((v) => <button key={v} type="button" aria-pressed={view === v} data-testid={`targets-view-${v}`} onClick={() => onView(v)}>{t(`targets.view_${v}`)}</button>)}
     </div>
   )
+}
+
+/** On a managed computer the ranking is that computer's: its site, its field, its Moon (the server there answers the sky routes). */
+function rankedFrom(): string {
+  const scope = scopeName()
+  return scope && scope !== managed!.name ? t('fleet.ranked_from', { box: managed!.name, scope }) : t('fleet.ranked_from_box', { box: managed!.name })
 }
 
 function Deleted() {
@@ -106,13 +114,18 @@ function List({ c, view, onView }: { c: PanelCtx; view: View; onView: (v: View) 
   useEffect(() => { if (!selected && first) select(first) }, [selected, first]) // eslint-disable-line react-hooks/exhaustive-deps
   const now = c.status?.server_time_unix_ms ? c.status.server_time_unix_ms / 1000 : null
   const window_ = n ? { a: (n.twilight.sunset.dusk?.t ?? n.window.start.t) - 900, b: (n.twilight.sunset.dawn?.t ?? n.window.end.t) + 900 } : null
-  const ranking = n && n.moon.illuminated > 0.5 ? t('targets.ranked_moon', { pct: String(Math.round(n.moon.illuminated * 100)) }) : t('targets.ranked')
+  const skyWord = ranked.s === 'ok' ? skyName(ranked.sky) : null
+  const moonPct = n && n.moon.illuminated > 0.5 ? String(Math.round(n.moon.illuminated * 100)) : null
+  // one sentence per case (ADR 0053): the Moon when it is bright, the sky when it is set
+  const ranking = skyWord && ranked.s === 'ok'
+    ? t(`targets.ranked_${moonPct ? 'moon_' : ''}${ranked.sky?.sqm != null ? 'sqm' : 'sky'}`, { pct: moonPct ?? '', sky: skyWord })
+    : moonPct ? t('targets.ranked_moon', { pct: moonPct }) : t('targets.ranked')
   const typing = query.trim().length > 0
 
   return (
     <div className="tg-list" data-testid="targets-list">
       <div className="tg-head">
-        <span className="tg-ranking" data-testid="targets-ranking">{ranking}</span>
+        <span className="tg-ranking" data-testid="targets-ranking">{ranking}{managed && <small className="tg-from" data-testid="targets-ranked-from">{rankedFrom()}</small>}</span>
         <Switch view={view} onView={onView} />
       </div>
       <div className="tg-bar">
@@ -130,7 +143,7 @@ function List({ c, view, onView }: { c: PanelCtx; view: View; onView: (v: View) 
             ) : night.kind === 'failed' ? <div className="needs sky-note" role="status"><p>{night.text}</p><div className="btnrow"><button type="button" onClick={retryNight}>{t('targets.retry')}</button></div></div>
               : !window_ ? <p className="hint-text" role="status">{t('sky.loading')}</p>
                 : <>
-                  <Lanes ax={window_} night={n} dark={dark} now={now} tz={tz} doc={p.doc} check={check} free={free} list={chip === 'best' || chip === 'free' || chip === 'recent' ? shown : []} cards={cards} minAlt={minAlt} selected={selected} onPick={pick} horizon={horizon}
+                  <Lanes sky={ranked.s === 'ok' ? skyName(ranked.sky) : null} ax={window_} night={n} dark={dark} now={now} tz={tz} doc={p.doc} check={check} free={free} list={chip === 'best' || chip === 'free' || chip === 'recent' ? shown : []} cards={cards} minAlt={minAlt} selected={selected} onPick={pick} horizon={horizon}
                     scope={others.length ? scopeName() : null} others={others.map((b) => ({ box: b, night: otherNights.get(idOf(b)) }))} />
                   {chip !== 'recent' && ranked.s === 'loading' && <p className="hint-text" role="status">{t('sky.loading')}</p>}
                   {chip !== 'recent' && ranked.s === 'problem' && <p className="hint-text" role="status" data-testid="targets-problem">{ranked.p.kind === 'recording' ? t('sky.waits.text') : ranked.p.kind === 'no_data' ? t('sky.no_data.text') : t('sky.busy.title')}{' '}<button type="button" onClick={retryRanked}>{t('targets.retry')}</button></p>}
@@ -189,8 +202,11 @@ function TargetsBody({ c }: { c: PanelCtx }) {
 function Heading() {
   const p = usePlans()
   const [night] = useNight(p.doc?.night ?? null, false)
-  if (night.kind !== 'night') return <>{t('targets.tonight')}</>
-  return <>{t(p.doc?.night ? 'targets.night_of' : 'targets.tonight_of', { date: formatTime(new Date(`${night.night.date}T12:00:00Z`), { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' }) })}</>
+  // on a managed computer the card says whose night is listed (mockup 12: "Tonight · for C11")
+  const who = managed ? (scopeName() ?? managed.name) : null
+  if (night.kind !== 'night') return <>{who ? t('fleet.tonight_for', { name: who }) : t('targets.tonight')}</>
+  const date = formatTime(new Date(`${night.night.date}T12:00:00Z`), { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' })
+  return <>{who ? t(p.doc?.night ? 'fleet.night_of_for' : 'fleet.tonight_of_for', { date, name: who }) : t(p.doc?.night ? 'targets.night_of' : 'targets.tonight_of', { date })}</>
 }
 
 export const targets: Partial<PanelSpec> = {

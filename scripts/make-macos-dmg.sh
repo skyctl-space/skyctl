@@ -18,5 +18,9 @@ mkdir -p "$(dirname "$OUT")"
 rm -f "$OUT"
 "$WORK/venv/bin/dmgbuild" -s "$ROOT/scripts/macos-dmg-settings.py" \
   -D app="$APP" -D conf="$SHELL_DIR/tauri.macos.conf.json" -D background="$WORK/background.tiff" SkyCtl "$OUT"
-# signed ad hoc, as the app is
-codesign --force --sign - "$OUT"
+# signed as the app is: ad hoc, or with the Developer ID identity and a timestamp (notarization asks for both on the image too)
+if [ "${SKYCTL_SIGN_IDENTITY:--}" = - ]; then
+  codesign --force --sign - "$OUT"
+else
+  codesign --force --sign "$SKYCTL_SIGN_IDENTITY" --timestamp ${SKYCTL_KEYCHAIN:+--keychain "$SKYCTL_KEYCHAIN"} "$OUT"
+fi

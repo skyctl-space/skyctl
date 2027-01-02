@@ -36,6 +36,7 @@ test('the setup greys the computer name with its reason and shows the number and
   page.on('request', (r) => { if (r.url().endsWith('/api/box/hostname')) renamed = true })
   await page.goto('/')
   await page.getByRole('button', { name: 'Start setup' }).click()
+  await page.getByRole('button', { name: 'Next', exact: true }).click()
   const step = page.getByTestId('setup-name')
   await expect(step).toBeVisible()
   const host = step.getByRole('switch')
@@ -76,6 +77,7 @@ test('a phone that Windows keeps out is said in the status bar and in the setup,
   await post(page, '/debug/sim-box-setup', { step: 'name' })
   await page.goto('/')
   await page.getByRole('button', { name: 'Start setup' }).click()
+  await page.getByRole('button', { name: 'Next', exact: true }).click()
   await expect(page.getByTestId('setup-name').getByTestId('phone-blocked-public')).toContainText('works either way')
 })
 

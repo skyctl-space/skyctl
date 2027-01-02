@@ -6,28 +6,34 @@ import { requestSignIn, setBoxLocked } from './access/auth'
 import { managed, peerSocketUrl } from './fleet/managed'
 
 export interface Control { id: string; label: string; min: number; max: number; step: number; value: number; unit: string | null; log: boolean }
-export interface Cooler { available: boolean; on: boolean; target_c: number | null; target_min_c: number | null; target_max_c: number | null; power_pct: number | null; temp_c: number | null; fan: boolean | null; heater: boolean | null }
+/** A warm-up the person started (ADR 0099): the target rises 1 degree at a time, then the cooler is switched off. */
+export interface Warmup { started_unix_ms: number; from_c: number; target_c: number; end_estimate_c: number; minutes: number; then: 'stay' | 'disconnect' | 'shutdown'; by: 'person' | 'plan' | 'shutdown'; remaining_s: number }
+/** How the last warm-up ended: `done`, `cancelled` or `stopped`. */
+export interface WarmupEnd { ended_by: 'done' | 'cancelled' | 'stopped'; temp_c: number | null; target_c: number | null; at_unix_ms: number; then: string }
+export interface Cooler { available: boolean; on: boolean; target_c: number | null; target_min_c: number | null; target_max_c: number | null; power_pct: number | null; temp_c: number | null; fan: boolean | null; heater: boolean | null; warmup?: Warmup | null; warmup_last?: WarmupEnd | null; /** the length chosen last for this camera */ warmup_minutes?: number | null }
 export interface Choice { id: string; label: string; options: string[]; value: number }
 export interface CameraStatus { driver: string; id: string; name: string; controls: Control[]; choices?: Choice[]; temperature_c: number | null; cooler?: Cooler; width: number; height: number; bits: number; binning?: number; binning_modes?: number[]; frames?: number; manual_exposure?: boolean; exposing?: boolean; picture_ready?: boolean; bayer?: string | null; /** Deep sky: gain or offset was last set under another profile */ gain_unchecked?: boolean; fps: number; mean: number; saturated: number; peak?: number; histogram: number[]; histogram_rgb?: number[][]; saturated_rgb?: number[]; usb?: { speed_mbps: number; slow: boolean }; /** with the camera thread only: the camera has not answered for this many seconds (stuck inside its driver); absent while it answers */ stalled_s?: number }
 export interface Tracking { mode: string; x: number; y: number; radius: number | null; lost: boolean }
 export interface Calibration { primary_dir: { x: number; y: number }; secondary_dir: { x: number; y: number }; /** image pixels a second at 1x guide rate, per axis */ rate?: number[] }
-export interface GuideCameraStatus { connected: boolean; driver: string; id: string; name: string; exposure_s: number; gain: number | null; binning: number; binning_modes: number[]; focal_mm: number | null; /** off-axis guider: `focal_mm` is the setup's */ focal_from_setup?: boolean; pixel_um: number | null; scale_arcsec_px: number | null; width: number | null; height: number | null; loop_running: boolean; frames: number; last_frame_unix: number | null; stars: number | null; stalled_s: number | null }
+export interface GuideCameraStatus { connected: boolean; driver: string; id: string; name: string; exposure_s: number; gain: number | null; binning: number; binning_modes: number[]; focal_mm: number | null; /** off-axis guider: `focal_mm` is the setup's */ focal_from_setup?: boolean; pixel_um: number | null; scale_arcsec_px: number | null; width: number | null; height: number | null; loop_running: boolean; frames: number; last_frame_unix: number | null; stars: number | null; stalled_s: number | null; /** the camera reports a region of interest, so boxes can be read */ roi_supported?: boolean; /** while only a box around the star is read: the box and the whole frame it lies in (frame pixels), and the age of the last whole frame */ subframe?: { x: number; y: number; width: number; height: number; full_width: number; full_height: number; full_age_s: number | null } | null; /** boxes are on and the whole frame is read: why */ whole_frame_because?: 'start' | 'lost' | 'picture' | 'lock_moved' | null }
 /** The star guider (ADR 0083), present while a guide camera is open or it runs. */
 export interface StarGuideStatus {
   state: 'idle' | 'calibrating' | 'selecting' | 'guiding' | 'lost' | 'waiting_camera'
   source: string; stars: number; tracked: number; lost: boolean; unguided: boolean
   error_px: number | null; rms_px: number | null; rms_ra_px: number | null; rms_dec_px: number | null; rms_arcsec: number | null
   frames: number; measured: number; pulses: number; lock: [number, number] | null; marks: [number, number][]; calibrated: boolean
-  calibration?: { at_unix: number | null; side: 'east' | 'west' | null; restored: boolean; turned_over: boolean } | null
+  calibration?: { at_unix: number | null; side: 'east' | 'west' | null; restored: boolean; turned_over: boolean; ra_angle_deg: number; dec_angle_deg: number; ra_rate_px_s: number; dec_rate_px_s: number; dec_deg: number; ra_steps?: number | null; dec_steps?: number | null; /** PHD2's advice about it: guiding works, this is advice (stage 3) */ alert?: { code: 'steps' | 'square' | 'ratio' | 'changed' | 'high'; params: Record<string, string>; details: string } | null } | null
   calibrating?: { leg: string | null; steps: number } | null
-  dither?: { count: number; not_settled: number; settling: boolean; at_ra_arcsec: number | null; at_dec_arcsec: number | null } | null
+  dither?: { count: number; not_settled: number; settling: boolean; at_ra_arcsec: number | null; at_dec_arcsec: number | null; mode?: 'walk' | 'random' | 'spiral'; arcsec?: number | null } | null
   /** The Dec guide mode and backlash compensation, as chosen and as applied. */
   dec?: { mode: DecModeWord; effective_mode: DecModeWord; backlash_ms: number; backlash_set_ms: number; backlash_adjust: boolean; backlash_measured_ms: number | null; drifting_against: boolean }
   /** The Guiding Assistant while it runs: corrections are off. */
   assistant?: { phase: 'measuring' | 'backlash'; elapsed_s: number; seconds: number; backlash: boolean } | null
 }
 export type DecModeWord = 'both' | 'north_only' | 'south_only' | 'off'
-export interface GuideSettingsDoc { dec_mode: DecModeWord; backlash_ms: number; backlash_adjust: boolean; min_move_px: { ra: number; dec: number }; aggression: number; advanced: { ra_hysteresis: number; dec_resist_switch: boolean; max_move_px: number }; effective_dec_mode: DecModeWord; backlash_in_use_ms: number; measured_backlash_ms: number | null; can_save: boolean }
+export type GuideAlgoWord = 'hysteresis' | 'resist_switch' | 'low_pass' | 'low_pass_2' | 'z_filter'
+export interface GuideAxisDoc { algorithm: GuideAlgoWord; hysteresis: number; aggression: number; slope_weight: number; aggressiveness: number; exp_factor: number; fast_switch: boolean }
+export interface GuideSettingsDoc { v: 2; dec_mode: DecModeWord; backlash_ms: number; backlash_adjust: boolean; min_move_px: { ra: number; dec: number }; min_move_auto: { ra: boolean; dec: boolean }; min_move_smart_px: number; scale_arcsec_px: number | null; ra: GuideAxisDoc; dec: GuideAxisDoc; max_ra_ms: number; max_dec_ms: number; max_move_px: number; subframes: boolean; effective_dec_mode: DecModeWord; backlash_in_use_ms: number; measured_backlash_ms: number | null; link_cap_ms: number; can_save: boolean }
 export interface AssistNumbers { frames: number; seconds: number; seeing_arcsec: number; hf_ra_arcsec: number; hf_dec_arcsec: number; ra_drift_arcsec_min: number; dec_drift_arcsec_min: number; dec_pull: 'north' | 'south'; ra_peak_arcsec: number; ra_rate_arcsec_s: number; polar_arcmin: number | null; dec_deg: number }
 export interface AssistTracePoint { leg: 'start' | 'clear' | 'north' | 'south' | 'return'; dec_arcsec: number }
 export interface AssistResult extends AssistNumbers {
@@ -35,7 +41,8 @@ export interface AssistResult extends AssistNumbers {
   backlash: { ms: number; at_least: boolean; arcsec: number } | null
   backlash_note: 'not_asked' | 'stopped' | 'no_motion' | 'south_weak' | 'star_lost' | null
   trace: AssistTracePoint[]; dots: [number, number][]
-  recommended: { min_move_px: { ra: number; dec: number }; dec_mode: DecModeWord; backlash_ms: number }
+  /** `min_move_auto` is absent in a result saved before the minimum move had an Auto state. */
+  recommended: { min_move_px: { ra: number; dec: number }; min_move_auto?: { ra: boolean; dec: boolean }; dec_mode: DecModeWord; backlash_ms: number }
 }
 export interface AssistDoc {
   state: 'idle' | 'measuring' | 'backlash' | 'done' | 'failed'
@@ -94,7 +101,7 @@ export interface Autofocus { state: 'running' | 'done' | 'failed' | 'stopped' | 
 /** The last focus found with the active optical setup. */
 export interface FocusFound { at_unix: number; position: number; score: number; width?: number | null; mode: string }
 export interface FocusRefocus { enabled: boolean; trigger: 'interval' | 'softer'; interval_min: number; softer_pct: number; state: 'off' | 'idle' | 'waiting' | 'held' | 'running' | 'stopped'; next_unix?: number; hold?: string; softer_now_pct?: number; failures: number; last?: { at_unix: number; outcome: 'moved' | 'kept' | 'held' | 'failed' | 'stopped'; from: number; to: number } }
-export interface FocusRanges { find: number; find_set: boolean; refocus: number; refocus_set: boolean; refocus_learned: boolean }
+export interface FocusRanges { find: number; find_set: boolean; refocus: number; refocus_set: boolean; refocus_learned: boolean; star_span?: number | null }
 
 /** The search round the aim after a flip (while `flip.phase` is "searching"): the whole grid, the look the mount is at, and the numbers that make the grid. */
 export interface FlipSearch { look: number; of: number; step_deg: number; radius_deg: number; radius_deg_now: number | null; offsets: [number, number][] }
@@ -187,15 +194,19 @@ export interface Status {
   power_outputs?: PowerOutputs
   /** What the stacks of the running (or last) recording got from the library, per lane. */
   calibration?: { lanes: LaneCalibration[] }
-  /** The deep-sky preview screen is switched on for review (`SKYCTL_DEEPSKY=1`); absent otherwise. */
+  /** The computer offers the Deep sky mode (Beta): always true since 2026-12-31, kept so that an older page still reads it. */
   deepsky?: boolean
-  /** the fleet is on (`SKYCTL_FLEET=1`, ADR 0093): several boxes on one page */
+  /** the fleet is there (always, ADR 0093; older boxes only with a flag): several boxes on one page */
   fleet?: boolean
   /** another box's page started or resumed the running night (ADR 0093, Manage) */
   remote_run?: { origin: string; action: 'start' | 'resume'; at_unix: number }
   /** The software version (a local build adds its commit): shown in the corner of the status bar. */
   version?: string
-  site?: { latitude: number; longitude: number } | null
+  /** The search for a target by hand (issue #1333): absent before the first one. */
+  hand_search?: { state: 'searching' | 'found' | 'not_found' | 'stopped' | 'failed'; look: number; looks: number; east_arcmin: number; north_arcmin: number } | null
+  site?: { latitude: number; longitude: number; /** World Magnetic Model, degrees, magnetic north east of true north positive; null outside the model's years */ magnetic_declination_deg?: number | null } | null
+  /** The targets a Sync would refuse now (the mount tracked across the meridian since it was positioned); absent when none. */
+  sync_crossed?: { target: string; then_h: number; now_h: number }[]
   sky_targets?: { id: string; name: string; altitude_deg: number; azimuth_deg: number; ra_hours: number; dec_deg: number }[]
   /** In an eclipse: the Moon's disc against the Sun's, in picture pixels (`predicted`: carried on from earlier frames, as in totality). */
   /** What we believe about an eclipse and why: the ephemeris (when the site is set) and the picture. */
@@ -222,6 +233,8 @@ export interface Status {
   }
   /** Switch the camera's cooler off when a recording finishes by itself. */
   cooler_off_when_done?: boolean
+  /** The person disconnected a camera whose cooler was on and left it so: a warning stays until a camera opens. */
+  camera_closed_cooler_on?: { at_unix_ms: number; temp_c: number | null; driver: string } | null
   eclipse_settings?: { mode: 'auto' | 'off' | 'force'; trace: boolean; trace_running: boolean; keyframes: number }
   occluder?: { x: number; y: number; r: number; predicted: boolean } | null
   sky_sun?: { altitude_deg: number; azimuth_deg: number; ra_hours: number; dec_deg: number; hour_angle_h: number; minutes_to_meridian: number } | null
@@ -260,7 +273,7 @@ export interface Status {
   flip_autofocus?: { enabled: boolean; span: number; span_set?: boolean; focuser: boolean; running: boolean }
   flip_rotation?: { rotate_recordings: boolean; rotate_live: boolean; active: boolean; flip_unix: number | null; turned_over_from: string | null }
   last_flip?: unknown
-  guide_params?: { window_s: number; deadband_px: number; gain: number; speed: number; fast_speed: number; fast_above_px: number; pause_while_recording?: boolean }
+  guide_params?: { window_s: number; deadband_px: number; gain: number; speed: number; fast_speed: number; fast_above_px: number; pause_while_recording?: boolean; real_pulses?: boolean }
   coronagraph?: { enabled: boolean; scale: number }
   /** The filter wheel, when one is open. Slots count from 0; the screen shows them from 1. */
   filter_wheel?: { driver: string; id: string; name: string; identity: string | null; slots: number; slot_choices: number[]; position: number | null; target: number | null; moving: boolean; stuck: boolean; filters: string[]; filter: string | null } | null
@@ -288,7 +301,7 @@ export interface Status {
   /** What the mount itself reports (read back every ~2 s); everything but info and tracking may be null. */
   mount: { info: string; slew_speeds?: number[]; goto_speed?: { x: number; default: number; max: number; applies: boolean }; auto_sync_site_time?: boolean; can_search_home?: boolean; can_sync?: boolean; can_set_site_time?: boolean; no_guide_pulses?: boolean; rate_on_hand_control?: boolean; site_time_sent_unix?: number | null; tracking: boolean; rate?: 'solar' | 'lunar' | 'sidereal'; rate_record_unix?: number | null; rate_source?: 'read' | 'set' | 'record' | 'unknown'; flip_jump?: { dra_deg: number; ddec_deg: number; n: number; age_s: number } | null; pointing_offset?: { side: 'east' | 'west'; dra_deg: number; ddec_deg: number; age_s: number; derived: boolean; old: boolean } | null; pointing_prompt?: string | null; slewing?: boolean | null; at_home?: boolean | null; park?: 'unparked' | 'parking' | 'parked' | null; park_info?: { kind: 'mount' | 'box'; unavailable: 'alt_az' | null; position: { ha_hours: number; dec_deg: number } | null }; alt_az?: boolean | null; link?: 'usb' | 'ble' | null; link_up?: boolean; guide_pulses_stuck?: number; power_on_doubt?: 'position' | 'home'; site_time?: MountSiteTime | null; pointing?: { ra_hours: number; dec_deg: number; altitude_deg: number | null; azimuth_deg: number | null; hour_angle_h: number | null; minutes_to_meridian: number | null; age_s: number } | null } | null
   tracking: Tracking | null
-  guiding: { state: 'off' | 'calibrating' | 'guiding'; calibration: Calibration | null; calibration_from?: string | null; calibration_refused?: string | null; calibration_unchecked?: boolean; target: [number, number] | null; error_px: number | null; held?: boolean; dead_reckoning?: boolean; pulses_capturing?: number; pulses_between?: number; pulses_held?: number; pulses_forced?: number; correction_held?: boolean; last_forced?: string | null }
+  guiding: { state: 'off' | 'calibrating' | 'guiding'; calibration: Calibration | null; calibration_from?: string | null; calibration_refused?: string | null; calibration_unchecked?: boolean; target: [number, number] | null; error_px: number | null; held?: boolean; dead_reckoning?: boolean; pulses_capturing?: number; pulses_between?: number; pulses_held?: number; pulses_forced?: number; correction_held?: boolean; last_forced?: string | null; dec_drift_px_min?: number; polar_advice?: boolean }
   capture: {
     state: 'idle' | 'single' | 'sequence' | 'bursts' | 'flats' | 'flushing'
     phase: string; done: number; total: number | null; file: string | null; last_file: string | null
@@ -346,7 +359,7 @@ export interface Status {
   /** Windows only: a phone or tablet cannot reach the box as things are */
   phone_blocked?: PhoneBlockedInfo | null
   /** The box's id, name and mode (ADR 0060, 0061); set from the settings by the HTTP side. */
-  box?: { id: string; name: string; mode: string; unavailable_mode?: string } | null
+  box?: { id: string; name: string; mode: string; /** the Beta notice of Deep sky was accepted on this computer */ deepsky_beta_ack?: boolean } | null
   /** The optical setup in use, the camera and the mount, for the deep-sky top bar. */
   rig?: { setup: string | null; camera: string | null; mount: string | null } | null
   /** Where the first-run setup stands: the next step to show (`name`, `mode`, `location`, `done`). */
@@ -369,7 +382,7 @@ export interface Status {
 }
 export interface UsbTrouble { camera_drops: number; camera_drops_hour: number; drive_losses: number; drive_losses_hour: number; last_at: number; last_what: string; drive_link_mbps?: number | null; camera_link_mbps?: number | null }
 /** Something to know about, shown until dismissed. */
-export interface Notice { id: number; level: 'error' | 'warning' | 'info'; text: string; /** the message's stable name and parameters (ADR 0053): the page translates by key and shows `text` otherwise */ key?: string; params?: Params; at: string; acked: boolean }
+export interface Notice { id: number; level: 'error' | 'warning' | 'info' | 'ok'; text: string; /** the message's stable name and parameters (ADR 0053): the page translates by key and shows `text` otherwise */ key?: string; params?: Params; at: string; acked: boolean }
 export type AfterMode = 'video' | 'video_stack' | 'stack_only' | 'best_frames'
 /** What happens after each burst, and whether the stacker is there to do it. */
 export interface AfterBurst { mode: AfterMode; stack_keep_percent: number; raw_keep_percent: number; margin: number; stacker_connected: boolean; stacking: number; stacked: number; last: string | null; stack_s_per_frame: number; /** seconds the stacker is expected to need for the bursts handed to it (null: none is being stacked) */ stack_left_s?: number | null; /** frames of those bursts */ stack_frames?: number | null }
@@ -453,7 +466,7 @@ export function newRequestKey(): string {
  */
 export async function api<T = unknown>(method: 'GET' | 'POST' | 'PUT' | 'DELETE', path: string, body?: unknown, timeoutMs: number = timeoutFor(path)): Promise<T> {
   const changes = method !== 'GET'
-  const key = changes ? newRequestKey() : null
+  let key = changes ? newRequestKey() : null
   const send = async (): Promise<Response> => {
     const ctl = new AbortController()
     const timer = window.setTimeout(() => ctl.abort(), timeoutMs)
@@ -473,6 +486,14 @@ export async function api<T = unknown>(method: 'GET' | 'POST' | 'PUT' | 'DELETE'
     } catch (e) {
       if (!changes || (e as Error).name === 'AbortError') throw e
       r = await send() // a network failure on a state-changing call: once more, with the same key
+    }
+    // a camera stuck for a moment in its driver answers 503 with Retry-After: an idempotent PUT is sent once more, quietly, after that wait (at most 5 s);
+    // a second 503 shows the server's own sentence (`error.camera_busy`), which says to try again in a few seconds
+    if (r.status === 503 && method === 'PUT') {
+      const wait = Math.min(5, Math.max(1, Number(r.headers.get('Retry-After')) || 3))
+      await new Promise((done) => window.setTimeout(done, wait * 1000))
+      key = newRequestKey() // the first answer may be remembered under the first key
+      r = await send()
     }
   } catch (e) {
     throw new Error((e as Error).name === 'AbortError' ? t(changes ? 'api.timed_out' : 'api.read_timed_out', { seconds: Math.round(timeoutMs / 1000) }) : t(changes ? 'api.no_answer' : 'api.read_no_answer'))
@@ -557,6 +578,8 @@ export type LiveStackStatus = {
   rejected_star_loss: number
   rejected_no_match: number
   rejected_in_a_row: number
+  frames_skipped_tagged?: number
+  skip_tagged?: boolean
   reset_suggested: boolean
   total_exposure_s: number
   stars: number

@@ -88,6 +88,16 @@ test.describe('Aim tab', () => {
     await expect(ask.getByRole('button', { name: /^Go to (the )?Sun/ })).toBeEnabled()
   })
 
+  test('with the Sun below the horizon Go to the Sun is greyed and the line under it says why', async ({ page }) => {
+    await patchStatus(page, (s) => { s.sky_sun = { ...s.sky_sun, altitude_deg: -12 } })
+    await page.goto('/')
+    await tab(page, 'Aim')
+    const btn = page.getByTestId('goto-launch-btn')
+    await expect(btn).toBeDisabled()
+    await expect(page.locator('#why-goto-below-launch')).toContainText('below the horizon')
+    await expect(btn).toHaveAttribute('aria-describedby', 'why-goto-below-launch')
+  })
+
   test('the Go to button is greyed with its reason when the mount is parked and when there is no site', async ({ page }) => {
     await patchStatus(page, (s) => { s.mount.park = 'parked' })
     await page.goto('/')
@@ -112,6 +122,18 @@ test.describe('Aim tab', () => {
     await expect(panel(page).getByRole('button', { name: 'Use my location' })).toHaveCount(1)
     await expect(panel(page).getByText('Set your site (Settings, Site and clock)')).toHaveCount(0)
     await expect(page.locator('details.disc', { has: page.locator('.disc-title', { hasText: 'Meridian flip' }) }).locator('.disc-sum').first()).toContainText('needs your site')
+  })
+
+  test('the Centre-the-Sun chip stays until it is answered: it has no discard cross, and a tap asks the server to learn (#1277)', async ({ page }) => {
+    await patchStatus(page, (s) => { if (s.mount) s.mount.pointing_prompt = 'sun' })
+    const learn = page.waitForRequest((r) => r.url().endsWith('/api/mount/pointing-offset') && r.method() === 'POST')
+    await page.goto('/')
+    const chip = page.getByRole('button', { name: /Sun framed\? Learn now/ })
+    await expect(chip).toBeVisible()
+    await expect(page.getByRole('button', { name: /Hide the pointing chip/ })).toHaveCount(0)
+    await chip.click()
+    expect((await learn).postDataJSON()).toEqual({ learn: true })
+    await expect(chip).toBeVisible() // answering is the server's business: the chip goes when the prompt does
   })
 
   test('the pointing offset is an open block: Learn now and Forget side by side, the side and the age in its head, the flip jump with Clear', async ({ page }) => {

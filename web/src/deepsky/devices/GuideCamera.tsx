@@ -1,6 +1,7 @@
 import { useEffect, useId, useRef, useState } from 'react'
 import { api, GuideCameraStatus, Status } from '../../api'
-import { ErrorLine, ToneIcon, useAction, useAgainWhileEmpty } from '../../components/ui'
+import { ErrorLine, NumInput, ToneIcon, useAction, useAgainWhileEmpty } from '../../components/ui'
+import { ShowSimulators, useShowSimulators, visibleDevices } from '../../components/simulators'
 import { t } from '../../i18n'
 
 interface Found { driver: string; id: string; name: string; in_use_as: 'main' | 'guide' | null }
@@ -9,14 +10,16 @@ interface Found { driver: string; id: string; name: string; in_use_as: 'main' | 
 export function GuideConnect() {
   const { err, busy, run } = useAction()
   const [list, setList] = useState<Found[] | null>(null)
+  const [showSim] = useShowSimulators()
+  const shown = list && visibleDevices(list, showSim)
   const why = useId()
   const rescan = () => run(async () => setList(await api<Found[]>('GET', '/guide-camera/list')))
   useEffect(() => { void rescan() }, []) // eslint-disable-line react-hooks/exhaustive-deps
-  useAgainWhileEmpty(list?.length === 0, () => { void api<Found[]>('GET', '/guide-camera/list').then(setList).catch(() => {}) })
+  useAgainWhileEmpty(shown?.length === 0, () => { void api<Found[]>('GET', '/guide-camera/list').then(setList).catch(() => {}) })
   return (
     <>
-      {list?.length === 0 && <p className="hint-text">{t('deepsky.devices.guide_none_found')}</p>}
-      {list?.map((d) => {
+      {shown?.length === 0 && <p className="hint-text">{t('deepsky.devices.guide_none_found')}</p>}
+      {shown?.map((d) => {
         const taken = d.in_use_as === 'main'
         return (
           <div key={`${d.driver}|${d.id}`} className="ds-guide-found">
@@ -25,6 +28,7 @@ export function GuideConnect() {
           </div>
         )
       })}
+      <ShowSimulators id="ds-sim-guide" />
       <button type="button" className="quiet" onClick={rescan}>{t('deepsky.devices.rescan')}</button>
       <ErrorLine error={err} />
     </>
@@ -52,7 +56,7 @@ export function GuideSettings({ g, mainFocal }: { g: GuideCameraStatus; mainFoca
     if (!typed.includes('pixel_um')) setPixel(num(g.pixel_um))
   }, [g.exposure_s, g.gain, g.focal_mm, g.pixel_um, typed])
   const touch = (k: string) => setTyped((cur) => (cur.includes(k) ? cur : [...cur, k]))
-  const edit = (k: string, set: (v: string) => void) => (e: { target: { value: string } }) => { set(e.target.value); touch(k) }
+  const edit = (k: string, set: (v: string) => void) => (v: string) => { set(v); touch(k) }
   const put = (body: Record<string, number>) => run(async () => { await api('PUT', '/guide-camera/settings', body); setTyped((cur) => cur.filter((k) => !(k in body))) })
   const apply = () => {
     const body: Record<string, number> = {}
@@ -65,13 +69,13 @@ export function GuideSettings({ g, mainFocal }: { g: GuideCameraStatus; mainFoca
     <div className="ds-guide-settings" data-testid="ds-guide-settings">
       <div className="ds-guide-fields">
         <label>{t('deepsky.devices.guide_exposure')}
-          <input type="number" inputMode="decimal" min={0.1} max={10} step={0.1} value={exp} onChange={edit('exposure_s', setExp)} />
+          <NumInput min={0.1} max={10} step={0.1} value={exp} onValue={edit('exposure_s', setExp)} />
         </label>
         <div className="seg" role="group" aria-label={t('deepsky.devices.guide_exposure_presets')}>
           {[0.5, 1, 2, 4].map((s) => <button key={s} type="button" disabled={busy} className={g.exposure_s === s ? 'on' : ''} aria-pressed={g.exposure_s === s} onClick={() => put({ exposure_s: s })}>{t('deepsky.devices.guide_seconds', { s })}</button>)}
         </div>
         <label>{t('deepsky.devices.guide_gain')}
-          <input type="number" inputMode="decimal" step={1} value={gain} onChange={edit('gain', setGain)} />
+          <NumInput step={1} value={gain} onValue={edit('gain', setGain)} />
         </label>
         {g.binning_modes.length > 1 && (
           <div className="seg" role="radiogroup" aria-label={t('deepsky.devices.guide_binning')}>
@@ -80,13 +84,13 @@ export function GuideSettings({ g, mainFocal }: { g: GuideCameraStatus; mainFoca
         )}
         {!g.focal_from_setup && (<>
         <label>{t('deepsky.devices.guide_focal')}
-          <input type="number" inputMode="decimal" min={10} max={5000} step={1} value={focal} onChange={edit('focal_mm', setFocal)} />
+          <NumInput min={10} max={5000} step={1} value={focal} onValue={edit('focal_mm', setFocal)} />
         </label>
         <button type="button" className="quiet" disabled={busy || mainFocal == null} aria-describedby={mainFocal == null ? sameWhy : undefined} onClick={() => { setFocal(String(Math.round(mainFocal!))); touch('focal_mm') }}>{t('deepsky.devices.guide_same_scope')}</button>
         {mainFocal == null && <p id={sameWhy} className="gate-why hint-text" role="note">{t('deepsky.devices.guide_same_scope_why')}</p>}
         </>)}
         <label>{t('deepsky.devices.guide_pixel')}
-          <input type="number" inputMode="decimal" min={0.5} max={30} step={0.01} value={pixel} onChange={edit('pixel_um', setPixel)} />
+          <NumInput min={0.5} max={30} step={0.01} value={pixel} onValue={edit('pixel_um', setPixel)} />
         </label>
         <button type="button" disabled={busy || !dirty} onClick={apply}>{t('deepsky.devices.guide_apply')}</button>
       </div>

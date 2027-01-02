@@ -6,7 +6,7 @@ edition.workspace = true
 license.workspace = true
 
 [dependencies]
-skyctl-core.workspace = true
+skyctl-core = { workspace = true, features = ["native"] }
 # the CH340 port listing (a Gemini flip-flat and a Gemini focuser use the same adapter)
 skyctl-focuser.workspace = true
 # default-features = false: no libudev, as in the focuser crate

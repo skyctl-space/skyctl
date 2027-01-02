@@ -1,3 +1,5 @@
+import { ColdCameraAsk } from './ColdCameraAsk'
+import { ShowSimulators, deviceKey, firstChoice, useShowSimulators, visibleDevices } from './simulators'
 import { useEffect, useId, useRef, useState } from 'react'
 import { Term } from './Term'
 import { ProfilePicker } from './Profile'
@@ -7,7 +9,7 @@ import { ChoiceControl } from './ChoiceControl'
 import { Disclosure, ErrorLine, Section, Switch, useAction, useAgainWhileEmpty } from './ui'
 import { useSetting } from '../settings'
 import { calibrationLine } from './CalibrationModal'
-import { darkView } from '../calline'
+import { darkView, listText } from '../calline'
 import { Histogram } from './Histogram'
 import { DeviceCard } from './DeviceCard'
 import { RoiControl } from './RoiControl'
@@ -15,6 +17,8 @@ import { LongExposure } from './LongExposure'
 import { RegionApi } from './RegionPanel'
 import { ColourControl } from './ColourControl'
 import { CoolerPanel } from './CoolerPanel'
+import { startWarmup, warmupDefault } from './Warmup'
+import { formatTime } from '../timeofday'
 import { FilterWheelPanel } from './FilterWheelPanel'
 import { RotatorPanel } from './RotatorPanel'
 import { FlatCoverPanel } from './FlatCoverPanel'
@@ -115,7 +119,7 @@ export function Slider({ c, marks, run: calRun }: { c: Control; marks?: { v: num
         disabled={held}
         aria-describedby={held ? whyId : undefined}
         inputMode="decimal"
-        aria-label={`${controlLabel(c.id, c.label)}${c.unit ? t('cameratab.in_unit', { unit: c.unit }) : ''}, type a value`}
+        aria-label={c.unit ? t('cameratab.type_a_value_unit', { label: controlLabel(c.id, c.label), unit: c.unit }) : t('cameratab.type_a_value', { label: controlLabel(c.id, c.label) })}
         value={text ?? String(Math.round(value))}
         onFocus={(e) => { setText(String(Math.round(value))); e.currentTarget.select() }}
         onChange={(e) => setText(e.target.value)}
@@ -181,6 +185,10 @@ const PRIMARY = ['exposure_us', 'gain']
 export function CameraTab({ status, region, openOptics, openCalibration }: { status: Status | null; region: RegionApi; /** opens Flats and darks */ openCalibration: () => void; /** opens the Optical setups dialog */ openOptics: () => void }) {
   const [list, setList] = useState<CameraInfo[]>([])
   const [sel, setSel] = useSetting('camera.selected', '')
+  const [showSim] = useShowSimulators()
+  const visible = visibleDevices(list, showSim, [sel])
+  // a real camera before a simulator; a simulator only while simulators are shown (or when it is the one that was chosen)
+  useEffect(() => { if (list.length && !list.some((c) => deviceKey(c) === sel)) setSel(firstChoice(list, showSim)) }, [list, showSim, sel]) // eslint-disable-line react-hooks/exhaustive-deps
   const { err, busy, run } = useAction()
   const cam = status?.camera
   const sheet = useDatasheet('camera', status, cam ? `${cam.driver}|${cam.id}` : null)
@@ -201,19 +209,26 @@ export function CameraTab({ status, region, openOptics, openCalibration }: { sta
     for (let i = 0; i < 40; i++) { const s = await api<Status>('GET', '/status'); if (s.capture.state === 'idle') break; await new Promise((r) => setTimeout(r, 250)) }
     await api('POST', '/camera/close')
   }
+  // ADR 0099: a camera with its cooler on is not let go without a word: warm it up first, or leave it as it is
+  const [coolerAsk, setCoolerAsk] = useState<{ temp: number | null; power: number | null; qhy: boolean; warmable: boolean } | null>(null)
+  const askBox = useRef<HTMLDivElement>(null)
+  useEffect(() => { if (askClose) askBox.current?.scrollIntoView({ block: 'center' }) }, [askClose])
   const askClosing = () => run(async () => {
-    const list = whatRuns(await api<Status>('GET', '/status'))
-    if (list.length) { setRunning(list); setAskClose(true) } else await api('POST', '/camera/close')
+    const s = await api<Status>('GET', '/status')
+    const list = whatRuns(s)
+    const c = s.camera?.cooler
+    const cold = c?.available && c.on ? { temp: c.temp_c, power: c.power_pct, qhy: s.camera?.driver === 'qhy', warmable: list.length === 0 && !c.warmup } : null
+    setCoolerAsk(cold)
+    if (list.length || cold) { setRunning(list); setAskClose(true) } else await api('POST', '/camera/close')
   })
 
   const refresh = () => run(async () => {
     const l = await api<CameraInfo[]>('GET', '/cameras')
     setList(l)
-    if (l.length && !l.some((c) => `${c.driver}|${c.id}` === sel)) setSel(`${l[0].driver}|${l[0].id}`)
   })
   useEffect(() => { refresh() }, []) // eslint-disable-line react-hooks/exhaustive-deps
   // a camera plugged in after the page was opened shows up by itself (the first real night: "no cameras found" until a reload)
-  useAgainWhileEmpty(!cam && list.length === 0, () => { void api<CameraInfo[]>('GET', '/cameras').then((l) => { setList(l); if (l.length && !l.some((c) => `${c.driver}|${c.id}` === sel)) setSel(`${l[0].driver}|${l[0].id}`) }).catch(() => {}) })
+  useAgainWhileEmpty(!cam && visible.length === 0, () => { void api<CameraInfo[]>('GET', '/cameras').then(setList).catch(() => {}) })
 
   // the filter wheel, the rotator and the flat cover connect on their own: they are shown with or without a camera
   const devices = (
@@ -235,14 +250,21 @@ export function CameraTab({ status, region, openOptics, openCalibration }: { sta
       <>
       <h2 className="sr-only">{t('cameratab.what_are_you_imaging')}</h2>
       <ProfilePicker status={status} />
+      {status?.camera_closed_cooler_on && (
+        <div className="warm-left-cold" role="note" data-testid="left-cold">
+          <b>{t('cameratab.no_camera_connected')}</b>
+          <p>{t('cameratab.left_cold', { time: formatTime(new Date(status.camera_closed_cooler_on.at_unix_ms)), temp: status.camera_closed_cooler_on.temp_c != null ? status.camera_closed_cooler_on.temp_c.toFixed(1) : '?' })}</p>
+        </div>
+      )}
       <Section title={t('cameratab.open_the_camera')} error={err}>
         <div className="field">
           <label htmlFor="cam-pick">{t('cameratab.camera')}</label>
           <select id="cam-pick" value={sel} onChange={(e) => setSel(e.target.value)}>
-            {list.length === 0 && <option value="">{t('cameratab.no_cameras_found')}</option>}
-            {list.map((c) => <option key={c.driver + c.id} value={`${c.driver}|${c.id}`}>{c.name} [{c.driver}]</option>)}
+            {visible.length === 0 && <option value="">{t('cameratab.no_cameras_found')}</option>}
+            {visible.map((c) => <option key={c.driver + c.id} value={`${c.driver}|${c.id}`}>{c.name} [{c.driver}]</option>)}
           </select>
         </div>
+        <ShowSimulators id="cam-sim" />
         <div className="btnrow">
           <button type="button" onClick={refresh}>{t('cameratab.rescan')}</button>
           <button type="button" className="primary grow" disabled={!sel || busy} onClick={() => { const [driver, id] = sel.split('|'); run(() => api('POST', '/camera/open', { driver, id })) }}>{t('cameratab.open_camera')}</button>
@@ -280,7 +302,7 @@ export function CameraTab({ status, region, openOptics, openCalibration }: { sta
       <div className="setup-group">
       <h3 className="grp">{t('cameratab.setup')}</h3>
       <ProfilePicker status={status} helper />
-      <Disclosure tour="frame-size" title={t('cameratab.frame_size')} summary={((status?.camera?.binning_modes?.length ?? 0) > 1 ? `binning ${status?.camera?.binning && status.camera.binning > 1 ? `${status.camera.binning}×${status.camera.binning}` : 'off'} · ` : '') + (status?.roi ? regionLabel({ x: status.roi.x, y: status.roi.y, w: status.roi.width, h: status.roi.height }, { w: status.roi.sensor_width, h: status.roi.sensor_height }, status.roi.limits, status.camera?.binning ?? 1) : '')}>
+      <Disclosure tour="frame-size" title={t('cameratab.frame_size')} summary={[(status?.camera?.binning_modes?.length ?? 0) > 1 ? t('cameratab.binning_summary', { mode: status?.camera?.binning && status.camera.binning > 1 ? `${status.camera.binning}×${status.camera.binning}` : t('cameratab.binning_off') }) : '', status?.roi ? regionLabel({ x: status.roi.x, y: status.roi.y, w: status.roi.width, h: status.roi.height }, { w: status.roi.sensor_width, h: status.roi.sensor_height }, status.roi.limits, status.camera?.binning ?? 1) : ''].filter(Boolean).join(' · ')}>
         <ChoiceControl status={status} />
         <RoiControl status={status} region={region} />
       </Disclosure>
@@ -289,7 +311,7 @@ export function CameraTab({ status, region, openOptics, openCalibration }: { sta
           {rest.map((c) => <Slider key={c.id} c={c} run={status?.capture.calibration?.kind} />)}
         </Disclosure>
       )}
-      {cam.cooler?.available && <CoolerPanel cooler={cam.cooler} />}
+      {cam.cooler?.available && <CoolerPanel cooler={cam.cooler} recording={!!status && status.capture.state !== 'idle'} />}
       {status?.camera?.bayer && (
         <Disclosure title={t('cameratab.colour')} summary={t('cameratab.white_balance_mode', { mode: status.colour?.mode ?? "" })}>
           <ColourControl status={status} />
@@ -299,13 +321,10 @@ export function CameraTab({ status, region, openOptics, openCalibration }: { sta
       <DeviceCard kind="camera" data={sheet} />
       </div>
       {askClose && (
-        <div className="confirm" role="alertdialog" aria-label={t('cameratab.disconnect_the_camera')}>
-          <p>{t('cameratab.disconnecting_the_camera_ends')}{' '}{running.join(' and ')}.</p>
-          <div className="btnrow tight">
-            <button type="button" className="grow" onClick={() => setAskClose(false)}>{t('cameratab.keep_the_camera_connected')}</button>
-            <button type="button" className="danger grow" onClick={() => { setAskClose(false); run(closeNow) }}>{t('cameratab.disconnect_the_camera')}</button>
-          </div>
-        </div>
+        <ColdCameraAsk boxRef={askBox} intro={running.length > 0 ? <p>{t('cameratab.disconnecting_ends', { list: listText(running) })}</p> : undefined}
+          cooler={coolerAsk ? { temp: coolerAsk.temp, power: coolerAsk.power, qhy: coolerAsk.qhy } : null} warmable={!!coolerAsk?.warmable}
+          onWarm={() => { setAskClose(false); run(async () => { if (cam.cooler) await startWarmup(warmupDefault(cam.cooler), 'disconnect') }) }}
+          onNow={() => { setAskClose(false); run(closeNow) }} onKeep={() => setAskClose(false)} />
       )}
       <div className="btnrow end">
         <button type="button" className="quiet" onClick={askClosing}>{t('cameratab.disconnect_camera')}</button>

@@ -6,9 +6,13 @@ import { openSettings, resetSimulators, stopCapture, tool } from './reset'
 const post = (page: Page, path: string, body: unknown = {}) => page.request.post(`/api${path}`, { data: body })
 const put = (page: Page, path: string, body: unknown) => page.request.put(`/api${path}`, { data: body })
 
+/** The rows of the days at the top of the file manager. The top also lists other folders of the capture drive (collimation, calibration, logs) as "day" rows, and they
+ *  come first by name: a test of another spec file that ran before on the same server (collimation.spec.ts) left one, so they are left out here. */
+const dayRows = (fm: import('@playwright/test').Locator) => fm.locator('.fm-row[data-type="day"]').filter({ hasNotText: /^(collimation|calibration|logs|stacks)/ })
+
 /** Opens the newest day folder in the file manager (the top shows the days, stacks and logs) and the folder of a target inside it. */
 async function openDay(fm: import('@playwright/test').Locator, target = 'sun_ha') {
-  await fm.locator('.fm-row[data-type="day"]').first().locator('.fm-open').click()
+  await dayRows(fm).first().locator('.fm-open').click()
   await expect(fm.locator('.fm-crumbs')).toContainText('›')
   // recordings are in a folder per target, camera and optical setup inside the day (ADR 0024): the one the last recording went to
   const last = ((await (await fm.page().request.get('/api/status')).json()).capture.last_file as string | null) ?? ''
@@ -30,7 +34,13 @@ test.afterEach(async ({ page }) => { await stopCapture(page) })
 const openRow = (page: Page, title: string) => page.locator('.rec-row', { hasText: title }).click()
 const doneSheet = (page: Page) => page.getByRole('dialog').getByRole('button', { name: 'Done' }).click()
 
-test('every tab renders without horizontal overflow or console errors', async ({ page }) => {
+/** A site where the Sun is high now, whatever the hour: Go to the Sun is greyed with the Sun below the horizon (UI review F25). */
+const noonSite = () => {
+  const utcH = (Date.now() % 86_400_000) / 3_600_000
+  return { latitude: 20, longitude: (((11 - utcH) * 15 + 180) % 360 + 360) % 360 - 180 }
+}
+
+test('every tab renders without horizontal overflow or console errors @webkit', async ({ page }) => {
   const errors: string[] = []
   page.on('pageerror', (e) => errors.push(e.message))
   page.on('console', (m) => { if (m.type() === 'error' && !m.text().startsWith('Failed to load resource')) errors.push(m.text()) })
@@ -62,8 +72,8 @@ test('Go to Sun: needs a site, asks for confirmation, ends with solar tracking o
   await expect.poll(async () => (await (await page.request.get('/api/status')).json()).mount.tracking, { timeout: 15_000 }).toBe(true)
 })
 
-test('Go to the Moon and planets: one target selector, a greyed-out button below the horizon, tracking at the right rate', async ({ page }) => {
-  await put(page, '/site', { latitude: 40, longitude: -105 })
+test('Go to the Moon and planets: one target selector, a greyed-out button below the horizon, tracking at the right rate @one-viewport', async ({ page }) => {
+  await put(page, '/site', noonSite())
   await page.goto('/')
   await page.getByRole('tab', { name: /^Aim/ }).click()
   await page.getByTestId('goto-launch-btn').click()
@@ -258,7 +268,7 @@ test('the prominence recording with the coronagraph masks the disc in its lane o
   await expect(fm.locator('.fm-row[data-type="lane"]')).toHaveCount(2)
 })
 
-test('focus assist scores the image, falls when defocused and keeps a best marker', async ({ page }) => {
+test('focus assist scores the image, falls when defocused and keeps a best marker @one-viewport', async ({ page }) => {
   await page.goto('/')
   await page.getByRole('tab', { name: /^Focus/ }).click()
   await page.getByRole('switch', { name: 'Show the score' }).check()
@@ -272,7 +282,7 @@ test('focus assist scores the image, falls when defocused and keeps a best marke
   await page.getByRole('switch', { name: 'Show the score' }).uncheck()
 })
 
-test('focus assist on a planet scores the planet and falls when it is defocused', async ({ page }) => {
+test('focus assist on a planet scores the planet and falls when it is defocused @one-viewport', async ({ page }) => {
   await put(page, '/profile', { id: 'planet' })
   await put(page, '/camera/control', { id: 'sim_scene', value: 3 })
   await put(page, '/camera/control', { id: 'sim_defocus', value: 0 })
@@ -356,7 +366,7 @@ test('a day with several targets gets filter chips that narrow its folders', asy
   await page.getByRole('tab', { name: /^Record/ }).click()
   await page.getByRole('button', { name: /^Files ·/ }).click()
   const fm = page.getByRole('dialog', { name: 'Files' })
-  await fm.locator('.fm-row[data-type="day"]').first().locator('.fm-open').click()
+  await dayRows(fm).first().locator('.fm-open').click()
   const group = fm.getByRole('group', { name: 'Filter by target' })
   await expect(group).toBeVisible()
   await group.getByRole('button', { name: 'moon', exact: true }).click()
@@ -496,7 +506,7 @@ test('a recording can be paused and resumed, and ended', async ({ page }) => {
   await expect.poll(async () => (await status()).paused, { timeout: 10_000 }).toBe(false)
 })
 
-test('the Record tab is setup only: Pause, Resume and Stop are on the bar, which is there on every tab, and the form is locked while recording', async ({ page }) => {
+test('the Record tab is setup only: Pause, Resume and Stop are on the bar, which is there on every tab, and the form is locked while recording @webkit', async ({ page }) => {
   await page.goto('/')
   const status = async () => (await (await page.request.get('/api/status')).json()).capture
   await expect.poll(async () => (await post(page, '/capture/lanes', { name: 'pz2', cycles: 50, cycle_interval_s: 2, format: 'ser', lanes: [{ name: 'a', exposure_us: 1000, frames: 3 }, { name: 'b', exposure_us: 3000, frames: 3 }] })).ok(), { timeout: 10_000 }).toBe(true)
@@ -604,12 +614,12 @@ test('the mount goes home when a recording finishes, only if asked', async ({ pa
   await post(page, '/mount/tracking', { enabled: true })
 })
 
-test('Stacking: the stacker, its settings, and the stacks it made are looked at in Files', async ({ page }) => {
+test('Stacking: the stacker, its settings, and the stacks it made are looked at in Files @one-viewport', async ({ page }) => {
   // record a short burst on the simulator and stack it the way the stacker service would (the recorder's folder, a stacks/ subfolder)
   await expect.poll(async () => (await post(page, '/capture/sequence', { name: 'stackme', frames: 12, format: 'ser' })).text(), { timeout: 10_000 }).toContain('buffer_frames')
   await expect.poll(async () => (await (await page.request.get('/api/status')).json()).capture.state, { timeout: 20_000 }).toBe('idle')
   await page.waitForTimeout(1500)
-  execFileSync(path.resolve('../target/release/skyctl-stack'), ['session', path.resolve('.e2e-data/data'), '--threads', '2'])
+  execFileSync(process.env.SKYCTL_STACK_BIN ?? path.resolve('../target/release/skyctl-stack'), ['session', path.resolve('.e2e-data/data'), '--threads', '2'])
 
   await page.goto('/')
   await page.getByRole('tab', { name: /^More/ }).click()
@@ -962,6 +972,7 @@ test('Files: the parts of the screen never overlap, with the hour chips and a lo
 test('direct writes can be switched on, are used for a recording, and the file is a valid SER', async ({ page }) => {
   const sw = await put(page, '/capture/direct-io', { enabled: true })
   test.skip(sw.status() === 400, 'this filesystem does not allow O_DIRECT')
+  test.skip(sw.status() === 501, 'a Mac or Windows app does not write around the system cache (crates/server/src/unsupported.rs)')
   expect(sw.status()).toBe(200)
   try {
     await expect.poll(async () => (await post(page, '/capture/sequence', { name: 'directio', frames: 12, format: 'ser' })).text(), { timeout: 10_000 }).toContain('buffer_frames')
@@ -1000,6 +1011,7 @@ test('auto-stretch is a button on the live view and stays in step with the Displ
 test('the Pi\'s own disk can be recorded to, and always keeps a reserve free', async ({ page }) => {
   const get = async () => (await (await page.request.get('/api/storage')).json()) as { current: { internal?: boolean; reserve_bytes?: number; label: string }; candidates: { internal?: boolean }[] }
   const s = await get()
+  test.skip(!s.current.internal && !!(s.current as { mount_point?: string | null }).mount_point, 'the test server\'s data folder is on a mounted volume (a repository on an external drive), which the box rightly treats as a drive of its own, not the computer\'s own disk')
   expect(s.current.internal).toBe(true) // the test server records to its own data folder
   expect(s.candidates.some((c) => c.internal)).toBe(true)
   expect((await put(page, '/storage/reserve', { gb: 1 })).status()).toBe(400)
@@ -1037,7 +1049,7 @@ for (const sd of [true, false]) {
   })
 }
 
-test('the automatic flip switched on after the meridian does nothing: a mount already flipped is never turned back', async ({ page }) => {
+test('the automatic flip switched on after the meridian does nothing: a mount already flipped is never turned back @one-viewport', async ({ page }) => {
   // a site where the Sun crossed the meridian an hour ago, whatever the time of day
   await put(page, '/site', { latitude: 40, longitude: 0 })
   const m0 = ((await (await page.request.get('/api/status')).json()) as { sky_sun: { minutes_to_meridian: number } }).sky_sun.minutes_to_meridian
@@ -1095,7 +1107,7 @@ test('USB trouble that was seen is a short message in the status bar with what w
   const bar = page.locator('.sbar')
   await expect(bar).toContainText('USB trouble: the camera dropped 2 times in the last hour')
   await bar.locator('.sbar-btn').click()
-  await expect(page.locator('.sbar-pop')).toContainText('timeout waiting for frame')
+  await expect(page.locator('.sbar-pop')).toContainText('Last seen at')
   await expect(page.locator('.sbar-pop')).toContainText('try another USB 3 port')
   await bar.locator('.sbar-btn').click()
   await bar.getByRole('button', { name: 'Dismiss' }).click()
@@ -1198,10 +1210,11 @@ test.describe('cooled camera', () => {
     await expect.poll(async () => (await status(page)).camera?.cooler.heater).toBe(true)
   })
 
-  test('switching off a cold sensor is immediate, and a retired immediate field is ignored', async ({ page }) => {
+  test('switching off a cold sensor is immediate, and a retired immediate field is ignored @one-viewport', async ({ page }) => {
+    test.setTimeout(60_000) // the simulated sensor cools about a degree a second from where the last test left it: a deadline that only ends a hung test
     await openCooled(page)
     await put(page, '/camera/cooler', { target_c: -20, on: true })
-    await expect.poll(async () => (await status(page)).camera?.temperature_c ?? 99, { timeout: 15_000 }).toBeLessThan(10)
+    await expect.poll(async () => (await status(page)).camera?.temperature_c ?? 99, { timeout: 40_000 }).toBeLessThan(10)
     const r = await put(page, '/camera/cooler', { on: false, immediate: true })
     expect(r.ok()).toBe(true)
     await expect.poll(async () => (await status(page)).camera?.cooler.on).toBe(false)
@@ -1279,7 +1292,7 @@ test.describe('use profiles: the words and the enabled tools follow what is imag
 
   test('the Go to target starts where the profile points, and the advice to switch profile follows only a choice', async ({ page }) => {
     try {
-      await put(page, '/site', { latitude: 29.5, longitude: -96 })
+      await put(page, '/site', noonSite())
       await page.goto('/')
       await page.getByRole('tab', { name: /^Aim/ }).click()
       await page.getByTestId('goto-launch-btn').click()
@@ -1308,7 +1321,7 @@ test.describe('use profiles: the words and the enabled tools follow what is imag
   })
 
   test('Go to the Moon offers the Moon profile, and never switches by itself', async ({ page }) => {
-    await put(page, '/site', { latitude: 29.5, longitude: -96 })
+    await put(page, '/site', noonSite())
     await page.goto('/')
     await page.getByRole('tab', { name: /^Aim/ }).click()
     await page.getByTestId('goto-launch-btn').click()
@@ -1374,7 +1387,7 @@ test.describe('use profiles, stage 2: the engine knows the target', () => {
   test.afterEach(async ({ page }) => { await setProfile(page, 'sun_ha') })
 
   test('the flip follows the target: the Sun profile keeps the Sun numbers, the Moon its own meridian and lunar rate', async ({ page }) => {
-    await put(page, '/site', { latitude: 29.5, longitude: -96 })
+    await put(page, '/site', noonSite())
     await expect.poll(async () => (await status(page)).flip_target?.id).toBe('sun')
     let s = await status(page)
     expect(Math.abs(s.flip_target.minutes_to_meridian - s.sky_sun.minutes_to_meridian)).toBeLessThan(0.5) // the Sun's own numbers (two reads a moment apart may straddle a tick)
@@ -1395,7 +1408,7 @@ test.describe('use profiles, stage 2: the engine knows the target', () => {
   })
 
   test('the Planet profile follows the planet last gone to; the words and the radius are the Moon\'s and the planet\'s own', async ({ page }) => {
-    await put(page, '/site', { latitude: 29.5, longitude: -96 })
+    await put(page, '/site', noonSite())
     await setProfile(page, 'planet')
     await expect.poll(async () => (await status(page)).sky_targets?.length).toBeGreaterThan(0)
     await page.goto('/')

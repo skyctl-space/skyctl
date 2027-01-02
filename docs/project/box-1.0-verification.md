@@ -8,8 +8,8 @@ The plan to finish and verify the **box products** for 1.0 on real hardware: Sky
 
 | Product | Repository | What it is | Latest release |
 |---|---|---|---|
-| Nightbase | [skyctl-space/nightbase](https://github.com/skyctl-space/nightbase) | The base image: Raspberry Pi OS Lite (Debian 13) with the board support: the 12 V ports, the buzzer, the radios, the data partition, the automount of cards and sticks, the root-owner check, the first-boot seed | v0.1.0-beta.3 (2026-12-29) |
-| SkyCtl OS | [skyctl-space/skyctl-os](https://github.com/skyctl-space/skyctl-os) | SkyCtl layered on Nightbase: one image per box (`asiair-plus-cm4`, `raspberry-pi`) | v0.1.0-beta.3 (2026-12-29), SkyCtl 1.0.0~beta4 on Nightbase beta.3 |
+| Nightbase | [skyctl-space/nightbase](https://github.com/skyctl-space/nightbase) | The base image: Raspberry Pi OS Lite (Debian 13) with the board support: the 12 V ports, the buzzer, the radios, the data partition, the automount of cards and sticks, the root-owner check, the first-boot seed | v0.1.0-beta.3 (2026-12-29); beta.4 published 2026-12-30 |
+| SkyCtl OS | [skyctl-space/skyctl-os](https://github.com/skyctl-space/skyctl-os) | SkyCtl layered on Nightbase: one image per box (`asiair-plus-cm4`, `raspberry-pi`) | v0.1.0-beta.3 (2026-12-29), SkyCtl 1.0.0~beta4 on Nightbase beta.3; beta.4 published 2026-12-30 |
 | SkyCtl Imager | [skyctl-space/skyctl-imager](https://github.com/skyctl-space/skyctl-imager) | The command line and the window that write the images: the CM4's eMMC through rpiboot, a Pi's card, the library of backups and firmware per unit | none yet |
 | The box parts of SkyCtl | [skyctl-space/skyctl](https://github.com/skyctl-space/skyctl) | Wi-Fi and hotspot ([ADR 0081](../adr/0081-the-box-manages-its-wi-fi-through-a-root-helper-with-confirm-or-revert.md)), Power and Computer settings ([#1283](https://github.com/skyctl-space/skyctl/pull/1283)), updates and going back ([ADR 0098](../adr/0098-updates-go-back-pin-and-notes-from-the-app.md)), eject and the drives Nightbase mounts ([#1269](https://github.com/skyctl-space/skyctl/pull/1269)) | 1.0.0-beta4 |
 
@@ -45,7 +45,7 @@ Nothing of SkyCtl OS or Nightbase has run on a Pi. What has: SkyCtl itself on th
 | The rfkill fix in SkyCtl's Wi-Fi helper | skyctl | [#1260](https://github.com/skyctl-space/skyctl/pull/1260) (open) |
 | The antenna verbs `nightbase-box antenna internal\|external` (SkyCtl greys the choice until they exist) | nightbase | [nightbase#27](https://github.com/skyctl-space/nightbase/issues/27) |
 | Updates, going back, pin and the automatic way back: slices 2 to 5 of ADR 0098 (slice 1 is [#1285](https://github.com/skyctl-space/skyctl/pull/1285)) | skyctl | ADR 0098; checked by [#1290](https://github.com/skyctl-space/skyctl/issues/1290) |
-| SkyCtl OS's own version in Settings > Computer | skyctl | [#1291](https://github.com/skyctl-space/skyctl/issues/1291) |
+| SkyCtl OS's own version in Settings > Computer | skyctl | [#1291](https://github.com/skyctl-space/skyctl/issues/1291) (closed 2026-12-30, merged as [#1292](https://github.com/skyctl-space/skyctl/pull/1292)) |
 | The Imager's first release, with the window installers for macOS, Windows and Linux | skyctl-imager | [imager#40](https://github.com/skyctl-space/skyctl-imager/issues/40) |
 | Signed image manifests, Ed25519 (D4, decided; the owner adds the key) | skyctl-imager, nightbase, skyctl-os | [imager#42](https://github.com/skyctl-space/skyctl-imager/issues/42) |
 | The docs and `verified_on_hardware` say what ran | nightbase, skyctl-imager | [nightbase#28](https://github.com/skyctl-space/nightbase/issues/28), [imager#41](https://github.com/skyctl-space/skyctl-imager/issues/41) |

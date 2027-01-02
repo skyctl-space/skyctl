@@ -91,6 +91,8 @@ impl SimCooler {
 
     fn power(&self) -> f64 {
         if !self.on { return 0.0; }
+        // a target above the sensor leaves the cooler idle: the sensor drifts up by itself (the power falls when a warm-up raises the target)
+        if self.target > self.temp + 0.5 { return 0.0; }
         // the further the sensor is below ambient, the harder the cooler works to hold it
         (((SIM_AMBIENT_C - self.temp) / 35.0).clamp(0.0, 1.0) * 100.0).round()
     }
@@ -259,11 +261,16 @@ impl Camera for SimCamera {
         let black = self.offset / 100.0 * 0.02;
         let bpp = if self.high_bit { 2 } else { 1 };
         let mut data = Vec::with_capacity(W as usize * H as usize * bpp);
+        // the planet's moons: where the ephemeris puts Jupiter's four (the server sets the source, ui tests read their place), else two fixed dots
+        let moon_dots: Vec<(f64, f64)> = if self.scene == 3 {
+            let unix = skyctl_core::clock::sky_now().duration_since(std::time::UNIX_EPOCH).map_or(0.0, |d| d.as_secs_f64());
+            skyctl_core::sim::planet_moons_at(unix).unwrap_or_else(|| vec![(3.6, -1.2), (-4.8, 1.8)])
+        } else { Vec::new() };
         let eclipse_view = (self.scene == 0 && self.eclipse > 0.0).then(|| EclipseView::new(radius, self.eclipse, self.eclipse_miss, self.moon_ratio));
 
         // the simulated focuser (when one is open) blurs the picture away from its best position
         let defocus = (self.defocus + self.sky.focus_blur()).min(30.0);
-        let stars = (self.scene == 4).then(|| star_field(off.x, off.y, defocus, level));
+        let stars = (self.scene == 4).then(|| if self.sky.take_starless_frame() { vec![0.02f32 * level.min(1.0) as f32; (W * H) as usize] } else { star_field(off.x, off.y, defocus, level) });
         for y in 0..H {
             for x in 0..W {
                 let signal = if let Some(st) = &stars {
@@ -289,14 +296,14 @@ impl Camera for SimCamera {
                     } else if defocus > 0.1 && dx * dx + dy * dy < (1.4 * radius + 2.0 * defocus).powi(2) {
                         // out of focus: the planet seen through a disc of confusion (9 samples), which softens the limb and the bands
                         let k = defocus * 0.7;
-                        let mut sum = planet_signal(dx, dy, radius, level);
+                        let mut sum = planet_signal(dx, dy, radius, level, &moon_dots);
                         for i in 0..8 {
                             let a = i as f64 * std::f64::consts::FRAC_PI_4;
-                            sum += planet_signal(dx + k * a.cos(), dy + k * a.sin(), radius, level);
+                            sum += planet_signal(dx + k * a.cos(), dy + k * a.sin(), radius, level, &moon_dots);
                         }
                         sum / 9.0
                     } else {
-                        planet_signal(dx, dy, radius, level)
+                        planet_signal(dx, dy, radius, level, &moon_dots)
                     }
                 } else if self.scene == 0 {
                     let (dx, dy) = (x as f64 - cx, y as f64 - cy);
@@ -573,9 +580,9 @@ fn moon_signal(dx: f64, dy: f64, radius: f64, phase: f64, level: f64) -> f64 {
 
 /// Scene 3: a planet a few tens of pixels across: a slightly oblate disc, limb darkened, with two dark bands, a dark spot, and two
 /// small moons (3 px) nearby.
-fn planet_signal(dx: f64, dy: f64, radius: f64, level: f64) -> f64 {
-    let moon = |mx: f64, my: f64| { let d = ((dx - mx * radius).powi(2) + (dy - my * radius).powi(2)).sqrt(); 0.25 * (-(d / (0.12 * radius)).powi(2)).exp() };
-    let moons = moon(3.6, -1.2) + moon(-4.8, 1.8);
+fn planet_signal(dx: f64, dy: f64, radius: f64, level: f64, moon_dots: &[(f64, f64)]) -> f64 {
+    let moon = |mx: f64, my: f64| { let d2 = (dx - mx * radius).powi(2) + (dy - my * radius).powi(2); if d2 > (0.7 * radius).powi(2) { 0.0 } else { 0.25 * (-d2 / (0.12 * radius).powi(2)).exp() } };
+    let moons: f64 = moon_dots.iter().map(|&(mx, my)| moon(mx, my)).sum();
     let (u, v) = (dx / radius, dy / (0.94 * radius)); // oblate
     let r2 = u * u + v * v;
     if r2 >= 1.0 {

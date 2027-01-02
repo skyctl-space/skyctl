@@ -28,6 +28,7 @@ mod guide_camera_tests;
 #[cfg(test)]
 mod altaz_tests;
 mod star_guide_tests;
+mod guide_subframe_tests;
 /// Persistent sequences (issue #299): a sequence carries on after a camera drop or an app restart, the numbering continues, nothing is renamed.
 #[cfg(test)]
 mod sequence_resume_tests;
@@ -45,7 +46,12 @@ mod calibration_load_and_stop_tests;
 #[cfg(test)]
 mod cooler_restore_tests;
 #[cfg(test)]
+mod cooler_warmup_tests;
+#[cfg(test)]
 mod awb_restart_tests;
+/// #771: a restart keeps the binning and region, Still mode, "power off when done" and the tracker's anchor.
+#[cfg(test)]
+mod restart_keeps_tests;
 mod controls_saved_tests;
 mod deep_sky_camera_tests;
 /// A mount that takes its position at power-on (Sky-Watcher) after its link was lost: Home and Go to wait for a sync or the owner's word (issue #600).

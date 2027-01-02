@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 # Builds the macOS app (ADR 0094): the server and the stacker, the web page, the makers' libraries and the sky data, in the
-# Tauri shell of desktop/shell/. On an Apple silicon Mac only; signed ad hoc (no Apple developer account).
+# Tauri shell of desktop/shell/. On an Apple silicon Mac only. Signed ad hoc, unless SKYCTL_SIGN_IDENTITY names a Developer ID Application
+# identity: then every Mach-O in the app is signed with it (hardened runtime, timestamp), and with SKYCTL_NOTARY_KEY_PATH, _KEY_ID and
+# _ISSUER the app and the disk image are notarized and stapled (docs/releasing-macos-signing.md; the CI sets these from the secrets).
 #
 #   scripts/build-macos-app.sh                      SkyCtl.app
 #   scripts/build-macos-app.sh --bundles app,dmg    also the .dmg (scripts/make-macos-dmg.sh, not Tauri's bundler; it mounts a volume
@@ -57,10 +59,26 @@ cd desktop/shell
 echo "{\"version\":\"$VERSION\",\"bundle\":{\"macOS\":{\"bundleVersion\":\"$(python3 -I ../../scripts/version.py numeric "$VERSION")\"}}}" > version.conf.json
 npx --yes "$TAURI_CLI" build --config version.conf.json "$@" -- --locked
 APP="${CARGO_TARGET_DIR:-target}/release/bundle/macos/SkyCtl.app"
-codesign --verify --deep --strict "$APP"
+# Tauri signed the app ad hoc; here every Mach-O in it is signed again, inside out (its own signing does not reach the makers' libraries)
+SIGN="${SKYCTL_SIGN_IDENTITY:--}"
+NOTARIZE=
+[ "$SIGN" != - ] && [ -n "${SKYCTL_NOTARY_KEY_PATH:-}" ] && NOTARIZE=1
+if [ "$SIGN" = - ]; then echo "::notice::signed ad hoc (no Developer ID identity): not notarized"; fi
+../../scripts/macos-sign.sh sign "$APP" "$SIGN" --entitlements entitlements.plist
+../../scripts/macos-sign.sh verify "$APP" $([ "$SIGN" = - ] || echo --signed)
+if [ -n "$NOTARIZE" ]; then ../../scripts/macos-notarize.sh "$APP"; fi
+# the updater's archive and its signature are made again from the finished app (Tauri made them before it was signed for real)
+UPD="${APP%/SkyCtl.app}/SkyCtl.app.tar.gz"
+if [ -f "$UPD" ]; then
+  rm -f "$UPD" "$UPD.sig"
+  COPYFILE_DISABLE=1 tar -czf "$UPD" -C "$(dirname "$APP")" SkyCtl.app
+  npx --yes "$TAURI_CLI" signer sign -k "$TAURI_SIGNING_PRIVATE_KEY" -p "${TAURI_SIGNING_PRIVATE_KEY_PASSWORD:-}" "$UPD" >/dev/null
+  [ -s "$UPD.sig" ] || { echo "the updater archive has no signature" >&2; exit 1; }
+fi
 if [ -n "$DMG" ]; then
   D="${APP%/macos/SkyCtl.app}/dmg"
   rm -f "$D"/SkyCtl_*.dmg
   ../../scripts/make-macos-dmg.sh "$APP" "$D/SkyCtl_${VERSION}_aarch64.dmg"
+  if [ -n "$NOTARIZE" ]; then ../../scripts/macos-notarize.sh "$D/SkyCtl_${VERSION}_aarch64.dmg"; fi
 fi
 echo "built desktop/shell: $APP (version $VERSION)"

@@ -88,6 +88,7 @@ impl Engine {
         self.goto.state = None; // STOP also cancels a GoTo
         self.cancel_park();
         self.cancel_flip("stopped");
+        self.cancel_hand_search("stopped");
         // what a camera drop would put back by itself (tracking, guiding) is cancelled too, as by Stop guiding: guiding must not start again on its own
         // when the camera comes back, on a mount that was just stopped
         self.plan.resume_after_drop = None;
@@ -240,7 +241,7 @@ impl Engine {
             let cam = self.out.status.camera.as_ref().ok_or("no camera open")?;
             Vec2::new(cam.width as f64 / 2.0, cam.height as f64 / 2.0)
         } else {
-            self.out.status.sun.ok_or("no object is found in the picture: open the camera, choose the profile and centre the object first")?.pos
+            self.object_in_view().ok_or("no object is found in the picture: open the camera, choose the profile and centre the object first")?.pos
         };
         let g = self.region_geometry().ok_or("no camera open")?;
         let (sw, sh) = (g.sensor_w, g.sensor_h);
@@ -265,7 +266,7 @@ impl Engine {
         let ha_now = hour_angle_wrapped(lst, ra);
         if let Some(r) = self.mnt.sync_ha_ref {
             if crossed_meridian(r, ha_now) {
-                return Err(format!("the mount has tracked across the meridian since it was positioned (hour angle {r:+.2} h then, {ha_now:+.2} h now): its pier side may not fit {name}. Do a Go to again first (it chooses the side), then sync"));
+                return Err(crate::msg::keyed("error.the_mount_has_tracked_across_the_meridian", &[("then", format!("{r:+.2}")), ("now", format!("{ha_now:+.2}")), ("name", crate::msg::term(if body.is_none() { "sun" } else { target.as_str() }))]));
             }
         }
         let unknown_side = self.mnt.sync_ha_ref.is_none();
@@ -295,27 +296,27 @@ impl Engine {
     pub(super) fn touches_mount(cmd: &Command) -> bool {
         use Command::*;
         match cmd {
-            PolarTurn(_) | PolarStart(_) | PolarContinue | PolarReturn { .. } | PolarMeasureAgain { .. } | PolarUpdates { .. } | PolarFinish | PolarStop => true,
+            PolarTurn(_) | PolarStart(_) | PolarContinue | PolarReturn { .. } | PolarMeasureAgain { .. } | PolarUpdates { .. } | PolarFinish | PolarStop | HandSearchStart { .. } | HandSearchStop => true,
             MountSync { .. } | MountTracking { .. } | MountSlew { .. } | MountStop | MountHome { .. } | MountSearchHome | MountPark | MountUnpark | MountSetParkPosition | MountGoto { .. } | MountGotoSky(_) | ConnectMount { .. }
             | DisconnectMount | SyncSiteTime | SimMountClock { .. } | StartFlip { .. } | FlipAnswer { .. } | ClearFlipJump | SolveSync { .. } | PointingOffset { .. } | MountQuery { .. } | MountSpeedTest { .. }
             | StartTracking { .. } | StopTracking | Calibrate | StartGuiding { .. } | StopGuiding | StarGuideStart { .. } | StarGuideStop | StarGuideCalibrate | StarGuideDither { .. } | GuideAssistantStart { .. } | GuideAssistantStop | SetAutoFlip { .. } | CaptureStop | CloseCamera => true,
-            ListCameras | GuideCameraList | GuideCameraConnect { .. } | GuideCameraDisconnect | GuideCameraSettings { .. } | SimGuideCameraDrop | StarGuideSettings(_) | GuideAssistant | ListFilterWheels | OpenFilterWheel { .. } | CloseFilterWheel | FilterWheelSelect { .. } | FilterWheelSettings { .. } | ListRotators
+            ListCameras | GuideCameraList | GuideCameraConnect { .. } | GuideCameraDisconnect | GuideCameraSettings { .. } | SimGuideCameraDrop | StarGuideSettings(_) | StarGuideFlipped | GuideAssistant | ListFilterWheels | OpenFilterWheel { .. } | CloseFilterWheel | FilterWheelSelect { .. } | FilterWheelSettings { .. } | ListRotators
             | OpenRotator { .. } | CloseRotator | RotatorMove { .. } | RotatorHalt | RotatorSettings { .. } | RotatorSync { .. } | ListFlatCovers
             | OpenFlatCover { .. } | CloseFlatCover | FlatCoverCap { .. } | FlatCoverLight { .. } | ListFocusers | OpenFocuser { .. } | CloseFocuser
-            | FocuserMove { .. } | FocuserHalt | FocuserSavePosition | AutofocusStart { .. } | AutofocusStop | AutofocusUndo | SetFocusRanges { .. } | SetRefocusRecording { .. } | SetEclipse { .. } | EclipseNext { .. }
+            | FocuserMove { .. } | FocuserHalt | FocuserSavePosition | AutofocusStart { .. } | AutofocusStop | AutofocusUndo | SetFocusRanges { .. } | StarFocusSpan { .. } | SetRefocusRecording { .. } | SetEclipse { .. } | EclipseNext { .. }
             | PlateSolve { .. } | SolveCancel | SimSolveScale { .. } | SimSolveDelay { .. } | SimReset | SolverSettings { .. } | SolverDownload { .. } | SetPowerOff { .. } | PowerOffAfterRun
-            | SetCoolerOffWhenDone { .. } | EclipseRehearsal { .. } | FocuserSettings { .. } | OpenCamera { .. } | SetControl { .. } | SetCooler { .. }
+            | SetCoolerOffWhenDone { .. } | EclipseRehearsal { .. } | FocuserSettings { .. } | OpenCamera { .. } | SetControl { .. } | SetCooler { .. } | WarmUp { .. } | CancelWarmUp
             | SetSite { .. } | SetAutoSiteSync { .. } | SetGotoSpeed { .. } | SimCameraDrop | SimCameraSilent { .. } | SetSequenceResume { .. } | CancelSequenceResume
             | SimPower { .. } | SetPowerSettings { .. } | DebugState
             | CalibrationLibrary | CalibrationCheck { .. } | DebugSnapshot | LastFrame(_) | SetLostFrames { .. } | SetKeepCalibrationFrames { .. } | SetFlipRotation { .. } | SetFlipAutofocus { .. } | SetRoi { .. }
             | SetBinning { .. } | SetReadMode { .. } | SetManualExposure { .. } | Expose | SaveLastExposure { .. } | SetSessionLog { .. } | CaptureProminence { .. }
             | CaptureDarks { .. } | CaptureDarkSeries { .. } | CaptureFlatDarks { .. } | SetDarkApplied { .. } | SetCoronagraph { .. } | SetProfile { .. } | SetColour { .. }
-            | SetFocus { .. } | Collimation(_) | RefreshCatalog { .. } | ExportCatalog { .. } | GetTags { .. } | SetTag { .. } | SetGuideParams { .. } | SetFlatApplied { .. }
-            | CaptureSingle { .. } | CaptureLanes { .. } | CaptureBursts { .. } | SetBuffer { .. } | SetAfterBurst { .. } | SetDirectIo { .. } | AckNotices { .. }
+            | SetFocus { .. } | Collimation(_) | RefreshCatalog { .. } | ExportCatalog { .. } | GetTags { .. } | SetTag { .. } | SetGuideParams { .. } | SetGuideRealPulses { .. } | SetFlatApplied { .. }
+            | CaptureSingle { .. } | CaptureLanes { .. } | CaptureBursts { .. } | SetBuffer { .. } | SetAfterBurst { .. } | SetDirectIo { .. } | AckNotices { .. } | PostNotice { .. }
             | SetStartup { .. } | CaptureFlats { .. } | CapturePause | CaptureResume | SetOptics { .. } | ListSetups | OpticsSampling { .. } | SaveSetup { .. }
-            | DeleteSetup { .. } | SaveDrawing { .. } | ResetDrawing { .. } | ApplySetup { .. } => false,
+            | DeleteSetup { .. } | SaveDrawing { .. } | ResetDrawing { .. } | SetGuideOffset { .. } | ClearGuideOffset { .. } | CorrectGuideSolve { .. } | ApplySetup { .. } => false,
             #[cfg(test)]
-            TestStarCalibration(_) | TestSimGuideBacklash(_) | TestSimGuideHidePrimary | TestFlipSearch { .. } | TestFlipLevel { .. } | TestFlipHoldUntilSighted | TestFlipFraming { .. } | TestSliver { .. } | TestPointingStore(_) | TestHoldDrain(_) | TestCalibrateOverPulse | TestMotion { .. } | TestIntent => false,
+            TestStarCalibration(_) | TestStarCalibrationSide(..) | TestStarCalResult(_) | TestSimGuideBacklash(_) | TestSimGuideHidePrimary | TestSimGuideBlank(_) | TestSimGuideSensor(..) | TestSimGuideFrames | TestFlipSearch { .. } | TestFlipLevel { .. } | TestFlipHoldUntilSighted | TestFlipFraming { .. } | TestSliver { .. } | TestPointingStore(_) | TestHoldDrain(_) | TestCalibrateOverPulse | TestMotion { .. } | TestIntent => false,
         }
     }
     /// The window after a sync in which nothing may talk to the mount (the read-back is parked and not yet due).
@@ -547,8 +548,18 @@ impl Engine {
         let effective = self.effective_guide_params();
         if let GuideState::Guiding(g) = &mut self.guide.state { g.set_params(effective); }
         self.event("guide_params_set", json!({ "pause_while_recording": self.guide.pause_while_recording }));
-        crate::config::set(self.storage.config_file(), "guide", json!({ "window_s": window_s, "deadband_px": deadband_px, "gain": gain, "speed": speed, "fast_speed": fast_speed, "fast_above_px": fast_above_px, "pause_while_recording": self.guide.pause_while_recording }))?;
+        crate::config::set(self.storage.config_file(), "guide", json!({ "window_s": window_s, "deadband_px": deadband_px, "gain": gain, "speed": speed, "fast_speed": fast_speed, "fast_above_px": fast_above_px, "pause_while_recording": self.guide.pause_while_recording, "real_pulses": self.guide.params.real_pulses }))?;
         Ok(json!({}))
+    }
+    /// The setting "real-length pulses" (issue #540). Kept in the settings file with the other guide numbers; a running guider takes it at its next judgement.
+    pub(super) fn cmd_set_guide_real_pulses(&mut self, enabled: bool) -> Reply {
+        self.guide.params.real_pulses = enabled;
+        let effective = self.effective_guide_params();
+        if let GuideState::Guiding(g) = &mut self.guide.state { g.set_params(effective); }
+        let gp = self.guide.params;
+        self.event("guide_params_set", json!({ "pause_while_recording": self.guide.pause_while_recording, "real_pulses": enabled }));
+        crate::config::set(self.storage.config_file(), "guide", json!({ "window_s": gp.window.as_secs_f64(), "deadband_px": gp.deadband_px, "gain": gp.gain, "speed": gp.speed, "fast_speed": gp.fast_speed, "fast_above_px": gp.fast_above_px, "pause_while_recording": self.guide.pause_while_recording, "real_pulses": enabled }))?;
+        Ok(json!({ "real_pulses": enabled }))
     }
     pub(super) fn cmd_connect_mount(&mut self, driver: String, device: Option<String>) -> Reply {
         if self.mnt.connecting.is_some() {

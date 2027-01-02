@@ -77,8 +77,6 @@ pub struct Options {
     pub screens: std::sync::Arc<crate::rig::Screens>,
     /// The cooler's history, filled from the status by a task (`coolerhistory.rs`). The default is empty.
     pub cooler_history: std::sync::Arc<crate::coolerhistory::CoolerHistory>,
-    /// Several boxes seen from one page (`fleet.rs`, ADR 0093): off in production, on with `SKYCTL_FLEET=1`.
-    pub fleet: bool,
     /// The Windows app (ADR 0094): what it does not have is refused at the door (`unsupported.rs`), and its addresses are the network's numbers.
     /// On by itself on Windows and nowhere else.
     pub windows: bool,
@@ -96,7 +94,7 @@ impl std::fmt::Debug for Options {
 
 impl Default for Options {
     fn default() -> Self {
-        Options { ws_ping_interval: WS_PING_INTERVAL, ws_missed_pings: WS_MISSED_PINGS, test_routes: false, sky: Default::default(), skyview_dirs: Vec::new(), colour_dirs: Vec::new(), colour: Default::default(), deep_dirs: Vec::new(), night: Default::default(), downloads: Default::default(), wifi: Default::default(), power: Default::default(), computer: Default::default(), plans: Default::default(), secure: Default::default(), notify: Default::default(), updates: Default::default(), screens: Default::default(), cooler_history: Default::default(), fleet: false, windows: cfg!(windows), macos: cfg!(all(target_os = "macos", not(test))), reach: Default::default() }
+        Options { ws_ping_interval: WS_PING_INTERVAL, ws_missed_pings: WS_MISSED_PINGS, test_routes: false, sky: Default::default(), skyview_dirs: Vec::new(), colour_dirs: Vec::new(), colour: Default::default(), deep_dirs: Vec::new(), night: Default::default(), downloads: Default::default(), wifi: Default::default(), power: Default::default(), computer: Default::default(), plans: Default::default(), secure: Default::default(), notify: Default::default(), updates: Default::default(), screens: Default::default(), cooler_history: Default::default(), windows: cfg!(windows), macos: cfg!(all(target_os = "macos", not(test))), reach: Default::default() }
     }
 }
 
@@ -114,7 +112,6 @@ impl Options {
         o.downloads = std::sync::Arc::new(crate::downloads::DownloadGovernor::from_env());
         o.wifi = std::sync::Arc::new(crate::wifi::Wifi::from_env());
         o.computer = std::sync::Arc::new(crate::computer::Computer::from_env());
-        o.fleet = crate::fleet::flag(std::env::var("SKYCTL_FLEET").ok().as_deref());
         o.test_routes = std::env::var("SKYCTL_TEST_ROUTES").is_ok_and(|v| v == "1" || v.eq_ignore_ascii_case("true"));
         o
     }
@@ -156,13 +153,13 @@ async fn test_route_off() -> Res {
     (StatusCode::NOT_FOUND, Json(json!({ "error": "not found" }))).into_response()
 }
 
-/// The routes of the fleet (`SKYCTL_FLEET=1`).
-pub const FLEET_ROUTES: &[&str] = &["/api/fleet/peers", "/api/fleet/key", "/api/glance", "/api/boxes/nearby"];
+/// The routes of the fleet (ADR 0093).
 
 fn fleet_routes(engine: &Handle) -> Router<AppState> {
     Router::new()
         .route("/api/fleet/peers", get(crate::fleet::peers_get).post(crate::fleet::peers_post).delete(crate::fleet::peers_delete))
         .route("/api/fleet/key", axum::routing::delete(crate::fleet::key_delete))
+        .route("/api/fleet/proof", get(crate::fleet::proof_get))
         .route("/api/glance", get(crate::fleet::glance_get).layer(axum::Extension(crate::fleet::LastFrame::follow(engine))))
         .route("/api/boxes/nearby", get(crate::fleet::nearby_get))
 }
@@ -195,6 +192,8 @@ pub fn router(state: AppState, web_dir: PathBuf) -> Router {
         .route("/api/guide/settings", get(star_guide_settings_get).put(star_guide_settings_put))
         .route("/api/guide/dither", post(star_guide_dither))
         .route("/api/guide/samples", get(crate::guidesamples::get))
+        .route("/api/guide/logs", get(crate::guideloganalysis::logs))
+        .route("/api/guide/log/analysis", get(crate::guideloganalysis::analysis))
         .route("/guide.jpg", get(guide_jpg))
         .route("/api/filter-wheels", get(|s: State<AppState>| run(s, Command::ListFilterWheels)))
         .route("/api/filter-wheel/open", post(filter_wheel_open))
@@ -244,6 +243,7 @@ pub fn router(state: AppState, web_dir: PathBuf) -> Router {
         .route("/api/camera/control", put(camera_control))
         .route("/api/camera/cooler", put(camera_cooler))
         .route("/api/camera/cooler/history", get(crate::coolerhistory::get))
+        .route("/api/camera/cooler/warmup", post(camera_warmup).delete(camera_warmup_cancel))
         .route("/api/mount/ports", get(mount_ports))
         .route("/api/mount/detect", get(mount_detect))
         .route("/api/mount/scan", get(mount_scan))
@@ -352,6 +352,7 @@ pub fn router(state: AppState, web_dir: PathBuf) -> Router {
         .route("/api/calibration/masters", post(calibration_masters))
         .route("/api/guiding/params", put(guide_params))
         .route("/api/guiding/aggressiveness", put(guide_aggressiveness))
+        .route("/api/guiding/real-pulses", put(guide_real_pulses))
         .route("/api/coronagraph", put(coronagraph))
         .route("/api/mount/autoflip", put(mount_autoflip))
         .route("/api/mount/flip/answer", put(mount_flip_answer))
@@ -407,6 +408,8 @@ pub fn router(state: AppState, web_dir: PathBuf) -> Router {
         .route("/api/polar/measure", post(crate::polar::measure_route))
         .route("/api/polar/adjust", post(crate::polar::adjust_route))
         .route("/api/polar/check", post(crate::polar::check_route))
+        .route("/api/mount/hand-search/start", post(hand_search_start))
+        .route("/api/mount/hand-search/stop", post(hand_search_stop))
         .route("/api/polar/start", post(polar_start))
         .route("/api/polar/continue", post(polar_continue))
         .route("/api/polar/return", post(polar_return))
@@ -419,6 +422,10 @@ pub fn router(state: AppState, web_dir: PathBuf) -> Router {
         .route("/api/sky/tonight", get(crate::skytonight::tonight))
         .route("/api/sky/night", get(crate::skynights::night))
         .route("/api/sky/month", get(crate::skynights::month))
+        .route("/api/sky/events", get(crate::skycoming::events))
+        .route("/api/sky/moon", get(crate::skycoming::moon))
+        .route("/api/overlay", get(crate::overlayapi::overlay))
+        .route("/api/sky/darkness", get(crate::skycoming::darkness_get).put(crate::skycoming::darkness_put))
         .route("/api/plans", get(crate::planapi::plans_get).post(crate::planapi::plan_post).layer(axum::extract::DefaultBodyLimit::max(crate::plandoc::MAX_FILE_BYTES)))
         .route("/api/run", post(crate::planrun::start))
         .route("/api/run/:id/resume", post(crate::runresume::route))
@@ -440,6 +447,7 @@ pub fn router(state: AppState, web_dir: PathBuf) -> Router {
         .route("/api/plans/:id/export", get(crate::planapi::plan_export))
         .route("/api/plans/:id", get(crate::planapi::plan_get).put(crate::planapi::plan_put).delete(crate::planapi::plan_delete).layer(axum::extract::DefaultBodyLimit::max(crate::plandoc::MAX_FILE_BYTES)))
         .route("/api/sky/user-objects", get(crate::skystoreapi::objects_get).post(crate::skystoreapi::object_post).layer(axum::extract::DefaultBodyLimit::max(crate::skystore::MAX_BODY_BYTES)))
+        .route("/api/sky/user-objects/copy", post(crate::skystoreapi::object_copy).layer(axum::extract::DefaultBodyLimit::max(crate::skystore::MAX_BODY_BYTES)))
         .route("/api/sky/user-objects/:uuid", put(crate::skystoreapi::object_put).delete(crate::skystoreapi::object_delete).layer(axum::extract::DefaultBodyLimit::max(crate::skystore::MAX_BODY_BYTES)))
         .route("/api/sky/lists", get(crate::skystoreapi::lists_get).post(crate::skystoreapi::list_post).layer(axum::extract::DefaultBodyLimit::max(crate::skystore::MAX_BODY_BYTES)))
         .route("/api/sky/lists/import", post(crate::skyimport::import).layer(axum::extract::DefaultBodyLimit::max(crate::skystore::MAX_BODY_BYTES)))
@@ -449,6 +457,8 @@ pub fn router(state: AppState, web_dir: PathBuf) -> Router {
         .route("/api/optics/drawing/check", post(drawing_check))
         .route("/api/optics/setups/:name", put(setup_put).delete(setup_delete))
         .route("/api/optics/setups/:name/apply", post(setup_apply))
+        .route("/api/optics/setups/:name/guide-offset", put(guide_offset_put).delete(guide_offset_delete))
+        .route("/api/optics/setups/:name/guide-offset/correct", post(guide_offset_correct))
         .route("/api/optics/setups/:name/drawing", put(drawing_put).delete(drawing_delete))
         .route("/api/startup", put(startup_put))
         .route("/api/ui", get(ui_get).put(ui_put))
@@ -513,13 +523,8 @@ pub fn router(state: AppState, web_dir: PathBuf) -> Router {
     };
     // every box is the master of a scope of its own (ADR 0093): its id is made at the first start, so that nothing is moved under it later
     crate::boxinfo::scope_id(state.storage.config_file());
-    // the fleet (ADR 0093): without the flag its routes answer 404 and nothing else differs
-    state.access.set_fleet(state.opts.fleet);
-    let app = if state.opts.fleet {
-        app.merge(fleet_routes(&state.engine))
-    } else {
-        FLEET_ROUTES.iter().fold(app, |a, p| a.route(p, axum::routing::any(test_route_off)))
-    };
+    // the fleet (ADR 0093, addendum of 2026-12-31): always there, no flag
+    let app = app.merge(fleet_routes(&state.engine));
     app.fallback_service(spa)
         // innermost: what Windows does not have (ADR 0094), after the caller has been let in
         .layer(axum::middleware::from_fn_with_state(state.opts.desktop(), crate::unsupported::layer))
@@ -594,9 +599,20 @@ async fn run(State(st): State<AppState>, cmd: Command) -> Res {
     match st.engine.call(cmd).await {
         Ok(v) => Json(v).into_response(),
         // a refusal because a dark or flat run holds the camera's settings is a conflict with the state of the box, not a bad request
-        Err(e) if crate::msg::lookup(&e).is_some_and(|(k, _)| k == "error.not_while_a_dark_or_flat_is_being_taken") => (StatusCode::CONFLICT, Json(error_body(&e))).into_response(),
+        Err(e) if crate::msg::lookup(&e).is_some_and(|(k, _)| matches!(k.as_str(), "error.not_while_a_dark_or_flat_is_being_taken" | "error.cooler_warming_up" | "error.warmup_running" | "error.warmup_not_while_recording" | "error.warmup_cooler_is_off")) => (StatusCode::CONFLICT, Json(error_body(&e))).into_response(),
+        // a camera stuck for a moment inside its driver is not a bad request: the same one is accepted a few seconds later (issue #1300)
+        Err(e) if crate::engine::is_camera_busy(&e) => engine_busy(&e),
         Err(e) => (StatusCode::BAD_REQUEST, Json(error_body(&e))).into_response(),
     }
+}
+
+/// 503 with `Retry-After`: the camera is busy in its driver; try the same request again in a few seconds.
+fn engine_busy(e: &str) -> Response {
+    // the text is the keyed message without the "camera: " prefix the error type adds, so the page can translate it
+    let text = crate::msg::keyed(if e.contains("did not answer in time") { "error.camera_busy_timeout" } else { "error.camera_busy" }, &[]);
+    let mut r = (StatusCode::SERVICE_UNAVAILABLE, Json(error_body(&text))).into_response();
+    r.headers_mut().insert(header::RETRY_AFTER, axum::http::HeaderValue::from_static("3"));
+    r
 }
 
 /// `{"error": "<English>"}`, and `key` and `params` next to it when the error has a key (ADR 0053): the page translates by key.
@@ -627,7 +643,7 @@ async fn status(State(st): State<AppState>) -> Json<Value> {
 
 /// `access` and `pairing` on a status: filled on the HTTP side, the same for every caller (the page learns its own role from `GET /api/auth/me`).
 fn stamp_access(s: &mut crate::status::Status, access: &crate::access_http::Access) {
-    s.fleet = access.fleet().then_some(true);
+    s.fleet = Some(true);
     s.access = Some(access.status());
     s.pairing = access.pairing_status();
 }
@@ -847,11 +863,12 @@ async fn guide_assistant_start(State(st): State<AppState>, body: Option<Json<Gui
 }
 
 #[derive(Deserialize)]
-struct StarGuideDitherBody { arcsec: Option<f64>, seed: Option<u64>, tolerance_px: Option<f64>, settle_s: Option<f64>, timeout_s: Option<f64>, #[serde(default)] restart_walk: bool }
+struct StarGuideDitherBody { arcsec: Option<f64>, seed: Option<u64>, tolerance_px: Option<f64>, settle_s: Option<f64>, timeout_s: Option<f64>, #[serde(default)] restart_walk: bool, mode: Option<String>, #[serde(default)] ra_only: bool }
 /// One dither through the star guider (ADR 0083, G7).
 async fn star_guide_dither(s: State<AppState>, body: Option<Json<StarGuideDitherBody>>) -> Res {
-    let b = body.map(|b| b.0).unwrap_or(StarGuideDitherBody { arcsec: None, seed: None, tolerance_px: None, settle_s: None, timeout_s: None, restart_walk: false });
-    run(s, Command::StarGuideDither { arcsec: b.arcsec.unwrap_or(10.0), seed: b.seed.unwrap_or(1), tolerance_px: b.tolerance_px, settle_s: b.settle_s, timeout_s: b.timeout_s, restart_walk: b.restart_walk }).await
+    let b = body.map(|b| b.0).unwrap_or(StarGuideDitherBody { arcsec: None, seed: None, tolerance_px: None, settle_s: None, timeout_s: None, restart_walk: false, mode: None, ra_only: false });
+    let pattern = match b.mode.as_deref() { None => None, Some(w) => match skyctl_tracking::stardither::DitherPattern::from_word(w) { Some(p) => Some(p), None => return (StatusCode::BAD_REQUEST, Json(error_body(&crate::msg::keyed("error.guide.dither_mode", &[])))).into_response() } };
+    run(s, Command::StarGuideDither { arcsec: b.arcsec.unwrap_or(10.0), seed: b.seed.unwrap_or(1), tolerance_px: b.tolerance_px, settle_s: b.settle_s, timeout_s: b.timeout_s, restart_walk: b.restart_walk, pattern, ra_only: b.ra_only }).await
 }
 
 #[derive(Deserialize)]
@@ -1088,6 +1105,27 @@ async fn camera_cooler(s: State<AppState>, Json(b): Json<CoolerBody>) -> Res {
     let req = skyctl_core::CoolerRequest { on: b.on, target_c: b.target_c, fan: b.fan, heater: b.heater };
     run(s, Command::SetCooler { req }).await
 }
+
+#[derive(Deserialize, Default)]
+#[serde(deny_unknown_fields)]
+struct WarmupBody {
+    minutes: Option<u32>,
+    then: Option<String>,
+}
+/// Warm the camera up (ADR 0099): `{minutes?: 5..30, then?: "stay" | "disconnect"}`. A refusal because of a recording or a warm-up already running is a 409.
+async fn camera_warmup(s: State<AppState>, body: Option<Json<WarmupBody>>) -> Res {
+    let b = body.map(|j| j.0).unwrap_or_default();
+    let then = match b.then.as_deref() {
+        None => crate::engine::WarmThen::Stay,
+        Some(t) => match crate::engine::WarmThen::parse(t).filter(|t| *t != crate::engine::WarmThen::Shutdown) {
+            Some(t) => t,
+            None => return (StatusCode::BAD_REQUEST, Json(json!({ "error": "then must be \"stay\" or \"disconnect\"" }))).into_response(),
+        },
+    };
+    run(s, Command::WarmUp { minutes: b.minutes, then, by: "person" }).await
+}
+/// Cancels a warm-up: the cooler holds the target it reached.
+async fn camera_warmup_cancel(s: State<AppState>) -> Res { run(s, Command::CancelWarmUp).await }
 
 #[derive(Deserialize)]
 struct MountConnect { driver: String, device: Option<String>, transport: Option<String> }
@@ -1565,6 +1603,16 @@ fn polar_margin() -> f64 { 5.0 }
 fn polar_dir(s: &str) -> Option<skyctl_sky::polar::Direction> {
     match s { "west" => Some(skyctl_sky::polar::Direction::West), "east" => Some(skyctl_sky::polar::Direction::East), _ => None }
 }
+#[derive(Deserialize, Default)]
+struct HandSearchBody { #[serde(default)] max_looks: Option<usize>, #[serde(default)] radius_deg: Option<f64>, #[serde(default)] allow_unsynced_clock: bool }
+/// Starts the search for a target by hand: a spiral of Go tos around where the mount points (issue #1333). Moves the mount.
+async fn hand_search_start(s: State<AppState>, body: axum::body::Bytes) -> Res {
+    let b: HandSearchBody = if body.iter().all(|c| c.is_ascii_whitespace()) { HandSearchBody::default() } else {
+        match serde_json::from_slice(&body) { Ok(b) => b, Err(e) => return (StatusCode::BAD_REQUEST, Json(json!({ "error": format!("not valid JSON: {e}") }))).into_response() }
+    };
+    run(s, Command::HandSearchStart { max_looks: b.max_looks, radius_deg: b.radius_deg, allow_unsynced_clock: b.allow_unsynced_clock }).await
+}
+async fn hand_search_stop(s: State<AppState>) -> Res { run(s, Command::HandSearchStop).await }
 async fn polar_start(s: State<AppState>, Json(b): Json<PolarStartBody>) -> Res {
     let bad = |key: &str| (StatusCode::BAD_REQUEST, Json(error_body(&crate::msg::keyed(key, &[])))).into_response();
     let Some(direction) = polar_dir(&b.direction) else { return bad("polar.check.bad_direction") };
@@ -1688,6 +1736,14 @@ async fn guide_params(s: State<AppState>, Json(b): Json<GuideParamsBody>) -> Res
     run(s, Command::SetGuideParams { window_s: b.window_s, deadband_px: b.deadband_px, gain: b.gain, speed: b.speed, fast_speed: b.fast_speed, fast_above_px: b.fast_above_px, pause_while_recording: b.pause_while_recording }).await
 }
 
+/// "Real-length pulses" (issue #540): guide pulses as long as the calibrated rate asks (each command at most 2.5 s, re-issued back to back), over a USB
+/// mount link only; over Bluetooth the 0.4 s cap stays. Off by default.
+#[derive(Deserialize)]
+struct RealPulsesBody { enabled: bool }
+async fn guide_real_pulses(s: State<AppState>, Json(b): Json<RealPulsesBody>) -> Res {
+    run(s, Command::SetGuideRealPulses { enabled: b.enabled }).await
+}
+
 /// The Aggressiveness slider (0 gentle ... 100 firm): the window, dead band, gain and fast threshold from one number, by the mapping in
 /// `skyctl_tracking::aggressiveness` (the Moon profile has its own, whose firm end is the Moon's preset). The speeds and the pause switch are kept.
 /// A running guider takes the numbers at its next judgement. Answers with what was set.
@@ -1699,12 +1755,12 @@ async fn guide_aggressiveness(s: State<AppState>, Json(b): Json<AggressivenessBo
         return (StatusCode::BAD_REQUEST, Json(error_body("level must be between 0 and 100"))).into_response();
     }
     let st = s.engine.status.borrow().clone();
-    let baseline = if st.profile == "moon" { Baseline::Moon } else { Baseline::Standard };
+    let baseline = match st.profile { "moon" => Baseline::Moon, "planet" => Baseline::Planet, _ => Baseline::Standard };
     let t = tuning(b.level, baseline);
     let cur = &st.guide_params;
     let res = s.engine.call(Command::SetGuideParams { window_s: t.window_s, deadband_px: t.deadband_px, gain: t.gain, speed: cur.speed, fast_speed: cur.fast_speed, fast_above_px: t.fast_above_px, pause_while_recording: None }).await;
     match res {
-        Ok(_) => Json(json!({ "level": b.level, "baseline": if baseline == Baseline::Moon { "moon" } else { "standard" }, "window_s": t.window_s, "deadband_px": t.deadband_px, "gain": t.gain, "fast_above_px": t.fast_above_px })).into_response(),
+        Ok(_) => Json(json!({ "level": b.level, "baseline": match baseline { Baseline::Moon => "moon", Baseline::Planet => "planet", Baseline::Standard => "standard" }, "window_s": t.window_s, "deadband_px": t.deadband_px, "gain": t.gain, "fast_above_px": t.fast_above_px })).into_response(),
         Err(e) => (StatusCode::BAD_REQUEST, Json(error_body(&e))).into_response(),
     }
 }
@@ -2148,6 +2204,14 @@ async fn drawing_check(Json(b): Json<DrawingText>) -> Json<Value> {
 #[derive(Deserialize)]
 struct DrawingText { text: String }
 async fn drawing_delete(s: State<AppState>, axum::extract::Path(name): axum::extract::Path<String>) -> Response { run_setup(s, Command::ResetDrawing { name }).await.into_response() }
+/// The offset between the guide camera and the main camera of a setup (issue #1334): stored, or measured from two positions. Moves nothing.
+async fn guide_offset_put(s: State<AppState>, axum::extract::Path(name): axum::extract::Path<String>, Json(body): Json<Value>) -> Res { run_setup(s, Command::SetGuideOffset { name, body }).await }
+async fn guide_offset_delete(s: State<AppState>, axum::extract::Path(name): axum::extract::Path<String>) -> Res { run_setup(s, Command::ClearGuideOffset { name }).await }
+#[derive(Deserialize)]
+struct GuideCorrectBody { ra_hours: f64, dec_deg: f64, #[serde(default)] side: Option<String> }
+async fn guide_offset_correct(s: State<AppState>, axum::extract::Path(name): axum::extract::Path<String>, Json(b): Json<GuideCorrectBody>) -> Res {
+    run_setup(s, Command::CorrectGuideSolve { name, ra_hours: b.ra_hours, dec_deg: b.dec_deg, side: b.side }).await
+}
 /// Makes a setup the current optics and profile and re-selects its flat and dark. Moves nothing, starts nothing.
 async fn setup_apply(s: State<AppState>, axum::extract::Path(name): axum::extract::Path<String>) -> Res { run_setup(s, Command::ApplySetup { name }).await }
 
@@ -2245,6 +2309,10 @@ async fn ui_put(State(st): State<AppState>, Json(b): Json<UiSetting>) -> Res {
     }
     let file = st.storage.config_file().to_path_buf();
     let r = tokio::task::spawn_blocking(move || {
+        // two settings sent at the same moment (the page saves a choice and what it caused together) each read the file, change one key and write it: without
+        // this lock the second write brings back the first one's old value
+        static UI_WRITE: std::sync::Mutex<()> = std::sync::Mutex::new(());
+        let _one_at_a_time = UI_WRITE.lock().unwrap_or_else(|e| e.into_inner());
         let mut ui = crate::config::read(&file).get("ui").cloned().and_then(|v| v.as_object().cloned()).unwrap_or_default();
         if ui.len() >= 200 && !ui.contains_key(&b.key) {
             return Err("too many settings".to_string());
@@ -2275,6 +2343,23 @@ async fn mount_motion(s: State<AppState>, body: Option<Json<Confirm>>, cmd: Comm
         return (StatusCode::BAD_REQUEST, Json(json!({ "error": "this moves the mount: send {\"confirm\": true}" }))).into_response();
     }
     run(s, cmd).await
+}
+
+#[cfg(test)]
+mod busy_camera_tests {
+    use super::*;
+
+    #[test]
+    fn a_camera_stuck_in_its_driver_is_a_retryable_503_not_a_400() {
+        let stuck = skyctl_core::Error::Camera(format!("the camera is not answering ({}); try again in a few seconds", crate::engine::BUSY_MARK)).to_string();
+        assert!(crate::engine::is_camera_busy(&stuck));
+        let r = engine_busy(&stuck);
+        assert_eq!(r.status(), StatusCode::SERVICE_UNAVAILABLE);
+        assert_eq!(r.headers().get(header::RETRY_AFTER).and_then(|v| v.to_str().ok()), Some("3"));
+        // an ordinary refusal of the request is not mistaken for it
+        assert!(!crate::engine::is_camera_busy("camera: the value is out of range"));
+        assert!(!crate::engine::is_camera_busy("no camera open"));
+    }
 }
 
 #[cfg(test)]

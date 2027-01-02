@@ -184,7 +184,7 @@ pub fn discover(storage: &crate::storage::Storage) -> Vec<Device> {
     }
     // the Nightbase data partition, when the box has one and it is not the folder already listed
     let nb = Path::new(NIGHTBASE_DATA);
-    if nb.is_dir() && !out.iter().any(|d| crate::storage::canon_loose(&d.root) == crate::storage::canon_loose(nb)) {
+    if nb.is_dir() && !holds_already(&out, nb) {
         let mount = crate::storage::containing_mount(nb, &mounts).cloned();
         let node = mount.as_ref().map(|m| m.device.clone()).unwrap_or_default();
         let uuid = if node.is_empty() { None } else { crate::storage::uuid_of(&node) };
@@ -226,6 +226,16 @@ pub fn discover(storage: &crate::storage::Storage) -> Vec<Device> {
     out
 }
 
+/// The partition at `nb` is listed already when a device's folder is `nb` or sits inside it (the capture folder of `/srv/data` is `/srv/data/...`: the
+/// partition is that drive, not another one to offer), or when it is a folder that holds `nb`.
+fn holds_already(list: &[Device], nb: &Path) -> bool {
+    let nb = crate::storage::canon_loose(nb);
+    list.iter().any(|d| {
+        let r = crate::storage::canon_loose(&d.root);
+        r.starts_with(&nb) || (nb.starts_with(&r) && r.parent().is_some())
+    })
+}
+
 /// Two devices with the same id cannot be told apart: both are flagged, and a problem line says why.
 pub fn mark_duplicates(list: &mut [Device]) {
     let ids: Vec<String> = list.iter().map(|d| d.id.clone()).collect();
@@ -249,4 +259,30 @@ pub fn path_under(root: &Path, rel: &str) -> Result<PathBuf, String> {
         return Ok(root.to_path_buf());
     }
     crate::files::resolve(root, rel)
+}
+
+#[cfg(test)]
+mod nb_tests {
+    use super::*;
+
+    fn at(root: &Path) -> Device {
+        Device {
+            id: "x".into(), label: "data".into(), kind: "internal", fstype: None, total: None, free: None, read_only: false, problem: None, capture: true, folder: None,
+            folder_used: None, max_file_bytes: None, link_mbps: None, removable: false, in_use_by: vec![], identity: Identity { uuid: None, size: None, usb_serial: None },
+            duplicate_id: false, reserve_bytes: 0, cluster: 4096, mount: root.to_path_buf(), root: root.to_path_buf(),
+        }
+    }
+
+    #[test]
+    fn the_data_partition_is_not_listed_again_when_a_folder_on_it_is_the_capture_folder() {
+        let base = std::env::temp_dir().join(format!("skyctl-nb-{}", std::process::id()));
+        let nb = base.join("data");
+        let inside = nb.join("skyctl");
+        std::fs::create_dir_all(&inside).unwrap();
+        assert!(holds_already(&[at(&inside)], &nb), "a folder inside the partition is the partition");
+        assert!(holds_already(&[at(&nb)], &nb));
+        assert!(!holds_already(&[at(&base.join("usb"))], &nb), "another drive is another drive");
+        assert!(!holds_already(&[], &nb));
+        std::fs::remove_dir_all(base).ok();
+    }
 }

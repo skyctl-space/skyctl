@@ -15,7 +15,7 @@ fn fleet_box(name: &str) -> T {
     let (h, _t) = crate::engine::spawn(storage.clone(), Default::default(), Default::default());
     storage.protect(&dir.join("state"));
     let acc = Access::new(&dir.join("state"), h.journal.clone());
-    let app = router(AppState { engine: h.clone(), storage, stretch: Default::default(), demand: Default::default(), opts: Options { fleet: true, ..Default::default() }, access: acc.clone() }, dir.clone());
+    let app = router(AppState { engine: h.clone(), storage, stretch: Default::default(), demand: Default::default(), opts: Default::default(), access: acc.clone() }, dir.clone());
     T { app, acc, h, dir }
 }
 
@@ -53,30 +53,26 @@ fn bearer(token: &str) -> String {
     format!("Bearer {token}")
 }
 
+/// No environment variable, no flag (ADR 0093, addendum of 2026-12-31): a box that was just made, with nothing set, has the fleet.
 #[tokio::test]
-async fn with_the_fleet_off_a_box_is_as_it_was() {
-    let t = boxed("fleet-off");
+async fn a_fresh_box_answers_the_fleet_routes_with_nothing_set() {
+    let t = boxed("fleet-fresh");
     let admin = t.set_password(PW).await;
-    // no preflight, no pairing from another page, even with a good code
-    assert_eq!(allowed(&preflight(&t, "/api/auth/pair", HOME).await), None);
-    let c = code(&t, &admin).await;
-    let r = t.send("POST", "/api/auth/pair", &[("origin", HOME)], Some(json!({ "code": c, "token": true }))).await;
-    assert_eq!((r.status, allowed(&r)), (StatusCode::FORBIDDEN, None), "{}", r.text);
-    // the routes are not there
     for (m, p) in [("GET", "/api/glance"), ("GET", "/api/fleet/peers"), ("GET", "/api/boxes/nearby")] {
-        assert_eq!(t.browser(&admin, m, p, None).await.status, StatusCode::NOT_FOUND, "{p}");
+        assert_eq!(t.browser(&admin, m, p, None).await.status, StatusCode::OK, "{p}");
     }
-    assert_eq!(t.browser(&admin, "POST", "/api/fleet/peers", Some(json!({ "origin": OTHER }))).await.status, StatusCode::NOT_FOUND);
-    // a list left in the file from a run with the fleet on is not used: no header names it
-    t.acc.store.set_fleet_peers(vec![skyctl_access::store::FleetPeer { origin: OTHER.to_string(), ..Default::default() }]).unwrap();
+    let r = t.browser(&admin, "POST", "/api/fleet/peers", Some(json!({ "origin": OTHER }))).await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.text);
     let page = t.browser(&admin, "GET", "/", None).await;
-    assert!(!page.headers["content-security-policy"].to_str().unwrap().contains("dome-nuc"));
-    // a key bound to an origin is not an allowed origin
-    let (key, _) = t.acc.store.create_token_for_origin("home", Some(30), Some(HOME), None, skyctl_access::unix_now()).unwrap();
-    let r = t.send("GET", "/api/status", &[("origin", HOME), ("authorization", &bearer(&key))], None).await;
-    assert_eq!(allowed(&r), None);
-    assert_eq!(allowed(&preflight(&t, "/api/status", HOME).await), None);
-    assert!(t.send("GET", "/api/status", &[("cookie", &admin), ("origin", ORIGIN)], None).await.json.get("fleet").is_none());
+    assert!(page.headers["content-security-policy"].to_str().unwrap().contains("dome-nuc"), "the policy names a peer for a signed-in caller");
+    // another box's page pairs with a code, and its key is bound to that page
+    let key = pair_from(&t, &admin, HOME).await;
+    assert_eq!(t.send("GET", "/api/glance", &[("origin", HOME), ("authorization", &bearer(&key))], None).await.status, StatusCode::OK);
+    assert_eq!(allowed(&preflight(&t, "/api/auth/pair", HOME).await), Some(HOME));
+    // and `/api/hello` and the status say so for older pages
+    let hello = t.send("GET", "/api/hello", &[], None).await.json;
+    assert_eq!(hello["fleet"], json!(true));
+    assert_eq!(t.send("GET", "/api/status", &[("cookie", &admin), ("origin", ORIGIN)], None).await.json["fleet"], json!(true));
 }
 
 #[tokio::test]
@@ -201,7 +197,7 @@ async fn the_policy_names_each_peer_for_a_signed_in_page_and_nobody_else() {
     assert_eq!(t.browser(&device, "POST", "/api/fleet/peers", Some(json!({ "origin": OTHER }))).await.status, StatusCode::FORBIDDEN);
     assert_eq!(t.send("POST", "/api/fleet/peers", &[("origin", OTHER), ("cookie", &admin)], Some(json!({ "origin": OTHER }))).await.status, StatusCode::FORBIDDEN);
     let r = t.browser(&admin, "POST", "/api/fleet/peers", Some(json!({ "origin": "HTTP://Dome-NUC.local:8080/" }))).await;
-    assert_eq!(r.json["peers"], json!([{ "origin": OTHER, "box_id": "", "name": "", "scope_id": "" }]), "{}", r.text);
+    assert_eq!(r.json["peers"], json!([{ "origin": OTHER, "box_id": "", "name": "", "scope_id": "", "added_from": super::ORIGIN }]), "{}", r.text);
     let page = t.browser(&admin, "GET", "/", None).await;
     assert!(csp(&page).contains(&format!("connect-src 'self' {OTHER} ws://dome-nuc.local:8080;")), "{}", csp(&page));
     assert!(!csp(&page).contains('*'));
@@ -222,9 +218,12 @@ async fn the_glance_carries_nothing_private() {
         assert!(!r.text.contains(word), "{word}: {}", r.text);
     }
     assert_eq!(r.json["state"], "idle");
+    // what the computer is for, and whether its mount is parked, for the one line a solar computer gets; no alert is without its time
+    assert!(r.json["mode"].is_string() && r.json["parked"].is_boolean(), "{}", r.text);
+    assert!(r.json["alerts"].as_array().unwrap().iter().all(|a| a["at_unix"].is_i64()), "{}", r.text);
 }
 
-/// The key of another box's page only watches (owner's decision 2026-12-23): whatever its role, with or without an Origin, and suspended with the fleet off.
+/// The key of another box's page only watches (owner's decision 2026-12-23): whatever its role, with or without an Origin.
 #[tokio::test]
 async fn a_fleet_key_only_watches() {
     let t = fleet_box("fleet-watch");
@@ -249,10 +248,6 @@ async fn a_fleet_key_only_watches() {
         assert!(r.status != StatusCode::FORBIDDEN && r.status != StatusCode::UNAUTHORIZED, "{p}: {} {}", r.status, r.text);
     }
     assert_eq!(allowed(&preflight_for(&t, "DELETE", "/api/fleet/key", HOME).await), Some(HOME));
-    // the same key on a box whose fleet was switched off again (the same access file)
-    t.acc.set_fleet(false);
-    assert_eq!(t.send("POST", "/api/mount/park", &[("authorization", &b)], Some(json!({}))).await.status, StatusCode::UNAUTHORIZED);
-    assert_eq!(allowed(&preflight_for(&t, "GET", "/api/glance", HOME).await), None);
 }
 
 /// What a key reaches is written in `api-routes.json`: a watch key is walked over every route the box has, and only the four of the owner's
@@ -328,10 +323,56 @@ fn a_fleet_key_in_use_lives_on_and_an_unused_one_ends() {
 }
 
 #[tokio::test]
-async fn hello_says_the_fleet_is_on_only_when_it_is() {
-    assert_eq!(fleet_box("fleet-hello").send("GET", "/api/hello", &[], None).await.json["fleet"], json!(true));
-    let off = boxed("fleet-hello-off").send("GET", "/api/hello", &[], None).await.json;
-    assert!(off.get("fleet").is_none() && off.get("scope").is_none(), "{off}");
+async fn hello_always_says_the_fleet_is_there() {
+    let hello = boxed("fleet-hello").send("GET", "/api/hello", &[], None).await.json;
+    assert_eq!(hello["fleet"], json!(true));
+    assert!(hello.get("scope").is_some(), "{hello}");
+}
+
+/// The box proves it holds a key before the page sends it (ADR 0093, addendum of 2026-12-31).
+#[tokio::test]
+async fn the_box_proves_it_holds_a_key_without_being_given_it() {
+    use skyctl_access::{fleet_kid, fleet_proof, sha_hex};
+    let t = fleet_box("fleet-proof");
+    let admin = t.set_password(PW).await;
+    let key = pair_from(&t, &admin, HOME).await;
+    let hello = t.send("GET", "/api/hello", &[], None).await.json;
+    let id = hello["box_id"].as_str().unwrap().to_string();
+    let (hash, nonce) = (sha_hex(&key), "AbCdEfGh01234567-_");
+    let ask = |kid: String, n: String| {
+        let t = &t;
+        async move { t.send("GET", &format!("/api/fleet/proof?kid={kid}&n={n}"), &[("origin", HOME)], None).await }
+    };
+    // what the page computes from its key equals what the box answers, and the answer carries no key
+    let r = ask(fleet_kid(&hash), nonce.into()).await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.text);
+    assert_eq!(r.json["proof"], json!(fleet_proof(&hash, &id, HOME, nonce)));
+    assert_eq!(allowed(&r), Some("*"), "any page may ask, like hello");
+    assert!(!r.text.contains(&key) && !r.text.contains(&hash), "{}", r.text);
+    // a fresh challenge gives another answer: a recorded one proves nothing about the next
+    let other = ask(fleet_kid(&hash), "ZyXwVu98765432109876".into()).await;
+    assert_ne!(other.json["proof"], r.json["proof"]);
+    // a proof made for another box id or another page does not match
+    assert_ne!(r.json["proof"], json!(fleet_proof(&hash, "another-box", HOME, nonce)));
+    assert_ne!(r.json["proof"], json!(fleet_proof(&hash, &id, OTHER, nonce)));
+    // an unknown key, a wrong shape and a stranger's guess are the same 404, whoever asks
+    for (kid, n) in [("0000000000000000".to_string(), nonce.to_string()), (fleet_kid(&hash), "short".to_string()), (fleet_kid(&hash), "has space in it not ok".to_string()), ("zz".to_string(), nonce.to_string()), (fleet_kid(&hash).to_uppercase(), nonce.to_string())] {
+        let r = ask(kid, n.replace(' ', "%20")).await;
+        assert_eq!(r.status, StatusCode::NOT_FOUND, "{}", r.text);
+        assert!(r.json.get("proof").is_none());
+    }
+    assert_eq!(t.send("GET", "/api/fleet/proof", &[], None).await.status, StatusCode::NOT_FOUND);
+    // the key itself does not open this route: a bound key reaches only what it is marked for
+    let with_key = t.send("GET", &format!("/api/fleet/proof?kid={}&n={nonce}", fleet_kid(&hash)), &[("authorization", &bearer(&key)), ("origin", HOME)], None).await;
+    assert_eq!(with_key.status, StatusCode::FORBIDDEN);
+    // a key that ended is not proved
+    let tokens = t.browser(&admin, "GET", "/api/auth/tokens", None).await.json;
+    let tid = tokens[0]["id"].as_str().unwrap().to_string();
+    assert_eq!(t.browser(&admin, "DELETE", &format!("/api/auth/tokens/{tid}"), None).await.status, StatusCode::NO_CONTENT);
+    assert_eq!(ask(fleet_kid(&hash), nonce.into()).await.status, StatusCode::NOT_FOUND);
+    // and a script's token (not made for a page) has no proof either
+    let (script, _) = t.acc.store.create_token("script", Some(30), skyctl_access::unix_now()).unwrap();
+    assert_eq!(ask(fleet_kid(&sha_hex(&script)), nonce.into()).await.status, StatusCode::NOT_FOUND);
 }
 
 /// The home box remembers the boxes that were added (address, id, name), never a key, so that any browser can show them.
@@ -341,7 +382,8 @@ async fn the_home_box_remembers_which_boxes_were_added() {
     let admin = t.set_password(PW).await;
     t.browser(&admin, "POST", "/api/fleet/peers", Some(json!({ "origin": OTHER }))).await;
     let r = t.browser(&admin, "POST", "/api/fleet/peers", Some(json!({ "origin": OTHER, "box_id": "b_abc", "name": "dome\u{202e} nuc", "scope_id": "s_one" }))).await;
-    assert_eq!(r.json["peers"], json!([{ "origin": OTHER, "box_id": "b_abc", "name": "dome nuc", "scope_id": "s_one" }]), "{}", r.text);
+    assert_eq!(r.json["peers"], json!([{ "origin": OTHER, "box_id": "b_abc", "name": "dome nuc", "scope_id": "s_one", "added_from": super::ORIGIN }]), "{}", r.text);
+    // the address of the page that added it is kept beside it: where this browser's keys are (a request of another origin is refused before this)
     // the same box at a new address replaces the old entry, and a bad id is not kept
     let r = t.browser(&admin, "POST", "/api/fleet/peers", Some(json!({ "origin": "http://192.168.1.9:8080", "box_id": "b_abc", "name": "dome-nuc" }))).await;
     assert_eq!(r.json["peers"].as_array().unwrap().len(), 1, "{}", r.text);
@@ -356,12 +398,13 @@ async fn the_home_box_remembers_which_boxes_were_added() {
 
 /// Every route a Manage key reaches, beyond what a watch key does. A route added here is a route another box's page can call on this one: that is
 /// a security decision, which is why the list is written twice.
-const MANAGE_ROUTES: [&str; 37] = [
+const MANAGE_ROUTES: [&str; 42] = [
     "GET /api/ws", "POST /api/auth/ws-ticket",
     "GET /api/plans", "POST /api/plans", "GET /api/plans/:id", "PUT /api/plans/:id", "DELETE /api/plans/:id", "PUT /api/plans/active",
     "POST /api/plans/:id/targets", "GET /api/plans/:id/check", "GET /api/plans/:id/progress", "GET /api/plans/:id/export", "POST /api/plans/import",
     "GET /api/sky/objects", "GET /api/sky/objects/:id", "GET /api/sky/visibility", "GET /api/sky/setup", "GET /api/sky/framing",
-    "GET /api/sky/month", "GET /api/sky/night", "GET /api/sky/tonight", "GET /api/sky/lists", "GET /api/sky/lists/:uuid",
+    "GET /api/sky/month", "GET /api/sky/night", "GET /api/sky/tonight", "GET /api/sky/events", "GET /api/sky/moon", "GET /api/sky/darkness", "GET /api/sky/lists", "GET /api/sky/lists/:uuid",
+    "GET /api/horizon", "POST /api/sky/user-objects/copy",
     "POST /api/run", "POST /api/run/:id/resume", "POST /api/run/:id/wait", "POST /api/run/:id/pause", "POST /api/run/:id/skip",
     "POST /api/run/:id/end", "POST /api/run/:id/edit", "POST /api/run/:id/undo", "GET /api/run/:id/frames", "POST /api/run/:id/frames/keep",
     "GET /api/run/:id/frames/:n/thumb.jpg", "POST /api/mount/stop", "POST /api/night/plan/stop", "DELETE /api/fleet/key",
@@ -449,10 +492,6 @@ async fn manage_is_given_only_by_this_boxs_admin_and_only_to_a_page() {
     // the list names what each may do
     let list = t.browser(&admin, "GET", "/api/auth/tokens", None).await.json;
     assert!(list.as_array().unwrap().iter().any(|k| k["rights"] == json!("watch")), "{list}");
-    // with the fleet off there is no such code
-    let off = boxed("fleet-manage-off");
-    let admin = off.set_password(PW).await;
-    assert_eq!(page_code(&off, &admin, "manage").await.status, StatusCode::BAD_REQUEST);
 }
 
 #[tokio::test]
@@ -496,7 +535,7 @@ async fn a_key_is_never_told_the_site() {
     let t = fleet_box("fleet-manage-site");
     let admin = t.set_password(PW).await;
     let key = manage_key(&t, &admin, HOME).await;
-    t.h.call(crate::engine::Command::SetSite { latitude: 51.5, longitude: -0.1 }).await.unwrap();
+    t.h.call(crate::engine::Command::SetSite { latitude: SITE_LAT, longitude: SITE_LON }).await.unwrap();
     let h = t.h.clone();
     until("the site is in the status", || h.status.borrow().site.is_some()).await;
     let own = t.browser(&admin, "GET", "/api/sky/setup", None).await;
@@ -504,12 +543,47 @@ async fn a_key_is_never_told_the_site() {
     let r = t.send("GET", "/api/sky/setup", &[("authorization", &bearer(&key)), ("origin", HOME)], None).await;
     assert_eq!(r.status, StatusCode::OK, "{}", r.text);
     assert_eq!(r.json["site"], json!({}), "there is a site, and where is not said: {}", r.text);
-    for gone in ["\"lst_hours\"", "\"lat_deg\"", "51.5"] {
+    for gone in ["\"lst_hours\"", "\"lat_deg\""] {
         assert!(!r.text.contains(gone), "{gone}: {}", r.text);
     }
+    no_site_in(&r.json, &r.text);
     let r = t.send("GET", "/api/sky/visibility?ra_hours=10&dec_deg=20", &[("authorization", &bearer(&key)), ("origin", HOME)], None).await;
     assert_eq!(r.status, StatusCode::OK, "{}", r.text);
-    assert!(!r.text.contains("lat_deg") && !r.text.contains("51.5"), "{}", r.text);
+    assert!(!r.text.contains("lat_deg"), "{}", r.text);
+    no_site_in(&r.json, &r.text);
+}
+
+/// The test site: four decimals, so no altitude or time in an answer can equal either value.
+const SITE_LAT: f64 = 51.4837;
+const SITE_LON: f64 = -0.1263;
+
+/// Walks every key and every string and number leaf of `v`: no key names a place, and no leaf is exactly the site's latitude or longitude
+/// (a number that only contains those digits is not a match, so the check does not depend on the date).
+fn no_site_in(v: &serde_json::Value, text: &str) {
+    const PLACE_KEYS: [&str; 9] = ["lat", "lon", "lng", "lat_deg", "lon_deg", "latitude", "longitude", "elevation", "altitude_m"];
+    fn walk(v: &serde_json::Value, text: &str) {
+        match v {
+            serde_json::Value::Object(m) => {
+                for (k, x) in m {
+                    // `site` may be there only as the empty object ("there is a site, and where is not said")
+                    assert!(k != "site" || x == &serde_json::json!({}), "key site holds something: {text}");
+                    assert!(!PLACE_KEYS.contains(&k.to_ascii_lowercase().as_str()), "key {k}: {text}");
+                    walk(x, text);
+                }
+            }
+            serde_json::Value::Array(a) => a.iter().for_each(|x| walk(x, text)),
+            serde_json::Value::Number(n) => {
+                let f = n.as_f64().unwrap_or(0.0);
+                assert!((f - SITE_LAT).abs() > 1e-9 && (f - SITE_LON).abs() > 1e-9, "a number equals the site: {f}: {text}");
+            }
+            serde_json::Value::String(s) => {
+                let t = s.trim();
+                assert!(t.parse::<f64>().map_or(true, |f| (f - SITE_LAT).abs() > 1e-9 && (f - SITE_LON).abs() > 1e-9), "a string equals the site: {s}: {text}");
+            }
+            _ => {}
+        }
+    }
+    walk(v, text);
 }
 
 #[test]
@@ -525,6 +599,134 @@ fn a_start_from_another_page_is_let_through_once_in_30_s() {
     acc.give_back_start_slot("t_1", slot);
     assert!(acc.take_start_slot("t_1", t0 + Duration::from_secs(1)).is_ok());
     assert!(acc.take_start_slot("t_1", t0 + Duration::from_secs(31)).is_ok());
+}
+
+/// Every write a Manage key makes is limited per key (ADR 0093, addendum of 2026-12-31): a burst of ten, then one a second.
+#[test]
+fn a_manage_keys_writes_come_in_a_burst_of_ten_and_then_one_a_second() {
+    let acc = Access::temp();
+    let t0 = std::time::Instant::now();
+    for i in 0..10 {
+        assert!(acc.take_write("t_1", t0).is_ok(), "write {i}");
+    }
+    let wait = acc.take_write("t_1", t0).unwrap_err();
+    assert_eq!(wait, Duration::from_secs(1));
+    // half a second later it is still half a second away, a second later there is one
+    assert_eq!(acc.take_write("t_1", t0 + Duration::from_millis(500)).unwrap_err(), Duration::from_millis(500));
+    assert!(acc.take_write("t_1", t0 + Duration::from_secs(1)).is_ok());
+    assert!(acc.take_write("t_1", t0 + Duration::from_secs(1)).is_err());
+    // another key has its own, and a long rest fills the bucket again but never above ten
+    assert!(acc.take_write("t_2", t0).is_ok());
+    for _ in 0..10 {
+        assert!(acc.take_write("t_1", t0 + Duration::from_secs(600)).is_ok());
+    }
+    assert!(acc.take_write("t_1", t0 + Duration::from_secs(600)).is_err());
+}
+
+/// A route that a Manage key can write with is either limited or on the list of what is not and why: a new one is a visible decision.
+#[test]
+fn every_write_a_manage_key_can_make_is_limited_or_listed() {
+    use crate::access_http::{limited_write, UNLIMITED_MANAGE};
+    for r in crate::openapi::route_table().iter().filter(|r| r.remote.as_deref() == Some("manage")) {
+        if r.method == "GET" {
+            continue;
+        }
+        let route = format!("{} {}", r.method, r.path);
+        let limited = limited_write(&r.method, &path_of(&r.path)).is_some();
+        assert!(limited != UNLIMITED_MANAGE.contains(&route.as_str()), "{route}: limited ({limited}) or listed as not, never both or neither");
+    }
+    for r in UNLIMITED_MANAGE {
+        assert!(MANAGE_ROUTES.contains(&r), "{r} is not a Manage route");
+    }
+}
+
+/// A custom object goes along with a target added to another computer's night (issue 1368): cleaned like an import, one object however often it is asked,
+/// a different place is a different object, the same limits, written down; and the horizon a Manage key reads has no place in it.
+#[tokio::test]
+async fn a_manage_key_copies_a_custom_object_along_and_reads_a_horizon_that_names_no_place() {
+    let t = fleet_box("fleet-manage-copy");
+    let admin = t.set_password(PW).await;
+    let key = manage_key(&t, &admin, HOME).await;
+    let auth = bearer(&key);
+    let h = [("authorization", auth.as_str()), ("origin", HOME)];
+    let id = "user:6f1c2a52-0e9d-4a6b-9a4d-5b0b6f1c2e01";
+    let body = json!({ "id": id, "name": "Rim\u{202e}field\u{0}", "ra_deg": 10.5, "dec_deg": 42.0, "kind": "galaxy", "note": "a\u{0}note", "allow_near_sun": true });
+    let r = t.send("POST", "/api/sky/user-objects/copy", &h, Some(body.clone())).await;
+    assert_eq!(r.status, StatusCode::CREATED, "{}", r.text);
+    assert_eq!((r.json["object"]["id"].as_str(), r.json["created"].as_bool(), r.json["dropped"].as_u64()), (Some(id), Some(true), Some(1)), "{}", r.text);
+    let name = r.json["object"]["name"].as_str().unwrap();
+    assert!(name.starts_with("Rim") && !name.contains('\u{202e}') && !name.contains('\u{0}'), "{name:?}");
+    assert!(!r.json["object"]["note"].as_str().unwrap().contains('\u{0}'));
+    assert_eq!(r.json["object"]["origin"], json!("import"));
+    // asking again is the same object, and writes nothing
+    let rev = r.json["rev"].clone();
+    let again = t.send("POST", "/api/sky/user-objects/copy", &h, Some(body.clone())).await;
+    assert_eq!((again.status, again.json["created"].as_bool(), again.json["rev"].clone()), (StatusCode::OK, Some(false), rev), "{}", again.text);
+    // the same id at another place is another object
+    let mut moved = body.clone();
+    moved["ra_deg"] = json!(200.0);
+    let other = t.send("POST", "/api/sky/user-objects/copy", &h, Some(moved)).await;
+    assert_eq!((other.status, other.json["created"].as_bool()), (StatusCode::CREATED, Some(true)), "{}", other.text);
+    assert_ne!(other.json["object"]["id"].as_str(), Some(id));
+    // the limits of an object made here hold
+    for bad in [json!({ "name": "x", "ra_deg": 400.0, "dec_deg": 0.0 }), json!({ "name": "  ", "ra_deg": 1.0, "dec_deg": 0.0 }), json!({ "name": "x", "ra_deg": 1.0, "dec_deg": 0.0, "kind": "starship" }), json!({ "id": "nonsense", "name": "x", "ra_deg": 1.0, "dec_deg": 0.0 })] {
+        let r = t.send("POST", "/api/sky/user-objects/copy", &h, Some(bad.clone())).await;
+        assert_eq!(r.status, StatusCode::BAD_REQUEST, "{bad}: {}", r.text);
+    }
+    let list = t.browser(&admin, "GET", "/api/sky/user-objects", None).await;
+    assert_eq!(list.json["objects"].as_array().map(Vec::len), Some(2), "{}", list.text);
+    // every copy that asked is written down
+    let events = t.h.journal.since(0, 400).events;
+    assert!(events.iter().filter(|e| e["event"] == "remote_write" && e["action"] == "object_copy").count() >= 3, "{events:?}");
+    // the horizon: altitudes by azimuth only
+    let put = t.browser(&admin, "PUT", "/api/horizon", Some(json!({ "points": [{ "az_deg": 0, "alt_deg": 10 }, { "az_deg": 180, "alt_deg": 25, "name": "roof" }] }))).await;
+    assert!(put.status.is_success(), "{}", put.text);
+    let r = t.send("GET", "/api/horizon", &h, None).await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.text);
+    assert_eq!(r.json["points"].as_array().map(Vec::len), Some(2));
+    let text = r.text.to_lowercase();
+    assert!(!text.contains("lat") && !text.contains("lon"), "{text}");
+    // and a Manage key still cannot reach the rest of the objects
+    for (m, p) in [("GET", "/api/sky/user-objects"), ("PUT", "/api/sky/user-objects/6f1c2a52-0e9d-4a6b-9a4d-5b0b6f1c2e01"), ("DELETE", "/api/sky/user-objects/6f1c2a52-0e9d-4a6b-9a4d-5b0b6f1c2e01")] {
+        assert_eq!(t.send(m, p, &h, Some(json!({}))).await.status, StatusCode::FORBIDDEN, "{m} {p}");
+    }
+}
+
+#[tokio::test]
+async fn a_page_that_writes_too_fast_is_told_when_to_try_again_and_every_write_is_written_down() {
+    let t = fleet_box("fleet-manage-writes");
+    let admin = t.set_password(PW).await;
+    let key = manage_key(&t, &admin, HOME).await;
+    let auth = bearer(&key);
+    let mut told = 0;
+    let mut refused = None;
+    for i in 0..14 {
+        let r = t.send("POST", "/api/plans", &[("authorization", &auth), ("origin", HOME)], Some(json!({ "name": format!("plan {i}"), "form": { "targets": [] } }))).await;
+        if r.status == StatusCode::TOO_MANY_REQUESTS {
+            refused = Some(r);
+            break;
+        }
+        if r.status.is_success() {
+            told += 1;
+        }
+    }
+    let r = refused.expect("the eleventh write in a burst is refused");
+    assert_eq!(told, 10, "the first ten were made");
+    assert_eq!(r.json["key"], json!("error.fleet.writes_too_fast"), "{}", r.text);
+    assert!(r.headers.get("retry-after").is_some(), "it says when to try again");
+    assert_eq!(allowed(&r), Some(HOME), "the page may read the refusal");
+    let events = t.h.journal.since(0, 400).events;
+    assert_eq!(events.iter().filter(|e| e["event"] == "remote_write" && e["action"] == "plan_create").count(), 10, "{events:?}");
+    // Stop motion, Pause and Abort are never held back by it
+    for p in ["/api/mount/stop", "/api/night/plan/stop"] {
+        let r = t.send("POST", p, &[("authorization", &auth), ("origin", HOME)], Some(json!({}))).await;
+        assert_ne!(r.status, StatusCode::TOO_MANY_REQUESTS, "{p}");
+    }
+    // the box's own admin is not limited by it
+    for _ in 0..12 {
+        let r = t.browser(&admin, "POST", "/api/plans", Some(json!({ "name": "mine", "form": { "targets": [] } }))).await;
+        assert_ne!(r.json["key"], json!("error.fleet.writes_too_fast"), "{}", r.text);
+    }
 }
 
 #[tokio::test]
@@ -599,26 +801,6 @@ async fn a_manage_key_can_neither_set_nor_change_switching_the_box_off() {
     assert_eq!((r.status, off(&r.json)), (StatusCode::OK, json!(true)), "{}", r.text);
     let r = t.send("POST", "/api/plans", &auth, Some(json!({ "name": "Copy", "from_plan": id }))).await;
     assert_eq!(off(&r.json), json!(false), "{}", r.text);
-}
-
-#[tokio::test]
-async fn with_the_fleet_off_a_key_made_for_another_page_is_suspended() {
-    let t = fleet_box("fleet-suspend");
-    let admin = t.set_password(PW).await;
-    let manage = bearer(&manage_key(&t, &admin, HOME).await);
-    let watch = bearer(&pair_from(&t, &admin, OTHER).await);
-    // the same box, started again without SKYCTL_FLEET
-    t.acc.set_fleet(false);
-    for auth in [&manage, &watch] {
-        for (m, p) in [("GET", "/api/plans"), ("POST", "/api/run"), ("GET", "/snapshot.jpg"), ("POST", "/api/mount/stop"), ("GET", "/api/ws")] {
-            let r = t.send(m, p, &[("authorization", auth)], Some(json!({}))).await;
-            assert_eq!((r.status, r.json["key"].as_str()), (StatusCode::UNAUTHORIZED, Some("error.fleet.off")), "{m} {p}: {}", r.text);
-        }
-    }
-    // suspended, not revoked
-    t.acc.set_fleet(true);
-    let r = t.send("GET", "/api/plans", &[("authorization", &manage), ("origin", HOME)], None).await;
-    assert_eq!(r.status, StatusCode::OK, "{}", r.text);
 }
 
 #[tokio::test]

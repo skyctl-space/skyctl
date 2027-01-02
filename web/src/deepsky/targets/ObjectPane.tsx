@@ -5,6 +5,7 @@ import { goTo } from '../../shell/route'
 import { setSelection, useSelection } from '../../shell/selection'
 import { openSettings } from '../../boxsettings/route'
 import { useNight } from '../plan/Tonight'
+import { WhereToLook } from '../../sky/WhereToLook'
 import { AddToList } from '../../sky/AddToList'
 import { GotoFoot } from '../../sky/GotoFoot'
 import { fieldRect } from '../../sky/mapLogic'
@@ -76,11 +77,13 @@ export function ObjectBody({ c }: { c: PanelCtx }) {
   const nowS = c.status?.server_time_unix_ms ? c.status.server_time_unix_ms / 1000 : null
   // the first stretch of tonight's dark the ground takes, of the hours above the lowest altitude
   const horizonFact = (() => {
-    if (!horizon.length || !v || o.ra_hours == null || o.dec_deg == null || !c.status?.site) return null
+    if (!horizon.length || !v || o.ra_hours == null || o.dec_deg == null) return null
     const bare = longest(spansAbove(v.curve?.map(([at, alt]) => [at, alt] as [number, number]), limit).flatMap((s) => overlap([s], dark)))
     const seen = longest(overlap(above, dark))
     if (!bare) return null
-    const stretch = (at: number) => stretchName(horizon, altAz(o.ra_hours!, o.dec_deg!, c.status!.site!.latitude, c.status!.site!.longitude, at).az) ?? t('limits.horizon_word')
+    // a computer you manage does not tell its place to this page, so there the stretch is only called the horizon
+    const site = c.status?.site
+    const stretch = (at: number) => (site ? stretchName(horizon, altAz(o.ra_hours!, o.dec_deg!, site.latitude, site.longitude, at).az) : null) ?? t('limits.horizon_word')
     if (!seen) return t('limits.fact_all', { stretch: stretch((bare.a + bare.b) / 2) })
     if (seen.a - bare.a >= 600) return t('limits.fact_until', { stretch: stretch(bare.a), time: clock(seen.a, tz) })
     if (bare.b - seen.b >= 600) return t('limits.fact_from', { stretch: stretch(seen.b + 60), time: clock(seen.b, tz) })
@@ -92,6 +95,7 @@ export function ObjectBody({ c }: { c: PanelCtx }) {
       <Conflict />
       <h3 className="ob-name" data-testid="object-name">{o.name} <small>{others.length ? others.join(' · ') : kindWord(o.kind)}</small></h3>
       <Thumb o={o} field={field} />
+      <WhereToLook o={o} vis={v} status={c.status} />
       {v && <Curve v={v} maxAlt={x?.constraints?.max_alt_deg ?? null} minAlt={limit} band={info?.start && info.end ? [info.start.t, info.end.t] : null} startAt={null} nowS={nowS} tz={tz} />}
       {v && (
         <dl className="ob-facts" data-testid="object-facts">
@@ -104,7 +108,7 @@ export function ObjectBody({ c }: { c: PanelCtx }) {
       {x && doc && (
         <p className="ob-in" data-testid="plan-card-in"><TargetDisc n={idx + 1} hidden /><span data-testid="plan-card-position">{t('plan.card.target_of', { n: idx + 1, total: doc.form.targets.length, plan: doc.name })}{x.enabled === false ? ` ${t('plan.card.off')}` : ''}{info?.start && info.end ? ` ${t('plan.list.window', { start: clock(info.start.t, tz), end: clock(info.end.t, tz) })}` : ''}</span></p>
       )}
-      <div className="btnrow ob-actions">
+      <div className={`btnrow ob-actions${scopes.length ? ' ob-multi' : ''}`}>
         {x ? <button type="button" data-testid="plan-edit-seq" onClick={openNight}>{t('plan.card.edit_seq')}</button> : <PlanActions id={o.id} name={o.name} phone={c.phone} addOnly addLabel={scopes.length && scopeName() ? t('fleet.add_named_night', { name: scopeName()! }) : undefined} />}
         <button type="button" data-testid="ds-to-frame" disabled={c.phone} onClick={() => { setSelection('frame', o.id); goTo('#/frame') }}>{t('targets.frame_it')}</button>
         <AddElsewhere id={o.id} name={o.name} others={scopes} />

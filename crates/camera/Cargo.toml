@@ -24,7 +24,7 @@ qhy = ["dep:libloading", "dep:log"]
 svbony = ["dep:libloading", "dep:log"]
 
 [dependencies]
-skyctl-core.workspace = true
+skyctl-core = { workspace = true, features = ["native"] }
 libloading = { version = "0.8", optional = true }
 log = { workspace = true, optional = true }
 

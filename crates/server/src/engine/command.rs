@@ -26,6 +26,9 @@ pub enum Command {
     /// Starts the star guider on the guide camera's pictures (ADR 0083, G5). `source`: `guide_camera` (the default; the main camera as a source is a later slice).
     StarGuideStart { source: Option<String> },
     StarGuideStop,
+    /// The mount was turned over the pier by a night flip that was checked (`Mount::pier_pose` changed): the loaded star calibration is turned over with it, kept
+    /// for the side it holds now and saved so (ADR 0037). Refused while the guider runs; nothing when no calibration is loaded.
+    StarGuideFlipped,
     /// The star guider's corrections (`/api/guide/settings`): any subset changes them, an empty one only reads.
     StarGuideSettings(crate::starsettings::Patch),
     /// Calibrates the star guider on the guide camera (ADR 0083, G6): pulses on each axis, the star's places, the fit.
@@ -37,16 +40,31 @@ pub enum Command {
     /// One dither through the star guider (ADR 0083, G7; ADR 0077 item 5 as amended): the guider moves its lock position by the next step of the seeded
     /// walk and brings the picture there; `status.guide.dither` says when it has settled. `arcsec` is the radius of the walk (sky), `seed` the walk's,
     /// `tolerance_px` / `settle_s` / `timeout_s` the settle (guide pixels, seconds), `restart_walk` after a Go to or a flip.
-    StarGuideDither { arcsec: f64, seed: u64, tolerance_px: Option<f64>, settle_s: Option<f64>, timeout_s: Option<f64>, restart_walk: bool },
+    StarGuideDither { arcsec: f64, seed: u64, tolerance_px: Option<f64>, settle_s: Option<f64>, timeout_s: Option<f64>, restart_walk: bool, pattern: Option<skyctl_tracking::stardither::DitherPattern>, ra_only: bool },
     /// Test hook: a calibration for the star guider (the calibration run of G6 makes it in use).
     #[cfg(test)]
     TestStarCalibration(skyctl_tracking::starguide::StarCalibration),
+    /// Test hook: the same, made on this side of the pier (`east` or `west`), as a real calibration is.
+    #[cfg(test)]
+    TestStarCalibrationSide(skyctl_tracking::starguide::StarCalibration, &'static str),
+    /// Test hook: this result is what a finished calibration run made (it is judged, kept and saved as one is).
+    #[cfg(test)]
+    TestStarCalResult(skyctl_tracking::starcal::StarCalResult),
     /// Test hook: Dec backlash (guide pixels) of the simulated guide camera's mount.
     #[cfg(test)]
     TestSimGuideBacklash(f64),
     /// Test hook: the primary star of the running star calibration disappears from the simulated guide camera's sky for good.
     #[cfg(test)]
     TestSimGuideHidePrimary,
+    /// Test hook: the next n frames of the simulated guide camera show an empty sky.
+    #[cfg(test)]
+    TestSimGuideBlank(u64),
+    /// Test hook: the sensor (width, height) of the simulated guide camera opened next.
+    #[cfg(test)]
+    TestSimGuideSensor(usize, usize),
+    /// Test hook: the size of every frame the simulated guide camera has handed over, and whether it was empty.
+    #[cfg(test)]
+    TestSimGuideFrames,
     /// Exposure (seconds), gain, binning and the guide optics (focal length in mm, pixel size in micrometres) of the open guide camera; any subset.
     GuideCameraSettings { exposure_s: Option<f64>, gain: Option<f64>, binning: Option<u32>, focal_mm: Option<f64>, pixel_um: Option<f64> },
     /// Test hook: the simulated guide camera drops as if unplugged.
@@ -89,6 +107,8 @@ pub enum Command {
     AutofocusUndo,
     /// The ranges of Find focus and Refocus (steps either side); 0 clears one (back to the default, or what Find focus learned).
     SetFocusRanges { find: Option<u32>, refocus: Option<u32> },
+    /// The night's autofocus on stars learned this sweep width (steps, end to end) for the active optical setup (`focuscurve::sweep_span_for`).
+    StarFocusSpan { span: u32 },
     AutofocusStop,
     /// Refocus during a recording: on or off, the trigger ("interval" or "softer"), the interval in minutes, the threshold in percent.
     SetRefocusRecording { enabled: Option<bool>, trigger: Option<String>, interval_min: Option<u32>, softer_pct: Option<u32>, /** clear a stop and refocus at the next gap between bursts */ try_now: Option<bool> },
@@ -134,6 +154,10 @@ pub enum Command {
     SetControl { id: String, value: f64 },
     /// Cooler on/off, target temperature, fan, anti-dew heater. Switching off is immediate.
     SetCooler { req: skyctl_core::CoolerRequest },
+    /// Warm the camera up (ADR 0099): the target rises 1 degree at a time over `minutes` and the cooler is switched off at the end. `then` is what follows.
+    WarmUp { minutes: Option<u32>, then: cooler_warmup::WarmThen, by: &'static str },
+    /// Cancel a warm-up: the cooler holds the target it reached.
+    CancelWarmUp,
     ConnectMount { driver: String, device: Option<String> },
     DisconnectMount,
     /// `enabled: None` with a rate changes the rate only and leaves tracking as it is (on or off)
@@ -291,6 +315,8 @@ pub enum Command {
     SetTag { scope: String, full: String, tag: String },
     /// Guiding tuning; takes effect the next time guiding starts.
     SetGuideParams { window_s: f64, deadband_px: f64, gain: f64, speed: f64, fast_speed: f64, fast_above_px: f64, pause_while_recording: Option<bool> },
+    /// The setting "real-length pulses" (issue #540): guide pulses as long as the rate asks, applied over a USB mount link only.
+    SetGuideRealPulses { enabled: bool },
     /// Switch flat-field correction of the live view on or off (a master flat must exist).
     SetFlatApplied { enabled: bool },
     StartTracking { mode: String, x: Option<f64>, y: Option<f64>, radius: Option<f64> },
@@ -314,6 +340,8 @@ pub enum Command {
     /// DEBUG ONLY (issue #367): one axis of a Sky-Watcher at a multiple of sidereal for a short time, to measure the board's real speed.
     MountSpeedTest { axis: Axis, multiple: i64, duration_s: f64, unloaded: bool },
     AckNotices { id: Option<u64> },
+    /// A notice from outside the engine (the shut down that waits for a warm-up, ADR 0099): a key of `messages.en.json` and its parameters.
+    PostNotice { level: &'static str, key: &'static str, params: Vec<(&'static str, String)> },
     /// Reconnect the last camera and mount automatically at startup (and after a camera error).
     SetStartup { enabled: bool },
     CaptureFlats { name: Option<String>, frames: u32, level: Option<f64> },
@@ -332,6 +360,16 @@ pub enum Command {
     /// Keeps the person's own telescope drawing for a setup (the validator of `drawing.rs`); `ResetDrawing` goes back to the built-in one.
     SaveDrawing { name: String, text: String },
     ResetDrawing { name: String },
+    /// A search for a target by hand at a long focal length: a square spiral of Go tos around where the mount points, a frame at each, stopping at the first
+    /// with a target in it (issue #1333). `HandSearchStop` ends it (and stops the mount).
+    HandSearchStart { max_looks: Option<usize>, radius_deg: Option<f64>, allow_unsynced_clock: bool },
+    HandSearchStop,
+    /// The offset between the guide camera and the main camera of a setup (issue #1334): stored from `{east_arcmin, north_arcmin}` or measured from
+    /// `{guide: {ra_hours, dec_deg}, main: {ra_hours, dec_deg}}` (`side` east or west optional); `ClearGuideOffset` forgets it. Moves nothing.
+    SetGuideOffset { name: String, body: Value },
+    ClearGuideOffset { name: String },
+    /// Read only: where the main camera looks when the guide camera's frame is centred at `ra_hours`, `dec_deg` (the setup's offset applied).
+    CorrectGuideSolve { name: String, ra_hours: f64, dec_deg: f64, side: Option<String> },
     /// Makes a setup the current optics and profile and re-selects its flat and dark. Moves and starts nothing.
     ApplySetup { name: String },
 }
@@ -361,6 +399,8 @@ pub struct Handle {
     pub journal: Arc<crate::journal::Journal>,
     /// The star guider's recent samples (`GET /api/guide/samples`): read without the engine thread.
     pub guide_samples: Arc<crate::guidesamples::GuideSamples>,
+    /// The tags the next frame written carries (`SKYFLAGS`): read and set by the night run without the engine thread.
+    pub frame_tags: Arc<skyctl_capture::FrameTags>,
 }
 
 impl Handle {

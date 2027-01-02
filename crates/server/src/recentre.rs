@@ -169,6 +169,30 @@ pub(crate) async fn goto_and_wait(st: &AppState, aim: &Aim, allow_unsynced_clock
     }
 }
 
+/// What the mount's own geometry says a Go to to the aim would do to the pier side.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum TurnCheck {
+    /// The telescope would end on the other side of the pier.
+    Turns,
+    /// The Go to would keep the side it is on.
+    Stays,
+    /// The driver does not say (it cannot, or nothing was read yet), or the Go to would be refused: the flip is then tried as it always was.
+    Unknown,
+}
+
+/// The server's own Go to to the aim, asked as a check only (`check_only`: nothing moves and nothing is sent to the mount): does the driver say it would turn the
+/// telescope over? The Sun guard, the limits and the clock rule are those of the real Go to, so a Go to that would be refused says `Unknown` and the flip meets the refusal itself.
+pub(crate) async fn would_turn_over(st: &AppState, aim: &Aim, allow_unsynced_clock: bool) -> TurnCheck {
+    let body = GotoBody { object_id: Some(aim.object_id.clone()), offset_east_arcmin: Some(aim.offset.east_arcmin), offset_north_arcmin: Some(aim.offset.north_arcmin), panel: aim.offset.panel, check_only: true, allow_unsynced_clock, ..Default::default() };
+    let r = crate::gotoapi::goto(State(st.clone()), Some(Json(body))).await;
+    if r.status() != StatusCode::OK { return TurnCheck::Unknown }
+    let bytes = axum::body::to_bytes(r.into_body(), 1 << 20).await.unwrap_or_default();
+    let v: serde_json::Value = serde_json::from_slice(&bytes).unwrap_or_default();
+    // the recording that runs between two frames is the one reason a check refuses that is not the flip's: the flip pauses it first
+    if v["would"] == "refuse" && v["reason_key"] != "error.a_capture_is_running" { return TurnCheck::Unknown }
+    match v["flip"].as_bool() { Some(true) => TurnCheck::Turns, Some(false) => TurnCheck::Stays, None => TurnCheck::Unknown }
+}
+
 /// Is this the error of a Go to that did not end in time (a mount that did not do what it was told), not a refusal?
 pub(crate) fn goto_timed_out(e: &str) -> bool {
     crate::msg::lookup(e).is_some_and(|k| k.0 == "night.recentre_timeout")

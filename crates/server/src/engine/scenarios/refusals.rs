@@ -8,6 +8,11 @@
 //! Each state is its own test (its own engine, its own `real_time_turn`). Inside a state a command that was ACCEPTED has changed it, so the state is built
 //! again before the next one (`ensure`), and a command that was refused has not (the state is checked and rebuilt if it no longer holds).
 //!
+//! `CaptureFlatDarks` is refused by its precondition first: with no flat to take them for (`no flat to take flat darks for`), in every state that has
+//! a camera and is not busy. The state refusals (a capture running, no camera) are checked before it and show in their own columns; what comes after the
+//! flat check (a flat that is not of this camera's library, a gain or offset that differs from the flat's) is tested with a flat present in
+//! `calibration_load_and_stop_tests.rs` (issue #551).
+//!
 //! What the matrix does not reach, said so: *parked* (no route parks a simulated mount), *draining* (a recording that has been stopped and is still
 //! writing is over in less than a frame on the simulators), and a hand-controller-held mount.
 //!
@@ -251,12 +256,6 @@ async fn ensure(s: &Scn, want: &St, profile: &str, round: usize) {
 /// The label of a Sync while the Sun is tracked (see `matrix`).
 const SYNC_MEASURED: &str = "ok, or 400 (the Sun is # px from the middle of the sensor, the mount has tracked across the meridian, or the mount is moving: it depends on where the Sun is, the hour of the day and the guider's pulses)";
 
-/// The key of a message that has no parameters, by its text, from the catalogue the server sends its notices from.
-fn catalogue_key(text: &str) -> Option<String> {
-    let cat: serde_json::Map<String, Value> = serde_json::from_str(include_str!("../../../data/messages.en.json")).ok()?;
-    cat.iter().find(|(k, v)| k.starts_with("error.") && v.as_str() == Some(text)).map(|(k, _)| k.clone())
-}
-
 /// `ok`, or the status code with the message key of the refusal (the English text is not the contract; a refusal that has no key says so and
 /// keeps its text with the numbers masked).
 fn outcome(code: u16, v: &Value) -> String {
@@ -264,9 +263,6 @@ fn outcome(code: u16, v: &Value) -> String {
     match v.get("key").and_then(Value::as_str) {
         Some(k) => format!("{code} {k}"),
         None => match v.get("error").and_then(Value::as_str) {
-            // `msg::lookup` is a table of the texts that `keyed` made lately in THIS PROCESS (shared by every engine of the test binary): a plain
-            // "no camera open" is keyed or not by what another test raised before. The key is read from the catalogue by the text instead.
-            Some(e) if catalogue_key(e).is_some() => format!("{code} {}", catalogue_key(e).unwrap()),
             Some(e) => {
                 // a run of digits is one `#` (a number of pixels has two digits or three, by where the Sun is)
                 let mut m = String::new();
@@ -312,7 +308,7 @@ async fn matrix(name: &'static str, want: &St, profile: &str, settle: bool) -> V
         // With the tracker on, a Sync is judged by where the Sun is in the picture and, while the guider pulses, by whether the mount is moving: `ok`, or
         // refused for the Sun being off the optical axis, or for the mount moving (measurements, not rules: one label for the three).
         let sun_tracked = matches!(want.act, Act::Tracking | Act::Calibrating | Act::Guiding);
-        let o = if *cmd == "MountSync" && sun_tracked && (o == "ok" || o.contains("from the middle of the sensor") || o.contains("tracked across the meridian") || o.ends_with("error.the_mount_is_moving_sync_when")) { SYNC_MEASURED.to_string() } else { o };
+        let o = if *cmd == "MountSync" && sun_tracked && (o == "ok" || o.contains("from the middle of the sensor") || o.contains("tracked across the meridian") || o.ends_with("error.the_mount_has_tracked_across_the_meridian") || o.ends_with("error.the_mount_is_moving_sync_when")) { SYNC_MEASURED.to_string() } else { o };
         lines.push(format!("{cmd}: {o}"));
         if (200..300).contains(&code) { round += 1; ensure(&s, want, profile, round).await }
     }
@@ -343,25 +339,25 @@ state_tests! {
 /// The commands that today answer differently under a profile than under `sun_white`, `(profile, command)`: a known gap against ADR 0021 (the API
 /// refuses nothing because of the profile), to be emptied by a fix. The test fails when the list is wrong in either direction. (`other` assumes nothing
 /// about what is in the picture, so it has no target.)
-const PROFILE_DEPENDENT_TODAY: &[(&str, &str)] = &[("other", "StartFlip"), ("other", "MountSync"), ("other", "CaptureProminence")];
+const PROFILE_DEPENDENT_TODAY: &[(&str, &str)] = &[];
 
 /// A Sync is judged by where the target is in the picture, where the body of the profile stands in the sky at this hour (the Moon past the meridian,
 /// seen in CI on 2026-12-24 at 04:50 and 05:27 UTC) and whether the mount is still moving from the row before (seen at 13:00 UTC): `ok` or any of those
 /// refusals is one answer for this comparison, which is about the profile and not about the clock or how far the target has drifted.
 fn by_the_hour(line: &str) -> &str {
     let measured = line == "MountSync: ok"
-        || (line.starts_with("MountSync: 400") && (line.contains("from the middle of the sensor") || line.contains("tracked across the meridian") || line.ends_with("error.the_mount_is_moving_sync_when")));
+        || (line.starts_with("MountSync: 400") && (line.contains("from the middle of the sensor") || line.contains("tracked across the meridian") || line.ends_with("error.the_mount_has_tracked_across_the_meridian") || line.ends_with("error.the_mount_is_moving_sync_when")));
     if measured { "MountSync: judged by where the sky is" } else { line }
 }
 
-/// I18: the API refuses nothing because of the profile. The same commands in the same state give the same answers under each of the five profiles.
+/// I18: the API refuses nothing because of the profile. The same commands in the same state give the same answers under each of the six profiles (a refusal is about the state; the profile may only change its text, #549).
 #[tokio::test]
 async fn refusals_do_not_depend_on_the_profile() {
     let want = STATES.iter().find(|s| s.name == "idle").unwrap();
     let base = matrix("profile-sun_white", want, "sun_white", true).await;
     let mut differ: Vec<(String, String)> = Vec::new();
-    for p in ["sun_ha", "moon", "planet", "other"] {
-        let name: &'static str = match p { "sun_ha" => "profile-sun_ha", "moon" => "profile-moon", "planet" => "profile-planet", _ => "profile-other" };
+    for p in ["sun_ha", "moon", "planet", "deep_sky", "other"] {
+        let name: &'static str = match p { "sun_ha" => "profile-sun_ha", "moon" => "profile-moon", "planet" => "profile-planet", "deep_sky" => "profile-deep_sky", _ => "profile-other" };
         let got = matrix(name, want, p, true).await;
         assert_eq!(got.len(), base.len());
         for (a, b) in base.iter().zip(&got) {

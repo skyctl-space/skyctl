@@ -1,3 +1,4 @@
+import { BetaBadge } from '../fleet/Beta'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { api, Status } from '../api'
 import { ErrorLine } from '../components/ui'
@@ -103,7 +104,7 @@ export function PairPanel({ status, onSetPassword, large }: { status?: Status | 
       <ErrorLine error={err} />
       {status?.fleet && (
         <fieldset className="pair-for" data-testid="pair-for">
-          <legend>{t('access.pair_for')}</legend>
+          <legend>{t('access.pair_for')} <BetaBadge /></legend>
           {([[null, 'access.pair_for_device', 'access.pair_for_device_hint'], ['watch', 'access.pair_for_watch', 'access.pair_for_watch_hint'], ['manage', 'access.pair_for_manage', 'access.pair_for_manage_hint']] as const).map(([v, label, hint]) => (
             <label key={label}>
               <input type="radio" name="pair-for" data-testid={`pair-for-${v ?? 'device'}`} checked={page === v} onChange={() => { setPage(v); void make(v) }} />

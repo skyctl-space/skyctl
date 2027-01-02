@@ -566,14 +566,14 @@ async fn a_token_works_without_an_origin_and_from_a_page_of_another_origin() {
     // a script: no Origin, a state-changing call
     assert_eq!(t.send("POST", "/api/notices/ack", &[("authorization", &bearer)], Some(json!({}))).await.status, StatusCode::OK);
     // a page that is not listed gets no CORS headers (the browser would not let it read the answer), but a token needs no Origin
-    let r = t.send("GET", "/api/status", &[("authorization", &bearer), ("origin", "http://other.example")], None).await;
+    let r = t.send("GET", "/api/status", &[("authorization", &bearer), ("origin", "http://other.local")], None).await;
     assert!(r.headers.get("access-control-allow-origin").is_none());
     // an admin lists the page: it gets the headers, and the preflight is answered
-    assert_eq!(t.browser(&admin, "PUT", "/api/security", Some(json!({ "allowed_origins": ["http://other.example:8080/", "http://other.example:8080", "https://dash.example"] }))).await.json["allowed_origins"], json!(["http://other.example:8080", "https://dash.example"]));
-    let r = t.send("GET", "/api/status", &[("authorization", &bearer), ("origin", "http://other.example:8080")], None).await;
-    assert_eq!(r.headers["access-control-allow-origin"], "http://other.example:8080");
+    assert_eq!(t.browser(&admin, "PUT", "/api/security", Some(json!({ "allowed_origins": ["http://other.local:8080/", "http://other.local:8080", "https://dash.local"] }))).await.json["allowed_origins"], json!(["http://other.local:8080", "https://dash.local"]));
+    let r = t.send("GET", "/api/status", &[("authorization", &bearer), ("origin", "http://other.local:8080")], None).await;
+    assert_eq!(r.headers["access-control-allow-origin"], "http://other.local:8080");
     assert!(r.headers.get("access-control-allow-credentials").is_none(), "cookies never cross origins");
-    let pre = t.send("OPTIONS", "/api/notices/ack", &[("origin", "http://other.example:8080"), ("access-control-request-method", "POST")], None).await;
+    let pre = t.send("OPTIONS", "/api/notices/ack", &[("origin", "http://other.local:8080"), ("access-control-request-method", "POST")], None).await;
     assert_eq!(pre.status, StatusCode::NO_CONTENT);
     assert!(pre.headers["access-control-allow-headers"].to_str().unwrap().contains("authorization"));
     let pre = t.send("OPTIONS", "/api/notices/ack", &[("origin", "http://not-listed.example"), ("access-control-request-method", "POST")], None).await;
@@ -665,9 +665,8 @@ async fn a_page_of_another_origin_cannot_use_a_cookie_and_the_hosts_are_the_boxs
 #[test]
 fn the_host_list_takes_what_the_owner_adds() {
     let d = tmp("hosts");
-    std::env::set_var("SKYCTL_ALLOWED_HOSTS", "pi.lan, Sun.Example.com.");
-    let acc = Access::new(&d, Arc::new(crate::journal::Journal::default()));
-    std::env::remove_var("SKYCTL_ALLOWED_HOSTS");
+    // the list is a parameter, not the environment: tests run at once and share the process's variables
+    let acc = Access::with_hosts(&d, Arc::new(crate::journal::Journal::default()), crate::remote::Remote::from_env(), "pi.lan, Sun.Example.com.");
     assert!(acc.host_allowed("pi.lan", false) && acc.host_allowed("sun.example.com", false));
     assert!(!acc.host_allowed("evil.lan", false) && !acc.host_allowed("", false));
     assert!(acc.origin_allowed("http://pi.lan:8080", Some("pi.lan:8080"), false, true) && !acc.origin_allowed("http://evil.lan:8080", Some("pi.lan:8080"), false, true) && !acc.origin_allowed("null", Some("pi.lan"), false, true) && !acc.origin_allowed("http://pi.lan@evil.com", Some("pi.lan"), false, true));
@@ -1914,6 +1913,66 @@ async fn a_429_says_why_when_it_is_the_box_wide_pace_and_not_the_clients_own_wai
     }
     let own = t2.from("198.51.100.9", "POST", "/api/auth/login", &[("origin", ORIGIN)], Some(json!({ "password": PW }))).await;
     assert_eq!((own.status, own.json["key"].as_str()), (StatusCode::TOO_MANY_REQUESTS, Some("error.access.too_many_tries")));
+}
+
+// F18 of #656 (owner's decision of 2026-12-31): a public page may not be listed
+#[test]
+fn only_an_origin_on_the_users_own_side_of_the_router_is_private() {
+    use crate::access_http::origin_is_private as p;
+    for ok in [
+        "http://localhost:3000", "http://127.0.0.1:8080", "http://10.1.2.3", "http://172.16.0.1", "http://172.31.255.255:80", "http://192.168.1.20:8080",
+        "http://169.254.3.4", "http://100.64.0.1:8080", "http://100.127.255.254", "http://[::1]:8080", "http://[fd12:3456::1]", "http://[fe80::1]:8080",
+        "http://[::ffff:192.168.1.5]", "http://pi.local", "https://pi.local:8443", "http://PI.Local.", "https://box.tail1234.ts.net", "http://raspberrypi:8080", "http://skyctl",
+    ] {
+        assert!(p(ok), "{ok} is private");
+    }
+    for bad in [
+        "https://example.com", "http://demo.skyctl.app", "http://8.8.8.8", "https://1.1.1.1:8443", "http://172.32.0.1", "http://100.128.0.1", "http://100.63.255.255",
+        "http://192.169.0.1", "http://[2001:db8::1]", "http://[2606:4700::1111]", "http://[::ffff:8.8.8.8]", "http://evil.local.example.com", "http://pi.local.example.com",
+        "http://ts.net", "http://x.ts.net.example.org", "http://16843009", "http://0x01010101", "http://10.0.0.1.example.com", "http://a..local", "http://.local",
+    ] {
+        assert!(!p(bad), "{bad} is public");
+    }
+}
+
+#[tokio::test]
+async fn a_public_origin_is_refused_with_a_keyed_error_and_a_private_one_is_kept() {
+    let t = boxed("origin-public");
+    let admin = t.set_password(PW).await;
+    for bad in ["http://demo.example", "https://demo.example", "http://8.8.8.8:8080", "https://1.1.1.1", "https://pi.local.example.org", "http://[2001:db8::1]"] {
+        let r = t.browser(&admin, "PUT", "/api/security", Some(json!({ "allowed_origins": ["http://pi.local:8080", bad] }))).await;
+        assert_eq!(r.status, StatusCode::BAD_REQUEST, "{bad}");
+        assert_eq!(r.json["key"], "error.access.origin_public", "{bad}: {}", r.json);
+        assert!(r.json["error"].as_str().unwrap().contains("public"), "{}", r.json);
+    }
+    assert!(t.browser(&admin, "GET", "/api/security", None).await.json["allowed_origins"].as_array().unwrap().is_empty(), "a refused save changes nothing");
+    let list = json!(["http://192.168.1.20:3000", "http://100.101.102.103:8080", "https://box.tail1234.ts.net", "http://pi.local", "http://pi", "http://[fd00::5]"]);
+    let r = t.browser(&admin, "PUT", "/api/security", Some(json!({ "allowed_origins": list }))).await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.json);
+    assert_eq!(r.json["allowed_origins"], list);
+    assert_eq!(r.json["public_origins"], json!([]));
+}
+
+#[tokio::test]
+async fn a_public_origin_saved_before_the_rule_stays_loaded_and_is_reported() {
+    let t = boxed("origin-legacy");
+    let admin = t.set_password(PW).await;
+    let (token, _) = t.token(&admin).await;
+    let bearer = format!("Bearer {token}");
+    t.acc.store.set_allowed_origins(vec!["http://legacy-demo.example".to_string(), "http://pi.local".to_string()]).unwrap();
+    let r = t.browser(&admin, "GET", "/api/security", None).await;
+    assert_eq!(r.json["allowed_origins"], json!(["http://legacy-demo.example", "http://pi.local"]), "kept, not dropped");
+    assert_eq!(r.json["public_origins"], json!(["http://legacy-demo.example"]), "and reported");
+    assert_eq!(crate::access_http::public_origins_at_start(&t.acc), vec!["http://legacy-demo.example".to_string()]);
+    // still honoured, as before
+    let r = t.send("GET", "/api/status", &[("authorization", &bearer), ("origin", "http://legacy-demo.example")], None).await;
+    assert_eq!(r.headers["access-control-allow-origin"], "http://legacy-demo.example");
+    // saving the list as it is fails until the public entry is taken out
+    let r = t.browser(&admin, "PUT", "/api/security", Some(json!({ "allowed_origins": ["http://legacy-demo.example", "http://pi.local"] }))).await;
+    assert_eq!(r.status, StatusCode::BAD_REQUEST);
+    let r = t.browser(&admin, "PUT", "/api/security", Some(json!({ "allowed_origins": ["http://pi.local"] }))).await;
+    assert_eq!(r.status, StatusCode::OK);
+    assert_eq!(r.json["public_origins"], json!([]));
 }
 
 // the fleet (ADR 0093): a second box lets one page of another box in, and nothing more

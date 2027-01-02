@@ -69,7 +69,10 @@
         "power_pct": "null",
         "target_c": "null",
         "target_max_c": "null",
-        "target_min_c": "null"
+        "target_min_c": "null",
+        "warmup": "null",
+        "warmup_last": "null",
+        "warmup_minutes": "null"
       },
       "driver": "string",
       "exposing": "bool",
@@ -81,6 +84,7 @@
       "picture_ready": "bool",
       "width": "int"
     },
+    "camera_closed_cooler_on": "null",
     "camera_gave_up": "null",
     "capture": {
       "auto_resume": {
@@ -134,6 +138,7 @@
       "matches_camera": "bool",
       "name": "null"
     },
+    "deepsky": "bool",
     "eclipse": "null",
     "error": "null",
     "filter_wheel": {
@@ -173,6 +178,7 @@
       "load_error": "null",
       "name": "null"
     },
+    "fleet": "bool",
     "flip": "null",
     "flip_abortable": "bool",
     "flip_ask": "null",
@@ -219,7 +225,8 @@
         "find_set": "bool",
         "refocus": "int",
         "refocus_learned": "bool",
-        "refocus_set": "bool"
+        "refocus_set": "bool",
+        "star_span": "null"
       },
       "refocus": {
         "enabled": "bool",

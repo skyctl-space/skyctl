@@ -12,12 +12,14 @@ import { grewOf } from './deepsky/limits/grew'
 import { isIos, secureAddress } from './boxsettings/secure/api'
 import { clockText, roomTone, spanText } from './untilStop'
 import { runWords } from './components/FocusOps'
+import { placeName, isDeepSky } from './placeName'
 
 /**
  * The status bar's messages: advice or a warning about the equipment or the plan, short enough to read at arm's length, with the long form behind a tap.
  * A chip on the picture is about what you are looking at; a message is about the setup. See docs/project/proposal-record-tab.md.
  */
-export type Severity = 'bad' | 'warn' | 'info'
+/** The tone of a message: a server notice keeps the tone of its level (`error` bad, `warning` warn, `info` info, `ok` ok; owner, 2026-12-30). */
+export type Severity = 'bad' | 'warn' | 'info' | 'ok'
 export type MessageGo = 'storage' | 'stacking' | 'files' | 'camera' | 'calibration' | 'security' | 'box' | 'wifi' | 'secure' | 'monitor' | 'computer'
 export interface Message {
   /** Stable and readable (`drive.usb3`), never derived from the wording. */
@@ -32,6 +34,8 @@ export interface Message {
   action?: { label: string; go: MessageGo; path?: string }
   /** Good to know while planning a recording: shown only while the Record tab is open (but a dismissal is kept either way). */
   recordOnly?: boolean
+  /** said again by a box that is on screen (the Cooler box): the bar leaves it out while that box is shown (UI review F17) */
+  coolerBoxSays?: boolean
   /** Cannot be dismissed: it is true now and says why every value is old (the engine stalled). */
   fixed?: boolean
 }
@@ -66,7 +70,7 @@ export function setPlanLaneProblem(next: PlanLaneProblem | null) {
 }
 export const usePlanLaneProblem = () => useSyncExternalStore((l) => { listeners.add(l); return () => { listeners.delete(l) } }, () => planLane)
 
-const RANK: Record<Severity, number> = { bad: 0, warn: 1, info: 2 }
+const RANK: Record<Severity, number> = { bad: 0, warn: 1, info: 2, ok: 3 }
 
 /** One line about a lane whose stacks go without a dark or a flat: what is missing and why. */
 function laneLines(l: LaneCalibration): string[] {
@@ -121,7 +125,6 @@ export function messagesFor(status: Status | null, storage: StorageInfo | null, 
     else if (sa?.enabled && sa.state === 'rate_limited') out.push({ id: 'safari.secure_limited', sig: sa.retry_at ?? 'limited', severity: 'info', text: tx('messages.secure_limited'), detail: tx('messages.secure_limited_detail'), action: { label: tx('messages.secure_action'), go: 'secure' } })
     else if (!sa?.enabled) out.push({ id: 'safari.secure_offer', sig: 'off', severity: 'warn', text: tx('messages.secure_offer'), detail: tx('messages.secure_offer_detail'), action: { label: tx('messages.secure_action'), go: 'secure' } })
   }
-  if (status.box?.unavailable_mode) out.push({ id: 'box.mode_unavailable', sig: status.box.unavailable_mode, severity: 'warn', text: tx('messages.mode_unavailable'), detail: tx('messages.mode_unavailable_detail'), action: { label: tx('messages.change'), go: 'box' } })
   // a box with no password: advice, so it can be dismissed; the chip on the picture is what stays
   if (status.access?.mode === 'open' && status.access.reminder !== false) out.push({ id: 'security.no_password', sig: 'open', severity: 'warn', text: tx('access.msg_open'), detail: tx('access.msg_open_detail'), action: { label: tx('access.msg_open_action'), go: 'security' } })
   // sign-in is being throttled (many wrong tries from many places): a signed-in device is not held, and is told why a person at the door is
@@ -159,6 +162,13 @@ export function messagesFor(status: Status | null, storage: StorageInfo | null, 
   const p = profileOf(status)
   const who = p === 'moon' ? 'moon' : p === 'planet' ? 'planet' : p === 'other' || p === 'deep_sky' ? 'other' : 'sun' // the noun of the profile; each wording is one whole sentence
   const af = status.focuser?.autofocus
+  const wu = cam?.cooler?.warmup
+  if (wu) {
+    const vals = { temp: cam?.cooler?.temp_c != null ? cam.cooler.temp_c.toFixed(1) : '?', power: cam?.cooler?.power_pct != null ? Math.round(cam.cooler.power_pct) : '?', minutes: Math.max(1, Math.round(wu.remaining_s / 60)) }
+    out.push({ id: 'cooler.warming', coolerBoxSays: true, sig: wu.started_unix_ms.toString(), severity: 'info', fixed: true, text: tx(wu.then === 'shutdown' ? 'messages.cooler_warming_shutdown' : 'messages.cooler_warming', vals), detail: tx('messages.cooler_warming_detail', { place: placeName(status, 'cooler') }), action: { label: tx(isDeepSky(status) ? 'messages.open_equipment' : 'messages.cooler_warming_open'), go: 'camera' } })
+  }
+  const cold = status.camera_closed_cooler_on
+  if (cold && !cam) out.push({ id: 'camera.disconnected_cooler_on', sig: String(cold.at_unix_ms), severity: 'warn', text: tx('messages.camera_disconnected_cooler_on', { temp: cold.temp_c != null ? cold.temp_c.toFixed(0) : '?' }), detail: tx('messages.camera_disconnected_cooler_on_detail', { place: placeName(status, 'cooler') }), action: { label: tx(isDeepSky(status) ? 'messages.open_equipment' : 'messages.cooler_warming_open'), go: 'camera' } })
   if (af?.state === 'running') out.push({ id: 'autofocus.running', sig: 'running', severity: 'info', fixed: true, text: runWords(af).bar, detail: tx('focustab.chip_title', { start: af.start }) })
   const co = status.collimation
   if (co) {
@@ -227,15 +237,17 @@ export function messagesFor(status: Status | null, storage: StorageInfo | null, 
   // Windows keeps phones and tablets out: calm, because the computer itself works, and gone by itself once Windows is set right
   const pb = status.phone_blocked
   if (pb) out.push({ id: 'network.phone_blocked', sig: `${pb.reason}|${pb.network}`, severity: 'warn', text: tx('windows.blocked_short'), detail: tx(pb.reason === 'public' ? 'windows.blocked_public' : 'windows.blocked_firewall'), action: { label: tx('messages.wifi_open'), go: 'wifi' } })
+  // the steady drift along Dec stayed over the threshold for five minutes (server: `guiding.polar_advice`): advice about the equipment, never at the start of a session
+  if (status.guiding?.polar_advice) out.push({ id: 'guiding.polar', sig: 'polar', severity: 'info', text: tx('messages.polar_advice'), detail: tx('messages.polar_advice_detail') })
   const ut = status.usb_trouble
   if (ut && Date.now() / 1000 - ut.last_at < 3600 && (ut.camera_drops_hour > 0 || ut.drive_losses_hour > 0)) {
     const parts = [
       ut.camera_drops_hour > 0 ? tx('messages.camera_dropped', { count: ut.camera_drops_hour }) : '',
       ut.drive_losses_hour > 0 ? tx('messages.drive_lost', { count: ut.drive_losses_hour }) : '',
     ].filter(Boolean)
-    const speed = (m?: number | null) => (m == null ? 'unknown' : m >= 5000 ? tx('messages.usb_3_5000_mbit_s') : tx('messages.value_mbit_s', { value: m }))
+    const speed = (m?: number | null) => (m == null ? tx('messages.usb_speed_unknown') : m >= 5000 ? tx('messages.usb_3_5000_mbit_s') : tx('messages.value_mbit_s', { value: m }))
     out.push({ id: 'usb.trouble', sig: `${ut.camera_drops}|${ut.drive_losses}`, severity: 'warn', text: tx('messages.usb_trouble_parts_in_the', { parts: parts.join(', ') }),
-      detail: tx('messages.seen_at_value_last_what', { value: formatTime(new Date(ut.last_at * 1000), { hour: 'numeric', minute: '2-digit', second: '2-digit' }), last_what: ut.last_what, drive_link_mbps: speed(ut.drive_link_mbps), camera_link_mbps: speed(ut.camera_link_mbps) }), action: { label: tx('messages.storage'), go: 'storage' } })
+      detail: tx('messages.usb_seen_at', { value: formatTime(new Date(ut.last_at * 1000)), drive_link_mbps: speed(ut.drive_link_mbps), camera_link_mbps: speed(ut.camera_link_mbps) }), action: { label: tx('messages.storage'), go: 'storage' } })
   }
   // the processor was slowed down to cool off while recording: shown only while it lasts (nothing on the picture; Settings > Computer has the temperature)
   const hot = status.power?.pi

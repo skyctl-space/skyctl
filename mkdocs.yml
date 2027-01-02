@@ -26,6 +26,7 @@ nav:
       - Settings (the gear): guide/settings.md
       - Power outputs (12 V ports): guide/power-outputs.md
       - Phone setup (Home Screen app, password): guide/phone-setup.md
+      - The remote control apps (iPhone, Android, beta): guide/remote-control-apps.md
       - Passwords, devices and roles: guide/passwords-and-devices.md
       - The Secure address (https name): guide/secure-address.md
       - Remote access with Tailscale: guide/remote-access.md
@@ -44,6 +45,7 @@ nav:
       - Hardware: reference/hardware.md
       - Capture formats and storage: reference/capture-formats.md
       - File formats: reference/file-formats.md
+      - Frame tags (what was off): reference/frame-tags.md
       - Device images: reference/device-images.md
       - Tracking and guiding: reference/tracking-and-guiding.md
       - How accurate the eclipse times are: reference/eclipse-accuracy.md
@@ -56,6 +58,7 @@ nav:
       - Architecture: project/architecture.md
       - Development guide: project/development.md
       - Deep-sky UI design: project/deep-sky/README.md
+      - Testing, the layers and the gaps: project/testing.md
       - Test quarantine: project/test-quarantine.md
       - Decisions (ADRs):
           - adr/README.md

@@ -1,4 +1,5 @@
 import { Fragment, useEffect, useState } from 'react'
+import { ShowSimulators, useShowSimulators } from './simulators'
 import { api, Status, reportError } from '../api'
 import { Disclosure, ErrorLine, Section, Switch, ToneIcon, useAction } from './ui'
 import { useSetting } from '../settings'
@@ -19,6 +20,7 @@ type Port = { path: string; label: string; driver?: string; model?: string }
 /** `windows`: the server runs on Windows, where there is no Bluetooth (ADR 0094). */
 export function MountConnect({ windows = false }: { windows?: boolean }) {
   const [drivers, setDrivers] = useState<string[]>([])
+  const [showSim] = useShowSimulators()
   const [driver, setDriver] = useSetting('mount.driver', 'zwo')
   const [device, setDevice] = useSetting('mount.device', '')
   const [typed, setTyped] = useState('')
@@ -68,7 +70,7 @@ export function MountConnect({ windows = false }: { windows?: boolean }) {
         <div className="field">
           <label htmlFor="mount-driver">{t('aimtab.mount')}</label>
           <select id="mount-driver" value={driver} onChange={(e) => setDriver(e.target.value)}>
-            {(drivers.length ? drivers : ['zwo', 'simulator']).map((d) => <option key={d}>{d}</option>)}
+            {(drivers.length ? drivers : ['zwo', 'simulator']).filter((d) => showSim || d !== 'simulator' || d === driver).map((d) => <option key={d}>{d}</option>)}
           </select>
         </div>
         {driver === 'zwo' && (
@@ -81,6 +83,7 @@ export function MountConnect({ windows = false }: { windows?: boolean }) {
           </div>
         )}
       </div>
+      <ShowSimulators id="mount-sim" />
       {driver === 'zwo' && windows && <p className="hint-text gate-why" id="mount-ble-why" role="note">{t('windows.bluetooth')}</p>}
       {ble && (
         <div className="field">
@@ -490,7 +493,8 @@ export function PointingOffset({ status, block }: { status: Status; block?: bool
   const learnNow = (
     <button type="button" className="grow" disabled={busy || altAz} aria-describedby={altAz ? 'why-offset' : undefined} onClick={() => { setSaid(null); run(async () => { const r = await api<{ message?: string }>('POST', '/mount/pointing-offset', { learn: true }); setSaid(r.message ?? null) }) }}>{t('aimtab.learn_now')}</button>
   )
-  const forget = <button type="button" className="grow" disabled={busy || !o} onClick={() => run(() => api('POST', '/mount/pointing-offset', { clear: true }))}>{t('aimtab.forget')}</button>
+  const whyForget = !o ? <p className="hint-text gate-why" id="why-forget" role="note">{t('aimtab.nothing_to_forget')}</p> : null
+  const forget = <button type="button" className="grow" disabled={busy || !o} aria-describedby={!o ? 'why-forget' : undefined} onClick={() => run(() => api('POST', '/mount/pointing-offset', { clear: true }))}>{t('aimtab.forget')}</button>
   if (block) {
     const ex = status.mount as NonNullable<Status['mount']> & MountExtras
     const jump = ex.flip_jump ?? null
@@ -510,6 +514,7 @@ export function PointingOffset({ status, block }: { status: Status; block?: bool
         <p className="ob-nums">{o ? <>{t('aimtab.offset_across_up', { dra: deg(o.dra_deg), ddec: deg(o.ddec_deg) })}{o.derived && other && <span className="mut">{' · '}{t('aimtab.from_the_side', { side: sideWord(other) })}</span>}</> : <span className="mut">{t('aimtab.no_offset_yet')}</span>}</p>
         {(!o || o.derived || o.old) && <p className="hint-text">{t('aimtab.frame_then_learn', { word })}</p>}
         <div className="btnrow tight">{learnNow}{forget}</div>
+        {whyForget}
         {whyOffset}
         {said && <div className="hint-text" role="status">{said}</div>}
         <dl className="ob-sides">
@@ -545,6 +550,7 @@ export function PointingOffset({ status, block }: { status: Status; block?: bool
           )
         })()}
         <div className="btnrow tight">{learnNow}{forget}</div>
+        {whyForget}
         {whyOffset}
         {said && <div className="hint-text" role="status">{said}</div>}
         <div className="hint-text">{t('aimtab.frame_the_object_as_you')}</div>
@@ -644,7 +650,8 @@ function GoToLauncher({ status, parked }: { status: Status; parked: boolean }) {
   const name = id === '' ? t('aimtab.a_planet') : id === 'sun' ? t('aimtab.the_sun') : t('aimtab.the_name', { name: body?.name ?? t('aimtab.moon') })
   const alt = id === 'sun' ? status.sky_sun?.altitude_deg : body?.altitude_deg
   const below = alt != null && alt < -1
-  // below the horizon only says so: the card lists the other bodies too (the Moon can be up when the Sun is not), and its own Go to button is the one that greys
+  // the Sun below the horizon greys the launch button, and the line under it is the reason (UI review F25; the server's refusal stays as the backstop). Another body below the horizon only says so: the card lists the other bodies too, and its own Go to button is the one that greys
+  const sunBelow = id === 'sun' && below
   const reason = parked ? t('aimtab.the_mount_is_parked') : !status.site ? t('aimtab.needs_your_site_above') : null
   const runName = g ? (g.target === 'sun' ? t('aimtab.the_sun') : bodies.find((b) => b.id === g.target)?.name ?? g.target) : ''
   const left = g?.distance_deg != null ? ` · ${g.distance_deg < 1 ? `${(g.distance_deg * 60).toFixed(1)}′` : `${g.distance_deg.toFixed(1)}°`} left` : ''
@@ -656,10 +663,10 @@ function GoToLauncher({ status, parked }: { status: Status; parked: boolean }) {
           <button type="button" className="danger" onClick={() => run(() => api('POST', '/mount/stop'))}>{t('aimtab.stop')}</button>
         </div>
       ) : (
-        <button type="button" className="wide primary" data-testid="goto-launch-btn" aria-expanded={open} disabled={!!reason} aria-describedby={reason ? 'why-goto-launch' : undefined} onClick={() => openCard('goto')}>{id === 'sun' ? t('aimtab.go_to_the_sun_2') : t('aimtab.go_to_name_2', { name })}</button>
+        <button type="button" className="wide primary" data-testid="goto-launch-btn" aria-expanded={open} disabled={!!reason || sunBelow} aria-describedby={reason ? 'why-goto-launch' : sunBelow ? 'why-goto-below-launch' : undefined} onClick={() => openCard('goto')}>{id === 'sun' ? t('aimtab.go_to_the_sun_2') : t('aimtab.go_to_name_2', { name })}</button>
       )}
       {!g && reason && <div className="gate-why hint-text" id="why-goto-launch" role="note">{reason}</div>}
-      {!g && !reason && alt != null && <div className="hint-text">{name[0].toUpperCase() + name.slice(1)} {below ? t('aimtab.is_below_the_horizon') : t('aimtab.is_alt_up', { alt: alt.toFixed(0) })}</div>}
+      {!g && !reason && alt != null && <div className={sunBelow ? 'gate-why hint-text' : 'hint-text'} id={sunBelow ? 'why-goto-below-launch' : undefined} role={sunBelow ? 'note' : undefined}>{name[0].toUpperCase() + name.slice(1)} {below ? t('aimtab.is_below_the_horizon') : t('aimtab.is_alt_up', { alt: alt.toFixed(0) })}</div>}
       <FrameReadout status={status} />
       <ErrorLine error={err} />
     </div>

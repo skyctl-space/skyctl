@@ -6,14 +6,24 @@
 
 pub mod apparent;
 pub mod catalogue;
+pub mod coming;
 pub mod curve;
+pub mod darkness;
 pub mod events;
 pub mod framing;
+pub mod galilean;
 pub mod horizon;
+pub mod look;
+pub mod mars;
+pub mod magnetic;
+pub mod moonterm;
+pub mod moonview;
 pub mod mosaic;
 pub mod nutation;
+pub mod overlay;
 pub mod pack;
 pub mod phase;
+pub mod saturnian;
 pub mod polar;
 pub mod setup;
 pub mod separation;

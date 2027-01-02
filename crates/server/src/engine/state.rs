@@ -104,8 +104,10 @@ pub(super) struct PointingState {
     pub(super) last_learn: Option<Instant>,
     /// What the last Go to or flip was given, for the status.
     pub(super) used: Option<crate::pointing::Used>,
-    /// From when the screen asks the owner to centre the object and say so (set when a Go to or a flip ends; it ends when an offset is learned, after 10 minutes, or when cleared).
+    /// From when the screen asks the owner to centre the object and say so (set when a Go to or a flip ends; it ends when an offset is learned (by itself or by a tap), when it is cleared, or when the mount goes home or is parked; it does not time out (#1277)).
     pub(super) prompt_after: Option<Instant>,
+    /// Since when the object has been in view, tracked and still after a Go to (and where it was then): the by-itself learning of `maybe_learn_after_goto`.
+    pub(super) settled: Option<(Instant, Vec2)>,
 }
 
 pub(super) struct SiteTimeState {
@@ -140,6 +142,8 @@ pub(super) struct FocusUnit {
     pub(super) state: Option<FocusState>,
     /// The last focus found when no optical setup is active (with one, it is kept in the setup).
     pub(super) found: Option<crate::setups::FocusFound>,
+    /// The star autofocus's learned width when no optical setup is active (with one, it is kept in the setup).
+    pub(super) star_span: Option<u32>,
     /// Where the focuser was before the last successful run: what Undo goes back to.
     pub(super) undo: Option<u32>,
     /// The ranges the person set (steps either side): Find focus's wide pass, Refocus. None: the default, or what the last Find focus learned.
@@ -201,6 +205,8 @@ pub(super) struct PowerUnit {
     pub(super) off: Option<PowerOff>,
     /// Switching the cooler off when a recording finishes by itself is armed (since when), and its notice is due when the cooler is off.
     pub(super) cooler_off_armed: Option<Instant>,
+    /// A camera drop ended the run and the sequence waits to start again by itself: the arms were kept for it (`step_power_off_drop_watch`).
+    pub(super) waiting_drop_resume: bool,
     /// Power: the sampler's snapshot, the settings, the awake lock and the state of the rules that read the battery and the supply (power.rs).
     pub(super) src: Arc<Mutex<crate::power::Snapshot>>,
     /// The clock's answer from the sampler's thread (`power::NtpPoll`).
@@ -413,6 +419,10 @@ pub(super) struct CalLibrary {
     pub(super) camera: Option<String>,
     /// Whether the "library has none" note was given.
     pub(super) no_library_noted: bool,
+    /// The filter the live view's flat was last matched for (`follow_filter_flat`); `None` until the wheel has a filter and a camera is open, and again after a camera opens.
+    pub(super) flat_filter: Option<String>,
+    /// The flat was switched off by `follow_filter_flat` because none fits the filter (and is switched on again when one does); a person's own switch clears it.
+    pub(super) flat_auto_off: bool,
 }
 
 pub(super) struct CameraUnit {
@@ -457,6 +467,10 @@ pub(super) struct CameraUnit {
     pub(super) sim_silent: bool,
     pub(super) last_frame_at: Option<Instant>,
     pub(super) last_temp: Instant,
+    /// A warm-up the person started (ADR 0099, `cooler_warmup.rs`), how the last one ended, and the duration chosen per camera (`driver/id`).
+    pub(super) warmup: Option<super::cooler_warmup::Warmup>,
+    pub(super) warmup_last: Option<crate::status::WarmupEnd>,
+    pub(super) warm_minutes: serde_json::Map<String, Value>,
     pub(super) fps_ema: f64,
     pub(super) rate_meter: crate::ratemeter::RateMeter,
     pub(super) last_preview: Instant,
@@ -507,6 +521,8 @@ pub(super) struct Housekeeping {
     pub(super) slog: crate::sessionlog::SessionLog,
     pub(super) journal: Arc<crate::journal::Journal>,
     pub(super) guide_samples: Arc<crate::guidesamples::GuideSamples>,
+    /// What was off while the frames were taken: the night run raises the tags, the FITS writer reads them (`skyctl_capture::FrameTags`).
+    pub(super) frame_tags: Arc<skyctl_capture::FrameTags>,
     /// Stamped on every turn of the loop and every publish; the HTTP side reads it to say the engine stalled (ADR 0052).
     pub(super) heartbeat: Arc<crate::heartbeat::Heartbeat>,
     pub(super) last_prune: Option<Instant>,
@@ -521,6 +537,12 @@ pub(super) struct Housekeeping {
     pub(super) catalog_written: std::collections::HashMap<PathBuf, Instant>,
     /// Folders whose catalog is out of date because a burst finished within 30 s of the last write: written when the drive is done or 30 s have passed.
     pub(super) catalog_pending: std::collections::HashSet<PathBuf>,
+    /// When the USB bus was last looked at for a QHY camera waiting for its firmware (`usb_firmware.rs`).
+    pub(super) usb_fw_checked: Option<Instant>,
+    /// The searches for a Gemini focuser or flip-flat on another serial port (`port_probe.rs`).
+    pub(super) port_searches: port_probe::PortSearches,
+    /// Devices that stopped answering and are looked for again (`device_back.rs`): `camera`, `wheel`, `focuser`.
+    pub(super) lost_devices: Vec<&'static str>,
     /// The recording drive's USB link speed, read at most every 30 s.
     pub(super) drive_link: Option<(Instant, Option<u32>)>,
     /// USB trouble seen (unix seconds, `camera` or `drive`): the status carries the counts, the last hour apart.
@@ -584,6 +606,8 @@ pub(super) struct GuideUnit {
     pub(super) dead: Option<DeadReckoning>,
     /// What the mount does on its own, learned while guiding works.
     pub(super) drift_model: DriftModel,
+    /// The polar alignment advice (issue #541): the Dec drift over the threshold, one way, for five minutes.
+    pub(super) polar: skyctl_tracking::guiding::PolarWatch,
     /// Lane recordings: the last position seen in a long-exposure frame, to turn the next one into a displacement.
     pub(super) lane_prev: Option<(Instant, Vec2)>,
     /// when the running calibration was last given a measurement (or started): `calibration_blind`

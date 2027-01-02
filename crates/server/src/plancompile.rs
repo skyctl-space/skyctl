@@ -79,7 +79,11 @@ fn target_node(t: &Target, flip_after_min: f64, on_error: &str, rules: &crate::p
         triggers.push(json!({ "id": format!("{}.autofocus_temp", t.id), "kind": "autofocus_temp", "on_temp_c": c }));
     }
     if let Some(d) = &t.dither {
-        triggers.push(json!({ "id": format!("{}.dither", t.id), "kind": "dither", "every_frames": d.every_frames, "arcsec": d.arcsec, "settle_s": d.settle_s }));
+        let mut trig = json!({ "id": format!("{}.dither", t.id), "kind": "dither", "every_frames": d.every_frames, "arcsec": d.arcsec, "settle_s": d.settle_s });
+        // only when chosen, so a plan that never heard of them compiles to what it always did
+        if let Some(m) = &d.mode { trig["mode"] = json!(m); }
+        if d.ra_only { trig["ra_only"] = json!(true); }
+        triggers.push(trig);
     }
     let mut n = node(
         t.id.clone(),
@@ -131,7 +135,9 @@ pub fn compile(form: &Form, name: &str, revision: u64) -> Document {
     end.insert("when_sun_above_deg".into(), json!(form.end.when_sun_above_deg));
     end.insert("at_local".into(), json!(form.end.at_local));
     d.end.push(node("end.dawn", "annotation", Value::Object(end)));
-    if form.end.cooler_off {
+    if let Some(m) = form.end.warm_min {
+        d.end.push(node("end.warm", "warm_camera", json!({ "minutes": m })));
+    } else if form.end.cooler_off {
         d.end.push(node("end.cooler_off", "warm_camera", json!({ "cooler_off": true })));
     }
     match form.end.then.as_str() {

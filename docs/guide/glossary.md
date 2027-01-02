@@ -25,6 +25,9 @@ The words the app uses, in the same wording as the **i** bubbles in the app (the
 **Base station**
 :   The Wi-Fi network the computer joins: your home router, or the Personal Hotspot of a phone.
 
+**Beta**
+:   Works on the simulators, being tried on real computers. Several telescopes on one page and the Deep sky screen are Beta: use them, and tell us what you find.
+
 **Binning**
 :   The camera adds up neighbouring pixels (2×2, 4×4) into one: a smaller picture, more light in each pixel, a higher frame rate. A ZWO colour camera keeps its colour (it bins pixels of the same colour); darks and flats must be retaken.
 
@@ -50,19 +53,25 @@ The words the app uses, in the same wording as the **i** bubbles in the app (the
 :   A one-shot-colour camera puts a red, green or blue filter over each pixel. Raw recordings keep that mosaic and colour is built later. The stacker makes a colour stack from it: three planes, not white balanced.
 
 **Cooler**
-:   A cooled camera holds its sensor at a set temperature to reduce noise. Switching it off is immediate; if the maker recommends a gradual warm-up, raise the target in steps by hand first.
+:   A cooled camera holds its sensor at a set temperature to reduce noise. Switching it off is immediate; if the maker recommends a gradual warm-up, press Warm up: the target rises 1 °C at a time and the cooler is switched off when it has nothing left to do.
 
 **Copy and check**
-:   A copy to another drive reads every file back from the destination and compares its checksum before it counts; a move deletes an original only after that. It runs on the box, so you can close the page.
+:   A copy to another drive reads every file back from the destination and compares its checksum before it counts; a move deletes an original only after that. It runs on the computer, so you can close the page.
 
 **Coronagraph mask**
 :   Blocking out the bright disc so faint things beside it show. Here it only changes the display and the optional mask lane.
+
+**Correction method (guiding)**
+:   How the guider turns the star's error into a pulse, chosen for RA and for Dec in the guide camera's Advanced settings: Smoothed (PHD2's Hysteresis), Resist a change of side (Resist Switch, Dec only), Follow the trend (LowPass2, and the older LowPass) and Filter out the seeing (Z-Filter). The values are PHD2's Aggressiveness, Hysteresis, Slope Weight and Exposure Factor. The defaults are PHD2's: Smoothed on RA, Resist a change of side on Dec. Each method has its own values; only the chosen one's are shown.
 
 **Dark**
 :   A frame taken with the cap on. It records the sensor's own noise and hot pixels, which are then subtracted.
 
 **Dead band**
 :   A small error the guider ignores, so it does not chase the seeing.
+
+**Dec drift**
+:   How fast the picture slides along the mount's declination axis while the mount tracks, in pixels a minute. A steady one comes mostly from the mount's polar axis not pointing exactly at the pole; the guider holds it, but a better polar alignment reduces it.
 
 **Dew heater**
 :   A warming band around the front of a telescope or a guide scope, so that dew does not form on the glass during the night.
@@ -73,11 +82,17 @@ The words the app uses, in the same wording as the **i** bubbles in the app (the
 **Dither**
 :   A small move of the mount between frames, to a new place within a few arcseconds of where the plan began, so that hot pixels and noise do not fall on the same pixels in every frame. It waits for the mount to settle and never moves during a frame; the same seed gives the same moves.
 
+**Dither pattern**
+:   How the places of the dithers are chosen. Walk (the default): a short step from the last, never far from the start, the same order every night. Random and Spiral are the two patterns PHD2 also has: the step is the dither distance along the mount's axes, the spiral going round and out from the start and starting again when guiding starts; near the edge of the guide picture a step is turned back inside. They are for the star guider.
+
 **Eclipse mode**
 :   Auto fits the Moon across the Sun and draws it once three fits agree; Off never does; Force draws from the first fit, for a filter, a partial Moon or a test.
 
 **Eclipse trace**
 :   A session log with pictures that the app starts by itself when an eclipse is possible, so what it saw and believed can be looked at afterwards. Keep it and send it if anything looked wrong.
+
+**Elongation**
+:   The long axis of the RMS ellipse divided by its short axis. 1 is round. Stars in a frame stay round below about 1.3; above it a long exposure starts to show trailing.
 
 **Exposure**
 :   How long the sensor collects light for each frame. Longer is brighter but slower. For the Sun and planets it is usually a few milliseconds.
@@ -87,6 +102,9 @@ The words the app uses, in the same wording as the **i** bubbles in the app (the
 
 **Filter wheel**
 :   A motorised wheel of filters in front of the camera. A recording or each HDR lane can name its filter: the wheel turns to it before the first frame, and a flat is taken, and used, per filter.
+
+**Finding (guide log)**
+:   A sentence the guide log analysis writes when the evidence in a stretch is plain and lasts: for instance that Dec kept pulling one way, or that the star faded. It says what it saw, what to do, and links to the moment. It is advice: nothing changes a setting because of one, and "may" means the log cannot be sure. Five rules at first, with first-guess thresholds.
 
 **Fixed address**
 :   A number the computer keeps on one Wi-Fi network instead of taking whichever the network hands out. On a phone's Personal Hotspot it is the way to find the computer, because its name often does not work there.
@@ -126,6 +144,9 @@ The words the app uses, in the same wording as the **i** bubbles in the app (the
 
 **Guiding**
 :   Small corrections from the app that cancel the slow drift left after the mount tracks. It never chases the seeing.
+
+**Guiding stretch**
+:   Guiding from a start to a stop. A calibration, a meridian flip or a stop ends one, so a night has a few. The guide log analysis reads one stretch at a time.
 
 **H-alpha**
 :   A narrow red light from hydrogen. A telescope that passes only that shows the Sun's chromosphere: filaments, plage and prominences.
@@ -178,6 +199,12 @@ The words the app uses, in the same wording as the **i** bubbles in the app (the
 **Meridian flip of a night target**
 :   Past its meridian a German equatorial mount has to turn over. The plan pauses between frames at the minutes you set, goes to the same target again (the mount turns over), waits for it to settle, centres it with a solve and carries on. If the mount was already past that point when the plan started, no flip is made, because which side of the pier it is on cannot be told.
 
+**Min move (Auto)**
+:   The smallest error, in pixels, the guider answers with a pulse: below it the star is left alone, so the seeing is not chased. On Auto (the default) it follows the guide camera's image scale, PHD2's smart default of about 0.28 px at 1.20″/px, and changes by itself with the optics or the binning. Type a number to use your own; the Guiding Assistant recommends one from the seeing.
+
+**Names on the picture**
+:   Writes the names of the Moon's features, or of a planet's moons, over the live picture, placed from where the telescope points and how the picture lies on the sky. It is drawn on the screen only: never in a recording, a snapshot or the stream.
+
 **Off-axis guider**
 :   A small prism in front of the main camera that sends a sliver of the same telescope’s light to a guide camera. It shares the main telescope’s focal length, so the guide camera’s focal length is the main telescope’s: use Same as the main telescope.
 
@@ -193,6 +220,12 @@ The words the app uses, in the same wording as the **i** bubbles in the app (the
 **Pairing code**
 :   Six digits, or a QR code, that connect a phone or tablet to the computer without the password. The code works once, for 5 minutes. Add a device, in Settings, Security, makes a new one.
 
+**Periodic error**
+:   The slow back-and-forth error of a mount’s RA drive, repeating with every turn of its worm gear (several minutes, different for each mount) plus smaller harmonics. Guiding removes most of it; the guide log analysis shows it by undoing the guider’s RA corrections and looking for the periods that swing the most.
+
+**Pin**
+:   Stay on this version: in Settings, Updates, a pinned version is not replaced by a newer one, and the version button shows it. Unpin to follow the updates again.
+
 **Pixel size**
 :   The size of one sensor pixel in micrometres. With the focal length it gives the image scale.
 
@@ -206,7 +239,7 @@ The words the app uses, in the same wording as the **i** bubbles in the app (the
 :   Finding where the telescope points by recognising the stars in a picture. SkyCtl then says how far the mount is from that, and you can sync the mount to the real position.
 
 **Pointing offset**
-:   How far the mount's own coordinates are from the sky's, in degrees. Go to and the flip add it to their target so the object lands in the picture. It is kept for each side of the pier. It is learned by itself, or when you frame the object and tap Learn now.
+:   How far the mount's own coordinates are from the sky's, in degrees. Go to and the flip add it to their target so the object lands in the picture. It is kept for each side of the pier. It is learned by itself after a Go to once the object stands still in view, or when you frame the object and tap Learn now.
 
 **Polar alignment**
 :   Pointing the mount's right ascension axis at the celestial pole. The closer it is, the less the stars drift in a long exposure and the less the guider has to correct. On a deep-sky night SkyCtl measures it from three plate-solved pictures and shows the error live in arcminutes while you turn the screws.
@@ -229,11 +262,20 @@ The words the app uses, in the same wording as the **i** bubbles in the app (the
 **Read mode**
 :   A way the camera's sensor is read out, named by the maker (a QHY268 has Photographic, High Gain and Extended Full Well; a QHY294 reads 11.7 or 46.8 megapixels). It changes the noise, the full well and sometimes the frame size, and the camera starts again when you change it; darks and flats must be retaken.
 
+**Read only a box (subframes)**
+:   The guide camera reads only a small box around the guide star instead of the whole frame: faster frames and less USB traffic. The whole frame is read at the start, for a calibration, when the star is lost, after a dither that leaves the box, and once a minute for the guide picture. Off by default, as in PHD2; greyed for a camera that reports no region of interest.
+
 **Reducer**
 :   A lens that shortens the focal length for a wider field.
 
 **Region (ROI)**
 :   Reading only part of the sensor. It gives a much higher frame rate and smaller files.
+
+**Resist a change of side (Resist Switch)**
+:   PHD2's Dec algorithm: the guider reverses a Dec correction only when the last several errors agree that the star really is on the other side, so seeing and backlash do not make the Dec motor chase noise. A jump over 3 times the min move switches at once (Switch at once on a big jump).
+
+**RMS ellipse**
+:   The cloud of guiding errors drawn as an ellipse whose axes are the RMS along the cloud's own long and short directions. A round one means the errors are alike in every direction; a long one means they lean one way.
 
 **Rotator**
 :   A motorised ring that turns the camera around the optical axis (a camera angle adjuster such as the ZWO CAA), so the picture on the sensor turns with it. The angle is kept per rotator and written into every recording.
@@ -249,6 +291,15 @@ The words the app uses, in the same wording as the **i** bubbles in the app (the
 
 **SER**
 :   A raw video format for astronomy. It stores every frame untouched, so stacking software can use the original data.
+
+**Settle rule**
+:   When the guider calls a dither settled: the star stays within a tolerance (pixels) for a number of seconds, and if that does not happen within the timeout the run goes on anyway. The rule is in the plan (Night > All night > Advanced) and the guide log keeps the one in force.
+
+**Settling**
+:   The seconds after a dither while the guider brings the star back to its place. The large errors of those seconds are left out of the RMS by default, so they do not hide how well the guiding does the rest of the time.
+
+**SQM (sky darkness)**
+:   A sky quality meter's reading in magnitudes per square arcsecond: about 18 under a city, 19.5 in a suburb, 21 in the country and over 21.5 under a dark sky. Settings, Site and clock takes it, or a level you can judge by eye, so Tonight ranks faint objects lower under a bright sky.
 
 **Stack quality**
 :   A 0 to 100 grade of a finished stack against the other stacks in its folder: Dark or Dim (much darker, from cloud or a shadow), Soft (blurrier), Noisy or Patchy (squares of different brightness). Files can sort by it and pick the poor ones to delete.
@@ -279,4 +330,7 @@ The words the app uses, in the same wording as the **i** bubbles in the app (the
 
 **White light**
 :   The Sun's ordinary visible surface (sunspots and granulation), seen through a safe full-aperture solar filter.
+
+**Worm period**
+:   How long the worm gear of the RA drive takes to turn once, and so the period of the main periodic error. SkyCtl does not know it for your mount: read it from the highest peak of the periodogram, or mark it yourself.
 

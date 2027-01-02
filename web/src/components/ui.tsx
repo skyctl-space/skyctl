@@ -1,6 +1,6 @@
 import type { Status } from '../api'
-import { ReactNode, useEffect, useId, useRef, useState } from 'react'
-import { t, rich } from '../i18n'
+import { InputHTMLAttributes, ReactNode, useEffect, useId, useRef, useState } from 'react'
+import { t, rich, fmtNumber, parseNumber } from '../i18n'
 import { formatTime } from '../timeofday'
 
 /** A small popover: open state, a ref for the box that holds button and sheet, closes on a tap outside and on Escape (focus returns to the button). */
@@ -98,7 +98,7 @@ export function Switch({ checked, onChange, label, hint, disabled, describedBy }
  * A small set of mutually exclusive choices, shown all at once. An option that does not apply is greyed (still readable) and its reason
  * is said once per group under it: "Disc edge and Full disc are off: ...". Every greyed option points at its line with aria-describedby.
  */
-export function Segmented<T extends string>({ value, options, onChange, label, disabled }: { value: T; options: { id: T; label: string; /** Why this option does not apply now. Options with the same text share one line. */ off?: string | null }[]; onChange: (v: T) => void; label: string; disabled?: boolean }) {
+export function Segmented<T extends string>({ value, options, onChange, label, disabled }: { value: T; options: { id: T; label: string; /** A badge after the label (Beta); the accessible name stays the label's words and the badge's */ badge?: ReactNode; /** Why this option does not apply now. Options with the same text share one line. */ off?: string | null }[]; onChange: (v: T) => void; label: string; disabled?: boolean }) {
   const uid = useId()
   const reasons: { text: string; labels: string[] }[] = []
   options.forEach((o) => {
@@ -112,7 +112,7 @@ export function Segmented<T extends string>({ value, options, onChange, label, d
       <div className="seg" role="radiogroup" aria-label={label}>
         {options.map((o) => (
           <button key={o.id} type="button" role="radio" aria-checked={value === o.id} aria-describedby={o.off ? lineId(o.off) : undefined} disabled={disabled || !!o.off} className={value === o.id ? 'on' : ''} onClick={() => onChange(o.id)}>
-            {o.label}
+            {o.label}{o.badge && <> {o.badge}</>}
           </button>
         ))}
       </div>
@@ -235,3 +235,33 @@ export function drainOf(status: Status): Drain | null {
   return { kind: 'finishing', stopping }
 }
 
+
+/**
+ * A number field that follows the APP's language, not the computer's: a text field (never `type=number`, whose decimal mark is the
+ * browser's own: a comma on a German machine in an English page) with the decimal keyboard. `value` is the canonical text ('4.5', what
+ * the server and the code use), the field shows it in the language's decimal mark ('4,5' in French), and `onValue` gets the canonical
+ * text back (what was typed, when it is not a number yet, so the caller's own check still says no). min, max and step are kept:
+ * a value outside them is flagged (`aria-invalid`), the arrow keys move by one step within them, and a caller that must refuse reads `data-min`/`data-max`.
+ */
+export function NumInput({ value, onValue, min, max, step, inputMode = 'decimal', onBlur, onKeyDown, ...rest }: Omit<InputHTMLAttributes<HTMLInputElement>, 'value' | 'onChange' | 'type' | 'min' | 'max' | 'step'> & { value: string | number; onValue: (canonical: string) => void; min?: number; max?: number; step?: number }) {
+  const shown = (v: string | number) => { const n = typeof v === 'number' ? v : v.trim() === '' ? NaN : parseNumber(v); return Number.isFinite(n) ? fmtNumber(n) : String(v) }
+  const [text, setText] = useState(() => shown(value))
+  // the value changed from outside (a server answer, a preset button): show it; what is being typed stays as typed while the value is the same number
+  useEffect(() => { const a = parseNumber(text), b = typeof value === 'number' ? value : parseNumber(value); if (!(a === b || (Number.isNaN(a) && Number.isNaN(b)) || (text.trim() === '' && String(value).trim() === ''))) setText(shown(value)) }, [value]) // eslint-disable-line react-hooks/exhaustive-deps
+  const set = (tx: string) => { setText(tx); const n = parseNumber(tx); onValue(Number.isFinite(n) ? String(n) : tx.trim() === '' ? '' : tx) }
+  const n = parseNumber(text)
+  const out = Number.isFinite(n) && ((min != null && n < min) || (max != null && n > max))
+  return (
+    <input {...rest} type="text" inputMode={inputMode} autoComplete="off" data-min={min} data-max={max} data-step={step} aria-invalid={out || undefined} value={text}
+      onChange={(e) => set(e.target.value)}
+      onBlur={(e) => { if (text.trim() !== '' && !Number.isFinite(n)) set(shown(value)); onBlur?.(e) }}
+      onKeyDown={(e) => {
+        onKeyDown?.(e)
+        if (e.defaultPrevented || (e.key !== 'ArrowUp' && e.key !== 'ArrowDown')) return
+        e.preventDefault()
+        const by = (step ?? 1) * (e.key === 'ArrowUp' ? 1 : -1)
+        const next = Math.round(((Number.isFinite(n) ? n : 0) + by) * 1e6) / 1e6
+        set(fmtNumber(Math.min(max ?? Infinity, Math.max(min ?? -Infinity, next))))
+      }} />
+  )
+}

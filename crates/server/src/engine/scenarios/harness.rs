@@ -80,6 +80,7 @@ impl Mount for RecMount {
     fn query(&mut self, what: &str) -> skyctl_core::Result<String> { self.inner.query(what) }
     fn why_not_tracking(&mut self) -> Option<String> { self.inner.why_not_tracking() }
     fn raw_flags(&self) -> Option<String> { self.inner.raw_flags() }
+    fn pier_pose(&self) -> Option<i8> { self.inner.pier_pose() }
     fn go_home(&mut self) -> skyctl_core::Result<()> { self.ledger.push("go_home"); self.inner.go_home() }
     fn slew_speeds(&self) -> Vec<f64> { self.switches.speeds.lock().unwrap().clone().unwrap_or_else(|| self.inner.slew_speeds()) }
     fn can_search_home(&self) -> bool { self.inner.can_search_home() }
@@ -371,7 +372,7 @@ fn status_shape(v: &Value, key: &str) -> Value {
 /// the objects that stay (the RAM and the drive the buffer was sized from, the USB link of the camera).
 const HOST_TOP: &[&str] = &[
     "box", "setup", "clock", "power", "power_off_available", "session_log", "camera_sdk", "toupcam_sdk", "qhy_sdk", "solver", "startup", "memory", "perf",
-    "sky_sun", "sky_targets", "usb_trouble", "server_tz", "server_time_unix_ms", "epoch", "event_head", "seq", "version", "engine_stalled_s", "eclipse_settings", "platform",
+    "sky_sun", "sky_targets", "sync_crossed", "usb_trouble", "server_tz", "server_time_unix_ms", "epoch", "event_head", "seq", "version", "engine_stalled_s", "eclipse_settings", "platform",
 ];
 /// `(object, key)` pairs inside the objects that stay.
 const HOST_NESTED: &[(&str, &str)] = &[

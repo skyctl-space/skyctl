@@ -6,7 +6,7 @@ edition.workspace = true
 license.workspace = true
 
 [dependencies]
-skyctl-core.workspace = true
+skyctl-core = { workspace = true, features = ["native"] }
 png = "0.17"
 libc = "0.2"
 skyctl-ring.workspace = true

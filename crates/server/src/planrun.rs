@@ -147,7 +147,7 @@ impl TargetRun {
 
 /// The request template of the run's own limits: dawn and the end time, nothing else.
 pub fn blank_request() -> PlanRequest {
-    PlanRequest { name: None, steps: vec![], rounds: None, format: None, on_full: None, home_when_done: false, end_when_sun_above_deg: None, end_when_below_deg: None, then: None, end_at_unix: None, cooler_off: false, object_id: None, flip_after_min: None, flip_recentre: None, flip_settle_s: None, allow_unsynced_clock: false, dither: None, loop_for_s: None, autofocus: None, reconnect_camera: None, start_nodes: vec![], end_nodes: vec![], run: Default::default() }
+    PlanRequest { name: None, steps: vec![], rounds: None, format: None, on_full: None, home_when_done: false, end_when_sun_above_deg: None, end_when_below_deg: None, then: None, end_at_unix: None, cooler_off: false, warm_min: None, object_id: None, flip_after_min: None, flip_recentre: None, flip_settle_s: None, allow_unsynced_clock: false, dither: None, loop_for_s: None, autofocus: None, reconnect_camera: None, start_nodes: vec![], end_nodes: vec![], run: Default::default() }
 }
 
 /// `binned`: some block of the plan asks for more than 1x1, so every block says its binning (else the camera's own is left as it is).
@@ -172,7 +172,7 @@ fn request_of(form: &Form, plan_name: &str, t: &Target, end_at_unix: Option<f64>
     r.flip_after_min = Some(form.flip.after_min);
     r.flip_recentre = Some(form.flip.recentre);
     r.flip_settle_s = Some(form.flip.settle_s);
-    r.dither = t.dither.as_ref().map(|d| crate::night::DitherRequest { every_frames: Some(d.every_frames), arcsec: Some(d.arcsec), settle_s: Some(d.settle_s), seed: None });
+    r.dither = t.dither.as_ref().map(|d| crate::night::DitherRequest { every_frames: Some(d.every_frames), arcsec: Some(d.arcsec), settle_s: Some(d.settle_s), seed: None, mode: d.mode.clone(), ra_only: d.ra_only.then_some(true) });
     let (a, w) = (&t.autofocus, &form.rules);
     r.autofocus = (a.every_frames.is_some() || w.af_every_min.is_some() || w.af_on_filter_change || w.af_on_temp_c.is_some())
         .then(|| crate::nightnodes::AutofocusTrigger { every_frames: a.every_frames.unwrap_or(0), every_min: w.af_every_min, on_filter_change: w.af_on_filter_change, on_temp_c: w.af_on_temp_c, span: None, points: None, exposure_s: None, then_finer: None });
@@ -684,6 +684,9 @@ impl X {
                         }
                         // the night goes on at the Go to's aim: a solve that failed must not cost the rest of it
                         crate::nightrun::note(&self.night, "centre_failed", json!({"target": t.id, "why": e}));
+                        crate::frametags::set_level(&self.st.engine, &self.night, crate::frametags::POINTING_UNVERIFIED, true);
+                    } else {
+                        crate::frametags::set_level(&self.st.engine, &self.night, crate::frametags::POINTING_UNVERIFIED, false);
                     }
                     crate::runtriggers::centred(&self.night);
                 }
@@ -1082,6 +1085,7 @@ pub async fn execute(st: AppState, plan: PlanDoc, run_id: Option<String>, target
     *night.policy_wait.lock().unwrap_or_else(|e| e.into_inner()) = None;
     crate::runtriggers::reset(&night);
     *night.hfr_rule.lock().unwrap_or_else(|e| e.into_inner()) = None;
+    crate::frametags::clear(&st.engine);
     let watch = crate::mountwatch::spawn(st.engine.clone(), night.clone());
     let stall_watch = crate::stallwatch::spawn(st.engine.clone(), night.clone());
     let over = match x.opts.end_now {
@@ -1090,6 +1094,7 @@ pub async fn execute(st: AppState, plan: PlanDoc, run_id: Option<String>, target
     };
     watch.abort();
     stall_watch.abort();
+    crate::frametags::clear(&st.engine);
     // the guider the run started ends with the run (a stop, never a move)
     if night.guided_by_run.swap(false, Ordering::Relaxed) {
         crate::runguide::stop(&st.engine, &night, "run_over").await;
@@ -1118,7 +1123,8 @@ pub async fn execute(st: AppState, plan: PlanDoc, run_id: Option<String>, target
     if matches!(over.phase, "done" | "ended" | "failed") && stalled.is_none() && policy.is_none() {
         x.show("finishing", x.targets_total.load(Ordering::Relaxed) as usize, None, None, say("run.finishing", &[]));
         let mut req = blank_request();
-        req.cooler_off = plan.form.end.cooler_off;
+        req.cooler_off = plan.form.end.cooler_off && plan.form.end.warm_min.is_none();
+        req.warm_min = plan.form.end.warm_min;
         req.then = Some(plan.form.end.then.clone());
         // the cover closes with the End, except after an interruption nobody answered (its arm is a move)
         if plan.form.rules.cover_close && x.opts.end_now != Some(false) {
@@ -1322,6 +1328,9 @@ pub async fn start(State(st): State<AppState>, bound: Option<axum::extract::Exte
     if status.capture.state != "idle" {
         return refuse(StatusCode::CONFLICT, "error.a_recording_is_running", &[]);
     }
+    if status.camera.as_ref().is_some_and(|c| c.cooler.warmup.is_some()) {
+        return refuse(StatusCode::CONFLICT, "error.cooler_warming_up", &[]);
+    }
     if let Some(r) = st.opts.plans.running_run(&plan.id) {
         return refuse(StatusCode::CONFLICT, "error.plan.running", &[("run_id", r)]);
     }
@@ -1478,7 +1487,7 @@ pub(crate) mod tests {
 
     #[test]
     fn a_cooled_camera_is_cooled_to_the_plans_target_else_its_own_unless_the_plan_says_not() {
-        let cam = |target_c| crate::status::CoolerView { available: true, on: false, target_c, target_min_c: Some(-20.0), target_max_c: Some(30.0), power_pct: None, temp_c: None, fan: None, heater: None };
+        let cam = |target_c| crate::status::CoolerView { available: true, on: false, target_c, target_min_c: Some(-20.0), target_max_c: Some(30.0), power_pct: None, temp_c: None, fan: None, heater: None, ..Default::default() };
         let plan = |target_c, off| plandoc::Cool { target_c, off, extra: Map::new() };
         assert_eq!(cool_target(&plan(Some(-5.0), false), Some(&cam(Some(0.0)))), Some(-5.0));
         assert_eq!(cool_target(&plan(None, false), Some(&cam(Some(0.0)))), Some(0.0));
@@ -1654,9 +1663,29 @@ pub(crate) mod tests {
     async fn the_dry_run_and_the_run_agree_on_order_waits_and_skips() {
         let _turn = crate::engine::real_time_turn().await;
         let r = rig("parity").await;
-        let status = r.h.status_now();
-        let site = status.site.as_ref().map(|s| skyctl_sky::horizon::Site::new(s.latitude, s.longitude)).unwrap();
+        let z = chrono::Local;
         let now = unix_now();
+        // A start time that the plan reads as 25 to 90 minutes ahead, inside the dark. The clock times of a plan belong to the night of the ZONE (noon to
+        // noon, named by the date of the place's noon), and this rig's place is wherever it is dark now, up to 12 hours from the zone of the machine: the
+        // time 30 minutes ahead by the clock can then fall on the other side of the zone's noon from the evening the night is named by, and name the
+        // NEXT day (at 16:00 UTC in UTC-6 the check skipped the target and the run waited a day). A box's place is in its zone, where the two agree. So the
+        // place is the first one (the rig's own, then the others) where a clock time 25 to 90 minutes ahead is read as such, and where it stays dark.
+        let start_for = |site: skyctl_sky::horizon::Site| -> Option<String> {
+            let night = crate::plannight::night_of(site, None, now, &z);
+            let dark = (0..=6).all(|k| skyctl_sky::twilight::sun_altitude(site, now + k as f64 * 1800.0) < -20.0);
+            let at = (0..144)
+                .map(|k| crate::plannight::local_hhmm(&z, night.t0 + k as f64 * 600.0))
+                .find(|h| crate::plannight::on_night(&z, night.evening, h).is_some_and(|(u, _)| u > now + 1500.0 && u < now + 5400.0))?;
+            dark.then_some(at)
+        };
+        let own = r.h.status_now().site.as_ref().map(|s| skyctl_sky::horizon::Site::new(s.latitude, s.longitude)).unwrap();
+        let (site, at) = std::iter::once(own)
+            .chain((0..72).map(|k| skyctl_sky::horizon::Site::new(56.0, k as f64 * 5.0 - 180.0)))
+            .find_map(|c| start_for(c).map(|a| (c, a)))
+            .expect("a place that is dark for 3 hours and where a start time 25 to 90 minutes ahead exists");
+        if site.lon_east_deg != own.lon_east_deg {
+            r.h.call(Command::SetSite { latitude: 56.0, longitude: site.lon_east_deg }).await.unwrap();
+        }
         let jd = now / 86400.0 + 2_440_587.5;
         let lst = (280.460_618_37 + 360.985_647_366_29 * (jd - 2_451_545.0) + site.lon_east_deg).rem_euclid(360.0);
         // at latitude 56: always high; about 16 degrees and rising; never up
@@ -1678,7 +1707,6 @@ pub(crate) mod tests {
         let high2 = add((lst - 60.0).rem_euclid(360.0), 76.0).await;
         let rising = add((lst + 90.0).rem_euclid(360.0), 20.0).await;
         let never = add(lst, -60.0).await;
-        let (at, _) = start_at(1800.0);
         // (the targets, the start rule of each: `asap`, `at` a time, or `up` above a number of degrees)
         let cases: Vec<Vec<(&(String, f64, f64), &str)>> = vec![
             vec![(&high, "asap"), (&never, "asap"), (&high2, "asap")],
@@ -1728,7 +1756,9 @@ pub(crate) mod tests {
                 })
                 .find(|e| (crate::plannight::night_of(site, Some(e), now, &z).t0 - current.t0).abs() < 43200.0)
                 .unwrap_or_else(|| crate::plannight::date_text(current.evening));
-            let (night, dry) = crate::plannight::judge(&form, site, Some(&evening), now, &z, true, None, &Default::default());
+            // A case with a start time takes the night in progress as the zone names it (see above); the others name the evening by the place's noon
+            let by_clock = case.iter().any(|(_, rule)| *rule == "at");
+            let (night, dry) = crate::plannight::judge(&form, site, if by_clock { None } else { Some(&evening) }, now, &z, true, None, &Default::default());
             let promised: Vec<Fate> = {
                 let mut free = now;
                 dry.targets

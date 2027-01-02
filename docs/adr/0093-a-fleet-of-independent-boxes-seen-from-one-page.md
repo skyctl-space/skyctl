@@ -1,6 +1,6 @@
 # 0093. A fleet of independent boxes, seen from one page
 
-- Status: Accepted (behind `SKYCTL_FLEET=1`, off by default; two simulator servers only; not run with two real boxes, in Safari or over Tailscale)
+- Status: Accepted. Always available since 2026-12-31 and labelled **Beta** in the interface (the `SKYCTL_FLEET` flag is gone, see the addendum of 2026-12-31); two simulator servers only so far, being tried with two real computers; not run in Safari or over Tailscale
 - Date: 2026-12-23
 - Refines: [0064](0064-sessions-and-an-argon2id-password-replace-http-basic.md), [0065](0065-roles-come-from-the-route-tags-and-pairing-by-a-qr-code-or-a-6-digit-code.md) (pairing and tokens), [0070](0070-go-to-a-coordinate-the-server-is-the-authority.md) (the page's policy), [0057](0057-the-box-never-depends-on-a-connected-client.md)
 - Design: [deep-sky/multiscope](../project/deep-sky/multiscope/README.md)
@@ -14,7 +14,7 @@ now, to ship it after the first deep-sky release, and that typing the second box
 
 1. **The page aggregates, no box does.** The page is served by one box (the *home box*) and talks directly to each other box with a key for that
    box, kept in the browser. No box holds another's password or key, and none is a point of failure for the others.
-2. **The flag.** Without `SKYCTL_FLEET=1` the fleet routes answer 404, no header differs, no preflight is answered that was not before, and a key
+2. **The flag (removed 2026-12-31: see the last addendum).** Without `SKYCTL_FLEET=1` the fleet routes answer 404, no header differs, no preflight is answered that was not before, and a key
    bound to an origin gives its origin nothing.
 3. **Pairing.** `POST /api/auth/pair` answers the preflight of a page on another box, and on the right code gives a **token, never a cookie**,
    bound to that page's `Origin`. The origin is not written into any list: a live token made for it is what allows it, so revoking the token
@@ -116,10 +116,91 @@ A review on two simulator servers found that the route list held but that some c
 |---|---|---|
 | A bound key and *switch off at the end* | it cannot set or change `end.power_off` (create and import: off; save: the stored value), and a run that such a key started or resumed, or cut short with Skip or End, leaves the box on (journalled, also after a restart). A run the box's own page started and no other page touched is unchanged. The Start sheet says so | let a Manage key switch the box off, perhaps as a right of its own chosen with the code |
 | A narrow window on a managed box | it stays on that box and asks: stay, or show this box. The phone header names the box | a read-only glance, or going home with a notice |
-| `SKYCTL_FLEET` off | every bound key (watch and manage) is refused with 401, **suspended, not revoked**. This replaces decision 6's "also while the flag is off" | revoke them when a box starts with the flag off |
+| `SKYCTL_FLEET` off (removed 2026-12-31: there is no flag, see the last addendum) | every bound key (watch and manage) is refused with 401, **suspended, not revoked**. This replaces decision 6's "also while the flag is off" | revoke them when a box starts with the flag off |
 | What the status says to a key | no minutes to the meridian, no hour angle under any name, no flip countdown text, and the time zone as an offset only | round them (30 min, 5 degrees) instead of dropping them |
 | Abort from the other page | `POST /api/night/plan/stop` is added to Manage: the page's Abort button was refused, and it only stops | hide Abort on a managed page |
 
 The site is still not a secret from a Manage key (altitudes over a night give it away). A plan deleted with a Manage key is still gone, pictures loaded by `<img>` are still asked of the home box, and only Start and Resume are rate limited: none of these is changed here.
 
 When the box stops taking the page's key, the page says so and greys Start and Stop motion. It finds out from `GET /api/hello` (open to any page) after a refused call, since a refused key gets no answer the page can read.
+
+## Addendum (2026-12-31): the owner's decisions on what was open
+
+Plan: [fleet-plan-2026-12-31.md](../project/fleet-plan-2026-12-31.md). Not built yet unless said.
+
+* **Pinning a box's identity** (the open row of the threat model): before a page sends a key, it sends a fresh random challenge and the box answers an HMAC of it keyed with the key's stored hash; the page sends the key only when its own HMAC matches. A box that took over an address then learns nothing. ([#1365](https://github.com/skyctl-space/skyctl/issues/1365))
+* **The Observer role is built now** (it was "not decided here"): a person who signs in and can only watch, a third role of ADR 0065 with the same redaction as a page key (no site, serial numbers, paths or meridian figures). Its own addendum, before the code, says what it reaches and how it relates to the `watch` grant. ([#1367](https://github.com/skyctl-space/skyctl/issues/1367))
+* **Switch off at the end:** the default of 2026-12-24 is kept. A night a bound key started, resumed, skipped or ended leaves the box on; there is no right to switch it off.
+* **Meridian figures:** kept dropped for a bound key (no minutes to the meridian, no hour angle, no flip countdown); they would give away the longitude.
+* **A plan deleted with a Manage key** stays gone, as built.
+* **A custom object** added to another box's night is copied along: a new route with `"remote": "manage"` creates it on that box, its texts through `clean_text` like any import, then adds it to the plan. ([#1368](https://github.com/skyctl-space/skyctl/issues/1368))
+
+
+## Addendum (2026-12-31): no flag, labelled Beta
+
+**The owner's decision, in chat:** the fleet is no longer gated by `SKYCTL_FLEET`. It is always available and the interface calls it **Beta** ("works on the simulators, being tried on real computers"). He wants to try it with two real computers, a Raspberry Pi and an ASIAIR Plus CM4 running SkyCtl OS.
+
+**What was removed** (and nothing else):
+
+* the variable `SKYCTL_FLEET` and the code that read it (`fleet::flag`, `Options::fleet`), and the `Access` switch (`set_fleet`, `fleet()`): every place that asked "is the fleet on?" now takes the answer yes;
+* the 404 stand-in for the fleet routes (`FLEET_ROUTES`): `/api/fleet/peers`, `/api/fleet/key`, `/api/glance` and `/api/boxes/nearby` are real routes on every box;
+* the suspension of bound keys while the flag is off (decision 2 and the row of the 2026-12-24 addendum), with the answer `error.fleet.off` and its tests: a key bound to a page is judged by its rights only, as it was with the flag on. There is no state in which a key stays valid when it should not: expiry (30 days unused), revoking, a password change and a reset end a key as before;
+* `GET /api/hello` and `GET /api/status` say `fleet: true` always (older pages still read it; `hello` also always carries `scope`).
+
+**What did not change:** the origin rules for pairing (4), the code (5 minutes, burned after 5 wrong tries, rate limited), tokens and never cookies, the route allowlists per right (`watch`, `manage`), the policy that names each peer only for a signed-in caller, no site, serial or path in the answers to a bound key, the 30 days unused expiry, the power-off rules of Manage keys and the pairing needing a password on the box that is paired with. Each is covered by a test in `crates/server/src/fleet_tests.rs`, which now runs on a box with nothing set.
+
+**Threat model, replacing the row about the flag:**
+
+| Threat | What stands against it | What remains |
+|---|---|---|
+| Every box now has the fleet routes and answers a page of another box's preflight (no flag to leave off) | the rules above, unchanged; the preflight is answered only for a page that holds a live key of this box or that is asking to pair with a valid origin; a box with no password refuses to make a code; `GET /api/hello` shows the box id, name and role to anyone who can reach it (as it did with the flag on) | a box on the local network answers its name and scope to a stranger on that network; there is no longer a switch that makes a box silent: an owner who does not want it has no password-protected way to turn it off |
+
+**In the interface:** a **Beta** badge (the shared `Badge`) is on All scopes, the rig switcher (once another computer is added), Add a scope (the button and its sheet), the phone's Scopes tab, the Settings fieldset that makes a code for another computer's page, and Settings > Wi-Fi's offer to join the other computer's hotspot. A glossary term explains it. A box with no other computer added looks as it did: no switcher in the rig name, no Scopes tab, no Beta label. Its way in is Settings > Box, **Several telescopes**, **Add a scope** (with the Beta label), which opens All scopes; the switcher and the Scopes tab come with the first other computer. The test `a box with no other computer shows no fleet in its screens` keeps it so.
+
+## Addendum (2026-12-31, later): the box proves it holds the key before the page sends it, and the page at another address says where the scopes are
+
+Issues [#1365](https://github.com/skyctl-space/skyctl/issues/1365) and [#1364](https://github.com/skyctl-space/skyctl/issues/1364), the owner's decisions 1 and 2 of [the plan](../project/fleet-plan-2026-12-31.md). This closes the "pinning" row of the threat model. Everything above stays: the origin rules, the rights, the redaction, the 30 days, the rate limits. Nothing is widened.
+
+**The challenge.** Before the page sends a key to another computer it asks `GET /api/fleet/proof?kid=<16 hex>&n=<challenge>`, with no key and no cookie.
+
+* `n` is a fresh random 128-bit challenge made by the page (`crypto.getRandomValues`, hex).
+* `kid` names the key without giving it away: the first 16 hex digits of SHA-256 of `<stored hash>|kid`. The stored hash is what the box keeps of every key (SHA-256 of it, ADR 0064), and the page can compute it from its key.
+* The computer finds the live key bound to a page whose `kid` is that and answers `{proof}`: HMAC-SHA-256, as hex, keyed with the stored hash (its hex text) over `skyctl-fleet-proof-v1\n<box_id>\n<the origin the key was made for>\n<n>`. It keeps no state.
+* The page computes the same from its key, the box id it paired with and its own origin, and **sends the key only when the two are equal**. SHA-256 and HMAC are in the page's code, because `crypto.subtle` does not exist on a plain `http` page, which is what a computer on the local network serves. A known answer is fixed in both languages (`the_fleet_proof_is_fixed_by_a_known_answer`, and the end-to-end tests).
+* The route is open like `hello` (CORS `*`, no key), and a key bound to a page is refused on it. An unknown `kid`, a key that ended, a script's token and a malformed query give the same 404, so it is not a way to ask which keys exist. Somebody who does not hold the hash gets nothing from it: the proof is an HMAC, and the hash is never sent.
+
+**How replay is prevented.** The computer has no state to replay against: it answers whatever challenge it is given, and the challenge is the page's, new each time (never reused, never derived from the time). An answer recorded earlier is for another `n`, so it does not match the one the page now holds. The origin and the box id are inside the HMAC, so an answer for another page, or another box that was paired with the same key, does not match either. The page trusts a proof for ten seconds and asks again after that and after any failed call, so a computer that takes the address over during a night is found within ten seconds, not at the next reload.
+
+**What it does not do.** A computer that sits between the page and the real box and passes the challenge on gets a real answer: it can then also read the key off plain HTTP, as before (the Secure address and Tailscale are the answer to a hostile network). Somebody who has read `auth.json` of the real box holds the hashes and can answer, but they own that box. The code typed at pairing goes to a box that cannot yet be proved (it holds no key yet); that is what the 6 digits, their five minutes and the origin rules are for. The shortage left is the ten seconds, and the key travels in the clear on plain HTTP as before.
+
+**An older box without the route.** The page **refuses to send** (the safe side, not a fall back to the old `box_id` check): the card says *Older version* and *{name} runs an older SkyCtl: update it*; a managed page says the same and sends nothing. A box that answers with a wrong proof is *Another computer answers at this address. Nothing was sent to it.* A box that is the computer but does not hold the key any more (it was revoked there) is *The key for this computer has ended*. So a box on beta8 or earlier stops being watched or managed from a page of a newer version until it is updated, and the other way round the older page keeps working with a newer box (it never asks).
+
+**The page at another address of its computer (#1364).** A key lives in the browser per page address (`name.local`, `name.local:8080` and `10.42.0.1` are three), and is bound to that address on the other computer. The home computer now keeps, beside each entry of its list, `added_from`: the `Origin` of the page of its own that last added or paired the entry (checked as the address of a computer, never a key). A page of the same computer at another address, with no key for an entry whose `added_from` is not its own address, shows *Your scopes are at {address}* with a link to `{address}/#fleet`, and leaves out the cards that would only say *Pair this browser*. It is a link, never a redirect, and it changes nothing about how the computer answers. The address is checked by the page before it is a link (`http` or `https`, a host and a port, nothing else).
+
+| Threat | What stands against it | What remains |
+|---|---|---|
+| A computer took over the address (a new lease, a hostile device) and claims the box id | the box proves it holds the key before it is sent one; a refusal sends nothing | it can learn the 6 digits of a pairing typed at that address, as before; a man in the middle that forwards the challenge |
+| A recorded answer is played back | the challenge is the page's and fresh; the origin and the box id are in the HMAC | none known |
+| The new route is used to find which keys exist | the same 404 for an unknown, an ended and a malformed query; the answer is useless without the hash | the route is open to any page on the network, like `hello` |
+| The link to the other address points somewhere hostile | the address is the `Origin` the home computer saw from its own admin's page, checked as a computer's address, then checked again by the page | a computer's own address list is as trusted as its admin |
+
+## Addendum (2026-12-31, later): every write a Manage key makes is limited per key
+
+Issue [#1346](https://github.com/skyctl-space/skyctl/issues/1346). Only Start and Resume were limited (the addendum of 2026-12-24 said so). Now each key of another computer's page also has a **write allowance**: a burst of 10, refilled one a second (`REMOTE_WRITE_BURST`, `REMOTE_WRITE_PER_S`). It covers creating, saving, deleting and activating a plan, importing one, adding a target, a live edit and its undo, and keeping or putting back a frame. An eleventh write in a burst is refused with 429 `error.fleet.writes_too_fast`, which says in seconds when to try again (`Retry-After`, and `{seconds}` in the text) and is readable by the page. Every write that goes through is audited (`remote.write`) and journalled (`remote_write`) like a Start. Pause, Wait, Skip, End, Stop motion and Abort are **never** held back: stopping things must always work. The box's own page and every other caller are not limited by it. Which routes are limited and which are not (with why) is written down twice, in `limited_write` and `UNLIMITED_MANAGE`, and a test walks every Manage route, so a new write cannot be added without choosing. Nothing is widened.
+
+| Threat | What stands against it | What remains |
+|---|---|---|
+| A compromised home page fills the disk with plans or rewrites a running night in a loop | ten writes, then one a second per key; each audited and journalled; the key can be revoked | about 3,600 small plans an hour from one key until somebody revokes it; each plan is as big as the box already allows |
+
+
+
+## Addendum (2026-12-31, later): the nearby list without avahi's tools
+
+`GET /api/boxes/nearby` asks `avahi-browse` first. Where it is not installed (`avahi-utils` is only recommended) the server browses `_skyctl._tcp` itself (`crates/server/src/mdnsbrowse.rs`): one multicast DNS question from an ephemeral port, the answers read for 2.5 s, no group joined, nothing announced. It lists nothing on a tailnet (owner's decision). What it hears is somebody else's text and goes through the same path as the avahi output (`clean_text`, `peer_origin`, this computer's id left out, at most 32), and a packet is read with every length, compression jump and count bounded. One interface (the system's choice for multicast) is asked; a computer on another network of a multi-homed one is typed by address. The route's answer gains `source` (`avahi` or `mdns`). Tested against a responder on a local socket; not yet run on a real network.
+
+## Addendum (2026-12-31, later): the horizon and a custom object, two more routes for a Manage key
+
+Two routes join the Manage right (both in `api-routes.json` with `"remote": "manage"`, the route walk in `fleet_tests.rs` lists them):
+
+* **`GET /api/horizon`** (issue 1354). The computer's custom horizon, altitudes by azimuth with the names of what stands there. It carries no latitude or longitude, so it tells a page no more than the sky routes already do (a night's altitudes roughly give away the latitude, and that stays so); the page draws the hours a target spends behind the trees, as on the computer's own page. The page does not know where the computer is, so a stretch of horizon there is called *the horizon*, not by the name of what stands in that direction (the name is found from the azimuth, which needs the place).
+* **`POST /api/sky/user-objects/copy`** (issue 1368, the owner's decision of 2026-12-31: copy custom objects along). *Add to {name}'s night* with an object of your own first makes that object on the other computer, then adds it to the plan. The route takes the body of `POST /api/sky/user-objects` with no `If-Match`, cleans the name and note with `clean_text` like any import (`origin` is `import`), keeps the limits of an object made there (name, coordinates, kind, the number of objects, a burst of ten writes then one a second per key), is written down in that computer's journal (`remote_write`, `object_copy`) and is idempotent: the same id at the same place is the same object, so adding it twice makes one; the same id at another place is a different object and gets a new id there. It does not list, change or delete the other computer's own objects (`GET`, `PUT` and `DELETE` on `/api/sky/user-objects` stay out of the right). A compromised page of yours could fill the other computer's object list up to its cap of objects, slowly; the objects are text and a position, and the person deletes them on that computer.

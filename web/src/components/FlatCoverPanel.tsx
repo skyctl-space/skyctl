@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { api, Status } from '../api'
 import { ErrorLine, useAction } from './ui'
+import { ShowSimulators, useDevicePicker } from './simulators'
 import { t } from '../i18n'
 
 interface Found { driver: string; id: string; name: string }
@@ -15,12 +16,11 @@ export function FlatCoverPanel({ status }: { status: Status | null }) {
   const c = status?.flat_cover ?? null
   const { err, run } = useAction()
   const [list, setList] = useState<Found[]>([])
-  const [sel, setSel] = useState('')
+  const { sel, setSel, visible } = useDevicePicker(list)
 
   const rescan = () => run(async () => {
     const l = await api<Found[]>('GET', '/flat-covers')
     setList(l)
-    setSel((cur) => (cur && l.some((d) => `${d.driver}|${d.id}` === cur) ? cur : l.length ? (([d]) => `${d.driver}|${d.id}`)([l.find((d) => d.driver !== 'simulator') ?? l[0]]) : ''))
   })
   const missing = !c
   useEffect(() => { if (missing) rescan() }, [missing]) // eslint-disable-line react-hooks/exhaustive-deps
@@ -32,10 +32,11 @@ export function FlatCoverPanel({ status }: { status: Status | null }) {
         <div className="field">
           <label htmlFor="cover-pick">{t('flatcoverpanel.flat_cover')}</label>
           <select id="cover-pick" value={sel} onChange={(e) => setSel(e.target.value)}>
-            {list.length === 0 && <option value="">{t('flatcoverpanel.no_flat_covers_found')}</option>}
-            {list.map((d) => <option key={d.driver + d.id} value={`${d.driver}|${d.id}`}>{d.name} [{d.driver}]</option>)}
+            {visible.length === 0 && <option value="">{t('flatcoverpanel.no_flat_covers_found')}</option>}
+            {visible.map((d) => <option key={d.driver + d.id} value={`${d.driver}|${d.id}`}>{d.name} [{d.driver}]</option>)}
           </select>
         </div>
+        <ShowSimulators id="cover-sim" />
         <div className="btnrow">
           <button type="button" onClick={rescan}>{t('flatcoverpanel.rescan')}</button>
           <button type="button" className="primary grow" disabled={!sel} onClick={() => { const [driver, id] = sel.split('|'); run(() => api('POST', '/flat-cover/connect', { driver, id })) }}>{t('flatcoverpanel.connect_flat_cover')}</button>

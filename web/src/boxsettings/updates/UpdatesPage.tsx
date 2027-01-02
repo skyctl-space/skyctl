@@ -1,9 +1,12 @@
+import { Badge } from '../../components/Badge'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Switch } from '../../components/ui'
 import { fmtDate, fmtTime, t } from '../../i18n'
 import { manualUrl } from '../../shell/helpTopics'
 import type { Ctx } from '../registry'
+import { useStatus } from '../../api'
 import { dismissInstall, postCheck, postGoBack, postInstall, putPin, putSettings, putVersion, type InstallInfo, type UpdatesInfo, type UpdateVersion } from './api'
+import { noteText as markNote } from './notesText'
 import { refreshUpdates, rememberUpdates, useUpdates, useUpdatesLost } from './store'
 
 const NOTE_MAX = 500
@@ -29,6 +32,8 @@ export function UpdatesPage({ c }: { c: Ctx }) {
   const [ask, setAsk] = useState<{ mode: 'update' | 'go_back'; version: string } | null>(null)
   const [keepToday, setKeepToday] = useState(false)
   const [sending, setSending] = useState(false)
+  // Install or Go back was accepted and the helper has not written its first progress yet: the box is asked every second until it does (not once a minute)
+  const [pressed, setPressed] = useState(false)
   const lost = useUpdatesLost()
   const alive = useRef(true)
   useEffect(() => { alive.current = true; return () => { alive.current = false } }, [])
@@ -64,6 +69,14 @@ export function UpdatesPage({ c }: { c: Ctx }) {
     const id = window.setInterval(() => { void refreshUpdates() }, 2000)
     return () => window.clearInterval(id)
   }, [installing])
+  const waitingForHelper = pressed && !info?.install
+  useEffect(() => {
+    if (!waitingForHelper) return
+    const id = window.setInterval(() => { void refreshUpdates() }, 1000)
+    const stop = window.setTimeout(() => setPressed(false), 60_000)
+    return () => { window.clearInterval(id); window.clearTimeout(stop) }
+  }, [waitingForHelper])
+  useEffect(() => { if (pressed && info?.install) setPressed(false) }, [pressed, info?.install])
   const act = async (r: Promise<{ ok: boolean; message?: string; info?: UpdatesInfo }>) => {
     setErr(null); setSending(true)
     const x = await r
@@ -72,7 +85,10 @@ export function UpdatesPage({ c }: { c: Ctx }) {
     if (!x.ok) { setErr(x.message ?? t('updates.no_answer')); return }
     if (x.info) take(x.info)
   }
-  const confirm = () => { if (ask) void act(ask.mode === 'update' ? postInstall(ask.version) : postGoBack(ask.version, keepToday ? 'keep' : 'copy')) }
+  const confirm = () => {
+    if (!ask) return
+    void act((ask.mode === 'update' ? postInstall(ask.version) : postGoBack(ask.version, keepToday ? 'keep' : 'copy')).then((x) => { if (x.ok && alive.current) setPressed(true); return x }))
+  }
 
   if (!info) return <div data-testid="updates-page" data-state="loading"><p className="hint-text" role="status">{t('updates.loading')}</p></div>
 
@@ -120,10 +136,10 @@ export function UpdatesPage({ c }: { c: Ctx }) {
                       {v.note && <span className="upd-row-note">{v.note}</span>}
                     </span>
                     <span className="upd-row-badges">
-                      {v.running && <span className="upd-badge run">{t('updates.badge_running')}</span>}
-                      {v.good && <span className="upd-badge ok">{t('updates.badge_good')}</span>}
-                      {v.kept && !v.running && <span className="upd-badge">{t('updates.badge_kept')}</span>}
-                      {v.failed && <span className="upd-badge bad">{t('updates.badge_failed')}</span>}
+                      {v.running && <Badge tone="run">{t('updates.badge_running')}</Badge>}
+                      {v.good && <Badge tone="ok">{t('updates.badge_good')}</Badge>}
+                      {v.kept && !v.running && <Badge>{t('updates.badge_kept')}</Badge>}
+                      {v.failed && <Badge tone="bad">{t('updates.badge_failed')}</Badge>}
                     </span>
                   </button>
                 </li>
@@ -134,7 +150,7 @@ export function UpdatesPage({ c }: { c: Ctx }) {
             {shown && (
               <section className="upd-editor" data-testid="updates-editor" aria-label={t('updates.editor_title', { version: shown.version })}>
                 <div className="upd-h">{t('updates.editor_h')}</div>
-                <div className="upd-vt"><b>{shown.version}</b>{shown.good && <span className="upd-badge ok">{t('updates.badge_good')}</span>}</div>
+                <div className="upd-vt"><b>{shown.version}</b>{shown.good && <Badge tone="ok">{t('updates.badge_good')}</Badge>}</div>
                 <dl className="upd-facts">
                   <dt>{t('updates.fact_first')}</dt><dd>{shown.first_seen ? fmtDate(new Date(shown.first_seen), { dateStyle: 'medium' }) : t('updates.fact_none')}</dd>
                   <dt>{t('updates.fact_ran')}</dt><dd>{t('updates.fact_hours', { hours: shown.hours, count: shown.starts })}</dd>
@@ -145,8 +161,8 @@ export function UpdatesPage({ c }: { c: Ctx }) {
                 )}
                 {(shown.in_short || shown.before) && (
                   <div className="upd-notes" data-testid="updates-release-notes">
-                    {shown.in_short && <><div className="upd-h">{t('updates.in_short')}</div><p className="upd-text">{shown.in_short}</p></>}
-                    {shown.before && <><div className="upd-h warn">{t('updates.before')}</div><p className="upd-text">{shown.before}</p></>}
+                    {shown.in_short && <><div className="upd-h">{t('updates.in_short')}</div><p className="upd-text">{markNote(shown.in_short)}</p></>}
+                    {shown.before && <><div className="upd-h warn">{t('updates.before')}</div><p className="upd-text">{markNote(shown.before)}</p></>}
                   </div>
                 )}
                 <label className="upd-h" htmlFor="updates-note">{t('updates.your_note')}</label>
@@ -204,8 +220,8 @@ function StateBox({ info, busy, onLook, onInstall }: { info: UpdatesInfo; busy: 
       {text && <p>{text}</p>}
       {!info.local_build && info.state === 'available' && c.latest_notes && (c.latest_notes.in_short || c.latest_notes.before) && (
         <div className="upd-notes" data-testid="updates-latest-notes">
-          {c.latest_notes.in_short && <><div className="upd-h">{t('updates.in_short')}</div><p className="upd-text">{c.latest_notes.in_short}</p></>}
-          {c.latest_notes.before && <><div className="upd-h warn">{t('updates.before')}</div><p className="upd-text">{c.latest_notes.before}</p></>}
+          {c.latest_notes.in_short && <><div className="upd-h">{t('updates.in_short')}</div><p className="upd-text">{markNote(c.latest_notes.in_short)}</p></>}
+          {c.latest_notes.before && <><div className="upd-h warn">{t('updates.before')}</div><p className="upd-text">{markNote(c.latest_notes.before)}</p></>}
         </div>
       )}
       {!info.local_build && info.state === 'available' && info.can_install && c.latest && (
@@ -299,6 +315,9 @@ function ConfirmSheet({ info, ask, keepToday, setKeepToday, busy, onCancel, onCo
   const desktop = info.platform !== 'linux'
   const first = useRef<HTMLButtonElement>(null)
   useEffect(() => { first.current?.focus() }, [])
+  const { status } = useStatus()
+  const cooler = status?.camera?.cooler
+  const coolerOn = !!cooler?.available && cooler.on // ADR 0099: the cooler is left alone by a restart; this line says what to expect
   return (
     <div className="confirm upd-ask" role="alertdialog" aria-label={t(back ? 'updates.ask_back_title' : 'updates.ask_title', { version: ask.version })} data-testid="updates-ask">
       <p>{t(back ? 'updates.ask_back_title' : 'updates.ask_title', { version: ask.version })}</p>
@@ -322,6 +341,7 @@ function ConfirmSheet({ info, ask, keepToday, setKeepToday, busy, onCancel, onCo
         <li className="ok">{t('updates.ask_untouched')}</li>
         <li className="warn">{t(desktop ? 'updates.ask_desktop_restart' : 'updates.ask_restart')}</li>
         <li className="warn">{t('updates.ask_lock')}</li>
+        {coolerOn && !desktop && <li className="warn" data-testid="updates-cooler">{t(status?.camera?.driver === 'qhy' ? 'updates.ask_cooler_qhy' : 'updates.ask_cooler')}</li>}
         <li className="ok">{t(desktop ? 'updates.ask_desktop_back' : 'updates.ask_auto_back', { version: info.version })}</li>
       </ul>
       <div className="btnrow tight">

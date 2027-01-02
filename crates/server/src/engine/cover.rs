@@ -15,6 +15,7 @@ pub(super) struct OpenCover {
 
 impl Engine {
     pub(super) fn cmd_list_flat_covers(&mut self) -> Reply {
+        self.warn_shared_adapters();
         let mut list = vec![];
         for d in &self.cover.drivers {
             match d.enumerate() {
@@ -79,7 +80,12 @@ impl Engine {
 
     pub(super) fn open_cover(&mut self, driver: &str, id: &str) -> Result<(), String> {
         let d = self.cover.drivers.iter().find(|d| d.name() == driver).ok_or_else(|| format!("no flat cover driver {driver}"))?;
-        let mut dev = d.open(id).map_err(s)?;
+        let dev = d.open(id).map_err(s)?;
+        self.adopt_cover(driver, id, dev)
+    }
+
+    /// Takes a flat cover that was opened (by `open_cover`, or by the search of `port_probe.rs`) as the open one.
+    pub(super) fn adopt_cover(&mut self, driver: &str, id: &str, mut dev: Box<dyn skyctl_core::FlatCover>) -> Result<(), String> {
         let state = dev.state().map_err(s)?;
         log::info!("flat cover {driver}/{id} open: {} ({:?}, light {})", dev.name(), state.cap, state.light_on);
         self.event("flat_cover_open", json!({ "driver": driver, "id": id, "name": dev.name(), "cap": state.cap, "light_on": state.light_on }));
@@ -113,7 +119,8 @@ impl Engine {
             if self.cam.startup.enabled && self.cover.last_try.elapsed() >= Duration::from_secs(5) {
                 self.cover.last_try = self.now();
                 if let Some((driver, id)) = self.cam.startup.flat_cover.clone() {
-                    if self.open_cover(&driver, &id).is_ok() { self.publish(); }
+                    let opened = if driver == "gemini" { self.reconnect_gemini_cover(&id) } else { self.open_cover(&driver, &id).is_ok() };
+                    if opened { self.publish(); }
                 }
             }
             return;

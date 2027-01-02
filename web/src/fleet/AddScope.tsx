@@ -5,6 +5,7 @@ import { t } from '../i18n'
 import { addHomePeer, asOrigin, dropHomePeer, FleetError, hello, mixedContent, nearby, pair, type Scope } from './client'
 import { addPeer, useFleet } from './store'
 import { problemText } from './Card'
+import { BetaBadge } from './Beta'
 
 const PENDING = 'skyctl.fleet.adding'
 export const pendingAdd = (): string | null => window.sessionStorage.getItem(PENDING)
@@ -73,7 +74,7 @@ export function AddScope({ at, onClose }: { at?: string; onClose: () => void }) 
   return (
     <div className="fleet-veil">
       <div className="fleet-sheet" role="dialog" aria-modal="true" aria-label={t('fleet.add')} data-testid="fleet-add" onKeyDown={(e) => { if (e.key === 'Escape') void close() }}>
-        <h2>{t('fleet.add')}</h2>
+        <h2>{t('fleet.add')} <BetaBadge /></h2>
         {done ? <p role="status">{t('fleet.added', { name: done })} {t(got === 'manage' ? 'fleet.access_manage' : 'fleet.access_watch')}</p> : origin ? (
           <form onSubmit={(e) => { e.preventDefault(); void pairIt() }}>
             <p>{who ? t('fleet.found', { name: who.name, address: origin }) : origin}</p>

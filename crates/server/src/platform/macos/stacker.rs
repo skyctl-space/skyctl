@@ -45,7 +45,8 @@ fn start(exe: &Path, state_dir: &Path) -> std::io::Result<Child> {
     c.spawn()
 }
 
-fn program() -> Option<PathBuf> { std::env::current_exe().ok()?.parent().map(|d| d.join("skyctl-stack")).filter(|p| p.is_file()) }
+/// `SKYCTL_TEST_NO_STACKER` set (the browser tests' server): none is started even when `skyctl-stack` is beside the server, as on Linux where the unit is not there.
+fn program() -> Option<PathBuf> { if std::env::var_os("SKYCTL_TEST_NO_STACKER").is_some() { return None; } std::env::current_exe().ok()?.parent().map(|d| d.join("skyctl-stack")).filter(|p| p.is_file()) }
 
 pub fn spawn_watchdog(state_dir: PathBuf) {
     let Some(exe) = program() else {

@@ -87,7 +87,15 @@ impl Engine {
     /// Status fragment: the guider's parameters.
     fn publish_guide_params(&mut self) {
         let gp = self.guide.params;
-        self.out.status.guide_params = GuideParamsStatus { window_s: gp.window.as_secs_f64(), deadband_px: gp.deadband_px, gain: gp.gain, speed: gp.speed, fast_speed: gp.fast_speed, fast_above_px: gp.fast_above_px, pause_while_recording: self.guide.pause_while_recording };
+        // the steady Dec drift (issue #541): a readout while guiding, and after five minutes over the threshold one line of advice. Not for the Moon
+        // (it moves in declination by itself, arcminutes an hour) or when no guider runs; the threshold is in arcseconds when the scale is known.
+        let dec = if let GuideState::Guiding(g) = &self.guide.state { g.dec_drift_px_per_min() } else { None };
+        let threshold = self.out.status.optics.scale_arcsec_per_px.filter(|s| *s > 0.0).map_or(skyctl_tracking::guiding::POLAR_DRIFT_MIN_PX_PER_MIN, |s| skyctl_tracking::guiding::POLAR_DRIFT_MIN_ARCSEC_PER_MIN / s);
+        let advice_wanted = dec.filter(|_| matches!(self.profile, Profile::SunWhite | Profile::SunHa | Profile::Planet | Profile::Other));
+        let now = self.now();
+        self.out.status.guiding.polar_advice = self.guide.polar.observe(now, advice_wanted, threshold);
+        self.out.status.guiding.dec_drift_px_min = dec.map(|v| (v * 10.0).round() / 10.0);
+        self.out.status.guide_params = GuideParamsStatus { window_s: gp.window.as_secs_f64(), deadband_px: gp.deadband_px, gain: gp.gain, speed: gp.speed, fast_speed: gp.fast_speed, fast_above_px: gp.fast_above_px, pause_while_recording: self.guide.pause_while_recording, real_pulses: gp.real_pulses };
     }
 
     /// Status fragment: the coronagraph and the colour.
@@ -121,6 +129,12 @@ impl Engine {
         self.out.status.guiding.dead_reckoning = self.guide.dead.is_some();
         self.out.status.guiding.calibration_from = if self.guide.calibration.is_some() { self.guide.cal_restored_from.clone() } else { None };
         self.out.status.guiding.calibration_unchecked = self.guide.calibration.is_some() && self.guide.cal_check.is_some();
+        // the picture's east and north axes from the calibration, for the live overlay (display only; the overlay route does the sky maths)
+        self.out.status.picture_axes = self.guide.calibration.as_ref().and_then(|cal| {
+            let signs = self.mnt.mount.guide_sky_signs()?;
+            let (east, north) = crate::pointing::picture_axes(cal, signs, self.mnt.mount.dec_guide_follows_pier(), self.guide.cal_side)?;
+            Some(PictureAxes { east, north, side: self.guide.cal_side.map(|s| s.word()), unchecked: self.guide.cal_check.is_some() })
+        });
         self.out.status.guiding.calibration_refused = if self.guide.calibration.is_none() { self.guide.cal_refused_from.clone() } else { None };
         self.out.status.guiding.state = match self.guide.state {
             GuideState::Off => "off",
@@ -227,7 +241,10 @@ impl Engine {
     /// Status fragment: the clock, the site and where the Sun, the target and the bodies are.
     fn publish_sky(&mut self) {
         self.out.status.clock = ClockStatus { ntp_synchronized: self.site_time.ntp_sync };
-        self.out.status.site = self.site_time.site.map(|s| SiteStatus { latitude: s.latitude, longitude: s.longitude });
+        self.out.status.site = self.site_time.site.map(|s| {
+            let now = skyctl_core::clock::sky_now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs_f64()).unwrap_or(0.0);
+            SiteStatus { latitude: s.latitude, longitude: s.longitude, magnetic_declination_deg: skyctl_sky::magnetic::declination_deg(s.latitude, s.longitude, now).map(|d| skyctl_sky::magnetic::Declination::new(d).deg) }
+        });
         self.out.status.sky_sun = self.site_time.site.map(|s| {
             let now = skyctl_core::clock::sky_now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs_f64()).unwrap_or(0.0);
             let (ra, dec) = skyctl_tracking::solar::sun_equatorial(now);
@@ -257,6 +274,18 @@ impl Engine {
                 SkyTarget { id: b.id(), name: b.name(), altitude_deg: alt, azimuth_deg: az, ra_hours: ra, dec_deg: dec }
             }).collect()
         }).unwrap_or_default();
+        // the Sync's meridian rule, told before the person tries (`cmd_mount_sync` refuses the same way)
+        self.out.status.sync_crossed = match (self.site_time.site, self.mnt.sync_ha_ref) {
+            (Some(st), Some(then)) => {
+                let now = skyctl_core::clock::sky_now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs_f64()).unwrap_or(0.0);
+                let lst = skyctl_tracking::solar::local_sidereal_hours(now, st.longitude);
+                let sun_ra = skyctl_tracking::solar::sun_equatorial(now).0;
+                std::iter::once(("sun", sun_ra)).chain(self.out.status.sky_targets.iter().map(|t| (t.id, t.ra_hours)))
+                    .filter_map(|(id, ra)| { let h = super::hour_angle_wrapped(lst, ra); super::crossed_meridian(then, h).then_some(SyncCrossed { target: id, then_h: then, now_h: h }) })
+                    .collect()
+            }
+            _ => Vec::new(),
+        };
     }
 
     /// Status fragment: the Go to.
@@ -360,7 +389,7 @@ impl Engine {
     /// Status fragment: the mount.
     fn publish_mount(&mut self) {
         let ms = self.mnt.state;
-        self.out.status.mount = self.mnt.mount.reader().map(|m| MountStatus { auto_sync_site_time: self.site_time.auto_sync_pref, info: crate::status::shown_device_name(&m.info()), tracking: self.mnt.tracking, slewing: ms.slewing, at_home: self.mount_at_home(), park: ms.park, park_info: self.park_status(), alt_az: ms.alt_az, link: m.link().map(|l| l.kind), link_up: m.link().map_or(true, |l| l.up), guide_pulses_stuck: m.pulses_stuck(), power_on_doubt: match self.mnt.power_on_doubt { PowerOnDoubt::None => None, PowerOnDoubt::Position => Some("position"), PowerOnDoubt::HomeOnly => Some("home") }, rate: self.default_rate().unwrap_or(self.mnt.rate), rate_source: if self.default_rate().is_some() { RateSource::Set.word() } else { self.mnt.rate_source.word() }, rate_record_unix: self.mnt.rate_record.filter(|_| self.default_rate().is_none()).map(|(_, at)| at), pointing_offset: self.pointing_status(), flip_jump: self.flip_jump_status(), pointing_prompt: self.pointing_prompt(), slew_speeds: m.slew_speeds(), goto_speed: m.goto_speed(), can_search_home: m.can_search_home(), can_sync: m.can_sync(), can_set_site_time: m.can_set_site_time(), no_guide_pulses: m.guide_refused(), rate_on_hand_control: m.tracking_rate_on_hand_control(), site_time_sent_unix: self.site_time.sent, site_time: self.site_time.mount.map(|(mst, pi_unix, read_at)| crate::sitetime::compare(mst, self.site_time.site.map(|s| (s.latitude, s.longitude)), pi_unix, local_offset_minutes(), read_at)), pointing: self.mnt.pointing.map(|((ra, dec), at)| {
+        self.out.status.mount = self.mnt.mount.reader().map(|m| MountStatus { auto_sync_site_time: self.site_time.auto_sync_pref, info: crate::status::shown_device_name(&m.info()), tracking: self.mnt.tracking, slewing: ms.slewing, at_home: self.mount_at_home(), park: ms.park, park_info: self.park_status(), alt_az: ms.alt_az, link: m.link().map(|l| l.kind), link_up: m.link().map_or(true, |l| l.up), guide_pulses_stuck: m.pulses_stuck(), power_on_doubt: match self.mnt.power_on_doubt { PowerOnDoubt::None => None, PowerOnDoubt::Position => Some("position"), PowerOnDoubt::HomeOnly => Some("home") }, rate: self.default_rate().unwrap_or(self.mnt.rate), rate_source: if self.default_rate().is_some() { RateSource::Set.word() } else { self.mnt.rate_source.word() }, rate_record_unix: self.mnt.rate_record.filter(|_| self.default_rate().is_none()).map(|(_, at)| at), pointing_offset: self.pointing_status(), flip_jump: self.flip_jump_status(), pointing_prompt: self.pointing_prompt(), slew_speeds: m.slew_speeds(), goto_speed: m.goto_speed(), can_search_home: m.can_search_home(), pier_pose: m.pier_pose(), can_sync: m.can_sync(), can_set_site_time: m.can_set_site_time(), no_guide_pulses: m.guide_refused(), rate_on_hand_control: m.tracking_rate_on_hand_control(), site_time_sent_unix: self.site_time.sent, site_time: self.site_time.mount.map(|(mst, pi_unix, read_at)| crate::sitetime::compare(mst, self.site_time.site.map(|s| (s.latitude, s.longitude)), pi_unix, local_offset_minutes(), read_at)), pointing: self.mnt.pointing.map(|((ra, dec), at)| {
             let now = skyctl_core::clock::sky_now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs_f64()).unwrap_or(0.0);
             let sky = self.site_time.site.map(|s| {
                 let (alt, az) = skyctl_tracking::solar::alt_az(ra, dec, now, s.latitude, s.longitude);

@@ -681,6 +681,42 @@ impl SkyStore {
         Ok((obj, rev))
     }
 
+    /// The copy of an object of another computer's person (Manage, issue 1368): made like an import (the text cleaned, the same limits as an object made
+    /// here), with no revision to read, because it is safe to ask twice. The object's own `id` is kept when it is free; when this computer already has
+    /// that id AT THE SAME PLACE it is the same object and nothing is written (`false`); at another place it is a different object and gets a new id.
+    pub fn copy_object(&self, inp: &ObjectIn) -> Res<(UserObject, u64, bool)> {
+        let mut g = self.lock();
+        let wanted = match &inp.id {
+            Some(i) => Some(format!("user:{}", user_uuid(i).ok_or(StoreError::Bad("error.sky.bad_id_field", vec![]))?)),
+            None => None,
+        };
+        let mut inp = inp.clone();
+        inp.origin = Some("import".into());
+        let probe = make_object(&inp, "user:probe".into(), now_utc())?;
+        if g.objects_read_only {
+            return Err(StoreError::ReadOnly);
+        }
+        let mut id = wanted.clone().unwrap_or_else(|| format!("user:{}", new_uuid()));
+        if let Some(have) = g.objects.iter().find(|o| o.id == id) {
+            if (have.ra_deg - probe.ra_deg).abs() < 1e-6 && (have.dec_deg - probe.dec_deg).abs() < 1e-6 {
+                return Ok((have.clone(), g.objects_rev, false));
+            }
+            id = format!("user:{}", new_uuid());
+        }
+        let obj = UserObject { id, ..probe };
+        if g.objects.len() >= MAX_OBJECTS {
+            return Err(StoreError::TooBig("error.sky.too_many_objects", vec![("max", MAX_OBJECTS.to_string())]));
+        }
+        self.allow_write(&mut g)?;
+        let mut next = g.objects.clone();
+        next.push(obj.clone());
+        let rev = g.objects_rev + 1;
+        self.save_objects(&g, &next, rev)?;
+        g.objects = next;
+        g.objects_rev = rev;
+        Ok((obj, rev, true))
+    }
+
     /// Adds many at once (the import, I8): all or none, one revision.
     pub fn create_objects(&self, inps: &[ObjectIn], if_match: Option<u64>) -> Res<(Vec<UserObject>, u64)> {
         let mut g = self.lock();
@@ -1168,6 +1204,26 @@ mod tests {
         let s = SkyStore::open(&d);
         assert_eq!(s.objects().1.len(), 1);
         assert_eq!(s.damaged()[0].reason, "from_backup");
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn a_truncated_list_file_is_quarantined_and_the_backup_is_used() {
+        let d = tmp("trunclist");
+        let s = SkyStore::open(&d).unlimited();
+        let l = s.create_list(&list("night", &["dso:M 1"])).unwrap();
+        s.update_list(&l.id, &list("night", &["dso:M 1", "dso:M 2"]), Some(1)).unwrap();
+        drop(s);
+        // the second save copied the first state to `.bak`; a power cut left the main file short
+        let path = d.join("lists").join(format!("{}.json", l.id));
+        let whole = std::fs::read(&path).unwrap();
+        std::fs::write(&path, &whole[..whole.len() / 2]).unwrap();
+        let s = SkyStore::open(&d);
+        let got = s.list(&l.id).expect("the list comes back from its .bak");
+        assert_eq!(got.items.len(), 1, "the .bak holds the state before the last save");
+        assert!(s.damaged().iter().any(|x| x.reason == "from_backup"), "{:?}", s.damaged());
+        // and the box goes on
+        assert!(s.create_object(&obj("again"), Some(0)).is_ok());
         let _ = std::fs::remove_dir_all(&d);
     }
 

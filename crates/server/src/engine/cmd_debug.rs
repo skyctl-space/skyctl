@@ -71,6 +71,12 @@ impl Engine {
         crate::platesolve::set_sim_delay_ms(0);
         crate::platesolve::set_sim_scale(None);
         skyctl_mount::simulator::set_sim_polar(None);
+        // the planet of the last Go to (kept in the settings file): a spec that went to one would name the body for every later spec on this server
+        self.goto.planet_target = None;
+        let _ = crate::config::update(self.storage.config_file(), |m| { m.remove("planet_target"); });
+        // the guide camera's exposure, gain and optics are kept per camera in the settings file: a spec that set them (the advice specs give the guide optics) would
+        // otherwise leave a scale on the guide camera of every spec after it, which expects a new box's "Set the guide optics"
+        self.forget_guide_camera_settings();
         self.publish();
         Ok(json!({}))
     }

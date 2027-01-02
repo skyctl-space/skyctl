@@ -41,6 +41,9 @@ pub struct Updates {
     /// how this process's install ended when the helper refused it before it wrote any progress: `(id, code)`
     install_err: Mutex<Option<(String, String)>>,
     held_cache: Mutex<Option<(std::time::Instant, bool)>>,
+    /// whether the computer's clock was set by a time server (a box with no clock battery starts on its image's date: no date is recorded until it is)
+    clock_synced: Box<dyn Fn() -> bool + Send + Sync>,
+    started_at: std::time::Instant,
 }
 
 impl Default for Updates {
@@ -56,6 +59,14 @@ fn running_of(version_text: &str) -> Option<Ver> {
 
 fn now_utc() -> String {
     chrono::Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Secs, true)
+}
+
+/// A time server set the clock (`timedatectl`); where there is no such thing (a Mac, a test) the clock is taken as right.
+fn system_clock_synced() -> bool {
+    if !cfg!(target_os = "linux") {
+        return true;
+    }
+    crate::runrec::boot_now().ntp_synced
 }
 
 fn age_s(at: &str) -> Option<i64> {
@@ -76,7 +87,7 @@ impl Updates {
         // a local build says `1.0.0-beta4 (local abc1234)`: never installed from the repository, so no version of its own
         let current = running_of(version_text);
         let notes_cache = history_file.as_ref().and_then(|f| f.parent()).map(|d| d.join("notes"));
-        Updates { current: Mutex::new(current), shown: Mutex::new(version_text.to_string()), notes_dir, notes_cache, desktop, history: Mutex::new(History::open(history_file)), backend, sim, known: Mutex::new(Vec::new()), checking: AtomicBool::new(false), state_dir: None, installing: AtomicBool::new(false), install_err: Mutex::new(None), held_cache: Mutex::new(None) }
+        Updates { current: Mutex::new(current), shown: Mutex::new(version_text.to_string()), notes_dir, notes_cache, desktop, history: Mutex::new(History::open(history_file)), backend, sim, known: Mutex::new(Vec::new()), checking: AtomicBool::new(false), state_dir: None, installing: AtomicBool::new(false), install_err: Mutex::new(None), held_cache: Mutex::new(None), clock_synced: Box::new(|| true), started_at: std::time::Instant::now() }
     }
 
     /// The one the server opens: `<state>/updates/history.json`, the notes of the package (`SKYCTL_RELEASE_NOTES_DIR` overrides the folder), and the helper of
@@ -93,6 +104,7 @@ impl Updates {
         };
         let mut u = Updates::new(&crate::status::build_version(), Some(state_dir.join("updates").join("history.json")), notes, desktop, backend, sim);
         u.state_dir = Some(state_dir.to_path_buf());
+        u.clock_synced = Box::new(system_clock_synced);
         u.started();
         u.refresh_known();
         u
@@ -118,7 +130,14 @@ impl Updates {
 
     fn started(&self) {
         if let Some(c) = &self.cur() {
-            self.hist().started(c, &now_utc());
+            self.hist().started(c, &now_utc(), (self.clock_synced)());
+        }
+    }
+
+    /// Writes the dates that waited for a right clock, once it is right.
+    fn settle_clock(&self) {
+        if (self.clock_synced)() {
+            self.hist().settle_clock(&now_utc(), self.started_at.elapsed().as_secs());
         }
     }
 
@@ -150,6 +169,7 @@ impl Updates {
                     me.hist().add_seconds(c, 60);
                 }
                 me.observe_install();
+                me.settle_clock();
                 // the first look two minutes after the start, then every ten minutes it asks whether one is due
                 if (minute == 2 || minute % 10 == 0) && me.look_due() {
                     let _ = me.start_check();
@@ -408,6 +428,27 @@ mod tests {
         let v = u.view();
         let old = v["versions"].as_array().unwrap().iter().find(|x| x["version"] == "1.0.0-beta5").unwrap();
         assert!(old["left"].is_string() && old["first_seen"].is_string());
+        std::fs::remove_dir_all(d).ok();
+    }
+
+    #[test]
+    fn a_first_run_on_an_unset_clock_gets_its_date_when_the_clock_is_right() {
+        let d = dir("clock");
+        let f = d.join("h.json");
+        let mut u = Updates::new("1.0.0-beta5", Some(f), d.clone(), None, Arc::new(backend::Absent), None);
+        u.clock_synced = Box::new(|| false);
+        u.started();
+        let first = |u: &Updates| u.view()["versions"][0]["first_seen"].clone();
+        assert!(first(&u).is_null(), "no date from an unset clock");
+        u.settle_clock();
+        assert!(first(&u).is_null(), "still not right");
+        u.hist().data.versions.get_mut("1.0.0-beta5").unwrap().seconds = 7200;
+        u.clock_synced = Box::new(|| true);
+        u.settle_clock();
+        let got = first(&u);
+        let t = chrono::DateTime::parse_from_rfc3339(got.as_str().expect("a date after the sync")).unwrap();
+        let back = (chrono::Utc::now() - t.with_timezone(&chrono::Utc)).num_seconds();
+        assert!((7199..=7210).contains(&back), "the version has run two hours: {back}");
         std::fs::remove_dir_all(d).ok();
     }
 

@@ -7,6 +7,9 @@ import { openSettings, resetSimulators } from './reset'
 test.beforeEach(async ({ page }) => { await resetSimulators(page) })
 
 test('Send diagnostics explains itself and says why it cannot run where the package is not installed', async ({ page }) => {
+  // macOS and Windows have the collector built into the app (the server says so: `available`); the page below is the Linux one, which needs the Debian package
+  const available = (await (await page.request.get('/api/diag')).json()).available
+  test.skip(available === true, 'this operating system has its own collector built into the app: the page of the Debian package is not shown')
   await page.goto('/')
   await openSettings(page, 'help')
   const d = page.getByTestId('help-diagnostics')

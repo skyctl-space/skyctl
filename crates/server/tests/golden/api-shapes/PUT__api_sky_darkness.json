@@ -1,0 +1,14 @@
+{
+  "content_type": "application/json",
+  "request": "PUT /api/sky/darkness with a body of keys []",
+  "route": "PUT /api/sky/darkness",
+  "shape": {
+    "error": "string",
+    "key": "string",
+    "params": {
+      "max": "string",
+      "min": "string"
+    }
+  },
+  "status": 400
+}

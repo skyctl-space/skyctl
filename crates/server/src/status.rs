@@ -103,6 +103,49 @@ pub struct CoolerView {
     pub temp_c: Option<f64>,
     pub fan: Option<bool>,
     pub heater: Option<bool>,
+    /// A warm-up the person started is running (ADR 0099), or `None`.
+    pub warmup: Option<WarmupView>,
+    /// How the last warm-up of this camera ended, until the next one starts or the camera closes.
+    pub warmup_last: Option<WarmupEnd>,
+    /// The duration the person chose last for this camera (5, 10 or 20), `None` before the first.
+    pub warmup_minutes: Option<u32>,
+}
+
+/// A camera that was disconnected with its cooler on and left so.
+#[derive(Clone, Serialize, schemars::JsonSchema)]
+pub struct CoolerLeftOn {
+    pub at_unix_ms: u64,
+    pub temp_c: Option<f64>,
+    pub driver: String,
+}
+
+/// A running warm-up: the target rises 1 degree at a time and the cooler is switched off when it has nothing left to do (ADR 0099).
+#[derive(Clone, Serialize, schemars::JsonSchema)]
+pub struct WarmupView {
+    pub started_unix_ms: u64,
+    /// The sensor's temperature when it began (the first target, rounded up).
+    pub from_c: f64,
+    /// The present target of the ramp.
+    pub target_c: f64,
+    /// Only used to pace the steps and to say how long it takes.
+    pub end_estimate_c: f64,
+    pub minutes: u32,
+    /// What follows: `stay`, `disconnect` or `shutdown`.
+    pub then: &'static str,
+    /// Who started it: `person`, `plan` or `shutdown`.
+    pub by: &'static str,
+    /// An estimate; it may grow while a step waits for the sensor.
+    pub remaining_s: u64,
+}
+
+/// How a warm-up ended: `done` (the cooler is off), `cancelled`, `stopped` (the camera stopped answering, or the service stopped).
+#[derive(Clone, Serialize, schemars::JsonSchema)]
+pub struct WarmupEnd {
+    pub ended_by: &'static str,
+    pub temp_c: Option<f64>,
+    pub target_c: Option<f64>,
+    pub at_unix_ms: u64,
+    pub then: &'static str,
 }
 
 #[derive(Clone, Serialize, schemars::JsonSchema)]
@@ -195,6 +238,10 @@ pub struct MountStatus {
     pub goto_speed: Option<skyctl_core::GotoSpeed>,
     /// Whether the driver can search for the mechanical home position (`POST /api/mount/search-home`).
     pub can_search_home: bool,
+    /// Which of the telescope's two poses the mount is in (`1` or `-1`), where the driver can tell (Sky-Watcher: from the declination axis). It has no
+    /// east or west: it only changes when the mount turns over the pier, which is how the night flip checks that it did.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub pier_pose: Option<i8>,
     /// The driver can sync the mount's pointing model to a known object (the Aim tab's Sync).
     pub can_sync: bool,
     /// The driver can be sent the Pi's site and time (`POST /api/mount/sync-site-time`), whether or not it can report its own (`site_time`).
@@ -320,6 +367,12 @@ pub struct GuidingStatus {
     pub correction_held: bool,
     /// Why the last forced correction was sent, with the time (UTC, HH:MM:SS).
     pub last_forced: Option<String>,
+    /// The steady drift along declination the guider has learned, image px per minute (signed), while it guides. Absent when not known (issue #541).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub dec_drift_px_min: Option<f64>,
+    /// The drift stayed over the threshold, one way, for five minutes: a better polar alignment would reduce it. Absent when off.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub polar_advice: bool,
 }
 
 #[derive(Clone, Default, Serialize, schemars::JsonSchema)]
@@ -671,6 +724,25 @@ pub struct GuideCameraStatus {
     /// Stars found in the last frame, when something counts them (the star guider, a later slice).
     pub stars: Option<u32>,
     pub stalled_s: Option<f64>,
+    /// The camera reports a region of interest, so *Use subframes* can work (stage 7 of the PHD2 parity plan).
+    pub roi_supported: bool,
+    /// While the guider reads only a box: the box and how long ago the whole frame was last read.
+    pub subframe: Option<SubframeStatus>,
+    /// While boxes are on and the whole frame is read: why (`start`, `lost`, `picture`, `lock_moved`); absent otherwise.
+    pub whole_frame_because: Option<&'static str>,
+}
+
+/// The box the guide camera reads around the star, in frame pixels (binned), and the whole frame it lies in.
+#[derive(Clone, Serialize, schemars::JsonSchema)]
+pub struct SubframeStatus {
+    pub x: u32,
+    pub y: u32,
+    pub width: u32,
+    pub height: u32,
+    pub full_width: u32,
+    pub full_height: u32,
+    /// Seconds since the last whole frame (the picture of the Guiding card is that frame).
+    pub full_age_s: Option<f64>,
 }
 
 #[derive(Clone, Serialize, schemars::JsonSchema)]
@@ -752,6 +824,9 @@ pub struct StarDitherStatus {
     /// Where the picture sits relative to where the walk began, arcseconds of sky along RA and Dec (when the scale is known).
     pub at_ra_arcsec: Option<f64>,
     pub at_dec_arcsec: Option<f64>,
+    /// `walk`, `random` or `spiral`: the pattern of this run's dithers, and the amount of a step (arcseconds of sky).
+    pub mode: String,
+    pub arcsec: Option<f64>,
 }
 
 /// What the calibration of the star guider says (the angles are where RA+ and Dec+ move the star in the guide picture, degrees, x right and y down).
@@ -769,6 +844,20 @@ pub struct StarCalStatus {
     /// It was brought back from an earlier session (the camera may have been turned since), and turned over for the other side of the pier.
     pub restored: bool,
     pub turned_over: bool,
+    /// The steps the calibration took on each axis (absent for one saved before they were kept).
+    pub ra_steps: Option<u32>,
+    pub dec_steps: Option<u32>,
+    /// PHD2's advice about it (plan stage 3): never a refusal, guiding works. Absent when there is none.
+    pub alert: Option<StarCalAlertStatus>,
+}
+
+/// One piece of advice about the star guider's calibration: the code (`steps`, `square`, `ratio`, `changed`, `high`), the numbers its text names
+/// (`ra`, `dec`, `deg`, `pct`, `expected`, `actual`) and PHD2's own details line.
+#[derive(Clone, Serialize, schemars::JsonSchema)]
+pub struct StarCalAlertStatus {
+    pub code: &'static str,
+    pub params: std::collections::BTreeMap<String, String>,
+    pub details: String,
 }
 
 #[derive(Clone, Serialize, schemars::JsonSchema)]
@@ -930,6 +1019,9 @@ pub struct FocusRangesStatus {
     pub refocus_set: bool,
     /// The Refocus range comes from the width the last Find focus measured (not set, not the default).
     pub refocus_learned: bool,
+    /// The width (steps, end to end) the night's autofocus on stars learned for this optical setup, or `None` before a sweep worked: the plan's sweep
+    /// takes it, and borrows twice the Refocus range until it exists.
+    pub star_span: Option<u32>,
 }
 
 #[derive(Clone, Serialize, schemars::JsonSchema)]
@@ -978,11 +1070,26 @@ pub struct StartupStatus {
     pub retrying: bool,
 }
 
+/// The search for a target by hand (issue #1333): `searching`, then `found`, `not_found`, `stopped` or `failed`. Kept after it ends until the next search.
+#[derive(Clone, Serialize, schemars::JsonSchema)]
+pub struct HandSearchStatus {
+    pub state: &'static str,
+    /// The look being made (or the one that found it), of `looks`.
+    pub look: u32,
+    pub looks: u32,
+    /// Where that look is from where the search started, arcminutes, east and north positive.
+    pub east_arcmin: f64,
+    pub north_arcmin: f64,
+}
+
 /// Observer site (east-positive longitude), as saved on the Pi.
 #[derive(Clone, Serialize, schemars::JsonSchema)]
 pub struct SiteStatus {
     pub latitude: f64,
     pub longitude: f64,
+    /// The magnetic declination here and now from the World Magnetic Model (degrees, magnetic north east of true north positive), rounded to a tenth; computed on the
+    /// box from the site, nothing is sent out. Information for a rough polar alignment with a compass; `null` outside the model's years. Never drives the mount.
+    pub magnetic_declination_deg: Option<f64>,
 }
 
 /// Where the Sun is in the sky now, for the saved site (shown next to Go to Sun).
@@ -1016,6 +1123,18 @@ pub struct FlipTargetStatus {
     pub rate: skyctl_core::TrackingRate,
 }
 
+/// The picture's axes from the guiding calibration (`Status::picture_axes`): where sky east and north point on the picture, as unit vectors in
+/// frame pixels (x right, y down). The engine only says what it owns; the overlay route turns them into an angle and a parity.
+#[derive(Clone, Serialize, schemars::JsonSchema)]
+pub struct PictureAxes {
+    pub east: (f64, f64),
+    pub north: (f64, f64),
+    /// The side of the pier the calibration holds for (`east` or `west`), when known.
+    pub side: Option<&'static str>,
+    /// The calibration was restored and something may have moved since (the camera turned, a restart): the overlay says so.
+    pub unchecked: bool,
+}
+
 /// The Moon and bright planets for the saved site (the targets of Go to besides the Sun).
 #[derive(Clone, Serialize, schemars::JsonSchema)]
 pub struct SkyTarget {
@@ -1025,6 +1144,17 @@ pub struct SkyTarget {
     pub azimuth_deg: f64,
     pub ra_hours: f64,
     pub dec_deg: f64,
+}
+
+/// A Sync to this target would be refused now: the mount has tracked across the meridian since it was positioned (a Go to, a Sync or a solve), so its pier
+/// side may not fit the target. Listed before anybody tries, so the screen greys the Sync with the reason (issue #551); the refusal says the same.
+#[derive(Clone, Serialize, schemars::JsonSchema)]
+pub struct SyncCrossed {
+    /// `sun`, `moon` or a planet's id.
+    pub target: &'static str,
+    /// The target's hour angle (hours, `+1.25` style) when the mount was last positioned, and now.
+    pub then_h: f64,
+    pub now_h: f64,
 }
 
 /// The Pi's clock decides the Sun's computed position and what the mount is told the time is.
@@ -1259,6 +1389,9 @@ pub struct GuideParamsStatus {
     pub fast_above_px: f64,
     /// Pause the routine corrections while frames are being captured to a recording (they are sent between bursts).
     pub pause_while_recording: bool,
+    /// The setting "real-length pulses" (issue #540): guide pulses as long as the calibrated rate asks, over USB only. Absent while off.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub real_pulses: bool,
 }
 
 #[derive(Clone, Serialize, schemars::JsonSchema)]
@@ -1404,6 +1537,8 @@ pub struct Status {
     pub power_off_available: bool,
     /// Switch the camera's cooler off when a recording finishes by itself, without powering the Pi off.
     pub cooler_off_when_done: bool,
+    /// The person disconnected a camera whose cooler was on and left it so (ADR 0099): a warning stays until a camera opens.
+    pub camera_closed_cooler_on: Option<CoolerLeftOn>,
     /// A rehearsal of an eclipse on the simulated camera, while one runs.
     pub rehearsal: Option<RehearsalStatus>,
     pub guide_params: GuideParamsStatus,
@@ -1418,6 +1553,13 @@ pub struct Status {
     /// crosses the meridian. For the Sun it is the same numbers as `sky_sun`. Needs a saved site.
     pub flip_target: Option<FlipTargetStatus>,
     pub sky_targets: Vec<SkyTarget>,
+    /// Where sky north lies on the picture and whether the picture is mirrored, from the guiding calibration in use (the live overlay's best source, see
+    /// `pointing::picture_axes`). Absent without a calibration, or when the mount does not say what its guide axes do on the sky. Display only: nothing reads it back.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub picture_axes: Option<PictureAxes>,
+    /// The targets a Sync would refuse now because the mount tracked across the meridian since it was positioned. Absent when there are none.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub sync_crossed: Vec<SyncCrossed>,
     pub clock: ClockStatus,
     pub goto: Option<GotoStatus>,
     pub solver: SolverStatus,
@@ -1426,6 +1568,9 @@ pub struct Status {
     /// while no run exists. The shape is in `docs/reference/api.md`.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub polar: Option<serde_json::Value>,
+    /// The search for a target by hand, while it runs and after it ends (`null` before the first).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub hand_search: Option<HandSearchStatus>,
     pub flip: Option<FlipStatus>,
     /// Set while the flip waits for the owner after a framing that was not reached (ADR 0079): how far off and which way, and the seconds left.
     pub flip_ask: Option<FlipAskStatus>,
@@ -1573,7 +1718,7 @@ pub struct Status {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[schemars(skip)]
     pub deepsky: Option<bool>,
-    /// `true` while the fleet is on (`SKYCTL_FLEET=1`, ADR 0093); absent otherwise.
+    /// Always `true` (ADR 0093, addendum of 2026-12-31): older pages read it.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub fleet: Option<bool>,
 }
@@ -1587,6 +1732,7 @@ impl Default for Status {
             power: PowerStatus::default(),
             power_off_available: false,
             cooler_off_when_done: false,
+            camera_closed_cooler_on: None,
             eclipse_settings: EclipseSettings { mode: "auto", trace: true, trace_running: false, keyframes: 0 },
             session_log: SessionLogStatus { lost_frames: true, lost_saved: 0, enabled: false, lines: 0, frames: 0, bytes: 0, file: None },
             roi: None,
@@ -1596,7 +1742,7 @@ impl Default for Status {
             focus: FocusStatus::default(),
             colour: ColourStatus { mode: "auto", r: 1.0, b: 1.0, applied: [1.0; 3] },
             profile: "sun_ha",
-            guide_params: GuideParamsStatus { window_s: 10.0, deadband_px: 3.0, gain: 0.7, speed: 0.2, fast_speed: 0.8, fast_above_px: 20.0, pause_while_recording: false },
+            guide_params: GuideParamsStatus { window_s: 10.0, deadband_px: 3.0, gain: 0.7, speed: 0.2, fast_speed: 0.8, fast_above_px: 20.0, pause_while_recording: false, real_pulses: false },
             flats: FlatsStatus { available: false, applied: false, name: None, differs: vec![], flat_dark: None, load_error: None, not_on_drive: false },
             calibration: CalibrationUseStatus::default(),
             site: None,
@@ -1604,6 +1750,8 @@ impl Default for Status {
             target: None,
             flip_target: None,
             sky_targets: Vec::new(),
+            picture_axes: None,
+            sync_crossed: Vec::new(),
             clock: ClockStatus::default(),
             goto: None,
             solver: SolverStatus { program: false, settings: Default::default(), plan: crate::solverdata::plan(13.9, 0), installed: vec![], field_arcmin: None, ready: false, reason: None, download: Default::default(), dir: String::new() },
@@ -1621,6 +1769,7 @@ impl Default for Status {
             camera: None,
             guide_camera: None,
             polar: None,
+            hand_search: None,
             guide: None,
             sun: None,
             mount: None,
@@ -1631,7 +1780,7 @@ impl Default for Status {
             occluder: None,
             eclipse: None,
             tracking: None,
-            guiding: GuidingStatus { state: "off", calibration: None, calibration_from: None, calibration_refused: None, calibration_unchecked: false, target: None, error_px: None, held: false, dead_reckoning: false, pulses_capturing: 0, pulses_between: 0, pulses_held: 0, pulses_forced: 0, correction_held: false, last_forced: None },
+            guiding: GuidingStatus { state: "off", calibration: None, calibration_from: None, calibration_refused: None, calibration_unchecked: false, target: None, error_px: None, held: false, dead_reckoning: false, pulses_capturing: 0, pulses_between: 0, pulses_held: 0, pulses_forced: 0, correction_held: false, last_forced: None, dec_drift_px_min: None, polar_advice: false },
             capture: CaptureStatus { state: "idle", phase: String::new(), done: 0, total: None, file: None, last_file: None, burst: None, bursts_total: None, next_in_s: None, interval_s: None, achieved_interval_s: None, dropped: 0, buffer_queued: 0, buffer_capacity: 0, buffer_mb: 1024, drive_mb_s: None, drive_link_mbps: None, ram_available_mb: None, disk_mb_s: 0.0, paused: false, paused_reason: None, stopped_early: None, frames_lost: None, eta_s: None, home_when_done: false, direct_io: DirectIoStatus::default(), stopping: None, plan: None, resumes: 0, last_resume: None, resume_pending: None, auto_resume: AutoResumeStatus::default(), calibration: None, lanes: None, until_stopped: false, running_s: None, space_left_s: None, full_stop: None },
             after_burst: AfterBurstStatus::default(),
             memory: Default::default(),

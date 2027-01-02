@@ -9,6 +9,7 @@ import { Name } from './steps/Name'
 import { PasswordStep } from './steps/Password'
 import { PhoneStep } from './steps/Phone'
 import { Place } from './steps/Place'
+import { SizeStep } from './steps/Size'
 import { Welcome } from './steps/Welcome'
 import { HopReturn, takeReturn } from './location'
 import { dismissWizard, isFinished, openWizard, setFinished, useWizardOpen } from './state'
@@ -23,6 +24,7 @@ import type { BoxInfo, ServerStep, StepId } from './types'
  */
 const RANK: Record<string, number> = { name: 0, mode: 1, location: 2, password: 3, phone: 4, done: 5 }
 const LISTED: { id: StepId; label: () => string }[] = [
+  { id: 'size', label: () => t('setup.step_size') },
   { id: 'name', label: () => t('setup.step_name') },
   { id: 'mode', label: () => t('setup.step_mode') },
   { id: 'location', label: () => t('setup.step_place') },
@@ -63,7 +65,7 @@ function Sheet({ status, ret, setRet, onTour, onCamera }: { status: Status; ret:
     panel.current?.querySelector<HTMLElement>('[data-wiz-heading]')?.focus({ preventScroll: true })
   }, [step])
 
-  const save = async (patch: { name?: string; mode?: string }, to?: ServerStep) => {
+  const save = async (patch: { name?: string; mode?: string; deepsky_beta_ack?: boolean }, to?: ServerStep) => {
     const body: Record<string, unknown> = { ...patch }
     if (to && !rerun && RANK[to] > RANK[server.current]) body.setup = { step: to }
     if (to === 'done' && !rerun) setFinished(true) // the box says done a moment before the last screen is drawn: the sheet stays
@@ -111,6 +113,7 @@ function Sheet({ status, ret, setRet, onTour, onCamera }: { status: Status; ret:
         </ol>
         <div className="modal-view" ref={panel}>
           {step === 'welcome' && <Welcome {...props} />}
+          {step === 'size' && <SizeStep {...props} />}
           {step === 'name' && <Name {...props} />}
           {step === 'mode' && <Mode {...props} />}
           {step === 'location' && <Place {...props} />}

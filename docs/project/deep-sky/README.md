@@ -13,7 +13,7 @@ Read this before touching the deep-sky UI (`web/src/deepsky/`, `web/src/shell/`,
 | [sequencer.md](sequencer.md) | The sequence model, the run rules, every NINA piece and where it lives |
 | [planning/](planning/README.md) | The approved screens (2026-12-23) Targets / Frame / Night; supersede the map component's rail |
 | [mosaic/](mosaic/README.md) | The approved screens (2026-12-23) of a mosaic in Frame, Night, Monitor, phone and Review; visit order per target, one camera angle |
-| [multiscope/](multiscope/README.md) | Several telescopes (2026-12-23): the fleet of independent boxes (built behind `SKYCTL_FLEET`, ships after the first release) and the joined scope (two boxes first, not built) |
+| [multiscope/](multiscope/README.md) | Several telescopes (2026-12-23): the fleet of independent boxes (built behind a flag until 2026-12-31, now always there and labelled Beta) and the joined scope (two boxes first, not built) |
 | [guiding-assistant/](guiding-assistant/README.md) | The approved screens (2026-12-23) of the Guiding Assistant task sheet and of the guide corrections in the guide camera Inspector |
 | [sequencer/](sequencer/README.md) | The approved mockups (2026-12-23) of every sequencer setting and of the Plan, with the settings-to-place map |
 | [sequencer-matrix.md](sequencer-matrix.md) | What the sequencer does, compared with NINA, ASIAIR and Ekos, with the test of each row |
@@ -42,7 +42,7 @@ Owner's decisions of **2026-12-17**:
 6. **All guide stars lost**: by default keep exposing, tag the frames *unguided*; no pause, skip or park for that reason (a person may choose `wait` or `skip_target` after a number of unguided minutes, 2026-12-21). Unsafe, flip and limit rules are unchanged.
 7. The **focused box reconnects by itself** with backoff, with *Stop retrying*.
 8. **Our own sequencer design is authoritative** (NINA is a source of requirements). Every NINA piece has a place; later ones are drawn as *Coming soon*.
-9. **`SKYCTL_DEEPSKY` only gates the mode** until it ships. The mode is built in its final form and **chosen on first run**.
+9. **`SKYCTL_DEEPSKY` no longer exists** (2026-12-31: Deep sky is on for everyone, labelled Beta, and the first switch is asked once). The mode is built in its final form and **chosen on first run**.
 10. A tablet (landscape) shows **five open panels**, as `DN-B-Tiered-Main` draws (this replaces the cap of four).
 11. **Editing a running sequence applies at once, with undo**, as NINA does: no draft and no *Apply*. The running step is never changed.
 12. **Pause finishes the current frame and keeps guiding.**

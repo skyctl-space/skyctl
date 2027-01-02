@@ -145,6 +145,11 @@ async fn the_star_guider_calibrates_on_the_simulators_saves_it_and_then_guides_w
     assert!((c.dec_rate_px_s - want.dec_rate).abs() / want.dec_rate < 0.15, "dec rate {} against {}", c.dec_rate_px_s, want.dec_rate);
     assert!(((c.ra_angle_deg - 20.0).abs() < 10.0 || (c.ra_angle_deg + 160.0).abs() < 10.0), "ra angle {}", c.ra_angle_deg);
     assert!(g.calibrated && !c.restored);
+    // a clean calibration raises no advice, and says how many steps it took
+    // (the simulator's 0.1 s frames make the rate ratio noisy: a calibration that lands over PHD2's 0.2 is advice on the ratio and on nothing else)
+    assert!(c.alert.as_ref().map_or(true, |a| a.code == "ratio"), "{:?}", c.alert.as_ref().map(|a| &a.details));
+    assert!(c.ra_steps.unwrap_or(0) >= 4 && c.dec_steps.unwrap_or(0) >= 4, "{:?} {:?}", c.ra_steps, c.dec_steps);
+    assert!(notices(&h, "notice.guide.cal_").iter().all(|(k, _)| k == "notice.guide.cal_ratio"));
     assert!(h.status.borrow().notices.iter().any(|n| n.key.as_deref() == Some("notice.guide.calibrated")));
     // it is kept in the box's settings, and the star guider guides with it
     let cfg = std::fs::read_to_string(d.join("cfg.json")).unwrap();
@@ -201,7 +206,7 @@ async fn a_dither_moves_the_lock_the_guider_settles_it_and_the_walk_is_seeded() 
     let d = dir("dither");
     let (h, _jh) = engine_in(&d);
     // not guiding: refused with its reason
-    let e = h.call(Command::StarGuideDither { arcsec: 20.0, seed: 7, tolerance_px: None, settle_s: None, timeout_s: None, restart_walk: false }).await.unwrap_err();
+    let e = h.call(Command::StarGuideDither { arcsec: 20.0, seed: 7, tolerance_px: None, settle_s: None, timeout_s: None, restart_walk: false, pattern: None, ra_only: false }).await.unwrap_err();
     assert!(e.contains("not guiding"), "{e}");
     ready(&h).await;
     h.call(Command::TestStarCalibration(sim_calibration())).await.unwrap();
@@ -209,10 +214,10 @@ async fn a_dither_moves_the_lock_the_guider_settles_it_and_the_walk_is_seeded() 
     until(&h, 30.0, "guiding", |s| s.guide.as_ref().is_some_and(|g| g.state == "guiding" && g.measured >= 5)).await;
     let before = h.status.borrow().guide.as_ref().unwrap().lock.unwrap();
     // 30 arcseconds is about 9 guide pixels at 3.2 arcsec a pixel
-    let r = h.call(Command::StarGuideDither { arcsec: 30.0, seed: 7, tolerance_px: Some(1.5), settle_s: Some(1.0), timeout_s: Some(40.0), restart_walk: false }).await.unwrap();
+    let r = h.call(Command::StarGuideDither { arcsec: 30.0, seed: 7, tolerance_px: Some(1.5), settle_s: Some(1.0), timeout_s: Some(40.0), restart_walk: false, pattern: None, ra_only: false }).await.unwrap();
     assert_eq!(r["index"], 1);
     // never asked for during a settle
-    let e = h.call(Command::StarGuideDither { arcsec: 30.0, seed: 7, tolerance_px: None, settle_s: None, timeout_s: None, restart_walk: false }).await.unwrap_err();
+    let e = h.call(Command::StarGuideDither { arcsec: 30.0, seed: 7, tolerance_px: None, settle_s: None, timeout_s: None, restart_walk: false, pattern: None, ra_only: false }).await.unwrap_err();
     assert!(e.contains("settling"), "{e}");
     let moved = h.status.borrow().guide.as_ref().unwrap().lock.unwrap();
     let step = ((moved.0 - before.0).powi(2) + (moved.1 - before.1).powi(2)).sqrt();
@@ -222,10 +227,101 @@ async fn a_dither_moves_the_lock_the_guider_settles_it_and_the_walk_is_seeded() 
     assert_eq!(g.dither.as_ref().unwrap().not_settled, 0, "it settled in time");
     assert!(g.error_px.unwrap() < 2.5, "the picture is at the new place: {:?}", g.error_px);
     // a second dither after the settle is another step of the same walk
-    let r2 = h.call(Command::StarGuideDither { arcsec: 30.0, seed: 7, tolerance_px: None, settle_s: Some(1.0), timeout_s: Some(40.0), restart_walk: false }).await.unwrap();
+    let r2 = h.call(Command::StarGuideDither { arcsec: 30.0, seed: 7, tolerance_px: None, settle_s: Some(1.0), timeout_s: Some(40.0), restart_walk: false, pattern: None, ra_only: false }).await.unwrap();
     assert_eq!(r2["index"], 2);
     h.call(Command::StarGuideStop).await.unwrap();
     let _ = std::fs::remove_dir_all(&d);
+}
+
+#[tokio::test]
+async fn a_spiral_dither_moves_the_lock_restarts_the_algorithms_and_settles_by_measurement() {
+    let d = dir("spiral");
+    let (h, _jh) = engine_in(&d);
+    ready(&h).await;
+    h.call(Command::TestStarCalibration(sim_calibration())).await.unwrap();
+    h.call(Command::StarGuideStart { source: None }).await.unwrap();
+    until(&h, 30.0, "guiding", |s| s.guide.as_ref().is_some_and(|g| g.state == "guiding" && g.measured >= 5)).await;
+    let dither = |settle: f64| Command::StarGuideDither { arcsec: 30.0, seed: 1, tolerance_px: Some(1.5), settle_s: Some(settle), timeout_s: Some(60.0), restart_walk: false, pattern: Some(skyctl_tracking::stardither::DitherPattern::Spiral), ra_only: false };
+    let lock = |h: &Handle| h.status.borrow().guide.as_ref().unwrap().lock.unwrap();
+    let mut at = lock(&h);
+    // PHD2's spiral with both axes: (0, 1), (1, 0), (0, -1), (0, -1) times the amount, in the mount's axes
+    for (index, want) in [(1u64, (0.0, 1.0)), (2, (1.0, 0.0))] {
+        let r = h.call(dither(10.0)).await.unwrap();
+        assert_eq!(r["index"].as_u64(), Some(index));
+        let px = 30.0 / h.status.borrow().guide_camera.as_ref().unwrap().scale_arcsec_px.unwrap();
+        // along our axes: RA+ is PHD2's West, and PHD2's positive Dec goes the other way from our Dec+
+        assert!((r["ra_px"].as_f64().unwrap() - want.0 * px).abs() < 0.05 * px && (r["dec_px"].as_f64().unwrap() + want.1 * px).abs() < 0.05 * px, "{r}");
+        let moved = lock(&h);
+        let step = ((moved.0 - at.0).powi(2) + (moved.1 - at.1).powi(2)).sqrt();
+        assert!((step - px).abs() < 0.05 * px, "the lock moved by {step} px, wanted {px}");
+        at = moved;
+        // by measurement: 1.5 px for 10 s, or the run goes on and it is not settled
+        until(&h, 60.0, "the spiral dither settles", |s| s.guide.as_ref().and_then(|g| g.dither.as_ref()).is_some_and(|d| d.count as u64 == index && !d.settling)).await;
+        assert_eq!(h.status.borrow().guide.as_ref().unwrap().dither.as_ref().unwrap().not_settled, 0, "it settled within 60 s");
+    }
+    let started: Vec<_> = h.journal.since(0, 2000).events.iter().filter(|e| e["event"] == "dither_started").cloned().collect();
+    assert_eq!(started.len(), 2);
+    assert!(started.iter().all(|e| e["detail"]["pattern"] == "spiral" && e["detail"]["algorithms_reset"] == true), "{started:?}");
+    h.call(Command::StarGuideStop).await.unwrap();
+    let _ = std::fs::remove_dir_all(&d);
+}
+
+#[tokio::test]
+async fn a_spiral_dither_with_dec_guided_one_way_dithers_in_dec_and_guides_both_ways_until_it_settles() {
+    let d = dir("spiral-dec");
+    let (h, _jh) = engine_in(&d);
+    ready(&h).await;
+    h.call(Command::TestStarCalibration(sim_calibration())).await.unwrap();
+    h.call(Command::StarGuideSettings(serde_json::from_str(r#"{"dec_mode":"north_only"}"#).unwrap())).await.unwrap();
+    h.call(Command::StarGuideStart { source: None }).await.unwrap();
+    until(&h, 30.0, "guiding", |s| s.guide.as_ref().is_some_and(|g| g.state == "guiding" && g.measured >= 5)).await;
+    let r = h.call(Command::StarGuideDither { arcsec: 20.0, seed: 1, tolerance_px: Some(3.0), settle_s: Some(0.2), timeout_s: Some(30.0), restart_walk: false, pattern: Some(skyctl_tracking::stardither::DitherPattern::Spiral), ra_only: false }).await.unwrap();
+    assert!(r["dec_px"].as_f64().unwrap().abs() > 1.0, "a step in Dec: {r}");
+    assert_eq!(h.status.borrow().guide.as_ref().unwrap().dec.effective_mode, "both", "Dec is guided both ways while it settles");
+    until(&h, 40.0, "the dither ends", |s| s.guide.as_ref().and_then(|g| g.dither.as_ref()).is_some_and(|d| d.count == 1 && !d.settling)).await;
+    until(&h, 10.0, "the Dec mode is back", |s| s.guide.as_ref().is_some_and(|g| g.dec.effective_mode == "north_only")).await;
+    // with Dec off, the same pattern is along RA only
+    h.call(Command::StarGuideSettings(serde_json::from_str(r#"{"dec_mode":"off"}"#).unwrap())).await.unwrap();
+    let r = h.call(Command::StarGuideDither { arcsec: 20.0, seed: 1, tolerance_px: Some(3.0), settle_s: Some(0.2), timeout_s: Some(30.0), restart_walk: false, pattern: Some(skyctl_tracking::stardither::DitherPattern::Spiral), ra_only: false }).await.unwrap();
+    assert!(r["dec_px"].as_f64().unwrap().abs() < 1e-9, "{r}");
+    h.call(Command::StarGuideStop).await.unwrap();
+    let _ = std::fs::remove_dir_all(&d);
+}
+
+#[tokio::test]
+async fn a_random_dither_is_seeded_reflected_at_the_edges_and_a_dither_now_goes_on_with_the_runs_pattern() {
+    use skyctl_tracking::stardither::DitherPattern;
+    let run = |d: &str, seed: u64| {
+        let d = dir(d);
+        async move {
+            let (h, _jh) = engine_in(&d);
+            ready(&h).await;
+            h.call(Command::TestStarCalibration(sim_calibration())).await.unwrap();
+            h.call(Command::StarGuideStart { source: None }).await.unwrap();
+            until(&h, 30.0, "guiding", |s| s.guide.as_ref().is_some_and(|g| g.state == "guiding" && g.measured >= 5)).await;
+            let mut steps = vec![];
+            for i in 1..=3u64 {
+                // the first asks for the pattern; the others are Dither now: no pattern, the run's goes on
+                let pattern = (i == 1).then_some(DitherPattern::Random);
+                let r = h.call(Command::StarGuideDither { arcsec: 20.0, seed, tolerance_px: Some(3.0), settle_s: Some(0.2), timeout_s: Some(40.0), restart_walk: false, pattern, ra_only: false }).await.unwrap();
+                steps.push((r["ra_px"].as_f64().unwrap(), r["dec_px"].as_f64().unwrap()));
+                until(&h, 60.0, "the dither ends", |s| s.guide.as_ref().and_then(|g| g.dither.as_ref()).is_some_and(|d| d.count as u64 == i && !d.settling)).await;
+            }
+            let g = h.status.borrow().guide.clone().unwrap();
+            assert_eq!(g.dither.as_ref().unwrap().mode, "random");
+            assert!(g.dither.as_ref().unwrap().arcsec.is_some());
+            h.call(Command::StarGuideStop).await.unwrap();
+            let _ = std::fs::remove_dir_all(&d);
+            steps
+        }
+    };
+    let a = run("random-a", 5).await;
+    let b = run("random-b", 5).await;
+    let c = run("random-c", 6).await;
+    assert!(a.iter().all(|s| s.0.abs() > 0.01 && s.1.abs() > 0.01), "both axes move: {a:?}");
+    // the same seed gives the same draws (the reflection at an edge can only turn one, and the simulated star is far from the edges)
+    assert_eq!(a, b);
+    assert_ne!(a, c);
 }
 
 #[tokio::test]
@@ -246,10 +342,26 @@ async fn the_guide_settings_are_the_old_guider_by_default_kept_per_rig_and_refus
     // while it guides
     let r = h.call(set(r#"{"dec_mode":"north_only","backlash_ms":300,"min_move_px":{"dec":0.3}}"#)).await.unwrap();
     assert_eq!((r["effective_dec_mode"].as_str(), r["backlash_in_use_ms"].as_f64(), r["min_move_px"]["dec"].as_f64()), (Some("north_only"), Some(300.0), Some(0.3)));
+    // stage 4: typing the Dec number left Auto for Dec only; RA is on Auto and is what the smart default gives at the camera's image scale
+    let scale = r["scale_arcsec_px"].as_f64().expect("the simulated guide camera has its optics");
+    let smart = (0.1515 + 0.1548 / scale).max(0.15);
+    assert_eq!((r["min_move_auto"]["ra"].as_bool(), r["min_move_auto"]["dec"].as_bool()), (Some(true), Some(false)), "{r}");
+    assert!((r["min_move_px"]["ra"].as_f64().unwrap() - smart).abs() < 1e-12 && (r["min_move_smart_px"].as_f64().unwrap() - smart).abs() < 1e-12, "{r}");
+    let r = h.call(set(r#"{"min_move_auto":{"dec":true}}"#)).await.unwrap();
+    assert_eq!((r["min_move_auto"]["dec"].as_bool(), r["min_move_px"]["dec"].as_f64()), (Some(true), r["min_move_smart_px"].as_f64()), "{r}");
     until(&h, 10.0, "the status says it", |s| s.guide.as_ref().is_some_and(|g| g.dec.mode == "north_only" && g.dec.backlash_set_ms == 300.0)).await;
+    // each axis chooses its algorithm (stage 2.4): taken while it guides, refused out of PHD2's ranges, the version 1 names read and said to be old
+    assert_eq!((r["ra"]["algorithm"].as_str(), r["dec"]["algorithm"].as_str(), r["dec"]["aggression"].as_f64(), r["max_ra_ms"].as_f64()), (Some("hysteresis"), Some("resist_switch"), Some(1.0), Some(2500.0)));
+    let r = h.call(set(r#"{"ra":{"algorithm":"low_pass_2","aggressiveness":60},"dec":{"algorithm":"z_filter","exp_factor":3},"max_ra_ms":1500}"#)).await.unwrap();
+    assert_eq!((r["ra"]["algorithm"].as_str(), r["ra"]["aggressiveness"].as_f64(), r["dec"]["algorithm"].as_str(), r["max_ra_ms"].as_f64(), r["deprecated"].is_null()), (Some("low_pass_2"), Some(60.0), Some("z_filter"), Some(1500.0), true));
+    assert!(h.call(set(r#"{"ra":{"algorithm":"resist_switch"}}"#)).await.unwrap_err().contains("Dec algorithm"));
+    assert!(h.call(set(r#"{"dec":{"exp_factor":21}}"#)).await.unwrap_err().contains("between 1 and 20"));
+    let r = h.call(set(r#"{"aggression":0.5}"#)).await.unwrap();
+    assert_eq!((r["ra"]["aggression"].as_f64(), r["dec"]["aggression"].as_f64(), r["deprecated"].is_null()), (Some(0.5), Some(0.5), false));
+    h.call(set(r#"{"ra":{"algorithm":"hysteresis"},"dec":{"algorithm":"resist_switch"}}"#)).await.unwrap();
     // a dither with Dec guided one way is along RA only
     for index in 1..=3 {
-        let r = h.call(Command::StarGuideDither { arcsec: 20.0, seed: 3, tolerance_px: Some(3.0), settle_s: Some(0.2), timeout_s: Some(1.0), restart_walk: false }).await.unwrap();
+        let r = h.call(Command::StarGuideDither { arcsec: 20.0, seed: 3, tolerance_px: Some(3.0), settle_s: Some(0.2), timeout_s: Some(1.0), restart_walk: false, pattern: None, ra_only: false }).await.unwrap();
         assert_eq!((r["index"].as_u64(), r["dec_px"].as_f64()), (Some(index), Some(0.0)));
         until(&h, 30.0, "the dither ends", |s| s.guide.as_ref().and_then(|g| g.dither.as_ref()).is_some_and(|d| d.count as u64 == index && !d.settling)).await;
     }
@@ -340,7 +452,7 @@ async fn the_assistant_measures_with_corrections_off_and_the_guider_corrects_aga
     let pulses = assisting(&h.status.borrow()).unwrap().1;
     let e = h.call(Command::GuideAssistantStart { seconds: 30.0, backlash: false }).await.unwrap_err();
     assert!(e.contains("Assistant is running"), "{e}");
-    let e = h.call(Command::StarGuideDither { arcsec: 5.0, seed: 1, tolerance_px: None, settle_s: None, timeout_s: None, restart_walk: false }).await.unwrap_err();
+    let e = h.call(Command::StarGuideDither { arcsec: 5.0, seed: 1, tolerance_px: None, settle_s: None, timeout_s: None, restart_walk: false, pattern: None, ra_only: false }).await.unwrap_err();
     assert!(e.contains("Assistant is running"), "{e}");
     until(&h, 60.0, "the measurement ends", |s| s.guide.as_ref().is_some_and(|g| g.assistant.is_none() && g.pulses == pulses || g.assistant.is_none())).await;
     let r = h.call(Command::GuideAssistant).await.unwrap();
@@ -398,5 +510,130 @@ async fn the_assistant_measures_the_dec_backlash_and_stop_motion_ends_it() {
     until(&h, 10.0, "stopped", |s| s.guide.as_ref().is_some_and(|g| g.state == "idle" && g.assistant.is_none())).await;
     let r = h.call(Command::GuideAssistant).await.unwrap();
     assert_eq!((r["state"].as_str(), r["reason"].as_str()), (Some("failed"), Some("guiding_stopped")), "{r}");
+    let _ = std::fs::remove_dir_all(&d);
+}
+
+/// A calibration result as the run would hand it over, made from the simulator's true one, with `tweak` applied.
+fn result_of(tweak: impl Fn(&mut skyctl_tracking::starcal::StarCalResult)) -> skyctl_tracking::starcal::StarCalResult {
+    let c = sim_calibration();
+    let mut r = skyctl_tracking::starcal::StarCalResult {
+        calibration: c, ra_steps: 9, dec_steps: 8, ra_residual: 0.0, dec_residual: 0.0, backlash_px: 0.0, backlash_ms: 0.0, noise_px: 0.1,
+        ra_angle_deg: c.ra_dir.y.atan2(c.ra_dir.x).to_degrees(), dec_angle_deg: c.dec_dir.y.atan2(c.dec_dir.x).to_degrees(), mirrored: false, steps: vec![],
+    };
+    tweak(&mut r);
+    r
+}
+
+fn notices(h: &Handle, prefix: &str) -> Vec<(String, String)> {
+    h.status.borrow().notices.iter().filter_map(|n| n.key.as_deref().filter(|k| k.starts_with(prefix)).map(|k| (k.to_string(), n.level.to_string()))).collect()
+}
+
+/// PHD2's calibration checks are advice: the alert is an event, a warning in the status bar and a line in the status, and guiding starts all the same.
+#[tokio::test]
+async fn a_calibration_that_looks_wrong_raises_advice_and_never_stops_guiding() {
+    let d = dir("advice");
+    let (h, _jh) = engine_in(&d);
+    ready(&h).await;
+    // axes 20 degrees from square
+    let a = 20f64.to_radians();
+    h.call(Command::TestStarCalResult(result_of(|r| {
+        let dd = r.calibration.dec_dir;
+        r.calibration.dec_dir = Vec2::new(dd.x * a.cos() - dd.y * a.sin(), dd.x * a.sin() + dd.y * a.cos());
+    }))).await.unwrap();
+    let al = h.status.borrow().guide.as_ref().unwrap().calibration.as_ref().unwrap().alert.clone().expect("advice");
+    assert_eq!(al.code, "square");
+    assert!(al.params["deg"].parse::<f64>().unwrap() >= 18.0, "{:?}", al.params);
+    assert!(al.details.starts_with("Non-orthogonality = "), "{}", al.details);
+    assert_eq!(notices(&h, "notice.guide.cal_"), vec![("notice.guide.cal_square".to_string(), "warning".to_string())]);
+    // it is kept with the calibration, so a restart brings it back
+    let cfg = std::fs::read_to_string(d.join("cfg.json")).unwrap();
+    assert!(cfg.contains("\"square\""), "{cfg}");
+    // the same calibration guides: the advice never refuses
+    h.call(Command::StarGuideStart { source: None }).await.unwrap();
+    until(&h, 40.0, "guiding", |s| s.guide.as_ref().is_some_and(|g| g.state == "guiding")).await;
+    h.call(Command::StarGuideStop).await.unwrap();
+    // the next calibration: few steps first (PHD2's order), then a Dec rate 40 % above the last one (the same scale and angle), then a clean one says nothing
+    h.call(Command::TestStarCalResult(result_of(|r| r.ra_steps = 3))).await.unwrap();
+    assert_eq!(h.status.borrow().guide.as_ref().unwrap().calibration.as_ref().unwrap().alert.as_ref().map(|a| a.code), Some("steps"));
+    h.call(Command::TestStarCalResult(result_of(|_| {}))).await.unwrap();
+    assert!(h.status.borrow().guide.as_ref().unwrap().calibration.as_ref().unwrap().alert.is_none());
+    h.call(Command::TestStarCalResult(result_of(|r| { r.calibration.dec_rate *= 1.4; r.calibration.ra_rate *= 1.4; }))).await.unwrap();
+    let al = h.status.borrow().guide.as_ref().unwrap().calibration.as_ref().unwrap().alert.clone().expect("advice");
+    assert_eq!(al.code, "changed", "{}", al.details);
+    // the RA rate off for the declination, on a clean previous one
+    h.call(Command::TestStarCalResult(result_of(|_| {}))).await.unwrap();
+    h.call(Command::TestStarCalResult(result_of(|r| r.calibration.ra_rate *= 0.6))).await.unwrap();
+    assert_eq!(h.status.borrow().guide.as_ref().unwrap().calibration.as_ref().unwrap().alert.as_ref().map(|a| a.code), Some("ratio"));
+    let _ = std::fs::remove_dir_all(&d);
+}
+
+/// Calibrated more than 60 degrees from the equator and pointing somewhere else when guiding starts: one warning, and guiding goes on.
+#[tokio::test]
+async fn a_calibration_made_far_from_the_equator_warns_once_when_guiding_starts() {
+    let d = dir("high");
+    let (h, _jh) = engine_in(&d);
+    ready(&h).await;
+    until(&h, 20.0, "the mount's position", |s| s.mount.as_ref().is_some_and(|m| m.pointing.is_some())).await;
+    h.call(Command::TestStarCalibration(StarCalibration { dec_deg: 68.0, ..sim_calibration() })).await.unwrap();
+    h.call(Command::StarGuideStart { source: None }).await.unwrap();
+    until(&h, 40.0, "guiding", |s| s.guide.as_ref().is_some_and(|g| g.state == "guiding")).await;
+    assert_eq!(notices(&h, "notice.guide.cal_"), vec![("notice.guide.cal_high".to_string(), "warning".to_string())]);
+    assert_eq!(h.status.borrow().guide.as_ref().unwrap().calibration.as_ref().unwrap().alert.as_ref().map(|a| a.code), Some("high"));
+    h.call(Command::StarGuideStop).await.unwrap();
+    // idle, the calibration carries no such line (the declination changes as the mount moves)
+    until(&h, 10.0, "idle", |s| s.guide.as_ref().is_some_and(|g| g.state == "idle")).await;
+    assert!(h.status.borrow().guide.as_ref().unwrap().calibration.as_ref().unwrap().alert.is_none());
+    let _ = std::fs::remove_dir_all(&d);
+}
+
+/// Writes the entry of this guide camera and mount the way version 1 saved it, by making a version 2 one and replacing its settings.
+async fn save_as_v1(h: &Handle, d: &std::path::Path, v1: serde_json::Value) {
+    h.call(Command::StarGuideSettings(serde_json::from_value(json!({ "backlash_ms": 1.0 })).unwrap())).await.unwrap();
+    let file = d.join("cfg.json");
+    let mut cfg: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(&file).unwrap()).unwrap();
+    cfg["star_guide_settings"][0]["settings"] = v1;
+    std::fs::write(&file, serde_json::to_string(&cfg).unwrap()).unwrap();
+}
+
+/// Plan section 9: after the update that moved the saved corrections to PHD2's, the first guiding start says what changed, once, and only when something did.
+#[tokio::test]
+async fn the_settings_migration_is_announced_once_and_only_when_it_changed_something() {
+    let d = dir("migrated");
+    let (h, _jh) = engine_in(&d);
+    ready(&h).await;
+    h.call(Command::TestStarCalibration(sim_calibration())).await.unwrap();
+    // nothing saved yet, or a version 2 entry: nothing to say
+    h.call(Command::StarGuideStart { source: None }).await.unwrap();
+    until(&h, 40.0, "guiding", |s| s.guide.as_ref().is_some_and(|g| g.state == "guiding")).await;
+    h.call(Command::StarGuideStop).await.unwrap();
+    assert!(notices(&h, "notice.guide.settings_migrated").is_empty());
+    // a version 1 entry whose defaults were kept
+    save_as_v1(&h, &d, json!({ "aggression": 0.7, "advanced": { "ra_hysteresis": 0.1, "dec_resist_switch": true, "max_move_px": 5 } })).await;
+    assert!(notices(&h, "notice.guide.settings_migrated").is_empty(), "not at once: when guiding starts");
+    until(&h, 10.0, "idle", |s| s.guide.as_ref().is_some_and(|g| g.state == "idle")).await;
+    h.call(Command::StarGuideStart { source: None }).await.unwrap();
+    let shown = notices(&h, "notice.guide.settings_migrated");
+    assert_eq!(shown, vec![("notice.guide.settings_migrated_both".to_string(), "info".to_string())]);
+    let text = h.status.borrow().notices.iter().find(|n| n.key.as_deref() == Some("notice.guide.settings_migrated_both")).map(|n| n.text.clone()).unwrap();
+    assert_eq!(text, "Guiding now uses the new settings: Dec aggressiveness 100 %, largest move a frame 10 px. Your own values were kept.");
+    h.call(Command::StarGuideStop).await.unwrap();
+    until(&h, 10.0, "idle", |s| s.guide.as_ref().is_some_and(|g| g.state == "idle")).await;
+    // never again on this box, even at the next start with the entry still as it was saved
+    h.call(Command::StarGuideStart { source: None }).await.unwrap();
+    assert_eq!(notices(&h, "notice.guide.settings_migrated").len(), 1);
+    assert!(std::fs::read_to_string(d.join("cfg.json")).unwrap().contains("guide_settings_migration_notice"));
+    h.call(Command::StarGuideStop).await.unwrap();
+    let _ = std::fs::remove_dir_all(&d);
+
+    // a person's own values change nothing, so there is nothing to announce
+    let d = dir("migrated-own");
+    let (h, _jh) = engine_in(&d);
+    ready(&h).await;
+    h.call(Command::TestStarCalibration(sim_calibration())).await.unwrap();
+    save_as_v1(&h, &d, json!({ "aggression": 0.4, "advanced": { "ra_hysteresis": 0.3, "dec_resist_switch": true, "max_move_px": 8 } })).await;
+    h.call(Command::StarGuideStart { source: None }).await.unwrap();
+    assert!(notices(&h, "notice.guide.settings_migrated").is_empty());
+    assert!(!std::fs::read_to_string(d.join("cfg.json")).unwrap().contains("guide_settings_migration_notice"));
+    h.call(Command::StarGuideStop).await.unwrap();
     let _ = std::fs::remove_dir_all(&d);
 }

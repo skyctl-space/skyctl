@@ -8,7 +8,7 @@ For a clear day with the Sun, the Pi, the AM3 and the Apollo-M MINI. It serves t
 
 - Before you start: passed. Version shown, session log on, 199 GB free, no USB trouble, `get_throttled` 0x0, the mount's clock 1.4 s from the Pi's and its place within 0.0001 degrees.
 - 1, the first Go to: **failed**, but the rig had been set up again. The Go to used the offset saved on the east side on an earlier day (+0.024 RA, +0.099 Dec, marked old) and the Sun landed out of the frame. The owner found it with the pad in about a minute. The offset learned at 08:52 was +0.487 degrees RA (times cos dec) and +0.554 Dec, about 0.46 degrees from the saved one on each axis. The second Go to and *Clear* were not done.
-- 2, dark spells (natural, cloud from 13:45): 20 losses and 18 finds, 8 spells dead reckoned, none gave up. 160 guide corrections were sent on dead-reckoned positions while the picture was dark. That is how dead reckoning works (it feeds the guider the learned drift), but the *Passed when* line above says no pulse goes out while the picture is dark.
+- 2, dark spells (natural, cloud from 13:45): 20 losses and 18 finds, 8 spells dead reckoned, none gave up. 160 guide corrections were sent on dead-reckoned positions while the picture was dark. That is how dead reckoning works (it feeds the guider the learned drift), but the *Passed when* line above then said no pulse goes out while the picture is dark (corrected on 2026-12-31, #1246).
 - 3, the flip: **passed**. It started 1.0 minute past the mount's meridian (the mount reads the Sun 4.5 minutes of RA later than the ephemeris because of its pointing offset and the morning's guiding, not its clock). It took 312 s in all, against 178 s on 2026-12-24. The jump used (n=3: -0.46 RA, +1.72 Dec) was 1.1 degrees off in Dec, so the search found the Sun at look 16 (first seen at look 4, then 12 more looks to centre it). One nudge, a new calibration (residual 6.3 px), framed 16.8 px from the target (tolerance 30) and 22.2 px after re-centring. The west offset was learned by itself (+0.240, +1.372), the jump was re-learned as -0.61, +0.61 (n reset to 1), Focus after the flip moved 20393 to 20398, and the recording resumed after 6 min 48 s.
 - 4, Stop between bursts: not done.
 - 5: three pause and resume cycles of one recording (the flip and two by hand), and every burst was stacked (#380). Every stack has the flat dark applied (`FLATDARK = T`, #382). The stacker-while-streaming comparison (#90) was not done.
@@ -25,7 +25,7 @@ For a clear day with the Sun, the Pi, the AM3 and the Apollo-M MINI. It serves t
 ## Before you start
 
 - [ ] The status bar shows the version you mean to test (a local build says `(local <commit>)`).
-- [ ] **Session log on** (More > Logs). It switches off at every restart; switch it on again. Without it a flip or a dark spell cannot be reconstructed.
+- [ ] **Session log on** (More > Logs). A log that was on stays on across a restart (a new file is started); ejecting the drive, a failed write or the size limit switch it off, so check it is on. Without it a flip or a dark spell cannot be reconstructed.
 - [ ] Free space on the capture drive: at least 30 GB (it was at 87 percent full on 2026-12-12). Delete test recordings you do not need.
 - [ ] Camera on one blue USB 3 port, the drive on the other. No *USB trouble* in the status bar.
 - [ ] The clock is synchronised and the site is set (Aim tab > Mount time and place says *matches*).
@@ -36,7 +36,7 @@ For a clear day with the Sun, the Pi, the AM3 and the Apollo-M MINI. It serves t
 Since 0.23.0 the app learns the mount's offset from the true Sun (per pier side, [ADR 0047](../adr/0047-learn-the-mounts-pointing-offset-per-pier-side.md)) and adds it to the next Go to. The first Go to of a new set-up still lands about a degree off.
 
 - [ ] Go to Sun. Note where the Sun is in the picture when the mount stops (in the frame, out of it, which side). After a few seconds the chip *Centre the Sun, then tap here* appears.
-- [ ] Centre it by hand and tap the chip (or leave it centred for 5 seconds with the mount tracking: it learns by itself). The Aim tab then shows the offset in use and its size. The debrief computes the difference from the Sun's true position; on 2026-12-12 it was +0.225 degrees in RA (times cos dec) and -1.109 degrees in Dec.
+- [ ] Let the Go to end and leave the Sun in view with the mount tracking, or centre it by hand (the chip *Sun framed? Learn now* stays on screen, with no cross, until it is answered). The app learns by itself after 5 seconds centred or 10 seconds still and in view (up to 8 percent off the middle, with a guiding calibration), says so in a green notice, and the chip goes (#1277). Write down whether it learned by itself, after how long, and whether you had to tap. The Aim tab then shows the offset in use and its size. The debrief computes the difference from the Sun's true position; on 2026-12-12 it was +0.225 degrees in RA (times cos dec) and -1.109 degrees in Dec.
 - [ ] Later in the session, or on another day with the tripod untouched: Go to Sun again. Note where the Sun lands this time.
 - **Passed when:** the learned offset is within about 0.05 degrees of the previous day's if the tripod did not move, and the second Go to lands the Sun in the frame. Write down whether the tripod moved.
 - [ ] Press *Clear* on the offset and check the Go to goes back to the plain ephemeris position. A Sync (if you use one) also clears it.
@@ -47,7 +47,7 @@ The case to catch: light returning dimly after the picture was dark for more tha
 
 - [ ] Guiding on and holding. Cover the front of the telescope for 30 to 60 seconds (a cloth over the scope, not the finder), then uncover it slowly, or wait for a thick cloud to pass.
 - [ ] Look at the Sun circle on the picture while the light comes back, and at the status bar.
-- **Passed when:** tracking says lost within a few seconds of the dark, the circle never jumps outside the frame on the way back, no guide pulse goes out while the picture is dark, and the Sun is found again where it was.
+- **Passed when:** tracking says lost within a few seconds of the dark, the circle never jumps outside the frame on the way back, and the Sun is found again where it was. Guide corrections may go on while the picture is dark: dead reckoning sends them from the learned drift, not from the dark frames, which kept the Sun in the frame through a 19-minute cloud on 2026-12-29 (owner's decision of 2026-12-31, #1246).
 - If the circle jumps: keep the session log; it is the evidence for #96.
 
 ## 3. The meridian flip (#280)
@@ -71,6 +71,7 @@ The case to catch: light returning dimly after the picture was dark for more tha
 
 - [ ] **The stacker's speed while the camera streams ([#90](https://github.com/skyctl-space/skyctl/issues/90)).** The same burst stacked twice, once with the camera idle and once while it streams (a sequence running, the stacker working between bursts): compare the seconds per frame and the cores used in the stacker's log (`stack.jsonl`, the `job` lines: `wall_s`, `frames`, `cpu_cores_used`, `core_busy_pct`, and `during.recorder_states`). The issue says about a third slower while streaming; write down the two numbers, the cores each ran on and the temperature and clock (`freq_mhz`). Today's logs cannot answer it: only one job ran while streaming and the others were different burst sizes.
 - [ ] A restart of the service in the middle of a sequence: it carries on by itself at the next burst number (ADR 0034).
+- [ ] A restart of the service keeps what you had set: tracking (also on an anchor: it comes back at the held place within 15 minutes), the camera's binning and region, Still mode, the session log and "Power off when done" if it was armed (a notice says so; across a recording the restart cut it is kept only when that recording starts again by itself, and the computer then powers off only if the resumed recording finishes; stopped, failed or not resumed, it stays on and a notice says why). Check after an update that each is as you left it. Tested on the simulators only; a real session is not done yet.
 - [ ] The stacker survives four or five pause and resume cycles of one recording ([#380](https://github.com/skyctl-space/skyctl/issues/380)).
 - [ ] After the flats: *Take flat darks*, and a new stack has `FLATDARK = T` ([#382](https://github.com/skyctl-space/skyctl/issues/382)).
 - [ ] Eject the drive with the camera open, then put it back ([#379](https://github.com/skyctl-space/skyctl/issues/379)).
