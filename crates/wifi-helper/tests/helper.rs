@@ -1669,7 +1669,7 @@ fn joining_another_network_replaces_the_profile_once_it_is_kept_and_leaves_the_h
     assert!(x.nm(&net_name()).is_none(), "the old one is gone, not left for NetworkManager to join");
     assert_eq!(load_config(&x.paths()).client.unwrap().ssid, "OtherNet");
     assert_eq!(the_hotspot(&x), hotspot_before, "the hotspot's profile is never touched");
-    assert!(x.everything_but_keyfiles().contains("other-net-secret-55") == false);
+    assert!(!x.everything_but_keyfiles().contains("other-net-secret-55"));
 }
 
 #[test]
