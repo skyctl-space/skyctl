@@ -139,7 +139,7 @@ A package for the **Raspberry Pi** (arm64) and for an **x86-64 Linux computer** 
 
 - **From a blank card to the screen on your phone:** the [Installation guide](docs/guide/install.md), with a path for a Raspberry Pi and one for a mini PC, laptop or virtual machine.
 - **Connect from a phone** (the Home Screen app, a password): [Phone setup](docs/guide/phone-setup.md).
-- **macOS:** a disk image for Apple silicon Macs (macOS 15 or newer) on the [releases page](https://github.com/skyctl-space/skyctl/releases), from 0.37.0. It is not notarised by Apple: read [how to install it and what is supported](docs/guide/macos.md) first.
+- **macOS:** a disk image for Apple silicon Macs (macOS 15 or newer) on the [releases page](https://github.com/skyctl-space/skyctl/releases), from 0.37.0. It is signed with an Apple Developer ID and notarised by Apple: read [how to install it and what is supported](docs/guide/macos.md) first.
 - **Windows:** an installer on the [releases page](https://github.com/skyctl-space/skyctl/releases), from 0.34.0. It is unsigned and has been tried with only two cameras and one mount on one PC: read [how to install it and what is supported](docs/guide/windows.md) first.
 - **The user guide:** [docs/index.md](docs/index.md), published at <https://skyctl.app/skyctl/manual/>.
 

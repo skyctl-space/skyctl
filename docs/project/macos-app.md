@@ -15,7 +15,7 @@ The Tauri shell of `desktop/shell/` around the server and the stacker, as on Win
 
 ## Build
 
-On an Apple silicon Mac, with Rust, Node and the Command Line Tools: `scripts/build-macos-app.sh` (the `.app`), or `--bundles app,dmg` (also the disk image). Nothing needs an Apple developer account: the app is signed ad hoc (and with one, see below).
+On an Apple silicon Mac, with Rust, Node and the Command Line Tools: `scripts/build-macos-app.sh` (the `.app`), or `--bundles app,dmg` (also the disk image). A local build needs no Apple developer account: it is signed ad hoc. The release is signed with the project's Developer ID and notarized (see below).
 
 The disk image's window (660 x 400, the app on the left, Applications on the right, a line under them that says where to find help) is not made by Tauri's bundler, which asks the Finder to arrange it and cannot be relied on on a CI runner: `scripts/make-macos-dmg.sh` runs `dmgbuild` (pinned by hash in `scripts/macos-dmg-requirements.txt`), which writes the window's settings itself. The layout is `bundle.macOS.dmg` in `desktop/shell/tauri.macos.conf.json`, the pictures are `desktop/shell/dmg/background.png` and `background@2x.png` (joined into one two-resolution TIFF), rendered from their source `desktop/shell/dmg/background.svg` by `node desktop/shell/dmg/render.mjs` on a Mac (with `web/`'s Playwright installed): change the SVG, render, and commit the three together. Finder draws the icons' names in black over a picture, in both appearances, so the background has a light pill under each name: moving an icon means moving its pill. It needs Python 3.10 or newer (`PYTHON=/opt/homebrew/bin/python3` where `python3` is older). A run of the workflow without a tag uploads screenshots of the opened window (`macos-dmg-window`).
 
@@ -29,8 +29,8 @@ The repository variable `MAC_RUNNER` (for example `self-hosted`) sends the macOS
 
 ## What the runner cannot check
 
-Gatekeeper on a downloaded file, macOS's permission questions, the menu bar menu and a real update are checked by a person on a Mac ([hardware checklist](hardware-checklist.md)). Whether macOS asks for its permissions again after an update of an ad-hoc signed app is one of them.
+Gatekeeper on a downloaded file, macOS's permission questions, the menu bar menu and a real update are checked by a person on a Mac ([hardware checklist](hardware-checklist.md)). Whether macOS asks for its permissions again after an update (a Developer ID signature keeps the app's identity, so it should not; an ad-hoc signed one did) is one of them.
 
 ## Signing and notarizing
 
-Built and waiting for an Apple Developer account: with the Apple secrets set the release is signed with the Developer ID, hardened runtime and a timestamp, notarized and stapled; without them it is signed ad hoc as above. The steps for the owner, what is signed, the entitlements and what may still fail are in [releasing-macos-signing.md](../releasing-macos-signing.md).
+The release is signed with the Developer ID (organization secrets), hardened runtime and a timestamp, notarized and stapled; a build without the Apple secrets (a fork, a local build) is signed ad hoc as above. The steps for the owner, what is signed, the entitlements and what may still fail are in [releasing-macos-signing.md](../releasing-macos-signing.md).

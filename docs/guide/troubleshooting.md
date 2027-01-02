@@ -192,7 +192,7 @@ With the Windows app only two cameras and one mount on one PC have been tried wi
 
 The macOS app is described in [SkyCtl on macOS](macos.md).
 
-- **macOS refuses to open the app:** it is not notarized. Use *Open Anyway* ([Install it](macos.md#install-it)).
+- **macOS refuses to open the app:** a download from the first notarized release on opens normally (macOS needs the internet once to check it). An older download is not notarized: use *Open Anyway* ([Install it](macos.md#install-it)).
 - **A camera is not listed:** no maker driver is needed. Unplug it and plug it in again, then restart SkyCtl.
 - **The ZWO EAF focuser is greyed:** it needs macOS 27 or newer.
 - **A mount or serial accessory is not found:** some USB serial cables need their maker's driver, and no other program may hold the port.
