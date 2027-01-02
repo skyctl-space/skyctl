@@ -4,6 +4,7 @@ import { authCall, canCopy, onPlainHttp, refreshAuth, signOut, useAuth } from '.
 import { MIN_PASSWORD, PasswordField } from '../../access/PasswordField'
 import { ResetHelp } from '../../access/ResetHelp'
 import { Disclosure, ErrorLine, Segmented, useAction } from '../../components/ui'
+import { Badge } from '../../components/Badge'
 import { t } from '../../i18n'
 import type { Ctx, Nav } from '../registry'
 import { AddDevicePage } from './AddDevice'
@@ -159,11 +160,11 @@ function Devices({ admin, open }: { admin: boolean; open: boolean }) {
       {!open && list && devices.length === 0 && <p className="hint-text">{t('access.devices_none')}</p>}
       <ul className="dev-list">
         {devices.map((d) => (
-          <li key={d.id} className="dev-row" data-testid="device-row">
-            <div className="dev-main">
+          <li key={d.id} className="acc-row" data-testid="device-row">
+            <div className="acc-main">
               <strong>{d.label || t('access.unnamed')}</strong>
-              {d.current && <span className="tag">{t('access.this_device_tag')}</span>}
-              <span className="tag">{roleName(d.role)}</span>
+              {d.current && <Badge tone="info">{t('access.this_device_tag')}</Badge>}
+              <Badge>{roleName(d.role)}</Badge>
               <span className="hint-text">{[d.last_address, d.last_seen ? t('access.last_seen', { when: whenText(d.last_seen) }) : ''].filter(Boolean).join(' · ')}</span>
             </div>
             {!d.current && ask !== d.id && <button type="button" className="small" onClick={() => setAsk(d.id)}>{t('access.sign_out')}</button>}
@@ -230,8 +231,8 @@ function Tokens({ admin, open }: { admin: boolean; open: boolean }) {
       <ErrorLine error={act.err} />
       <ul className="dev-list">
         {list.map((k) => (
-          <li key={k.id} className="dev-row" data-testid="token-row">
-            <div className="dev-main"><strong>{k.label}</strong><span className="tag">{roleName(k.role)}</span><span className="hint-text">{k.last_seen ? t('access.last_seen', { when: whenText(k.last_seen) }) : t('access.never_used')}</span>{k.origin && <span className="hint-text" data-testid="token-origin">{t('access.token_for_page', { origin: k.origin })}</span>}</div>
+          <li key={k.id} className="acc-row" data-testid="token-row">
+            <div className="acc-main"><strong>{k.label}</strong><Badge>{roleName(k.role)}</Badge><span className="hint-text">{k.last_seen ? t('access.last_seen', { when: whenText(k.last_seen) }) : t('access.never_used')}</span>{k.origin && <span className="hint-text" data-testid="token-origin">{t('access.token_for_page', { origin: k.origin })}</span>}</div>
             {ask !== k.id && <button type="button" className="small" onClick={() => setAsk(k.id)}>{t('access.revoke')}</button>}
             {ask === k.id && (
               <div className="confirm" role="alertdialog" aria-label={t('access.revoke_named', { name: k.label })}>

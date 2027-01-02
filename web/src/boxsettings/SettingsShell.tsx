@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { api, reportError, Status } from '../api'
 import { useAuth } from '../access/auth'
+import { Badge } from '../components/Badge'
 import { Modal } from '../components/Modal'
 import { StopAsk, stopAsks, useAskTimeout } from '../components/StatusStrip'
 import { ToneIcon } from '../components/ui'
@@ -52,7 +53,7 @@ function Row({ v, c, on, selected, sheet }: { v: Visible; c: Ctx; on: () => void
         <span className="settings-row-title">{titleOf(s)}{s.scope === 'device' && <span className="settings-row-scope"> · {t('settings.this_phone_only')}</span>}</span>
         {sum.text && <span className="settings-row-sum" data-testid={`settings-sum-${s.id}`}>{sum.text}</span>}
       </span>
-      {sum.tag && <span className="tag warn">{sum.tag}</span>}
+      {sum.tag && <Badge tone="warn">{sum.tag}</Badge>}
       {attention && <span className="settings-dot" aria-label={t('settings.needs_attention')} />}
       {locked && (
         <span className="settings-lock" role="img" aria-label={t('settings.locked_while_recording')} title={t('settings.locked_while_recording')}>

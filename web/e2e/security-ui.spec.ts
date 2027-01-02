@@ -176,3 +176,30 @@ test('a throttled box says the wait is its pace for everyone and where to go ins
   await expect(sheet(page).getByTestId('signin-throttled')).toContainText('Sign-in is being slowed')
   await expect(sheet(page).getByTestId('signin-throttled')).toContainText('a device that is already signed in, or a reset code')
 })
+
+// Add a device asks "Who is this code for?" only once this box knows another box; with one box the code is for this computer.
+async function addDevicePage(page: Page, peers: { origin: string; box_id: string; name: string; scope_id: string }[]) {
+  await fakeBox(page, { auth: 'password', me: { role: 'admin', kind: 'session', label: 'Browser' } })
+  await page.route('**/api/fleet/peers', (r) => json(r, { peers }))
+  await page.route('**/api/auth/pairing', (r) => json(r, { id: 'p1', code: '482913', qr_url: 'http://127.0.0.1/#pair=482913', expires_at: Date.now() / 1000 + 290 }))
+  await page.route('**/api/auth/pairing/*', (r) => json(r, { state: 'waiting' }))
+  await page.goto('/#settings/security/add-device')
+  await expect(page.getByTestId('pair-digits')).toBeVisible()
+}
+
+test('Add a device with one box has no choice of who the code is for', async ({ page }) => {
+  await addDevicePage(page, [])
+  await expect(page.getByTestId('pair-for')).toHaveCount(0)
+})
+
+test('Add a device with a second box known asks who the code is for, as separate label and hint', async ({ page }) => {
+  await addDevicePage(page, [{ origin: 'http://second-box.local:8080', box_id: 'b_second', name: 'Second box', scope_id: '' }])
+  const choice = page.getByTestId('pair-for')
+  await expect(choice).toBeVisible()
+  await expect(page.getByTestId('pair-for-manage')).toBeVisible()
+  const disc = await page.getByTestId('pair-for-device').boundingBox()
+  expect(disc!.width).toBeLessThan(30)
+  const label = choice.locator('label').first()
+  const [b, small] = await Promise.all([label.locator('b').boundingBox(), label.locator('small').boundingBox()])
+  expect(small!.y).toBeGreaterThanOrEqual(b!.y + b!.height - 1)
+})

@@ -343,6 +343,8 @@ test('with Manage, the other box’s night is run from this page, and nothing el
   // on B: the code says what the other page may do
   const onB = await page.context().newPage()
   expect((await onB.request.post(`${B}/api/auth/login`, { headers: { origin: B }, data: { password: PW } })).ok()).toBeTruthy()
+  // the choice of who the code is for is asked once B knows another box: B is told of A
+  expect((await onB.request.post(`${B}/api/fleet/peers`, { headers: { origin: B }, data: { origin: A, box_id: 'b_boxa', name: 'box A', scope_id: '' } })).ok()).toBeTruthy()
   await onB.goto(`${B}/#settings/security/add-device`)
   await onB.getByTestId('pair-for-manage').check()
   await expect(onB.getByTestId('pair-digits')).toBeVisible()
