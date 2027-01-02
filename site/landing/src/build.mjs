@@ -6,6 +6,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { flowArt, storyArt, gearArt, modeArt, diffArt, archArt, eclipseArt, setupArt, tick, next } from './lib/art.mjs';
 import { versioner } from './lib/version.mjs';
+import { buildNews } from './news.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const root = path.join(here, '..');
@@ -626,7 +627,7 @@ pages.push({ path: '/contact/sent/', file: 'contact/sent/index.html', cur: 'cont
 
 /* PRIVACY: what each product sends, to whom, and what stays on your own hardware. Every line is backed by the code (the pull request that added it lists
    the file and line for each). When a product starts sending something new, this page changes in the same pull request, with a new date. */
-const PRIV_UPDATED = '2027-01-01';
+const PRIV_UPDATED = '2027-01-02';
 const ph2 = (id, t) => `<h2 id="${id}" style="margin-top:48px;font-size:1.9rem">${t}</h2>`;
 const ph3 = (t) => `<h3 style="margin-top:28px">${t}</h3>`;
 pages.push({ path: '/privacy/', file: 'privacy/index.html', cur: '', title: 'Privacy: SkyCtl',
@@ -643,7 +644,7 @@ ${ph2('short', 'The short version')}
 <li>No accounts. You never sign up with us, and we have no user database.</li>
 <li>No analytics, no telemetry, no crash reports, no advertising. None of our products reports how you use it.</li>
 <li>Your recordings, your site (where your telescope is), your logs and your passwords stay on your own hardware. We never receive them unless you send them to us yourself.</li>
-<li>What does go out over the internet is listed below: looking for updates, downloads you ask for, and a few services you switch on yourself.</li>
+<li>What does go out over the internet is listed below: looking for updates, downloads you ask for, and a few services you switch on yourself, such as the news in the phone apps, which is off until you say yes.</li>
 </ul>
 
 ${ph2('app', 'The SkyCtl app')}
@@ -675,6 +676,8 @@ ${ph2('imager', 'SkyCtl Imager')}
 
 ${ph2('mobile', 'The apps for iPhone, iPad and Android')}
 <p>The apps find SkyCtl boxes on your local network, remember the boxes you added, and show each box’s own page. They talk only to your boxes: on your network, through your Tailscale network, or at the box’s Secure address. The list of boxes holds no password. The camera is used only to scan a QR code that a box shows. Your location is read only when you ask your box to use this device’s location, and it goes only to your box. The apps collect no data, have no analytics or tracking, and contain no third-party services.</p>
+${ph3('The news in the apps (only if you say yes)')}
+<p>The first time you open an app, it asks whether to show SkyCtl news. It is off until you say yes, and you can switch it off again in the app’s settings. When it is on, the app fetches one small file from this site, ${ic('https://skyctl.app/news.json')} (a list of headlines, dates and links to release notes), at most once a day and when you pull the list down to refresh it. It is a plain request over https, with no cookies, no account and no identifier: nothing about you, your device or your boxes is sent. Like any web request it shows your IP address, and the app’s name and version, to our host (GitHub Pages, through Cloudflare; see below). The app keeps the last copy on the phone and shows it as plain text. Tapping an item opens its link in your browser. When the news is off, the app makes no request to us at all.</p>
 
 ${ph2('site', 'This website and the contact form')}
 <p>This site is plain pages, hosted on GitHub Pages and served through Cloudflare. It sets no cookies, runs no analytics and loads nothing from other sites: the fonts and pictures are all here. GitHub and Cloudflare, like any web host, see the IP address and browser details of each request: see <a class="lk" href="https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement">GitHub’s privacy statement</a> and <a class="lk" href="https://www.cloudflare.com/privacypolicy/">Cloudflare’s privacy policy</a>.</p>
@@ -723,4 +726,6 @@ const urls = pages.filter((p) => !p.noindex);
 fs.writeFileSync(path.join(dist, 'sitemap.xml'), `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls.map((p) => `  <url><loc>${cfg.siteOrigin}${p.path}</loc><lastmod>${cfg.builtOn}</lastmod></url>`).join('\n')}\n</urlset>\n`);
 fs.writeFileSync(path.join(dist, 'robots.txt'), `User-agent: *\nAllow: /\n\nSitemap: ${cfg.siteOrigin}/sitemap.xml\n`);
 fs.writeFileSync(path.join(dist, '.nojekyll'), '');
+// The apps' opt-in news feed (docs/adr/0104): checked here, the build stops on a bad item.
+fs.writeFileSync(path.join(dist, 'news.json'), buildNews(JSON.parse(fs.readFileSync(path.join(here, 'data', 'news.json'), 'utf8'))));
 console.log('built', pages.length, 'pages');
