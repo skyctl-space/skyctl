@@ -245,7 +245,7 @@ impl Engine {
             connected: true, driver: o.driver.clone(), id: o.id.clone(), name: o.name.clone(),
             exposure_s: value(CTRL_EXPOSURE_US).map_or(2.0, |v| v / 1e6), gain: value(CTRL_GAIN), binning: o.binning, binning_modes: o.binning_modes.clone(),
             focal_mm, focal_from_setup: oag.is_some(), pixel_um, scale_arcsec_px: scale, width: o.size.map(|s| s.0), height: o.size.map(|s| s.1),
-            loop_running: true, frames: o.frames, last_frame_unix: o.last_frame_unix, stars: None, stalled_s: self.guide_cam.port.stalled_s(), roi_supported: self.guide_camera_reads_regions(), subframe: self.guide_subframe_status(),
+            loop_running: true, frames: o.frames, last_frame_unix: o.last_frame_unix, stars: None, stalled_s: self.guide_cam.port.stalled_s(), roi_supported: self.guide_camera_reads_regions(), subframe: self.guide_subframe_status(), whole_frame_because: self.guide_subframe_whole_because(),
         });
         self.refresh_star_status();
     }

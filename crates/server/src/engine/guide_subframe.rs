@@ -64,7 +64,7 @@ impl Engine {
     pub(super) fn guide_subframe_update(&mut self) {
         let wanted = self.guide_subframe_wanted();
         let want = if wanted { self.guide_subframe_decide() } else { Decision::Full(FullReason::Off) };
-        self.guide_cam.sub.reason = match want { Decision::Full(r) => Some(r), Decision::Box(_) => None };
+        self.guide_cam.sub.reason = match want { Decision::Full(r) if wanted && r != FullReason::Off => Some(r), _ => None };
         match want {
             Decision::Box(roi) => self.guide_subframe_set(roi),
             Decision::Full(_) => self.guide_subframe_release(),
@@ -126,6 +126,11 @@ impl Engine {
     }
 
     /// For the status: the box and the age of the last whole frame, while boxes are read.
+    /// While boxes are wanted and the whole frame is read: why (`start`, `lost`, `picture`, `lock_moved`).
+    pub(super) fn guide_subframe_whole_because(&self) -> Option<&'static str> {
+        Some(match self.guide_cam.sub.reason? { FullReason::Start => "start", FullReason::Lost => "lost", FullReason::Picture => "picture", FullReason::LockMoved => "lock_moved", FullReason::Off => return None })
+    }
+
     pub(super) fn guide_subframe_status(&self) -> Option<crate::status::SubframeStatus> {
         let s = &self.guide_cam.sub;
         let (x, y, width, height) = s.box_px?;

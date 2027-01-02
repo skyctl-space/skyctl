@@ -95,6 +95,7 @@ async fn a_lost_star_is_looked_for_in_the_whole_frame_at_once_and_guiding_resume
     let log = frames(&h).await;
     let first_blank = log.iter().position(|f| f.2).expect("empty frames");
     assert!(log[first_blank].0 < 640, "the first empty frame was read in the box: {:?}", log[first_blank]);
+    assert!(h.status.borrow().guide_camera.as_ref().unwrap().whole_frame_because.is_some() || boxed(&h.status.borrow()), "while boxes are on, the status says why the whole frame is read");
     assert_eq!((log[first_blank + 1].0, log[first_blank + 1].1), (640, 480), "the frame after the lost one is the whole frame: {:?}", &log[first_blank..first_blank + 3]);
     let last_blank = log.iter().rposition(|f| f.2).unwrap();
     // the star is back in the next frame, read whole because the last one lost it

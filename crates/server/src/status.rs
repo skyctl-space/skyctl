@@ -728,6 +728,8 @@ pub struct GuideCameraStatus {
     pub roi_supported: bool,
     /// While the guider reads only a box: the box and how long ago the whole frame was last read.
     pub subframe: Option<SubframeStatus>,
+    /// While boxes are on and the whole frame is read: why (`start`, `lost`, `picture`, `lock_moved`); absent otherwise.
+    pub whole_frame_because: Option<&'static str>,
 }
 
 /// The box the guide camera reads around the star, in frame pixels (binned), and the whole frame it lies in.
