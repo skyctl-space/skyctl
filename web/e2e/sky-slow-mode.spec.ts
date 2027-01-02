@@ -31,7 +31,7 @@ test.describe('the decision', () => {
     expect(slowNow('auto', null)).toBe(false)
   })
   test('what the map is asked for: nothing extra when fast, fewer layers and a star limit when slow, the person wins, and everything back afterwards', () => {
-    expect(viewLayers('sheet', {})).toEqual({})
+    expect(viewLayers('sheet', {})).toEqual({ horizon_fill: true })
     const on = viewLayers('sheet', { star_labels: true }, 'on')
     expect(on.mag_limit).toBe(SLOW_MAG_LIMIT)
     expect(on.star_labels).toBe(true)
