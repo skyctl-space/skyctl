@@ -1,0 +1,546 @@
+{
+ "source": "JPL Horizons observer tables (ssd.jpl.nasa.gov/api/horizons.api), fetched 2027-01-01",
+ "note": "check values only, never shipped; sub-observer longitude west positive, latitude planetographic",
+ "cases": [
+  {
+   "unix": 1704099120,
+   "illum_pct": 99.4511,
+   "sub_lon_west_deg": 160.494661,
+   "sub_lat_deg": -1.499803,
+   "np_ang_deg": 27.6959,
+   "delta_au": 2.42268038193452,
+   "phase_deg": 8.492
+  },
+  {
+   "unix": 1710248220,
+   "illum_pct": 96.64211,
+   "sub_lon_west_deg": 242.12785,
+   "sub_lat_deg": -21.723625,
+   "np_ang_deg": 355.6183,
+   "delta_au": 2.16531891138897,
+   "phase_deg": 21.1127
+  },
+  {
+   "unix": 1716397320,
+   "illum_pct": 92.71604,
+   "sub_lon_west_deg": 315.817477,
+   "sub_lat_deg": -23.367658,
+   "np_ang_deg": 326.1928,
+   "delta_au": 1.89459267698261,
+   "phase_deg": 31.3112
+  },
+  {
+   "unix": 1722546420,
+   "illum_pct": 88.9914,
+   "sub_lon_west_deg": 38.994569,
+   "sub_lat_deg": -6.226265,
+   "np_ang_deg": 324.9927,
+   "delta_au": 1.5936042390287,
+   "phase_deg": 38.7526
+  },
+  {
+   "unix": 1728695520,
+   "illum_pct": 87.66357,
+   "sub_lon_west_deg": 134.166382,
+   "sub_lat_deg": 11.252473,
+   "np_ang_deg": 344.5897,
+   "delta_au": 1.1635413280042,
+   "phase_deg": 41.1254
+  },
+  {
+   "unix": 1734844560,
+   "illum_pct": 96.98133,
+   "sub_lon_west_deg": 253.627653,
+   "sub_lat_deg": 14.151322,
+   "np_ang_deg": 353.7994,
+   "delta_au": 0.68949879811795,
+   "phase_deg": 20.0158
+  },
+  {
+   "unix": 1740993660,
+   "illum_pct": 93.4457,
+   "sub_lon_west_deg": 42.42552,
+   "sub_lat_deg": 7.521452,
+   "np_ang_deg": 343.1192,
+   "delta_au": 0.88168688236244,
+   "phase_deg": 29.664
+  },
+  {
+   "unix": 1747142760,
+   "illum_pct": 90.16371,
+   "sub_lon_west_deg": 151.613565,
+   "sub_lat_deg": 18.168331,
+   "np_ang_deg": 357.9146,
+   "delta_au": 1.53604563141436,
+   "phase_deg": 36.5571
+  },
+  {
+   "unix": 1753291860,
+   "illum_pct": 93.83125,
+   "sub_lon_west_deg": 241.428042,
+   "sub_lat_deg": 26.251767,
+   "np_ang_deg": 22.2318,
+   "delta_au": 2.07142468524687,
+   "phase_deg": 28.7657
+  },
+  {
+   "unix": 1759440960,
+   "illum_pct": 97.74385,
+   "sub_lon_west_deg": 324.423051,
+   "sub_lat_deg": 19.187133,
+   "np_ang_deg": 38.3367,
+   "delta_au": 2.36077376336697,
+   "phase_deg": 17.2827
+  },
+  {
+   "unix": 1765590000,
+   "illum_pct": 99.82585,
+   "sub_lon_west_deg": 49.603986,
+   "sub_lat_deg": -1.631816,
+   "np_ang_deg": 27.3537,
+   "delta_au": 2.42165355772905,
+   "phase_deg": 4.7892
+  },
+  {
+   "unix": 1771739100,
+   "illum_pct": 99.59622,
+   "sub_lon_west_deg": 130.00434,
+   "sub_lat_deg": -22.143652,
+   "np_ang_deg": 354.6497,
+   "delta_au": 2.35083621838153,
+   "phase_deg": 7.2808
+  },
+  {
+   "unix": 1777888200,
+   "illum_pct": 97.60199,
+   "sub_lon_west_deg": 202.64905,
+   "sub_lat_deg": -23.286668,
+   "np_ang_deg": 325.4867,
+   "delta_au": 2.23931063364826,
+   "phase_deg": 17.8117
+  },
+  {
+   "unix": 1784037300,
+   "illum_pct": 94.45252,
+   "sub_lon_west_deg": 285.077806,
+   "sub_lat_deg": -5.349317,
+   "np_ang_deg": 325.8213,
+   "delta_au": 2.06299317080158,
+   "phase_deg": 27.2416
+  },
+  {
+   "unix": 1790186400,
+   "illum_pct": 90.77375,
+   "sub_lon_west_deg": 16.264193,
+   "sub_lat_deg": 13.968764,
+   "np_ang_deg": 348.8365,
+   "delta_au": 1.71386090132664,
+   "phase_deg": 35.3632
+  },
+  {
+   "unix": 1796335440,
+   "illum_pct": 90.03165,
+   "sub_lon_west_deg": 113.970046,
+   "sub_lat_deg": 22.835672,
+   "np_ang_deg": 11.5993,
+   "delta_au": 1.1519626045397,
+   "phase_deg": 36.8103
+  },
+  {
+   "unix": 1802484540,
+   "illum_pct": 99.72193,
+   "sub_lon_west_deg": 247.164478,
+   "sub_lat_deg": 20.834749,
+   "np_ang_deg": 12.1344,
+   "delta_au": 0.68332374514579,
+   "phase_deg": 6.0505
+  },
+  {
+   "unix": 1808633640,
+   "illum_pct": 90.91646,
+   "sub_lon_west_deg": 29.698952,
+   "sub_lat_deg": 21.079201,
+   "np_ang_deg": 5.9363,
+   "delta_au": 1.0229613612686,
+   "phase_deg": 35.0802
+  },
+  {
+   "unix": 1814782740,
+   "illum_pct": 89.87223,
+   "sub_lon_west_deg": 128.61778,
+   "sub_lat_deg": 26.405252,
+   "np_ang_deg": 23.9866,
+   "delta_au": 1.5985544842762,
+   "phase_deg": 37.115
+  },
+  {
+   "unix": 1820931840,
+   "illum_pct": 93.71109,
+   "sub_lon_west_deg": 213.747202,
+   "sub_lat_deg": 19.120358,
+   "np_ang_deg": 38.4841,
+   "delta_au": 2.00813469197741,
+   "phase_deg": 29.0509
+  },
+  {
+   "unix": 1827080880,
+   "illum_pct": 97.45338,
+   "sub_lon_west_deg": 298.902152,
+   "sub_lat_deg": -1.824674,
+   "np_ang_deg": 26.9077,
+   "delta_au": 2.23010813875188,
+   "phase_deg": 18.3704
+  },
+  {
+   "unix": 1833229980,
+   "illum_pct": 99.6081,
+   "sub_lon_west_deg": 18.579898,
+   "sub_lat_deg": -22.456413,
+   "np_ang_deg": 353.8726,
+   "delta_au": 2.34112059241316,
+   "phase_deg": 7.184
+  },
+  {
+   "unix": 1839379080,
+   "illum_pct": 99.88705,
+   "sub_lon_west_deg": 90.720757,
+   "sub_lat_deg": -23.269436,
+   "np_ang_deg": 325.0689,
+   "delta_au": 2.40477901410154,
+   "phase_deg": 3.8463
+  },
+  {
+   "unix": 1845528180,
+   "illum_pct": 98.35943,
+   "sub_lon_west_deg": 172.985434,
+   "sub_lat_deg": -5.049341,
+   "np_ang_deg": 326.2131,
+   "delta_au": 2.38353245810457,
+   "phase_deg": 14.7127
+  },
+  {
+   "unix": 1851677280,
+   "illum_pct": 95.09781,
+   "sub_lon_west_deg": 262.798218,
+   "sub_lat_deg": 14.8606,
+   "np_ang_deg": 350.3736,
+   "delta_au": 2.16719112653463,
+   "phase_deg": 25.5795
+  },
+  {
+   "unix": 1857826320,
+   "illum_pct": 91.15204,
+   "sub_lon_west_deg": 353.08404,
+   "sub_lat_deg": 24.663834,
+   "np_ang_deg": 16.9851,
+   "delta_au": 1.67964046636241,
+   "phase_deg": 34.6078
+  },
+  {
+   "unix": 1863975420,
+   "illum_pct": 92.02056,
+   "sub_lon_west_deg": 95.262864,
+   "sub_lat_deg": 22.649749,
+   "np_ang_deg": 31.7323,
+   "delta_au": 1.00753379466347,
+   "phase_deg": 32.8187
+  },
+  {
+   "unix": 1870124520,
+   "illum_pct": 99.27208,
+   "sub_lon_west_deg": 240.848487,
+   "sub_lat_deg": 23.781046,
+   "np_ang_deg": 27.029,
+   "delta_au": 0.6530077420978,
+   "phase_deg": 9.7833
+  },
+  {
+   "unix": 1876273620,
+   "illum_pct": 88.38205,
+   "sub_lon_west_deg": 9.263916,
+   "sub_lat_deg": 26.209303,
+   "np_ang_deg": 28.6198,
+   "delta_au": 1.05350949475719,
+   "phase_deg": 39.8566
+  },
+  {
+   "unix": 1882422720,
+   "illum_pct": 88.63417,
+   "sub_lon_west_deg": 101.311831,
+   "sub_lat_deg": 18.523435,
+   "np_ang_deg": 38.7502,
+   "delta_au": 1.51824311549969,
+   "phase_deg": 39.4067
+  },
+  {
+   "unix": 1888571760,
+   "illum_pct": 92.59837,
+   "sub_lon_west_deg": 187.700391,
+   "sub_lat_deg": -2.345261,
+   "np_ang_deg": 26.0002,
+   "delta_au": 1.86067774957594,
+   "phase_deg": 31.5776
+  },
+  {
+   "unix": 1894720860,
+   "illum_pct": 96.58777,
+   "sub_lon_west_deg": 267.203542,
+   "sub_lat_deg": -22.814911,
+   "np_ang_deg": 352.8891,
+   "delta_au": 2.1346888471731,
+   "phase_deg": 21.2948
+  },
+  {
+   "unix": 1900869960,
+   "illum_pct": 99.25926,
+   "sub_lon_west_deg": 339.354623,
+   "sub_lat_deg": -23.251509,
+   "np_ang_deg": 324.715,
+   "delta_au": 2.37881619907207,
+   "phase_deg": 9.8801
+  },
+  {
+   "unix": 1907019060,
+   "illum_pct": 99.96395,
+   "sub_lon_west_deg": 61.818247,
+   "sub_lat_deg": -4.977037,
+   "np_ang_deg": 326.418,
+   "delta_au": 2.53301015761104,
+   "phase_deg": 2.1704
+  },
+  {
+   "unix": 1913168160,
+   "illum_pct": 98.38213,
+   "sub_lon_west_deg": 151.1766,
+   "sub_lat_deg": 15.121672,
+   "np_ang_deg": 350.9006,
+   "delta_au": 2.4817779925785,
+   "phase_deg": 14.61
+  },
+  {
+   "unix": 1919317200,
+   "illum_pct": 94.62959,
+   "sub_lon_west_deg": 238.545305,
+   "sub_lat_deg": 25.263122,
+   "np_ang_deg": 18.8121,
+   "delta_au": 2.13494181524279,
+   "phase_deg": 26.7955
+  },
+  {
+   "unix": 1925466300,
+   "illum_pct": 90.59028,
+   "sub_lon_west_deg": 329.375576,
+   "sub_lat_deg": 20.919721,
+   "np_ang_deg": 36.0662,
+   "delta_au": 1.50882278927204,
+   "phase_deg": 35.7263
+  },
+  {
+   "unix": 1931615400,
+   "illum_pct": 93.51453,
+   "sub_lon_west_deg": 78.428332,
+   "sub_lat_deg": 12.4217,
+   "np_ang_deg": 38.0108,
+   "delta_au": 0.81109855374636,
+   "phase_deg": 29.5109
+  },
+  {
+   "unix": 1937764500,
+   "illum_pct": 96.98809,
+   "sub_lon_west_deg": 225.528131,
+   "sub_lat_deg": 19.984443,
+   "np_ang_deg": 38.2941,
+   "delta_au": 0.57750045944592,
+   "phase_deg": 19.9836
+  },
+  {
+   "unix": 1943913600,
+   "illum_pct": 85.80078,
+   "sub_lon_west_deg": 342.991902,
+   "sub_lat_deg": 16.078661,
+   "np_ang_deg": 38.7376,
+   "delta_au": 0.94174888231475,
+   "phase_deg": 44.273
+  },
+  {
+   "unix": 1950062640,
+   "illum_pct": 86.74014,
+   "sub_lon_west_deg": 74.462826,
+   "sub_lat_deg": -3.750328,
+   "np_ang_deg": 23.7669,
+   "delta_au": 1.34686160898288,
+   "phase_deg": 42.7114
+  },
+  {
+   "unix": 1956211740,
+   "illum_pct": 91.40489,
+   "sub_lon_west_deg": 154.883195,
+   "sub_lat_deg": -23.391252,
+   "np_ang_deg": 351.1374,
+   "delta_au": 1.75107923912542,
+   "phase_deg": 34.0997
+  },
+  {
+   "unix": 1962360840,
+   "illum_pct": 96.14998,
+   "sub_lon_west_deg": 227.906502,
+   "sub_lat_deg": -23.139567,
+   "np_ang_deg": 324.254,
+   "delta_au": 2.16693873245473,
+   "phase_deg": 22.6361
+  },
+  {
+   "unix": 1968509940,
+   "illum_pct": 99.24693,
+   "sub_lon_west_deg": 311.087768,
+   "sub_lat_deg": -4.93845,
+   "np_ang_deg": 326.5993,
+   "delta_au": 2.50470931367212,
+   "phase_deg": 9.9621
+  },
+  {
+   "unix": 1974659040,
+   "illum_pct": 99.91176,
+   "sub_lon_west_deg": 40.494199,
+   "sub_lat_deg": 15.130478,
+   "np_ang_deg": 351.0291,
+   "delta_au": 2.63641656248548,
+   "phase_deg": 3.3989
+  },
+  {
+   "unix": 1980808080,
+   "illum_pct": 97.82393,
+   "sub_lon_west_deg": 126.610099,
+   "sub_lat_deg": 25.534057,
+   "np_ang_deg": 19.3773,
+   "delta_au": 2.46544232329179,
+   "phase_deg": 16.961
+  },
+  {
+   "unix": 1986957180,
+   "illum_pct": 93.38861,
+   "sub_lon_west_deg": 212.98532,
+   "sub_lat_deg": 20.137536,
+   "np_ang_deg": 37.1645,
+   "delta_au": 1.97603808858724,
+   "phase_deg": 29.7961
+  },
+  {
+   "unix": 1993106280,
+   "illum_pct": 89.17704,
+   "sub_lon_west_deg": 307.967494,
+   "sub_lat_deg": 4.719836,
+   "np_ang_deg": 33.9851,
+   "delta_au": 1.2907709671729,
+   "phase_deg": 38.4137
+  },
+  {
+   "unix": 1999255380,
+   "illum_pct": 92.54669,
+   "sub_lon_west_deg": 55.164149,
+   "sub_lat_deg": -6.543591,
+   "np_ang_deg": 20.9192,
+   "delta_au": 0.6520527000739,
+   "phase_deg": 31.6901
+  },
+  {
+   "unix": 2005404480,
+   "illum_pct": 97.31637,
+   "sub_lon_west_deg": 195.694941,
+   "sub_lat_deg": 1.231827,
+   "np_ang_deg": 26.0376,
+   "delta_au": 0.43729677269654,
+   "phase_deg": 18.8523
+  },
+  {
+   "unix": 2011553520,
+   "illum_pct": 85.33103,
+   "sub_lon_west_deg": 312.80003,
+   "sub_lat_deg": -8.241264,
+   "np_ang_deg": 16.0882,
+   "delta_au": 0.75638161062427,
+   "phase_deg": 45.0382
+  },
+  {
+   "unix": 2017702620,
+   "illum_pct": 86.54378,
+   "sub_lon_west_deg": 38.983376,
+   "sub_lat_deg": -24.482626,
+   "np_ang_deg": 347.1899,
+   "delta_au": 1.2354748455409,
+   "phase_deg": 43.0414
+  },
+  {
+   "unix": 2023851720,
+   "illum_pct": 91.72384,
+   "sub_lon_west_deg": 115.320926,
+   "sub_lat_deg": -22.732601,
+   "np_ang_deg": 323.4724,
+   "delta_au": 1.79325759906514,
+   "phase_deg": 33.4417
+  },
+  {
+   "unix": 2030000820,
+   "illum_pct": 96.62798,
+   "sub_lon_west_deg": 200.312841,
+   "sub_lat_deg": -4.745614,
+   "np_ang_deg": 326.9292,
+   "delta_au": 2.3051728342733,
+   "phase_deg": 21.1672
+  },
+  {
+   "unix": 2036149920,
+   "illum_pct": 99.53758,
+   "sub_lon_west_deg": 290.259035,
+   "sub_lat_deg": 15.075915,
+   "np_ang_deg": 351.0878,
+   "delta_au": 2.62294247193669,
+   "phase_deg": 7.8039
+  },
+  {
+   "unix": 2042298960,
+   "illum_pct": 99.69564,
+   "sub_lon_west_deg": 15.939599,
+   "sub_lat_deg": 25.681112,
+   "np_ang_deg": 19.444,
+   "delta_au": 2.6432940333556,
+   "phase_deg": 6.3195
+  },
+  {
+   "unix": 2048448060,
+   "illum_pct": 96.81817,
+   "sub_lon_west_deg": 100.119482,
+   "sub_lat_deg": 19.954225,
+   "np_ang_deg": 37.521,
+   "delta_au": 2.3337724324334,
+   "phase_deg": 20.5458
+  },
+  {
+   "unix": 2054597160,
+   "illum_pct": 91.64147,
+   "sub_lon_west_deg": 190.115188,
+   "sub_lat_deg": 1.944872,
+   "np_ang_deg": 31.4638,
+   "delta_au": 1.77579357615396,
+   "phase_deg": 33.6067
+  },
+  {
+   "unix": 2060746260,
+   "illum_pct": 86.65346,
+   "sub_lon_west_deg": 280.850597,
+   "sub_lat_deg": -16.538815,
+   "np_ang_deg": 6.128,
+   "delta_au": 1.15785734086069,
+   "phase_deg": 42.8552
+  },
+  {
+   "unix": 2066895360,
+   "illum_pct": 87.11025,
+   "sub_lon_west_deg": 11.438486,
+   "sub_lat_deg": -22.90842,
+   "np_ang_deg": 340.1782,
+   "delta_au": 0.64670408652243,
+   "phase_deg": 42.0826
+  }
+ ]
+}
