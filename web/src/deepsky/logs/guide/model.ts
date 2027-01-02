@@ -16,9 +16,30 @@ export interface Summary {
 }
 export interface Column { t_ms: number; n: number; ra_min: number; ra_max: number; dec_min: number; dec_max: number; settling: boolean; lost: number }
 export interface GEvent { t_ms: number; frame: number; kind: string; text: string; settled: boolean | null; dx: number | null; dy: number | null }
+export type View = 'time' | 'scatter' | 'dithers'
+export interface Ellipse { major_px: number; minor_px: number; angle_deg: number; elongation: number | null }
+export interface Hist { counts: number[]; gauss: number[]; rms_px: number; mean_px: number; outside: number }
+export interface Scatter {
+  points: [number, number][]; frames: number; decimated: boolean; ellipse: Ellipse | null; limit_px: number; bin_px: number; ra: Hist | null; dec: Hist | null
+}
+export interface Rule { tolerance_px: number; settle_s: number; timeout_s: number }
+export interface DitherRow {
+  t_ms: number; frame: number; dx_px: number | null; dy_px: number | null; amount_px: number | null; outcome: 'settled' | 'gave_up' | 'unfinished'
+  settle_s: number | null; frames_to_settle: number; peak_px: number | null; rule: Rule | null; met_rule: boolean | null; curve: [number, number][]
+}
+export interface DitherSummary {
+  count: number; settled: number; gave_up: number; unfinished: number; met_rule: number; median_settle_s: number | null; longest_settle_s: number | null
+  time_spent_s: number; duration_s: number; median_amount_px: number | null; rule: Rule | null
+}
 export interface Analysis {
-  file: string; view: string; settling: 'exclude' | 'include'; stretches: GStretch[]; selection: { stretch: string | null; from_ms: number | null; to_ms: number | null }
-  pixel_scale_arcsec: number | null; summary: Summary; series: { unit: string; decimation: { columns: number; frames: number; decimated: boolean }; columns: Column[] }
+  file: string; view: View; settling: 'exclude' | 'include'; stretches: GStretch[]; selection: { stretch: string | null; from_ms: number | null; to_ms: number | null }
+  pixel_scale_arcsec: number | null; summary: Summary
+  /** view `time` */
+  series?: { unit: string; decimation: { columns: number; frames: number; decimated: boolean }; columns: Column[] }
+  /** view `scatter` */
+  scatter?: Scatter
+  /** view `dithers` */
+  dithers?: { summary: DitherSummary; list: DitherRow[] }
   events: GEvent[]; events_truncated: boolean
 }
 
@@ -109,3 +130,56 @@ export function segmentStarts(cols: Column[]): number[] {
   for (let i = 1; i < cols.length; i++) if (cols[i].t_ms - cols[i - 1].t_ms > Math.max(usual * 4, 1)) starts.push(i)
   return starts
 }
+
+// ---- Scatter ---------------------------------------------------------------------------------------------------------------------
+
+/** The radius of the scatter plot (in the shown unit): the round number that holds the 97th percentile of the distances from the centre and 2.5 times the total RMS. */
+export function scatterLimit(points: [number, number][], scale: number, rmsTotal: number | null): number {
+  const d = points.map(([a, b]) => Math.hypot(a, b) * scale).sort((x, y) => x - y)
+  const p97 = d.length ? d[Math.min(d.length - 1, Math.floor(d.length * 0.97))] : 0
+  return niceLimit(Math.max(p97, rmsTotal != null ? 2.5 * rmsTotal : 0))
+}
+/** The radii of the rings: round steps that give at least two and at most four rings inside `limit`. */
+export function ringRadii(limit: number): number[] {
+  if (!(limit > 0)) return []
+  const e = Math.floor(Math.log10(limit))
+  for (const k of [e - 1, e]) for (const c of [1, 2, 5]) {
+    const step = c * 10 ** k
+    const n = Math.floor(limit / step + 1e-9)
+    if (n >= 2 && n <= 4) return Array.from({ length: n }, (_, i) => Number(((i + 1) * step).toPrecision(6)))
+  }
+  return [Number((limit / 2).toPrecision(3))]
+}
+/** The RMS ellipse as a closed polyline in the plot's coordinates (RA along x, Dec along y, both in the unit the limit is in; `scale` turns pixels into it). */
+export function ellipsePoints(e: Ellipse, scale: number, steps = 72): [number, number][] {
+  const a = (e.angle_deg * Math.PI) / 180, c = Math.cos(a), s = Math.sin(a)
+  return Array.from({ length: steps + 1 }, (_, i) => {
+    const t = (i / steps) * 2 * Math.PI, u = e.major_px * Math.cos(t) * scale, v = e.minor_px * Math.sin(t) * scale
+    return [u * c - v * s, u * s + v * c]
+  })
+}
+/** A histogram's bars as [left, width, height] in 0 to 1 of the plot, and the bell as the points of a line through the bin centres; both share one vertical scale. */
+export function histShape(h: Hist): { bars: [number, number, number][]; bell: [number, number][] } {
+  const n = h.counts.length
+  const top = Math.max(1, ...h.counts, ...h.gauss)
+  return {
+    bars: h.counts.map((c, i): [number, number, number] => [i / n, 1 / n, c / top]),
+    bell: h.gauss.map((g, i): [number, number] => [(i + 0.5) / n, g / top]),
+  }
+}
+/** The SVG path of a line through points given in 0 to 1 (y up) of a box `w` by `h`. */
+export const linePath = (pts: [number, number][], w: number, h: number): string => pts.map(([x, y], i) => `${i ? 'L' : 'M'}${(x * w).toFixed(1)} ${((1 - y) * h).toFixed(1)}`).join('')
+
+// ---- Dithers ---------------------------------------------------------------------------------------------------------------------
+
+/** The axes of the dither plot: seconds across (to the timeout or the longest settle, rounded up to a round number) and pixels up (a round number over the largest peak). */
+export function ditherAxes(list: DitherRow[], timeout: number | null): { tMax: number; yMax: number } {
+  const longest = Math.max(0, ...list.map((d) => Math.max(d.settle_s ?? 0, d.curve.length ? d.curve[d.curve.length - 1][0] : 0)))
+  const want = Math.max(longest, timeout ?? 0, 1)
+  const step = [5, 10, 20, 30, 60, 120, 300].find((s) => want <= s * 4) ?? 600
+  const peak = Math.max(0, ...list.map((d) => d.peak_px ?? 0))
+  return { tMax: Math.ceil(want / step) * step, yMax: niceLimit(peak) }
+}
+
+/** Did this dither settle, and (when a rule was logged) hold it? A dither with no end in the log is not counted as settled. */
+export const ditherOk = (r: DitherRow): boolean => r.outcome === 'settled' && r.met_rule !== false

@@ -503,5 +503,20 @@
     "id": "settling",
     "term": "Settling",
     "short": "The seconds after a dither while the guider brings the star back to its place. The large errors of those seconds are left out of the RMS by default, so they do not hide how well the guiding does the rest of the time."
+  },
+  {
+    "id": "rms-ellipse",
+    "term": "RMS ellipse",
+    "short": "The cloud of guiding errors drawn as an ellipse whose axes are the RMS along the cloud's own long and short directions. A round one means the errors are alike in every direction; a long one means they lean one way."
+  },
+  {
+    "id": "elongation",
+    "term": "Elongation",
+    "short": "The long axis of the RMS ellipse divided by its short axis. 1 is round. Stars in a frame stay round below about 1.3; above it a long exposure starts to show trailing."
+  },
+  {
+    "id": "settle-rule",
+    "term": "Settle rule",
+    "short": "When the guider calls a dither settled: the star stays within a tolerance (pixels) for a number of seconds, and if that does not happen within the timeout the run goes on anyway. The rule is in the plan (Night > All night > Advanced) and the guide log keeps the one in force."
   }
 ]

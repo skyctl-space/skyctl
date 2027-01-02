@@ -1,5 +1,6 @@
-//! The analysis of a guide log (slice 1 of docs/project/mockups-guide-log-2027-01-02/README.md): the stretches of a log, and for the view
-//! "Over time" the RMS, the decimated series and the events of a range.
+//! The analysis of a guide log (slices 1 and 3 of docs/project/mockups-guide-log-2027-01-02/README.md): the stretches of a log, and for the
+//! views "Over time", "Scatter" and "Dithers" the RMS, the decimated series (time), the points, the RMS ellipse and the histograms (scatter),
+//! each dither with its settle (dithers) and the events of a range.
 //!
 //! Pure: text in, numbers out; no file, no clock (the caller says what time it is). The log is the one [`crate::guidelog`] writes (PHD2's
 //! text format); a stretch is one `Guiding Begins` section (a calibration is a stretch of its own kind), so a calibration, a flip or a stop
@@ -14,6 +15,16 @@
 //!   frame after which `Settling complete` or `Settling failed` is logged (a settle that never ends in the stretch runs to its last frame)
 //!   is a settling frame. With `exclude_settling` (the default of the design) these frames are left out of the RMS and the peak; they
 //!   stay in the series, marked, so the plot can hatch them.
+//! * **Scatter**: the points are the counted frames (settling left out when asked); with more than `points` of them every n-th is kept
+//!   (and the frame of the peak always), and `decimation` says so. The RMS ellipse is the second-moment matrix about the origin
+//!   (`[[sum ra^2, sum ra*dec], [sum ra*dec, sum dec^2]] / n`, the same sum as the RMS): its eigenvalues are the squares of the semi-axes,
+//!   the angle is that of the long axis from the RA axis (degrees, -90 to 90, counter-clockwise towards +Dec) and the elongation is long over
+//!   short. The histograms of the two axes share one range and bin width; the bell is a zero-mean Gaussian with the axis's own RMS, as the
+//!   count each bin would hold.
+//! * **Dithers**: a dither pairs with the first `Settling complete|failed` after it and before the next dither; the rule is the last
+//!   `Settle rule` line before it. It met the rule when the guider logged it complete, it did so within the timeout (one frame of slack),
+//!   and every measured frame of the last `settle` seconds before that is inside the tolerance. The curve is the distance from the lock
+//!   (`hypot(ra, dec)`, the error after the move) of the frames after the dither.
 //! * **The series is decimated by column, never averaged**: the range is cut into at most `columns` columns of equal time; each column
 //!   keeps the smallest and the largest error of each axis, so a spike of one frame is always drawn. With as many columns as frames
 //!   (or more) nothing is decimated and every column is one frame.
@@ -25,6 +36,15 @@ use serde::Serialize;
 /// The most columns a series may have (the caller's `columns` is clamped to it) and its default.
 pub const MAX_COLUMNS: usize = 2000;
 pub const DEFAULT_COLUMNS: usize = 600;
+/// The most points a scatter draws (the caller's `points` is clamped to it) and its default.
+pub const MAX_POINTS: usize = 5000;
+pub const DEFAULT_POINTS: usize = 1500;
+/// Bins of each histogram (odd, so one bin is centred on zero).
+pub const BINS: usize = 31;
+/// The histogram's range, in RMS of the wider axis.
+const HIST_SIGMAS: f64 = 4.0;
+/// The most points of one dither's curve.
+pub const CURVE_POINTS: usize = 150;
 /// The most events an answer lists (`events_truncated` says when more were left out).
 pub const MAX_EVENTS: usize = 1000;
 /// A log is not read past this size (a night of 1 s frames is a few megabytes, the writer stops at 20 MiB).
@@ -208,6 +228,118 @@ pub struct Selection {
     pub to_ms: Option<i64>,
 }
 
+/// A settle rule as the log states it (`INFO: Settle rule, 1.50 px for 10 s, timeout 60 s`).
+#[derive(Clone, Copy, Debug, PartialEq, Serialize)]
+pub struct Rule {
+    pub tolerance_px: f64,
+    pub settle_s: f64,
+    pub timeout_s: f64,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct Ellipse {
+    /// Semi-axes (RMS along the principal axes), pixels.
+    pub major_px: f64,
+    pub minor_px: f64,
+    /// The long axis from the RA axis, degrees, -90 to 90 (counter-clockwise towards +Dec).
+    pub angle_deg: f64,
+    /// Long over short (`null` when the short axis is nil).
+    pub elongation: Option<f64>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct Histogram {
+    /// Counts per bin, bins of `bin_px` from `-limit_px`.
+    pub counts: Vec<u32>,
+    /// What a zero-mean Gaussian of this axis's RMS would put in each bin.
+    pub gauss: Vec<f64>,
+    pub rms_px: f64,
+    pub mean_px: f64,
+    /// Frames beyond the range (counted in the end bins).
+    pub outside: u32,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct Scatter {
+    /// `[ra, dec]` pixels of the drawn frames.
+    pub points: Vec<[f64; 2]>,
+    /// Counted frames (the points before decimation).
+    pub frames: u32,
+    pub decimated: bool,
+    /// What is kept: `every_nth` (and the peak frame).
+    pub method: &'static str,
+    pub ellipse: Option<Ellipse>,
+    pub limit_px: f64,
+    pub bin_px: f64,
+    pub ra: Option<Histogram>,
+    pub dec: Option<Histogram>,
+}
+
+/// One dither and its settle.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct DitherRow {
+    pub t_ms: i64,
+    pub frame: u32,
+    /// The move, pixels of the guide camera (`null` when the line could not be read).
+    pub dx_px: Option<f64>,
+    pub dy_px: Option<f64>,
+    pub amount_px: Option<f64>,
+    /// `settled`, `gave_up` (the guider logged `Settling failed`), or `unfinished` (nothing logged before the next dither or the end).
+    pub outcome: &'static str,
+    /// From the dither to the frame the end was logged after, seconds (`null` when unfinished).
+    pub settle_s: Option<f64>,
+    /// Frames from the dither to that one.
+    pub frames_to_settle: u32,
+    /// The largest distance from the lock of those frames, pixels.
+    pub peak_px: Option<f64>,
+    pub rule: Option<Rule>,
+    /// Settled, within the timeout, and held inside the tolerance for the rule's time; `null` with no rule or no settle.
+    pub met_rule: Option<bool>,
+    /// `[seconds after the dither, distance from the lock in pixels]` of the frames after it (at most `CURVE_POINTS`).
+    pub curve: Vec<[f64; 2]>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct DitherSummary {
+    pub count: u32,
+    pub settled: u32,
+    pub gave_up: u32,
+    pub unfinished: u32,
+    /// Dithers that met their rule.
+    pub met_rule: u32,
+    pub median_settle_s: Option<f64>,
+    pub longest_settle_s: Option<f64>,
+    /// The seconds spent settling (the sum of the settles that ended) and the range's length.
+    pub time_spent_s: f64,
+    pub duration_s: f64,
+    pub median_amount_px: Option<f64>,
+    /// The rule of the last dither (`null` for none).
+    pub rule: Option<Rule>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct Dithers {
+    pub summary: DitherSummary,
+    pub list: Vec<DitherRow>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum View {
+    Time,
+    Scatter,
+    Dithers,
+}
+
+impl View {
+    fn name(self) -> &'static str {
+        match self {
+            View::Time => "time",
+            View::Scatter => "scatter",
+            View::Dithers => "dithers",
+        }
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Serialize)]
 pub struct Analysis {
     pub view: &'static str,
@@ -217,7 +349,15 @@ pub struct Analysis {
     pub selection: Selection,
     pub pixel_scale_arcsec: Option<f64>,
     pub summary: Summary,
-    pub series: Series,
+    /// The view `time` only.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub series: Option<Series>,
+    /// The view `scatter` only.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub scatter: Option<Scatter>,
+    /// The view `dithers` only.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub dithers: Option<Dithers>,
     pub events: Vec<Event>,
     pub events_truncated: bool,
 }
@@ -231,13 +371,15 @@ pub struct Query {
     pub to_ms: Option<i64>,
     pub exclude_settling: bool,
     pub columns: usize,
+    /// Scatter: the most points drawn.
+    pub points: usize,
     /// The time now, to tell a stretch still being written from one that was cut off.
     pub now_ms: i64,
 }
 
 impl Default for Query {
     fn default() -> Self {
-        Query { stretch: None, from_ms: None, to_ms: None, exclude_settling: true, columns: DEFAULT_COLUMNS, now_ms: 0 }
+        Query { stretch: None, from_ms: None, to_ms: None, exclude_settling: true, columns: DEFAULT_COLUMNS, points: DEFAULT_POINTS, now_ms: 0 }
     }
 }
 
@@ -527,6 +669,11 @@ pub fn stretches(text: &str, now_ms: i64) -> LogStretches {
 
 /// The view "Over time" for a range of a log: the stretches, the numbers of the range, the decimated series and the events.
 pub fn analyse_time(text: &str, q: &Query) -> Analysis {
+    analyse(text, q, View::Time)
+}
+
+/// One view of a range of a log: the stretches, the numbers of the range (the same on every view), the events, and what the view adds.
+pub fn analyse(text: &str, q: &Query, view: View) -> Analysis {
     let (log, imported) = (parse(text), import(text));
     let headers: Vec<&Header> = imported.guiding().map(|s| &s.header).collect();
     let guiding = read_guiding(&log, &headers, q.now_ms);
@@ -563,16 +710,244 @@ pub fn analyse_time(text: &str, q: &Query) -> Analysis {
         peak: peak.map(|(t, a, d, ms)| Peak { total_px: r3(t), ra_px: r3(a), dec_px: r3(d), t_ms: ms }),
         snr_mean: (!snrs.is_empty()).then(|| r3(snrs.iter().sum::<f64>() / snrs.len() as f64)),
     };
+    let series = (view == View::Time).then(|| decimate(&pts, q.columns));
+    let scatter = (view == View::Scatter).then(|| scatter_of(counted(), q.points));
+    let dithers = (view == View::Dithers).then(|| {
+        let mut rows: Vec<DitherRow> = Vec::new();
+        for g in &chosen {
+            rows.extend(dither_rows(g).into_iter().filter(|d| in_range(d.t_ms)));
+        }
+        rows.sort_by_key(|d| d.t_ms);
+        let duration_s = summary.duration_s;
+        Dithers { summary: dither_summary(&rows, duration_s), list: rows }
+    });
     Analysis {
-        view: "time",
+        view: view.name(),
         settling: if q.exclude_settling { "exclude" } else { "include" },
         stretches: all,
         selection: Selection { stretch: q.stretch.clone(), from_ms: q.from_ms, to_ms: q.to_ms },
         pixel_scale_arcsec: scale.map(r3),
         summary,
-        series: decimate(&pts, q.columns),
+        series,
+        scatter,
+        dithers,
         events,
         events_truncated,
+    }
+}
+
+// ---------------------------------------------------------------------------------------------------------------------------------
+// Scatter
+// ---------------------------------------------------------------------------------------------------------------------------------
+
+/// The error function (Abramowitz and Stegun 7.1.26, error under 1.5e-7: the bell of a histogram needs no more).
+fn erf(x: f64) -> f64 {
+    let t = 1.0 / (1.0 + 0.327_591_1 * x.abs());
+    let y = 1.0 - (((((1.061_405_429 * t - 1.453_152_027) * t) + 1.421_413_741) * t - 0.284_496_736) * t + 0.254_829_592) * t * (-x * x).exp();
+    y.copysign(x)
+}
+
+/// The share of a zero-mean normal of `sigma` that falls in `[a, b]`.
+fn normal_share(a: f64, b: f64, sigma: f64) -> f64 {
+    if sigma <= 0.0 {
+        return if a <= 0.0 && 0.0 < b { 1.0 } else { 0.0 };
+    }
+    let cdf = |x: f64| 0.5 * (1.0 + erf(x / (sigma * std::f64::consts::SQRT_2)));
+    cdf(b) - cdf(a)
+}
+
+/// The RMS ellipse of errors about the origin: see the header.
+pub fn ellipse_of(errs: &[(f64, f64)]) -> Option<Ellipse> {
+    if errs.is_empty() {
+        return None;
+    }
+    let n = errs.len() as f64;
+    let (mut saa, mut sad, mut sdd) = (0.0, 0.0, 0.0);
+    for (a, d) in errs {
+        saa += a * a;
+        sad += a * d;
+        sdd += d * d;
+    }
+    let (m11, m12, m22) = (saa / n, sad / n, sdd / n);
+    let mean = (m11 + m22) / 2.0;
+    let half = (((m11 - m22) / 2.0).powi(2) + m12 * m12).sqrt();
+    let (l1, l2) = (mean + half, (mean - half).max(0.0));
+    let mut angle = 0.5 * (2.0 * m12).atan2(m11 - m22).to_degrees();
+    if half < 1e-12 {
+        angle = 0.0;
+    }
+    if angle > 90.0 {
+        angle -= 180.0;
+    }
+    if angle <= -90.0 {
+        angle += 180.0;
+    }
+    let (major, minor) = (l1.sqrt(), l2.sqrt());
+    Some(Ellipse { major_px: r3(major), minor_px: r3(minor), angle_deg: (angle * 10.0).round() / 10.0, elongation: (minor > 1e-9).then(|| r3(major / minor)) })
+}
+
+fn histogram(vals: &[f64], limit: f64, bin: f64) -> Histogram {
+    let n = vals.len() as f64;
+    let mean = vals.iter().sum::<f64>() / n;
+    let rms = (vals.iter().map(|v| v * v).sum::<f64>() / n).sqrt();
+    let mut counts = vec![0u32; BINS];
+    let mut outside = 0;
+    for v in vals {
+        let k = ((v + limit) / bin).floor();
+        if k < 0.0 || k >= BINS as f64 {
+            outside += 1;
+        }
+        counts[(k.max(0.0) as usize).min(BINS - 1)] += 1;
+    }
+    let gauss = (0..BINS).map(|i| r3(n * normal_share(-limit + i as f64 * bin, -limit + (i + 1) as f64 * bin, rms))).collect();
+    Histogram { counts, gauss, rms_px: r3(rms), mean_px: r3(mean), outside }
+}
+
+fn scatter_of<'a>(counted: impl Iterator<Item = &'a Pt>, max_points: usize) -> Scatter {
+    let max_points = max_points.clamp(1, MAX_POINTS);
+    let errs: Vec<(f64, f64)> = counted.filter_map(|p| p.err).collect();
+    let frames = errs.len();
+    let mut keep: Vec<usize> = if frames <= max_points { (0..frames).collect() } else { (0..max_points).map(|i| i * frames / max_points).collect() };
+    if frames > max_points {
+        // the worst frame is always drawn
+        if let Some(pk) = errs.iter().enumerate().max_by(|a, b| (a.1 .0.hypot(a.1 .1)).total_cmp(&b.1 .0.hypot(b.1 .1))).map(|x| x.0) {
+            if !keep.contains(&pk) {
+                keep.push(pk);
+            }
+        }
+    }
+    let points: Vec<[f64; 2]> = keep.iter().map(|&i| [r3(errs[i].0), r3(errs[i].1)]).collect();
+    let rms_max = if frames == 0 {
+        0.0
+    } else {
+        let n = frames as f64;
+        let (sa, sd) = errs.iter().fold((0.0, 0.0), |(a, d), e| (a + e.0 * e.0, d + e.1 * e.1));
+        (sa / n).sqrt().max((sd / n).sqrt())
+    };
+    let limit = if rms_max > 0.0 { HIST_SIGMAS * rms_max } else { 1.0 };
+    let bin = 2.0 * limit / BINS as f64;
+    let (ra, dec): (Vec<f64>, Vec<f64>) = errs.iter().copied().unzip();
+    Scatter {
+        points,
+        frames: frames as u32,
+        decimated: frames > max_points,
+        method: "every_nth",
+        ellipse: ellipse_of(&errs),
+        limit_px: r3(limit),
+        bin_px: (bin * 1e6).round() / 1e6,
+        ra: (frames > 0).then(|| histogram(&ra, limit, bin)),
+        dec: (frames > 0).then(|| histogram(&dec, limit, bin)),
+    }
+}
+
+// ---------------------------------------------------------------------------------------------------------------------------------
+// Dithers
+// ---------------------------------------------------------------------------------------------------------------------------------
+
+/// `Settle rule, 1.50 px for 10 s, timeout 60 s`.
+fn parse_rule(text: &str) -> Option<Rule> {
+    let r = text.strip_prefix("Settle rule,")?;
+    let mut w = r.split_whitespace();
+    let tol: f64 = w.next()?.parse().ok()?;
+    (w.next()? == "px" && w.next()? == "for").then_some(())?;
+    let settle: f64 = w.next()?.parse().ok()?;
+    (w.next()? == "s," && w.next()? == "timeout").then_some(())?;
+    let timeout: f64 = w.next()?.parse().ok()?;
+    Some(Rule { tolerance_px: tol, settle_s: settle, timeout_s: timeout })
+}
+
+fn median(mut v: Vec<f64>) -> Option<f64> {
+    if v.is_empty() {
+        return None;
+    }
+    v.sort_by(|a, b| a.total_cmp(b));
+    let m = v.len() / 2;
+    Some(if v.len() % 2 == 1 { v[m] } else { (v[m - 1] + v[m]) / 2.0 })
+}
+
+/// The dithers of one stretch with their settles (see the header).
+fn dither_rows(g: &Guiding) -> Vec<DitherRow> {
+    let frame_dt_s = median(g.pts.windows(2).map(|w| (w[1].t_ms - w[0].t_ms) as f64 / 1000.0).filter(|d| *d > 0.0).collect()).unwrap_or(0.0);
+    let mut rows = Vec::new();
+    let mut rule: Option<Rule> = None;
+    for (i, e) in g.events.iter().enumerate() {
+        if e.kind == "settle_rule" {
+            rule = parse_rule(&e.text).or(rule);
+            continue;
+        }
+        if e.kind != "dither" {
+            continue;
+        }
+        // the end of this settle: the first end after the dither, unless another dither comes first
+        let mut end: Option<&Event> = None;
+        for n in &g.events[i + 1..] {
+            if n.kind == "dither" {
+                break;
+            }
+            if n.kind == "settle_end" {
+                end = Some(n);
+                break;
+            }
+        }
+        let last = end.map(|n| n.frame).unwrap_or_else(|| {
+            let next_dither = g.events[i + 1..].iter().find(|n| n.kind == "dither").map(|n| n.frame);
+            next_dither.unwrap_or(u32::MAX)
+        });
+        let span: Vec<&Pt> = g.pts.iter().filter(|p| p.frame > e.frame && p.frame <= last).collect();
+        let dist = |p: &&Pt| p.err.map(|(a, d)| a.hypot(d));
+        let peak = span.iter().filter_map(dist).fold(None::<f64>, |m, v| Some(m.map_or(v, |m| m.max(v))));
+        let settle_s = end.map(|n| (n.t_ms - e.t_ms) as f64 / 1000.0);
+        let outcome = match end.and_then(|n| n.settled) {
+            Some(true) => "settled",
+            Some(false) => "gave_up",
+            None => "unfinished",
+        };
+        let met_rule = match (outcome, rule, settle_s) {
+            ("settled", Some(r), Some(s)) => {
+                let within = s <= r.timeout_s + frame_dt_s;
+                let tail_from = end.map(|n| n.t_ms).unwrap_or(0) - (r.settle_s * 1000.0) as i64;
+                let held = span.iter().filter(|p| p.t_ms >= tail_from).all(|p| dist(p).is_none_or(|d| d <= r.tolerance_px));
+                Some(within && held)
+            }
+            _ => None,
+        };
+        let mut curve: Vec<[f64; 2]> = span.iter().filter_map(|p| dist(p).map(|d| [r3((p.t_ms - e.t_ms) as f64 / 1000.0), r3(d)])).collect();
+        if curve.len() > CURVE_POINTS {
+            let n = curve.len();
+            curve = (0..CURVE_POINTS).map(|k| curve[k * (n - 1) / (CURVE_POINTS - 1)]).collect();
+        }
+        rows.push(DitherRow {
+            t_ms: e.t_ms,
+            frame: e.frame,
+            dx_px: e.dx.map(r3),
+            dy_px: e.dy.map(r3),
+            amount_px: e.dx.zip(e.dy).map(|(x, y)| r3(x.hypot(y))),
+            outcome,
+            settle_s: settle_s.map(r3),
+            frames_to_settle: span.len() as u32,
+            peak_px: peak.map(r3),
+            rule,
+            met_rule,
+            curve,
+        });
+    }
+    rows
+}
+
+fn dither_summary(rows: &[DitherRow], duration_s: f64) -> DitherSummary {
+    let ended: Vec<f64> = rows.iter().filter_map(|d| d.settle_s).collect();
+    DitherSummary {
+        count: rows.len() as u32,
+        settled: rows.iter().filter(|d| d.outcome == "settled").count() as u32,
+        gave_up: rows.iter().filter(|d| d.outcome == "gave_up").count() as u32,
+        unfinished: rows.iter().filter(|d| d.outcome == "unfinished").count() as u32,
+        met_rule: rows.iter().filter(|d| d.met_rule == Some(true)).count() as u32,
+        median_settle_s: median(ended.clone()).map(r3),
+        longest_settle_s: ended.iter().copied().fold(None::<f64>, |m, v| Some(m.map_or(v, |m| m.max(v)))).map(r3),
+        time_spent_s: r3(ended.iter().sum()),
+        duration_s,
+        median_amount_px: median(rows.iter().filter_map(|d| d.amount_px).collect()).map(r3),
+        rule: rows.iter().rev().find_map(|d| d.rule),
     }
 }
 
@@ -583,6 +958,12 @@ mod tests {
     use super::*;
     use crate::guidelog::{GuideLogWriter, GuidingStart, LogEvent, LogHeader};
     use crate::starcal::GuideSource;
+
+    impl Analysis {
+        fn series(&self) -> &Series {
+            self.series.as_ref().expect("the time view")
+        }
+    }
 
     fn writer() -> GuideLogWriter {
         GuideLogWriter::new(&LogHeader { app_version: "t".into(), enabled_at: "2027-01-01 20:00:00".into(), profile: "p".into(), camera: "c".into(), mount: "m".into(), source: GuideSource::GuideCamera })
@@ -740,24 +1121,24 @@ mod tests {
             frame(&mut w, n, ra, dec);
         }
         let a = analyse_time(&w.take(), &Query { columns: 100, ..q() });
-        assert!(a.series.decimation.decimated);
-        assert_eq!((a.series.decimation.columns, a.series.decimation.frames), (100, 10_000));
-        assert_eq!(a.series.columns.len(), 100);
-        assert!(a.series.columns.iter().any(|c| c.ra_max == 9.5), "the RA spike is in a column's maximum, not averaged away");
-        assert!(a.series.columns.iter().any(|c| c.dec_min == -7.25), "and the Dec spike in a minimum");
-        assert_eq!(a.series.columns.iter().map(|c| c.n).sum::<u32>(), 10_000);
-        assert!(a.series.columns.windows(2).all(|p| p[0].t_ms <= p[1].t_ms));
+        assert!(a.series().decimation.decimated);
+        assert_eq!((a.series().decimation.columns, a.series().decimation.frames), (100, 10_000));
+        assert_eq!(a.series().columns.len(), 100);
+        assert!(a.series().columns.iter().any(|c| c.ra_max == 9.5), "the RA spike is in a column's maximum, not averaged away");
+        assert!(a.series().columns.iter().any(|c| c.dec_min == -7.25), "and the Dec spike in a minimum");
+        assert_eq!(a.series().columns.iter().map(|c| c.n).sum::<u32>(), 10_000);
+        assert!(a.series().columns.windows(2).all(|p| p[0].t_ms <= p[1].t_ms));
     }
 
     #[test]
     fn a_short_range_is_not_decimated_and_a_lost_frame_is_a_gap() {
         let a = analyse_time(&sample(), &q());
-        assert!(!a.series.decimation.decimated);
-        assert_eq!(a.series.columns.len(), 11, "12 frames, the lost one is not drawn");
-        assert_eq!((a.series.decimation.frames, a.summary.lost), (12, 1));
-        assert!(a.series.columns[4].settling && !a.series.columns[0].settling);
+        assert!(!a.series().decimation.decimated);
+        assert_eq!(a.series().columns.len(), 11, "12 frames, the lost one is not drawn");
+        assert_eq!((a.series().decimation.frames, a.summary.lost), (12, 1));
+        assert!(a.series().columns[4].settling && !a.series().columns[0].settling);
         let big = analyse_time(&sample(), &Query { columns: 5_000_000, ..q() });
-        assert!(big.series.decimation.columns <= MAX_COLUMNS);
+        assert!(big.series().decimation.columns <= MAX_COLUMNS);
     }
 
     #[test]
@@ -795,7 +1176,7 @@ mod tests {
         for junk in ["", "hello\nworld", "Guiding Begins at nonsense\n1,2,3"] {
             let a = analyse_time(junk, &q());
             assert_eq!(a.summary.frames, 0);
-            assert!(a.series.columns.is_empty() && a.summary.rms_px.is_none());
+            assert!(a.series().columns.is_empty() && a.summary.rms_px.is_none());
         }
     }
 
@@ -815,6 +1196,177 @@ mod tests {
         format!("{a:?}")
     }
 
+    // ---- scatter -----------------------------------------------------------------------------------------------------------------
+
+    #[test]
+    fn the_ellipse_of_known_errors() {
+        // all on the RA axis: a line, long axis along RA, no short axis
+        let e = ellipse_of(&[(1.0, 0.0), (-1.0, 0.0), (2.0, 0.0), (-2.0, 0.0)]).unwrap();
+        assert!((e.major_px - (2.5f64).sqrt()).abs() < 1e-3 && e.minor_px == 0.0 && e.angle_deg == 0.0 && e.elongation.is_none(), "{e:?}");
+        // RA twice Dec: the RMS along RA is sqrt 2 and along Dec sqrt 0.5, elongation 2, angle 0
+        let e = ellipse_of(&[(2.0, 0.0), (-2.0, 0.0), (0.0, 1.0), (0.0, -1.0)]).unwrap();
+        assert!((e.major_px - 2.0f64.sqrt()).abs() < 1e-3 && (e.minor_px - 0.5f64.sqrt()).abs() < 1e-3, "{e:?}");
+        assert_eq!(e.angle_deg, 0.0);
+        assert!((e.elongation.unwrap() - 2.0).abs() < 1e-3, "{e:?}");
+        // the same turned to 45 degrees: the long axis is the diagonal
+        let k = std::f64::consts::FRAC_1_SQRT_2;
+        let diag: Vec<(f64, f64)> = [(2.0, 0.0), (-2.0, 0.0), (0.0, 1.0), (0.0, -1.0)].iter().map(|(a, d)| (k * (a - d), k * (a + d))).collect();
+        let e = ellipse_of(&diag).unwrap();
+        assert!((e.angle_deg - 45.0).abs() < 0.1 && (e.elongation.unwrap() - 2.0).abs() < 1e-3, "{e:?}");
+        // the long axis along Dec is +90 degrees, not -90
+        assert_eq!(ellipse_of(&[(0.0, 2.0), (0.0, -2.0), (1.0, 0.0), (-1.0, 0.0)]).unwrap().angle_deg, 90.0);
+        // a round cloud: elongation 1
+        let e = ellipse_of(&[(1.0, 0.0), (-1.0, 0.0), (0.0, 1.0), (0.0, -1.0)]).unwrap();
+        assert_eq!(e.elongation, Some(1.0));
+        assert!(ellipse_of(&[]).is_none());
+    }
+
+    #[test]
+    fn the_bell_has_the_rms_of_the_axis_and_the_same_total() {
+        // 1000 frames of +-1 on RA (RMS 1), Dec nil: the RA bell is a normal of sigma 1 and holds as many frames as the histogram
+        let mut w = writer();
+        begins(&mut w, "2027-01-01 21:00:00", 2.0);
+        for n in 1..=1000u32 { frame(&mut w, n, if n % 2 == 0 { 1.0 } else { -1.0 }, 0.0); }
+        let a = analyse(&w.take(), &q(), View::Scatter);
+        let s = a.scatter.as_ref().unwrap();
+        assert!(a.series.is_none() && a.dithers.is_none());
+        let ra = s.ra.as_ref().unwrap();
+        assert_eq!(ra.rms_px, 1.0);
+        assert_eq!(ra.counts.iter().sum::<u32>(), 1000);
+        let total: f64 = ra.gauss.iter().sum();
+        assert!((total - 1000.0).abs() < 1.0, "a bell over +-4 sigma holds nearly everything: {total}");
+        let mid = BINS / 2;
+        assert!(ra.gauss[mid] > ra.gauss[mid - 5] && (ra.gauss[mid - 3] - ra.gauss[mid + 3]).abs() < 1e-3, "symmetric about zero");
+        // Dec has no spread: a single bin holds everything
+        let dec = s.dec.as_ref().unwrap();
+        assert_eq!((dec.rms_px, dec.counts[mid]), (0.0, 1000));
+        assert_eq!(s.ellipse.as_ref().unwrap().angle_deg, 0.0);
+        assert!((erf(0.0)).abs() < 1e-7 && (erf(1.0) - 0.842_700_79).abs() < 1e-6 && (erf(-1.0) + 0.842_700_79).abs() < 1e-6);
+    }
+
+    #[test]
+    fn scatter_follows_the_settling_switch_and_is_decimated_as_it_says() {
+        let a = analyse(&sample(), &q(), View::Scatter);
+        let s = a.scatter.as_ref().unwrap();
+        assert_eq!((s.frames, s.points.len(), s.decimated), (8, 8, false), "the 3 settling frames and the lost one are not drawn");
+        let b = analyse(&sample(), &Query { exclude_settling: false, ..q() }, View::Scatter);
+        let sb = b.scatter.as_ref().unwrap();
+        assert_eq!((sb.frames, sb.points.len()), (11, 11));
+        assert!(sb.points.contains(&[3.0, 4.0]));
+        // many frames: every n-th, and the worst one is always drawn
+        let mut w = writer();
+        begins(&mut w, "2027-01-01 21:00:00", 1.0);
+        for n in 1..=1000u32 { frame(&mut w, n, 0.1, 0.1); }
+        frame(&mut w, 1001, 8.0, 6.0);
+        for n in 1002..=2000u32 { frame(&mut w, n, 0.1, 0.1); }
+        let c = analyse(&w.take(), &Query { points: 100, ..q() }, View::Scatter);
+        let sc = c.scatter.unwrap();
+        assert!(sc.decimated && sc.frames == 2000 && sc.points.len() <= 101, "{}", sc.points.len());
+        assert!(sc.points.contains(&[8.0, 6.0]), "the peak is kept");
+    }
+
+    #[test]
+    fn every_number_of_the_scatter_is_the_summary_of_the_same_selection() {
+        // a made-up stretch with settling in it, read with the settling left out and counted
+        let mut w = writer();
+        begins(&mut w, "2027-01-01 21:00:00", 2.0);
+        for n in 1..=40u32 { frame(&mut w, n, 0.3 * ((n % 5) as f64 - 2.0), 0.2 * ((n % 3) as f64 - 1.0)); }
+        w.event(&LogEvent::SettleStart);
+        w.event(&LogEvent::Dither { dx: 3.0, dy: 4.0, lock_x: 1.0, lock_y: 1.0 });
+        for n in 41..=50u32 { frame(&mut w, n, 3.0 - 0.3 * (n - 41) as f64, 2.0); }
+        w.event(&LogEvent::SettleEnd { settled: true });
+        for n in 51..=90u32 { frame(&mut w, n, 0.25 * ((n % 4) as f64 - 1.5), 0.15 * ((n % 6) as f64 - 2.5)); }
+        let text = w.take();
+        for exclude in [true, false] {
+            let a = analyse(&text, &Query { exclude_settling: exclude, ..q() }, View::Scatter);
+            let (sm, sc) = (a.summary.rms_px.unwrap(), a.scatter.unwrap());
+            let (ra, dec) = (sc.ra.unwrap(), sc.dec.unwrap());
+            assert!((ra.rms_px - sm.ra).abs() < 1.5e-3 && (dec.rms_px - sm.dec).abs() < 1.5e-3, "exclude={exclude}: histograms {} {} against the summary {sm:?}", ra.rms_px, dec.rms_px);
+            let e = sc.ellipse.unwrap();
+            assert!(((e.major_px.powi(2) + e.minor_px.powi(2)).sqrt() - sm.total).abs() < 2e-3, "the ellipse's axes hold the same total RMS");
+            assert_eq!(sc.frames, a.summary.measured, "the same frames");
+        }
+    }
+
+    // ---- dithers -----------------------------------------------------------------------------------------------------------------
+
+    /// Three dithers 1 s per frame, rule 1.5 px for 2 s, timeout 5 s: the first settles in 3 s and holds, the second gives up at 5 s, the third never ends.
+    fn dithered() -> String {
+        let mut w = writer();
+        begins(&mut w, "2027-01-01 21:00:00", 2.0);
+        let rule = LogEvent::SettleRule { tolerance_px: 1.5, settle_s: 2.0, timeout_s: 5.0 };
+        frame(&mut w, 1, 0.1, 0.1);
+        w.event(&rule);
+        w.event(&LogEvent::SettleStart);
+        w.event(&LogEvent::Dither { dx: 3.0, dy: 4.0, lock_x: 1.0, lock_y: 1.0 });
+        frame(&mut w, 2, 5.0, 0.0);
+        frame(&mut w, 3, 2.0, 0.0);
+        frame(&mut w, 4, 0.5, 0.0);
+        w.event(&LogEvent::SettleEnd { settled: true });
+        frame(&mut w, 5, 0.1, 0.1);
+        w.event(&rule);
+        w.event(&LogEvent::SettleStart);
+        w.event(&LogEvent::Dither { dx: 3.0, dy: 4.0, lock_x: 1.0, lock_y: 1.0 });
+        for n in 6..=10u32 { frame(&mut w, n, 4.0, 3.0); }
+        w.event(&LogEvent::SettleEnd { settled: false });
+        frame(&mut w, 11, 0.1, 0.1);
+        w.event(&rule);
+        w.event(&LogEvent::SettleStart);
+        w.event(&LogEvent::Dither { dx: 0.0, dy: 2.0, lock_x: 1.0, lock_y: 1.0 });
+        frame(&mut w, 12, 0.0, 2.0);
+        frame(&mut w, 13, 0.0, 1.0);
+        w.take()
+    }
+
+    #[test]
+    fn each_dither_has_its_settle_rule_and_verdict() {
+        let a = analyse(&dithered(), &q(), View::Dithers);
+        let d = a.dithers.as_ref().unwrap();
+        assert!(a.series.is_none() && a.scatter.is_none());
+        assert_eq!(d.list.len(), 3);
+        let (x, y, z) = (&d.list[0], &d.list[1], &d.list[2]);
+        assert_eq!((x.outcome, x.settle_s, x.frames_to_settle, x.peak_px, x.amount_px), ("settled", Some(3.0), 3, Some(5.0), Some(5.0)));
+        assert_eq!(x.rule, Some(Rule { tolerance_px: 1.5, settle_s: 2.0, timeout_s: 5.0 }));
+        assert_eq!(x.met_rule, Some(false), "frame 3 (2 px) is inside the last 2 s and over the tolerance: the guider said settled, the data does not hold it");
+        assert_eq!(x.curve, vec![[1.0, 5.0], [2.0, 2.0], [3.0, 0.5]]);
+        assert_eq!((y.outcome, y.settle_s, y.frames_to_settle, y.met_rule), ("gave_up", Some(5.0), 5, None));
+        assert_eq!((z.outcome, z.settle_s, z.met_rule, z.frames_to_settle, z.peak_px), ("unfinished", None, None, 2, Some(2.0)));
+        assert_eq!(d.summary.count, 3);
+        assert_eq!((d.summary.settled, d.summary.gave_up, d.summary.unfinished, d.summary.met_rule), (1, 1, 1, 0));
+        assert_eq!((d.summary.median_settle_s, d.summary.longest_settle_s, d.summary.time_spent_s), (Some(4.0), Some(5.0), 8.0));
+        assert_eq!(d.summary.median_amount_px, Some(5.0));
+        assert_eq!(d.summary.rule.map(|r| r.timeout_s), Some(5.0));
+    }
+
+    #[test]
+    fn a_dither_that_settles_and_holds_met_its_rule() {
+        let mut w = writer();
+        begins(&mut w, "2027-01-01 21:00:00", 2.0);
+        w.event(&LogEvent::SettleRule { tolerance_px: 1.5, settle_s: 2.0, timeout_s: 5.0 });
+        frame(&mut w, 1, 0.1, 0.1);
+        w.event(&LogEvent::SettleStart);
+        w.event(&LogEvent::Dither { dx: 3.0, dy: 0.0, lock_x: 1.0, lock_y: 1.0 });
+        for (n, e) in [(2, 3.0), (3, 1.0), (4, 0.4), (5, 0.3)] { frame(&mut w, n, e, 0.0); }
+        w.event(&LogEvent::SettleEnd { settled: true });
+        let d = analyse(&w.take(), &q(), View::Dithers).dithers.unwrap();
+        assert_eq!((d.list[0].met_rule, d.summary.met_rule, d.list[0].settle_s), (Some(true), 1, Some(4.0)));
+        // a range with no dither in it, and the rule line read back
+        assert_eq!(parse_rule("Settle rule, 1.50 px for 10 s, timeout 60 s"), Some(Rule { tolerance_px: 1.5, settle_s: 10.0, timeout_s: 60.0 }));
+        assert_eq!(parse_rule("Settle rule, nonsense"), None);
+    }
+
+    #[test]
+    fn a_range_narrows_the_dithers_and_a_log_without_any_has_an_empty_list() {
+        let t = dithered();
+        let from = parse_utc_ms("2027-01-01 21:00:10").unwrap();
+        let d = analyse(&t, &Query { from_ms: Some(from), ..q() }, View::Dithers).dithers.unwrap();
+        assert_eq!(d.list.len(), 1);
+        let none = analyse(&sample().replace("DITHER by", "NOTE by"), &q(), View::Dithers).dithers.unwrap();
+        assert!(none.list.is_empty() && none.summary.count == 0 && none.summary.median_settle_s.is_none());
+        // the summary's numbers of the page are those of the time view
+        assert_eq!(analyse(&t, &q(), View::Dithers).summary, analyse(&t, &q(), View::Time).summary);
+    }
+
     /// PHD2's own logs (their test data, a different writer and a different time format) are read without a panic and give numbers.
     #[test]
     fn a_phd2_log_is_analysed_too() {
@@ -828,6 +1380,6 @@ mod tests {
         let rms = a.summary.rms_px.expect("rms");
         assert!(rms.total > 0.05 && rms.total < 3.0, "{rms:?}");
         assert!(a.pixel_scale_arcsec.is_some());
-        assert!(a.series.columns.len() <= DEFAULT_COLUMNS);
+        assert!(a.series().columns.len() <= DEFAULT_COLUMNS);
     }
 }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { guidingIn, niceLimit, pickStretch, plotLimit, segmentStarts, settlingRuns, timeTicks, toUnit, unitOf, type Column, type GLog, type GStretch } from '../src/deepsky/logs/guide/model'
+import { ditherAxes, ditherOk, ellipsePoints, guidingIn, histShape, linePath, niceLimit, pickStretch, plotLimit, ringRadii, scatterLimit, segmentStarts, settlingRuns, timeTicks, toUnit, unitOf, type Column, type DitherRow, type GLog, type GStretch } from '../src/deepsky/logs/guide/model'
 
 const st = (id: string, start: number, end: number | null, more: Partial<GStretch> = {}): GStretch => ({
   id, kind: 'guiding', start_utc: '', start_ms: start, end_utc: null, end_ms: end, open: end === null, frames: 10, lost: 0, dithers: 0, pier: null, pixel_scale_arcsec: 2,
@@ -77,5 +77,57 @@ describe('the plot', () => {
   it('settling runs and holes in the series', () => {
     expect(settlingRuns([col(0, false), col(1, true), col(2, true), col(3, false), col(4, true)])).toEqual([[1, 3], [4, 4]])
     expect(segmentStarts([col(0, false), col(2, false), col(4, false), col(6, false), col(30, false), col(32, false)])).toEqual([0, 4])
+  })
+})
+
+describe('the scatter', () => {
+  it('its radius holds most frames and 2.5 times the RMS, in the shown unit', () => {
+    const pts: [number, number][] = Array.from({ length: 100 }, (_, i) => [0.3 * Math.cos(i), 0.3 * Math.sin(i)])
+    expect(scatterLimit(pts, 1, 0.3)).toBe(0.8)
+    expect(scatterLimit(pts, 2, 0.6)).toBe(1.5)
+    expect(scatterLimit([], 1, null)).toBe(1)
+    // one far frame does not squeeze the plot: the 97th percentile, not the maximum
+    expect(scatterLimit([...pts, [20, 0]], 1, 0.3)).toBe(0.8)
+  })
+  it('rings are round steps, two to four of them', () => {
+    expect(ringRadii(2.7)).toEqual([1, 2])
+    expect(ringRadii(4)).toEqual([1, 2, 3, 4])
+    expect(ringRadii(0.8)).toEqual([0.2, 0.4, 0.6, 0.8])
+    for (const lim of [0.6, 1, 1.5, 3, 6, 10]) { const r = ringRadii(lim); expect(r.length).toBeGreaterThanOrEqual(2); expect(r.length).toBeLessThanOrEqual(4); expect(r[r.length - 1]).toBeLessThanOrEqual(lim) }
+    expect(ringRadii(0)).toEqual([])
+  })
+  it('the ellipse is closed, has the semi-axes along its angle, and is scaled into the unit', () => {
+    const p = ellipsePoints({ major_px: 2, minor_px: 1, angle_deg: 0, elongation: 2 }, 1, 4)
+    expect(p).toHaveLength(5)
+    expect(p[0][0]).toBeCloseTo(2); expect(p[0][1]).toBeCloseTo(0)
+    expect(p[1][0]).toBeCloseTo(0); expect(p[1][1]).toBeCloseTo(1)
+    expect(p[4][0]).toBeCloseTo(p[0][0]); expect(p[4][1]).toBeCloseTo(p[0][1], 6)
+    // turned to 90 degrees the long axis points along Dec; in arcseconds everything is times the scale
+    const q = ellipsePoints({ major_px: 2, minor_px: 1, angle_deg: 90, elongation: 2 }, 3, 4)
+    expect(q[0][0]).toBeCloseTo(0); expect(q[0][1]).toBeCloseTo(6)
+  })
+  it('a histogram shares one vertical scale between its bars and its bell', () => {
+    const { bars, bell } = histShape({ counts: [1, 4, 1], gauss: [0.5, 5, 0.5], rms_px: 1, mean_px: 0, outside: 0 })
+    expect(bars.map((b) => b[2])).toEqual([0.2, 0.8, 0.2])
+    expect(bell.map((b) => Number(b[1].toFixed(2)))).toEqual([0.1, 1, 0.1])
+    expect(bars[1][0]).toBeCloseTo(1 / 3); expect(bell[1][0]).toBeCloseTo(0.5)
+    expect(linePath([[0, 0], [1, 1]], 100, 50)).toBe('M0.0 50.0L100.0 0.0')
+  })
+})
+
+describe('the dithers', () => {
+  const row = (more: Partial<DitherRow>): DitherRow => ({ t_ms: 0, frame: 1, dx_px: 3, dy_px: 4, amount_px: 5, outcome: 'settled', settle_s: 9, frames_to_settle: 9, peak_px: 5, rule: null, met_rule: true, curve: [[1, 5], [9, 0.4]], ...more })
+  it('a dither is ok when it settled and, if a rule was logged, held it', () => {
+    expect(ditherOk(row({}))).toBe(true)
+    expect(ditherOk(row({ met_rule: null }))).toBe(true)
+    expect(ditherOk(row({ met_rule: false }))).toBe(false)
+    expect(ditherOk(row({ outcome: 'gave_up', met_rule: null }))).toBe(false)
+    expect(ditherOk(row({ outcome: 'unfinished', settle_s: null, met_rule: null }))).toBe(false)
+  })
+  it('the axes hold the timeout and the longest settle in round seconds, and the largest peak in a round distance', () => {
+    expect(ditherAxes([row({})], 60)).toEqual({ tMax: 60, yMax: 5 })
+    expect(ditherAxes([row({ settle_s: 70, curve: [[1, 5], [70, 0.2]] })], 60)).toEqual({ tMax: 80, yMax: 5 })
+    expect(ditherAxes([], null)).toEqual({ tMax: 5, yMax: 1 })
+    expect(ditherAxes([row({ peak_px: 8.3 })], 10).yMax).toBe(10)
   })
 })

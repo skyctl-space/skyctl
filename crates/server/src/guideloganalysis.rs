@@ -106,13 +106,15 @@ fn int(q: &HashMap<String, String>, key: &str) -> Result<Option<i64>, Response> 
     }
 }
 
-/// `GET /api/guide/log/analysis?file=&stretch=&from=&to=&view=time&settling=exclude|include&columns=` (tag `read`).
+/// `GET /api/guide/log/analysis?file=&stretch=&from=&to=&view=time|scatter|dithers&settling=exclude|include&columns=&points=` (tag `read`).
 pub async fn analysis(State(st): State<AppState>, Query(q): Query<HashMap<String, String>>) -> Response {
     let Some(file) = q.get("file").filter(|f| !f.is_empty()) else { return bad(StatusCode::BAD_REQUEST, "file is required: a name from GET /api/guide/logs") };
-    match q.get("view").map(String::as_str) {
-        None | Some("time") => {}
-        Some(_) => return bad(StatusCode::BAD_REQUEST, "view must be \"time\" (the other views are not built yet)"),
-    }
+    let view = match q.get("view").map(String::as_str) {
+        None | Some("time") => ga::View::Time,
+        Some("scatter") => ga::View::Scatter,
+        Some("dithers") => ga::View::Dithers,
+        Some(_) => return bad(StatusCode::BAD_REQUEST, "view must be \"time\", \"scatter\" or \"dithers\" (periodic error is not built yet)"),
+    };
     let exclude = match q.get("settling").map(String::as_str) {
         None | Some("exclude") => true,
         Some("include") => false,
@@ -139,6 +141,13 @@ pub async fn analysis(State(st): State<AppState>, Query(q): Query<HashMap<String
             _ => return bad(StatusCode::BAD_REQUEST, &format!("columns must be a whole number from 1 to {}", ga::MAX_COLUMNS)),
         },
     };
+    let points = match q.get("points").filter(|v| !v.is_empty()) {
+        None => ga::DEFAULT_POINTS,
+        Some(v) => match v.parse::<usize>() {
+            Ok(n) if n >= 1 => n.min(ga::MAX_POINTS),
+            _ => return bad(StatusCode::BAD_REQUEST, &format!("points must be a whole number from 1 to {}", ga::MAX_POINTS)),
+        },
+    };
     let dir = st.storage.internal_log_dir();
     let file = file.clone();
     let res = tokio::task::spawn_blocking(move || -> Result<Value, Response> {
@@ -148,8 +157,8 @@ pub async fn analysis(State(st): State<AppState>, Query(q): Query<HashMap<String
         }
         let bytes = std::fs::read(&found.path).map_err(|_| bad(StatusCode::NOT_FOUND, "the guide log could not be read"))?;
         let text = String::from_utf8_lossy(&bytes);
-        let query = AnalysisQuery { stretch: stretch.clone(), from_ms, to_ms, exclude_settling: exclude, columns, now_ms: now_ms() };
-        let a = ga::analyse_time(&text, &query);
+        let query = AnalysisQuery { stretch: stretch.clone(), from_ms, to_ms, exclude_settling: exclude, columns, points, now_ms: now_ms() };
+        let a = ga::analyse(&text, &query, view);
         if let Some(id) = &stretch {
             if !a.stretches.iter().any(|s| s.id == *id) {
                 return Err(bad(StatusCode::NOT_FOUND, "no such stretch in this guide log"));
