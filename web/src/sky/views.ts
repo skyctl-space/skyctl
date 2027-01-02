@@ -6,7 +6,7 @@ import type { LayerDef } from './mapLogic'
 export type ViewId = 'sheet' | 'plan' | 'frame'
 
 export interface ViewProfile {
-  /** what the profile changes from the component's own layer defaults (the person's changes are kept on top of this) */
+  /** what the profile changes from the component's own layer defaults (every view turns the Ground, `horizon_fill`, on; skyview's own default stays off) (the person's changes are kept on top of this) */
   layers: Record<string, boolean>
   timeBar: boolean
   frameButton: boolean
@@ -27,9 +27,9 @@ export interface ViewProfile {
 }
 
 export const VIEWS: Record<ViewId, ViewProfile> = {
-  sheet: { layers: {}, timeBar: true, frameButton: true, framePressed: false, start: 'selected', moveFrame: 'never', tapSelects: true, waitsChip: false, readOnlyOnPhone: false, planList: false },
-  plan: { layers: { observation_list: false }, timeBar: true, frameButton: true, framePressed: false, start: 'selected', moveFrame: 'never', tapSelects: true, waitsChip: true, readOnlyOnPhone: true, planList: true },
-  frame: { layers: { fov_compass: true, constellation_lines: false, constellation_names: false }, timeBar: true, frameButton: true, framePressed: true, start: 'framing', moveFrame: 'with_numbers', tapSelects: true, waitsChip: true, readOnlyOnPhone: true, planList: false },
+  sheet: { layers: { horizon_fill: true }, timeBar: true, frameButton: true, framePressed: false, start: 'selected', moveFrame: 'never', tapSelects: true, waitsChip: false, readOnlyOnPhone: false, planList: false },
+  plan: { layers: { horizon_fill: true, observation_list: false }, timeBar: true, frameButton: true, framePressed: false, start: 'selected', moveFrame: 'never', tapSelects: true, waitsChip: true, readOnlyOnPhone: true, planList: true },
+  frame: { layers: { horizon_fill: true, fov_compass: true, constellation_lines: false, constellation_names: false }, timeBar: true, frameButton: true, framePressed: true, start: 'framing', moveFrame: 'with_numbers', tapSelects: true, waitsChip: true, readOnlyOnPhone: true, planList: false },
 }
 
 /**
