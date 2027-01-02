@@ -54,19 +54,19 @@ pub fn parse_mounts(text: &str) -> Vec<Mount> {
 }
 
 #[cfg(target_os = "linux")]
-fn read_mounts() -> Vec<Mount> {
+pub(crate) fn read_mounts() -> Vec<Mount> {
     std::fs::read_to_string("/proc/mounts").map(|t| parse_mounts(&t)).unwrap_or_default()
 }
 
 #[cfg(windows)]
-fn read_mounts() -> Vec<Mount> { crate::platform::storage::read_mounts() }
+pub(crate) fn read_mounts() -> Vec<Mount> { crate::platform::storage::read_mounts() }
 
 #[cfg(target_os = "macos")]
-fn read_mounts() -> Vec<Mount> { crate::platform::storage::read_mounts() }
+pub(crate) fn read_mounts() -> Vec<Mount> { crate::platform::storage::read_mounts() }
 
 /// Any other system says nothing about its drives.
 #[cfg(not(any(target_os = "linux", windows, target_os = "macos")))]
-fn read_mounts() -> Vec<Mount> { Vec::new() }
+pub(crate) fn read_mounts() -> Vec<Mount> { Vec::new() }
 
 /// A filesystem that is memory or the kernel's own, never a drive a person plugged in: on Ubuntu 26.04 `/tmp` is a tmpfs, and a folder below it
 /// was taken for a removable drive (the internal disk was not recognised, 14 tests failed, a drive "not mounted" could be reported for it).
@@ -105,10 +105,10 @@ pub fn max_file_bytes(fstype: &str) -> Option<u64> {
 }
 
 #[cfg(windows)]
-fn space(path: &Path) -> Option<(u64, u64)> { crate::platform::storage::space(path) }
+pub(crate) fn space(path: &Path) -> Option<(u64, u64)> { crate::platform::storage::space(path) }
 
 #[cfg(unix)]
-fn space(path: &Path) -> Option<(u64, u64)> {
+pub(crate) fn space(path: &Path) -> Option<(u64, u64)> {
     use std::os::unix::ffi::OsStrExt;
     let c = std::ffi::CString::new(path.as_os_str().as_bytes()).ok()?;
     let mut s: libc::statvfs = unsafe { std::mem::zeroed() };
@@ -186,17 +186,17 @@ struct State {
 
 /// Filesystem UUID of a block device, from `/dev/disk/by-uuid`.
 #[cfg(target_os = "linux")]
-fn uuid_of(device: &str) -> Option<String> {
+pub(crate) fn uuid_of(device: &str) -> Option<String> {
     let dev = std::fs::canonicalize(device).ok()?;
     std::fs::read_dir("/dev/disk/by-uuid").ok()?.flatten().find(|e| std::fs::canonicalize(e.path()).ok().as_deref() == Some(dev.as_path())).map(|e| e.file_name().to_string_lossy().to_string())
 }
 
 #[cfg(windows)]
-fn uuid_of(device: &str) -> Option<String> { crate::platform::storage::uuid_of(device) }
+pub(crate) fn uuid_of(device: &str) -> Option<String> { crate::platform::storage::uuid_of(device) }
 #[cfg(target_os = "macos")]
-fn uuid_of(device: &str) -> Option<String> { crate::platform::storage::uuid_of(device) }
+pub(crate) fn uuid_of(device: &str) -> Option<String> { crate::platform::storage::uuid_of(device) }
 #[cfg(not(any(target_os = "linux", windows, target_os = "macos")))]
-fn uuid_of(_device: &str) -> Option<String> { None }
+pub(crate) fn uuid_of(_device: &str) -> Option<String> { None }
 
 /// Where the drive with `uuid` is mounted now, and the stored folder on it: (directory, mount point).
 pub fn resolve_uuid(uuid: &str, rel: &Path, mounts: &[Mount], uuid_of: &dyn Fn(&str) -> Option<String>) -> Option<(PathBuf, PathBuf)> {
@@ -426,6 +426,11 @@ impl Storage {
             }
         }
         false
+    }
+
+    /// The computer's own data folder (the default capture folder).
+    pub fn internal_dir(&self) -> &Path {
+        &self.internal_dir
     }
 
     pub fn config_file(&self) -> &Path {
@@ -741,10 +746,15 @@ impl Storage {
             let o = std::process::Command::new(prog).args(args).output().map_err(|e| format!("{prog}: {e}"))?;
             if o.status.success() { Ok(()) } else { Err(String::from_utf8_lossy(&o.stderr).trim().to_string()) }
         };
+        // udisks where a desktop runs it; then sudo; then `systemd-umount`, which is what a box without udisks (Nightbase, SkyCtl OS)
+        // uses: it mounts a drive as a systemd unit and a polkit rule lets the service account stop that unit and nothing else.
+        let point = m.point.display().to_string();
         run("udisksctl", &["unmount", "-b", &m.device])
-            .or_else(|_| run("sudo", &["-n", "umount", &m.point.display().to_string()]))
+            .or_else(|_| run("sudo", &["-n", "umount", &point]))
+            .or_else(|_| run("systemd-umount", &[&point]))
             .map_err(|e| {
-                let busy = if e.contains("busy") {
+                // systemd-umount does not say "busy": a drive that is still mounted and has files open is busy
+                let busy = if e.contains("busy") || (mount_still_there(&m.point) && !open_by(&m.point).is_empty()) {
                     let who = open_by(&m.point);
                     if who.is_empty() { " Something still has the drive open (a terminal whose folder is on the drive: type `cd ~` there; a file viewer).".to_string() }
                     else { format!(" Still open by: {}. Close it (a terminal: type `cd ~`) and try again.", who.join(", ")) }
@@ -999,8 +1009,13 @@ pub(crate) fn lower_thread_priority() {
     }
 }
 
+/// Is something still mounted at `point` (after an unmount that failed).
+fn mount_still_there(point: &Path) -> bool {
+    read_mounts().iter().any(|m| m.point == point)
+}
+
 /// Where a drive somebody plugged in is mounted.
-fn is_removable_mount(point: &Path) -> bool {
+pub(crate) fn is_removable_mount(point: &Path) -> bool {
     #[cfg(windows)]
     if crate::platform::storage::is_removable(point) {
         return true;
@@ -1414,6 +1429,11 @@ mod tests {
         let old = removable_root(Path::new("/media/astropi/ASTRODRIVE/skyctl")).unwrap();
         assert_eq!(old, PathBuf::from("/media/astropi/ASTRODRIVE"));
         assert_eq!(removable_root(Path::new("/run/media/pi/DISK/x/y")).unwrap(), PathBuf::from("/run/media/pi/DISK"));
+        // Nightbase and SkyCtl OS mount a card under /media/astro/<label> (a second one with the same label gets a number)
+        assert_eq!(removable_root(Path::new("/media/astro/CARD/skyctl")).unwrap(), PathBuf::from("/media/astro/CARD"));
+        assert!(is_removable_mount(Path::new("/media/astro/CARD1")));
+        let one = [mount("/dev/sda1", "/media/astro/CARD1")];
+        assert_eq!(renamed_mount(Path::new("/media/astro/CARD"), &one).unwrap().point, PathBuf::from("/media/astro/CARD1"));
         assert_eq!(removable_root(Path::new("/var/lib/skyctl/captures")), None);
         let one = [mount("/dev/sda1", "/media/astropi/ASTRODRIVE1"), mount("/dev/sdc1", "/media/astropi/OTHER")];
         assert_eq!(renamed_mount(&old, &one).unwrap().point, PathBuf::from("/media/astropi/ASTRODRIVE1"));

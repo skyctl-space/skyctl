@@ -448,5 +448,15 @@
     "id": "on-axis",
     "term": "On axis",
     "short": "The star is near the middle of the picture. Away from the middle the shadow is pushed aside even in a well collimated telescope, so collimation is measured only with the star on the axis."
+  },
+  {
+    "id": "places",
+    "term": "Places",
+    "short": "The drives SkyCtl can see in Files: the built-in storage and every stick or disk that is plugged in. Open one to browse it, or press Use for captures… to record to it."
+  },
+  {
+    "id": "copy-checked",
+    "term": "Copy and check",
+    "short": "A copy to another drive reads every file back from the destination and compares its checksum before it counts; a move deletes an original only after that. It runs on the box, so you can close the page."
   }
 ]

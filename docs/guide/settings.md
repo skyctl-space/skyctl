@@ -12,7 +12,7 @@ The **gear** at the top right of every screen opens Settings: the things that be
 
 | Section | What it holds |
 | --- | --- |
-| [Computer](#computer) | The computer's name and mode, how to reach it, its time zone, its number, and the first-run setup. |
+| [Box](#box) | The box's name and mode, how to reach it, its time zone, its number, and the first-run setup. |
 | [Security](#security) | The password, the devices that have access, Add a device (a code or a QR code), tokens for scripts and the security log. |
 | [Wi-Fi](#wi-fi) | The network the computer joins, its own hotspot, the country, and the Keep or Go back window that undoes a change by itself. |
 | [Remote access](#remote-access) | Reaching the computer from away with Tailscale: install, sign in, the secure address, who comes in, sharing it with a friend. |
@@ -21,15 +21,16 @@ The **gear** at the top right of every screen opens Settings: the things that be
 | [Language](#language) | The language of the page, on this phone. |
 | [Site and clock](#site-and-clock) | Your latitude and longitude, and whether the clock is synchronised. |
 | [Sky](#sky) | The star density of the map, slow mode for Safari on plain http, and the credits of the sky data. |
-| [Storage](#storage) | Where recordings go, free space, Eject drive. |
-| [Power outputs](power-outputs.md) | Only where the computer declares 12 V ports: names, uses and what each does at power-on. |
-| [Power and computer](#power-and-computer) | Only where the machine has a battery, a Pi supply reading or can sleep. |
+| [Storage](#storage) | Where recordings go, free space; the drive list opens the same *Use for captures…* sheet as Files. |
+| [Power](#power) | The supply (a Pi's voltage, a battery, keeping the computer awake) and, where the computer declares them, the [12 V ports](power-outputs.md). Absent where there is nothing to show. |
+| [Computer](#computer) | What the computer is, whether its USB 3 and Wi-Fi work, the Wi-Fi antenna of a box that has the choice, the temperature, where recordings go, the versions, Restart and Shut down. On every computer. |
+| Updates | The version you run, a newer one and what it changes, Install, Go back, Stay on this version (pin), and your notes on each version: see [Updating](updating.md). |
 | [Advanced](#advanced) | The RAM buffer and what happens at startup. |
 | [Help and records](#help-and-records) | Send diagnostics, the session log, folder names, the version and acknowledgements, and tips for this phone. |
 
-The sections are listed in three groups: **Computer and access** (Computer to Language), **Place and computer** (Site and clock to Advanced) and **Help**.
+The sections are listed in three groups: **Box and access** (Box to Language), **Place and computer** (Site and clock to Advanced) and **Help**.
 
-## Computer
+## Box
 
 Everything the [first-run setup](first-run.md) asked, and a little more.
 
@@ -106,16 +107,31 @@ Pick the drive for captures under **Save to** (a USB stick appears automatically
 
 - A removed drive is never silently replaced by the SD card: recording refuses to start until it is back.
 - FAT32 sticks work, but a file cannot exceed 4 GB, so long recordings continue in `_part2`, `_part3` files.
+- **On SkyCtl OS** (and Nightbase) a card or a stick is mounted by the box itself when you plug it in, under `/media/astro/<label>` (a second drive with the same label gets a number), and appears in this list within a few seconds. FAT32, exFAT, NTFS and ext4 are mounted; a drive the system says is not clean is mounted read-only, with the reason shown, so you can copy the files off. The internal disk and the data partition are never offered as a card. Eject works as above; the box does not power a port off, so the message says *Unmounted: safe to remove the drive*.
 - Use a USB 3 (blue) port for the stick and a different blue port for a USB 3 camera, so they do not share a controller.
-- **Eject drive** (beside the drive's name) flushes and unmounts the stick (and powers it off) before you pull it.
+- **Eject** moved to the drive's card in Files > Places (**Eject…**): it flushes and unmounts the stick (and powers it off) before you pull it, and the card then says *Safe to unplug*.
 
-## Power and computer
+## Power
 
-Shown only where the machine has something to show: a **Raspberry Pi** (its supply), a **computer with a battery**, or one that **can sleep**. A Pi without anything of those, a server or a virtual machine has no such section.
+Two parts. **Supply** is shown where the machine has something to show: a **Raspberry Pi** (its supply), a **computer with a battery**, or one that **can sleep**. **12 V outputs** is shown where the computer declares switched 12 V ports ([names, uses and power-on](power-outputs.md)). A machine with neither, a server or a virtual machine, has no Power section. (Before 2026-12-29 these were two sections, *Power outputs* and *Power and computer*; an old link to either opens this one.)
 
 - **A Raspberry Pi's supply.** The input voltage (a Pi 5 reports it; the official supply gives about 5.1 to 5.25 V) and whether the Pi is **under-voltage now** or has been since it booted. A Pi 5 also says its **USB current limit**: *default* (600 mA for all ports together, until the Pi knows the supply gives 5 A) or *lifted* (`usb_max_current_enable=1`, 1.6 A); lifting it is only safe with a verified 5 V / 5 A supply, see [Troubleshooting](troubleshooting.md#raspberry-pi-5-the-usb-current-limit). An under-voltage is said once per episode (a notice and a chip on the picture, *Under-voltage 4.50 V*), counted, and written to the event log and to every recording's note, so a damaged recording can be explained. The usual causes are a weak supply or cable, and a camera and a drive drawing from the same supply (a powered USB hub helps). By default it only warns; you can ask for a recording to be **stopped and saved after 10 or 60 seconds** of continuous under-voltage, though that does not make a weak supply safer.
 - **A battery** (a laptop, some UPS boards). The percentage, whether it is charging, and the time left. It is warned about at 15% and 10% while discharging. **Stop and save a recording when the battery is nearly empty** (on by default where there is a battery): at 5, 10 or 15% **while it is discharging** (never on the mains, and not on a single noisy reading: three in a row), the recording is stopped and flushed to the drive so the file is not lost. *Then power the computer off* (off by default) does so 20 seconds later and is cancelled if the power comes back. A camera's own voltage is not shown: no camera driver reports one.
 - **Keep the computer awake** (only on a machine that can sleep or has a lid): *While recording or tracking* (the default: held only while a recording, tracking or guiding is busy, so it costs nothing the rest of the time), *Always while running*, or *Never*. It stops the computer sleeping, or closing the lid putting it to sleep, in the middle of a recording. It does not stop the power button, a battery that runs flat, or a desktop that darkens its own screen. A chip, *Kept awake*, shows while it is held. A Pi cannot sleep, so it does not show the choice.
+
+## Computer
+
+The same section on every computer, an ASIAIR running SkyCtl OS and a Raspberry Pi included. Reading it is always possible; Restart and Shut down are greyed, with their reason written under them, while a recording, a run, a meridian flip, a move of the mount or guiding goes on, and where the system does not give SkyCtl the permission.
+
+- **What it is.** The model and the memory. While the box's own description says it was **not checked on a real unit**, one line says so; it goes away by itself when that changes.
+- **Connections** (only on a box whose description lists them). **USB 3 ports**: *Working*, or *Not working* with the reason (the controller's firmware file is missing: install SkyCtl OS again with your backup in SkyCtl Imager). **Wi-Fi radio**: *Working*, or *Not working* when the radio is not there (the box can neither scan nor make its hotspot). **Bluetooth**: on or off, read only.
+- **Wi-Fi antenna** (a box that has the choice, such as the ASIAIR Plus): *Inside the case* or *External socket*. The default is **External socket**, ZWO's own setting; with nothing screwed on the socket, Wi-Fi is weak or finds nothing, so choose *Inside the case*. It takes effect after a restart, and the page says so until then. A Raspberry Pi has only its own antenna: the choice is shown greyed, with that reason. If a Wi-Fi scan finds nothing on a box with the choice, the Wi-Fi section says so and points here.
+- **Temperature.** The processor's temperature, and whether it has been slowed down to cool off. While recording, a slowdown is also said once in the status bar; nothing is added to the picture.
+- **Recordings.** Where they are saved and how much room is left, with a button to the Storage section.
+- **System.** SkyCtl's version, Nightbase's (SkyCtl OS only), Debian and the kernel, and how long the computer has been running.
+- **Restart** and **Shut down** each ask first. **Shut down** shows a switch, **Switch the 12 V ports off first**, on by default: every port that is on is switched off, one by one, before the computer powers off, so a dew heater does not drain a battery all night. A port that will not switch off stops the shut down. Restart has no such switch: the ports go off while the computer restarts and come back only as set in *Power*, *At power-on*. (Whether a port stays on after a shut down is not known yet, to be measured on a real unit.)
+
+Tested on simulators only; not run on an ASIAIR.
 
 ## Advanced
 
@@ -145,6 +161,6 @@ An opt-in log of what the tracker and guider saw, plus small frames. Useful when
 
 ### Version and acknowledgements
 
-There is no Updates section: SkyCtl does not update itself. The installed version is shown at the right of the status bar at the bottom of every screen. See [Updating](updating.md).
+The installed version is shown at the right of the status bar at the bottom of every screen; pressing it opens **Settings > Updates**, which looks for a newer version once a day (it never installs by itself), installs one when you say so, goes back to an older one and can pin the version. See [Updating](updating.md); this is not yet tried on a real Pi.
 
 The block **Version and acknowledgements** shows the version and the **acknowledgements**. Today there are two: *ToupTek SDK (libtoupcam), version 60.33015.20261024, (c) ToupTek, used to drive ToupTek and compatible cameras.* ToupTek's library ships in its own package, `skyctl-driver-toupcam`, which also says the version it holds (so the version shown follows that package, not the program); ToupTek asked for this acknowledgement and for the version, and the version shown is the one of the library actually loaded (the packaged one before it is loaded). The licences and notices of the libraries are in `/usr/share/doc/skyctl/` and, for each maker, in `/usr/share/doc/skyctl-driver-<maker>/` on the computer. The second is *QHY SDK (libqhyccd), version 26.07.28, (c) QHYCCD, used to drive QHY cameras (not yet tried on a real QHY camera).* QHY's SDK has no licence text; its library and firmware ship in the package anyway ([Hardware](../reference/hardware.md#qhy-cameras)), and the same line names the version of the library actually loaded.

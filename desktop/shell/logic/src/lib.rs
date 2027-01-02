@@ -5,6 +5,8 @@
 
 use serde_json::Value;
 
+pub mod updates;
+
 /// Why the server is to be stopped.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Stop {
@@ -28,57 +30,74 @@ fn present(s: &Value, key: &str) -> bool {
     s.get(key).is_some_and(|v| !v.is_null())
 }
 
-/// `None` when the server is idle enough for `why`; otherwise the reason, in words for the person.
-pub fn busy(status: &Value, why: Stop) -> Option<&'static str> {
-    let Some(capture) = text(status, "/capture/state") else { return Some("SkyCtl's state cannot be read") };
+/// Why not now: a short code (the web page and the server translate it) and the words in English.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Busy {
+    pub code: &'static str,
+    pub text: &'static str,
+}
+
+const fn b(code: &'static str, text: &'static str) -> Option<Busy> {
+    Some(Busy { code, text })
+}
+
+/// `None` when the server is idle enough for `why`; otherwise the reason, as a code and in words for the person. The server reads the same list for its
+/// own Updates page (ADR 0098, decision 3): one judgement for the shell and for the box.
+pub fn busy_why(status: &Value, why: Stop) -> Option<Busy> {
+    let Some(capture) = text(status, "/capture/state") else { return b("unreadable", "SkyCtl's state cannot be read") };
     if present(status, "engine_stalled_s") {
-        return Some("SkyCtl is not answering (a device call has not returned)");
+        return b("stalled", "SkyCtl is not answering (a device call has not returned)");
     }
     let number = |p: &str| status.pointer(p).and_then(Value::as_f64).unwrap_or(0.0);
     let flag = |p: &str| status.pointer(p).and_then(Value::as_bool).unwrap_or(false);
     if capture != "idle" {
-        return Some("a recording or calibration is running");
+        return b("recording", "a recording or calibration is running");
     }
     if number("/capture/buffer_queued") > 0.0 {
-        return Some("a recording is still being written to the drive");
+        return b("writing", "a recording is still being written to the drive");
     }
     if flag("/capture/paused") || present(&status["capture"], "resume_pending") {
-        return Some("a recording is paused or about to start again");
+        return b("paused", "a recording is paused or about to start again");
     }
     if number("/after_burst/stacking") > 0.0 {
-        return Some("stacking is running");
+        return b("stacking", "stacking is running");
     }
     let run_over = |st: &str| matches!(st, "done" | "ended" | "stopped" | "failed");
     if text(status, "/plan_run/state").is_some_and(|st| !run_over(st))
         || text(status, "/filter_plan/phase") == Some("running")
         || text(status, "/hand_run/state") == Some("running")
     {
-        return Some("a run is in progress");
+        return b("run", "a run is in progress");
     }
     if present(status, "flip") || present(status, "flip_ask") || present(status, "flip_help") || text(status, "/auto_flip/stage") == Some("flipping") || flag("/auto_flip/resume_pending") {
-        return Some("a meridian flip is in progress");
+        return b("flip", "a meridian flip is in progress");
     }
     if present(status, "goto") {
-        return Some("the mount is moving (Go to)");
+        return b("goto", "the mount is moving (Go to)");
     }
     if text(status, "/recentre/phase") == Some("running") || text(status, "/star_focus/phase") == Some("running") {
-        return Some("a centring or focusing sweep is running");
+        return b("sweep", "a centring or focusing sweep is running");
     }
     if text(status, "/live_stack/state") == Some("running") {
-        return Some("a live stack is running");
+        return b("live_stack", "a live stack is running");
     }
     if text(status, "/polar/state").is_some_and(|st| !matches!(st, "done" | "stopped" | "failed")) {
-        return Some("polar alignment is running");
+        return b("polar", "polar alignment is running");
     }
     if why == Stop::Update {
         if present(status, "tracking") || text(status, "/guiding/state").is_some_and(|st| st != "off") {
-            return Some("tracking or guiding is on");
+            return b("tracking", "tracking or guiding is on");
         }
         if text(status, "/guide/state").is_some_and(|st| st != "idle") {
-            return Some("the star guider is on");
+            return b("star_guider", "the star guider is on");
         }
     }
     None
+}
+
+/// `None` when the server is idle enough for `why`; otherwise the reason, in words for the person.
+pub fn busy(status: &Value, why: Stop) -> Option<&'static str> {
+    busy_why(status, why).map(|b| b.text)
 }
 
 /// Whether a `GET /api/hello` answer is SkyCtl's.

@@ -54,7 +54,7 @@ test('the list has the box and place sections and Help; Power is absent where th
   await page.goto('/#settings')
   await expect(dialog(page)).toBeVisible()
   const list = page.getByTestId('settings-list')
-  for (const [id, title] of [['box', 'Computer'], ['security', 'Security'], ['language', 'Language'], ['site', 'Site and clock'], ['storage', 'Storage'], ['advanced', 'Advanced'], ['help', 'Help and records']]) {
+  for (const [id, title] of [['box', 'Box'], ['security', 'Security'], ['language', 'Language'], ['site', 'Site and clock'], ['storage', 'Storage'], ['advanced', 'Advanced'], ['help', 'Help and records']]) {
     await expect(list.getByTestId(`settings-row-${id}`), title).toContainText(title)
   }
   await expect(list.getByTestId('settings-row-power')).toHaveCount(0)
@@ -153,7 +153,7 @@ test('during a recording the gear opens, a Recording bar with Stop stays on top,
   await expect(page.getByTestId('settings-rec')).toContainText('Recording')
   await expect(page.getByTestId('settings-row-storage').getByRole('img', { name: 'Some controls are off while a recording runs' })).toBeVisible()
   await openSettings(page, 'storage')
-  const use = page.getByRole('button', { name: 'Use this drive' })
+  const use = page.getByRole('button', { name: 'Use this folder' })
   await expect(use).toBeDisabled()
   const why = await use.getAttribute('aria-describedby')
   await expect(page.locator(`#${why}`)).toContainText("Can't change storage while capturing or writing")

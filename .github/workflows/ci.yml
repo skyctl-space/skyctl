@@ -163,6 +163,10 @@ jobs:
         run: node --test scripts/test-location-hop.mjs
       - name: No text of the old name where it is not allowed (ADR 0059)
         run: scripts/rename-to-skyctl.sh --check
+      - name: Release notes from 1.0.0-beta5 on start with "In short" (ADR 0098)
+        run: |
+          scripts/test-check-release-notes.sh
+          python3 -I scripts/check-release-notes.py
       - name: The filters that decide which checks a pull request runs (sample cases)
         run: scripts/test-ci-scope.sh
       - name: Which release the site's manual shows (sample cases)
@@ -179,6 +183,8 @@ jobs:
         run: sh scripts/test-skyctl-remote.sh
       - name: The Wi-Fi helper's units, polkit rule and package scripts (ADR 0081; installing changes no network, the rule lists only the app's verbs)
         run: sh scripts/test-skyctl-wifi.sh
+      - name: The update helper's unit, polkit rule and package parts (ADR 0098)
+        run: sh scripts/test-skyctl-update.sh
       - name: The skyview pin (the fetch script refuses placeholders, a changed file and a changed archive; the pin script writes a manifest from a release)
         run: bash scripts/test-fetch-skyview.sh
       - name: The install check of the skyview component accepts what the package build writes and nothing else (the install jobs run on main only)
@@ -471,7 +477,7 @@ jobs:
     if: always() && (github.event.action != 'labeled' || github.event.label.name == 'ci:full')
     # every job but the quarantine is listed, "changes" and "build" too: a job that failed makes the jobs that need it "skipped", so a green "CI passed" must
     # also see the failure itself.
-    needs: [changes, docs, licences, unit, build, eclipse, smoke, browser, browser-changed, package-arm64, package-amd64, install-amd64]
+    needs: [changes, docs, licences, unit, build, eclipse, smoke, browser, browser-changed, package-arm64, package-amd64, install-amd64, update-apt]
     runs-on: ubuntu-latest
     steps:
       # skipped is not a failure: a check nothing in the change can affect is not run (see the top of this file); failure and cancelled are
@@ -677,6 +683,22 @@ jobs:
           path: dist/
           retention-days: 7
 
+  # The update helper against the real apt and dpkg in a clean container (ADR 0098): update, go back with the settings copy, pin and the hold, refusals,
+  # and a new version that does not answer being replaced by the old one. The app is a stand-in; about 8 minutes (the health check waits for real).
+  update-apt:
+    name: The update helper against real apt (Ubuntu 24.04 container, the runner's own glibc)
+    needs: changes
+    if: needs.changes.outputs.install == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - name: Build the helper (the container has the runner's glibc, so the binary runs in it)
+        run: cargo build --release -p skyctl-update-helper
+      - name: Install, go back, pin and the automatic way back
+        run: sh scripts/test-update-apt.sh "$PWD/target/release/skyctl-update-helper" ghcr.io/skyctl-space/ci-ubuntu-24-04@sha256:2cdbdced2e493da98397988c0b9d4da21e8d4e4294a9bda51ee17d2df95e246a
+
   # The closest thing to a laptop in CI: the amd64 package installed in clean Debian and Ubuntu containers (built against glibc 2.35, so Ubuntu 22.04 is
   # the proof of the floor), then the end-to-end smoke test on the simulators with the installed binary. A container has no systemd: the installer's
   # systemctl and udev steps must not break it. Nothing with a camera, USB 3 or a mount is tested here.
@@ -705,6 +727,9 @@ jobs:
         with:
           name: skyctl-amd64-deb
           path: dist
+      - name: The package depends on adduser (its postinst calls it; a minimal Debian 13 has none, issue #1282)
+        run: |
+          dpkg-deb -f dist/skyctl_*_amd64.deb Depends | tr ',' '\n' | sed 's/^ *//; s/ .*//' | grep -qx adduser
       - name: The package holds no path of the old name
         run: |
           # (a path left behind is a rename that was missed)
@@ -763,6 +788,9 @@ jobs:
           test -x /usr/lib/skyctl/skyctl-wifi-helper && test -e /lib/systemd/system/skyctl-wifi@.service && test -e /lib/systemd/system/skyctl-wifi-boot.service
           rc=0; /usr/lib/skyctl/skyctl-wifi-helper not-a-verb >/dev/null 2>&1 || rc=$?; test "$rc" = 64
           test ! -e /var/lib/skyctl-wifi/config.json
+          # the update helper (ADR 0098): present, refusing any verb but its own
+          test -x /usr/lib/skyctl/skyctl-update-helper && test -e /lib/systemd/system/skyctl-update@.service
+          rc=0; /usr/lib/skyctl/skyctl-update-helper not-a-verb >/dev/null 2>&1 || rc=$?; test "$rc" = 64
           # not a Raspberry Pi: no core pinning out of the box
           test ! -e /etc/systemd/system/skyctl-stack.service.d/10-cpu-pinning.conf
           # the missing library of the Player One SDK or libusb would show here

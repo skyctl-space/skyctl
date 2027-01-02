@@ -25,6 +25,8 @@ vendor/.cache/
 .e2e-wifi-desktop
 .e2e-outputs-phone
 .e2e-outputs-desktop
+.e2e-computer-phone
+.e2e-computer-desktop
 .e2e-deepsky
 
 # the landing page generator keeps its own config

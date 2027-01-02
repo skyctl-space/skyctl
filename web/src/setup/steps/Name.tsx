@@ -2,7 +2,7 @@ import { useEffect, useId, useState } from 'react'
 import { api } from '../../api'
 import { ErrorLine, Field, Switch, useAction } from '../../components/ui'
 import { t } from '../../i18n'
-import { type PhoneBlockedInfo, onDesktop, onMac } from '../../platform'
+import { isLoopback, type PhoneBlockedInfo, onDesktop, onMac } from '../../platform'
 import { PhoneBlocked } from '../../components/PhoneBlocked'
 import { addressAfterRename, hostFromName, isDefaultHost } from '../host'
 import type { StepProps } from '../types'
@@ -27,7 +27,8 @@ export function Reach({ addresses, boxId, desktop, mac, blocked }: { addresses: 
   }
   const here = `${window.location.protocol}//${window.location.host}/`
   const byName = addresses.find((a) => a.includes('.local'))
-  const byAddress = here.includes('.local') ? null : here
+  // an address that opens only on this device (the iPhone app) is not one to write down
+  const byAddress = here.includes('.local') || isLoopback(window.location.hostname) ? null : here
   return (
     <>
       <dl className="settings-facts" data-testid="reach-list">

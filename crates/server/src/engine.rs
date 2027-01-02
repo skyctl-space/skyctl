@@ -55,6 +55,7 @@ mod cooler_restore;
 pub(crate) use cooler_restore::boot_id;
 pub use cooler_restore::record_service_stop;
 mod after_restart;
+mod panic_guard;
 mod afterburst;
 mod events;
 mod calframes;
@@ -185,7 +186,7 @@ fn sanitize(name: &str) -> String {
 
 
 impl Engine {
-    fn run(mut self, rx: Receiver<Input>) {
+    fn run(&mut self, rx: Receiver<Input>) {
         // saved settings (site, flat, guiding) are in the status from the first request, not only after the first event
         self.load_solver_settings();
         self.sweep_calibration_orphans();
@@ -261,6 +262,8 @@ impl Engine {
 
     /// Stamps the heartbeat. A gap of more than the stall threshold since the last stamp means a device call held the engine: the log and the events say how long.
     fn beat(&self) {
+        #[cfg(test)]
+        if panic_guard::take_test_panic() { panic!("a panic put on this engine thread by a test"); }
         let gap = self.hk.heartbeat.beat();
         if gap >= crate::heartbeat::STALL_AFTER {
             self.hk.heartbeat.recovered();

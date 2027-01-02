@@ -724,7 +724,7 @@ async function fileManagerBrowsing(page: Page) {
   await openDay(fm)
   await expect(fm.locator('.fm-row', { hasText: 'fmnav' })).toHaveCount(1)
   // the breadcrumb goes back to the top, and the filter narrows a folder
-  await fm.locator('.fm-crumbs').getByRole('button', { name: 'Captures', exact: true }).click()
+  await fm.locator('.fm-crumbs .fm-crumbwrap').first().getByRole('button').click() // the drive's own name: the first crumb after Places
   await expect(fm.locator('.fm-row[data-type="day"]').first()).toBeVisible()
   await openDay(fm)
   await fm.getByLabel('Filter this folder by name').fill('no-such-name')
@@ -754,7 +754,7 @@ test('the folder tree divider can be dragged and moved with the keyboard', async
   await page.getByRole('tab', { name: /^Record/ }).click()
   await page.getByRole('button', { name: /^Files ·/ }).click()
   const fm = page.getByRole('dialog', { name: 'Files' })
-  const tree = fm.getByRole('navigation', { name: 'Folders' })
+  const tree = fm.locator('.fm-side') // the column: Places on top, the folder tree below
   const w0 = (await tree.boundingBox())!.width
   const bar = fm.getByRole('separator', { name: 'Resize the folder tree' })
   const b = (await bar.boundingBox())!
@@ -1132,26 +1132,7 @@ test('USB trouble older than an hour is not shown', async ({ page }) => {
 })
 
 
-test('Settings, Storage: Eject drive sits beside the drive name, says what it does, and "Safe to unplug" stays after it worked', async ({ page }) => {
-  const st = { ejected: false }
-  const drive = { path: '/media/x/DRIVE/skyctl', label: 'DRIVE', mount_point: '/media/x/DRIVE', fstype: 'exfat', total: 1e12, free: 5e11, max_file_bytes: null, available: true, problem: null as string | null, internal: false, reserve_bytes: 0, link_mbps: 5000 }
-  await page.route('**/api/storage', async (route) => {
-    if (route.request().method() !== 'GET') return route.continue()
-    const gone = { ...drive, available: false, problem: 'not mounted', mount_point: null }
-    await route.fulfill({ json: { current: st.ejected ? gone : drive, candidates: st.ejected ? [] : [drive] } })
-  })
-  await page.route('**/api/storage/eject', async (route) => { st.ejected = true; await route.fulfill({ json: { message: 'Safe to remove the drive.' } }) })
-  await page.goto('/')
-  await openSettings(page, 'storage')
-  const eject = page.getByRole('button', { name: 'Eject drive', exact: true })
-  await expect(eject).toBeVisible()
-  await expect(page.getByText('flushes and unmounts the drive so you can unplug it')).toBeVisible()
-  await eject.click()
-  await expect(page.getByRole('status').filter({ hasText: 'Safe to unplug' })).toBeVisible()
-  await expect(eject).toHaveCount(0)
-  await page.waitForTimeout(4500) // the next refresh: the message stays while the drive is away
-  await expect(page.getByRole('status').filter({ hasText: 'Safe to unplug' })).toBeVisible()
-})
+// Eject moved from Settings > Storage to the drive's card in Files > Places: files-places.spec.ts drives it ("Eject asks once, then the card says it is safe to unplug")
 
 test('the stacker settings are on the Record tab too, and change the same settings', async ({ page }) => {
   await page.goto('/')

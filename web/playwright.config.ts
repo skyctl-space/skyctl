@@ -23,10 +23,13 @@ const wifiPorts = { phone: Number(port) + 6, desktop: Number(port) + 7 }
 // the 12 V outputs tests (poweroutputs.spec.ts) have servers of their own: a simulated box with four ports (SKYCTL_POWER_SIM=1), which no other test server has
 const outputPorts = { phone: Number(port) + 11, desktop: Number(port) + 12 }
 const outputCommand = (p: number, dir: string) => `rm -rf ${dir} && mkdir -p ${dir} && SKYCTL_POWER_SIM=1 SKYCTL_REMOTE_BIND=off SKYCTL_TEST_NO_REMINDER=1 SKYCTL_TEST_ROUTES=1 "${process.env.SKYCTL_BIN ?? '../target/release/skyctl-server'}" --bind 127.0.0.1:${p} --web-dir dist --data-dir ${dir}/data --config-file ${dir}/cfg.json`
+// the Computer tests (computer.spec.ts) have servers of their own: a simulated ASIAIR or Raspberry Pi (SKYCTL_COMPUTER_SIM), four simulated 12 V ports and the Wi-Fi simulator
+const computerPorts = { phone: Number(port) + 13, desktop: Number(port) + 14 }
+const computerCommand = (p: number, dir: string) => `rm -rf ${dir} && mkdir -p ${dir} && SKYCTL_COMPUTER_SIM=1 SKYCTL_POWER_SIM=1 SKYCTL_WIFI_SIM=1 SKYCTL_REMOTE_BIND=off SKYCTL_TEST_NO_REMINDER=1 SKYCTL_TEST_ROUTES=1 "${process.env.SKYCTL_BIN ?? '../target/release/skyctl-server'}" --bind 127.0.0.1:${p} --web-dir dist --data-dir ${dir}/data --config-file ${dir}/cfg.json`
 // the fleet tests (fleet.spec.ts) have three servers of their own, all with the fleet on: the home box, one it manages and one it only watches
 const fleetPorts = [Number(port) + 8, Number(port) + 9, Number(port) + 10]
 const wifiCommand = (p: number, dir: string) => `rm -rf ${dir} && mkdir -p ${dir} && SKYCTL_WIFI_SIM=1 SKYCTL_REMOTE_BIND=off SKYCTL_TEST_NO_REMINDER=1 SKYCTL_TEST_ROUTES=1 "${process.env.SKYCTL_BIN ?? '../target/release/skyctl-server'}" --bind 127.0.0.1:${p} --web-dir dist --data-dir ${dir}/data --config-file ${dir}/cfg.json`
-const serverCommand = (p: number, dir: string, reminder = true) => `rm -rf ${dir} && mkdir -p ${dir}/skyview && cp -R e2e/fixtures/skyview/stand-in ${dir}/skyview/${SKYVIEW_VERSION} && ${reminder ? '' : 'SKYCTL_TEST_NO_REMINDER=1 '}SKYCTL_SKYVIEW_DIR="$PWD/${dir}/skyview" SKYCTL_NOTIFY_SIM=1 SKYCTL_TEST_ROUTES=1 SKYCTL_POWER_OFF_DRY_RUN=1 SKYCTL_POWER_OFF_COUNTDOWN_S=4 "${process.env.SKYCTL_BIN ?? '../target/release/skyctl-server'}" --bind 127.0.0.1:${p} --web-dir dist --data-dir ${dir}/data --config-file ${dir}/cfg.json`
+const serverCommand = (p: number, dir: string, reminder = true) => `rm -rf ${dir} && mkdir -p ${dir}/skyview && cp -R e2e/fixtures/skyview/stand-in ${dir}/skyview/${SKYVIEW_VERSION} && ${reminder ? '' : 'SKYCTL_TEST_NO_REMINDER=1 '}SKYCTL_SKYVIEW_DIR="$PWD/${dir}/skyview" SKYCTL_NOTIFY_SIM=1 SKYCTL_UPDATE_SIM=1 SKYCTL_TEST_ROUTES=1 SKYCTL_POWER_OFF_DRY_RUN=1 SKYCTL_POWER_OFF_COUNTDOWN_S=4 "${process.env.SKYCTL_BIN ?? '../target/release/skyctl-server'}" --bind 127.0.0.1:${p} --web-dir dist --data-dir ${dir}/data --config-file ${dir}/cfg.json`
 export default defineConfig({
   testDir: './e2e',
   globalSetup: './e2e/global-setup.ts',
@@ -40,8 +43,8 @@ export default defineConfig({
     // the tests match English text: the browser says it speaks English (the page's language setting then follows it), whatever the machine's own language is
     locale: 'en-US' },
   projects: [
-    { name: 'phone', use: { ...devices['Pixel 7'] }, testIgnore: /poweroutputs\.spec|fleet\.spec|security\.spec|remote\.spec|wifi\.spec|deepsky(-panels-[a-z]+)?\.spec/ },
-    { name: 'desktop', use: { viewport: { width: 1280, height: 800 } }, testIgnore: /poweroutputs\.spec|fleet\.spec|security\.spec|remote\.spec|wifi\.spec|deepsky(-panels-[a-z]+)?\.spec/ },
+    { name: 'phone', use: { ...devices['Pixel 7'] }, testIgnore: /poweroutputs\.spec|computer\.spec|fleet\.spec|security\.spec|remote\.spec|wifi\.spec|deepsky(-panels-[a-z]+)?\.spec/ },
+    { name: 'desktop', use: { viewport: { width: 1280, height: 800 } }, testIgnore: /poweroutputs\.spec|computer\.spec|fleet\.spec|security\.spec|remote\.spec|wifi\.spec|deepsky(-panels-[a-z]+)?\.spec/ },
     { name: 'deepsky-phone', use: { ...devices['Pixel 7'], baseURL: `http://127.0.0.1:${deepSkyPort}` }, testMatch: /deepsky(-panels-[a-z]+)?\.spec/ },
     { name: 'deepsky-desktop', use: { viewport: { width: 1280, height: 800 }, baseURL: `http://127.0.0.1:${deepSkyPort}` }, testMatch: /deepsky(-panels-[a-z]+)?\.spec/ },
     { name: 'deepsky-fleet', use: { viewport: { width: 1280, height: 800 } }, testMatch: /fleet\.spec/ },
@@ -51,6 +54,8 @@ export default defineConfig({
     { name: 'wifi-desktop', use: { viewport: { width: 1280, height: 800 }, baseURL: `http://127.0.0.1:${wifiPorts.desktop}` }, testMatch: /wifi\.spec/ },
     { name: 'outputs-phone', use: { ...devices['Pixel 7'], baseURL: `http://127.0.0.1:${outputPorts.phone}` }, testMatch: /poweroutputs\.spec/ },
     { name: 'outputs-desktop', use: { viewport: { width: 1280, height: 800 }, baseURL: `http://127.0.0.1:${outputPorts.desktop}` }, testMatch: /poweroutputs\.spec/ },
+    { name: 'computer-phone', use: { ...devices['Pixel 7'], baseURL: `http://127.0.0.1:${computerPorts.phone}` }, testMatch: /computer\.spec/ },
+    { name: 'computer-desktop', use: { viewport: { width: 1280, height: 800 }, baseURL: `http://127.0.0.1:${computerPorts.desktop}` }, testMatch: /computer\.spec/ },
     { name: 'remote-phone', use: { ...devices['Pixel 7'], baseURL: `http://127.0.0.1:${remotePorts.phone}` }, testMatch: /remote\.spec/ },
     { name: 'remote-desktop', use: { viewport: { width: 1280, height: 800 }, baseURL: `http://127.0.0.1:${remotePorts.desktop}` }, testMatch: /remote\.spec/ },
   ],
@@ -90,6 +95,12 @@ export default defineConfig({
     })),
     ...[['.e2e-outputs-phone', outputPorts.phone], ['.e2e-outputs-desktop', outputPorts.desktop]].map(([dir, p]) => ({
       command: outputCommand(p as number, dir as string),
+      url: `http://127.0.0.1:${p}/api/status`,
+      reuseExistingServer: false,
+      timeout: 20_000,
+    })),
+    ...[['.e2e-computer-phone', computerPorts.phone], ['.e2e-computer-desktop', computerPorts.desktop]].map(([dir, p]) => ({
+      command: computerCommand(p as number, dir as string),
       url: `http://127.0.0.1:${p}/api/status`,
       reuseExistingServer: false,
       timeout: 20_000,

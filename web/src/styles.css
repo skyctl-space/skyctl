@@ -719,6 +719,73 @@ button.linklike { background: none; border: 0; padding: 0; color: var(--info, #6
 /* the software version, in the corner of the status bar */
 .sbar-ver { flex: none; align-self: center; padding: 0 .75rem; font-size: .72rem; color: var(--faint); font-variant-numeric: tabular-nums; white-space: nowrap; }
 
+/* the version corner is a button that opens Settings > Updates (ADR 0098); the badge beside it says one short thing when there is something to say */
+.sbar-ver-btn { appearance: none; background: none; border: 0; border-radius: 6px; min-height: 44px; min-width: 44px; cursor: pointer; font-family: inherit; }
+.sbar-ver-btn:hover { color: var(--fg); text-decoration: underline; }
+.sbar-ver-btn:focus-visible { box-shadow: var(--focus); }
+/* the Stop strip of the sky sheet (a go to in progress) has nothing tappable within 12 px of it: on a phone the version button waits (ADR 0098, ui-guidelines) */
+@media (max-width: 699px) { body:has([data-testid=sky-strip]) .sbar-ver-btn { display: none; } }
+.sbar-ver-btn { display: inline-flex; align-items: center; gap: .4rem; }
+.sbar-ver-badge { border: 1.5px solid var(--control-line); border-radius: 7px; padding: .1rem .5rem; font-weight: 700; font-size: .78rem; color: var(--muted); }
+.sbar-ver-badge.info { border-color: var(--info); color: var(--info); }
+.sbar-ver-badge.bad { border-color: var(--bad); color: var(--bad); }
+.sbar-ver-badge.warn { border-color: var(--warn); color: var(--warn); }
+.sbar-ver-badge.run { border-color: var(--accent); color: var(--accent); }
+/* on a phone the corner is the badge alone when there is one */
+@media (max-width: 699px) { .sbar-ver-btn[data-badge] .sbar-ver-num { display: none; } }
+
+/* Settings > Updates (ADR 0098; boards u01 to u13 of docs/project/mockups-updates-2026-12-29) */
+.upd-state { border: 1.5px solid var(--line); border-radius: 9px; background: var(--surface); padding: .6rem .75rem; margin: .1rem 0 .6rem; }
+.upd-state.ok { border-color: var(--ok); } .upd-state.warn { border-color: var(--warn); } .upd-state.info { border-color: var(--info); } .upd-state.bad { border-color: var(--bad); } .upd-state.run { border-color: var(--accent); }
+.upd-state-k { display: flex; align-items: center; gap: .5rem; font-size: 1rem; }
+.upd-state p { margin: .3rem 0 0; font-size: .9rem; color: var(--muted); line-height: 1.35; }
+.upd-ico::before { font-weight: 900; }
+.upd-ico.ok::before { content: '\2713'; color: var(--ok); } .upd-ico.warn::before { content: '\25B2'; color: var(--warn); font-size: .75rem; }
+.upd-ico.bad::before { content: '\25C6'; color: var(--bad); } .upd-ico.info::before { content: '\25CF'; color: var(--info); font-size: .7rem; }
+.upd-cols { display: grid; grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr); gap: .75rem; align-items: start; }
+@media (max-width: 899px) { .upd-cols { grid-template-columns: minmax(0, 1fr); } }
+.upd-rows { list-style: none; margin: 0; padding: 0; border: 1px solid var(--line-soft); border-radius: 9px; overflow: hidden; }
+.upd-rows li + li { border-top: 1px solid var(--line-soft); }
+.upd-row { display: flex; width: 100%; align-items: flex-start; gap: .6rem; min-height: 52px; padding: .45rem .65rem; text-align: left; background: none; border: 0; border-radius: 0; color: var(--fg); cursor: pointer; font: inherit; }
+.upd-row.on { box-shadow: inset 3px 0 0 var(--accent); background: var(--surface); }
+.upd-row:focus-visible { box-shadow: var(--focus); }
+.upd-row-main { flex: 1; min-width: 0; display: flex; flex-direction: column; line-height: 1.25; }
+.upd-row-main b { font-size: .95rem; font-variant-numeric: tabular-nums; }
+.upd-row-main small { font-size: .8rem; color: var(--muted); }
+.upd-row-note { font-size: .85rem; font-style: italic; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.upd-row-badges { display: flex; gap: .25rem; flex-wrap: wrap; justify-content: flex-end; }
+.upd-badge { display: inline-flex; align-items: center; font-size: .7rem; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; border: 1px solid var(--line); color: var(--muted); border-radius: 99px; padding: .2rem .5rem; white-space: nowrap; }
+.upd-badge.ok { border-color: var(--ok); color: var(--ok); } .upd-badge.run { border-color: var(--accent); color: var(--accent); }
+.upd-older { font-size: .82rem; color: var(--faint); padding: .5rem .65rem; line-height: 1.35; }
+.upd-older a { color: var(--link); }
+.upd-editor { border: 1px solid var(--line); border-radius: 9px; background: var(--surface); padding: .6rem .75rem .75rem; }
+.upd-h { font-size: .74rem; font-weight: 750; letter-spacing: .05em; text-transform: uppercase; color: var(--faint); margin: .6rem 0 .2rem; display: block; }
+.upd-h.warn { color: var(--warn); }
+.upd-vt { display: flex; align-items: center; gap: .5rem; font-size: 1.1rem; margin: .1rem 0 .3rem; }
+.upd-facts { display: grid; grid-template-columns: auto 1fr; gap: .15rem .75rem; font-size: .85rem; margin: .3rem 0; }
+.upd-facts dt { color: var(--faint); } .upd-facts dd { margin: 0; font-weight: 600; font-variant-numeric: tabular-nums; }
+.upd-text { margin: .1rem 0; font-size: .88rem; line-height: 1.4; white-space: pre-line; color: var(--muted); }
+.upd-badge.bad { border-color: var(--bad); color: var(--bad); }
+.upd-act { margin-top: .6rem; }
+.upd-ask { margin: .1rem 0 .6rem; border-color: var(--accent); }
+.upd-ask p { margin: 0 0 .5rem; font-size: 1.05rem; }
+.upd-choice { border: 0; margin: 0 0 .5rem; padding: 0; display: grid; gap: .4rem; }
+.upd-choice label { display: flex; gap: .6rem; align-items: flex-start; border: 1.5px solid var(--line); border-radius: 9px; padding: .45rem .6rem; min-height: var(--tap); cursor: pointer; }
+.upd-choice label:has(input:checked) { border-color: var(--accent); }
+.upd-choice label span { display: flex; flex-direction: column; font-size: .9rem; } .upd-choice small { color: var(--muted); font-size: .82rem; line-height: 1.35; }
+.upd-facts-list { list-style: none; margin: 0 0 .5rem; padding: 0; font-size: .88rem; display: grid; gap: .25rem; }
+.upd-facts-list li { color: var(--fg); }
+.upd-facts-list li::before { content: '\2713'; color: var(--ok); font-weight: 900; margin-right: .5rem; }
+.upd-facts-list li.warn::before { content: '\25B2'; color: var(--warn); font-size: .75rem; }
+.upd-steps { list-style: none; margin: .5rem 0; padding: 0; display: grid; gap: .3rem; font-size: .92rem; }
+.upd-step { display: inline-block; width: .9rem; height: .9rem; border-radius: 50%; border: 2px solid var(--line); margin-right: .55rem; vertical-align: -.1rem; box-sizing: border-box; }
+.upd-step.done { background: var(--ok); border-color: var(--ok); }
+.upd-step.now { border-color: var(--accent); border-top-color: transparent; animation: upd-spin 1s linear infinite; }
+@keyframes upd-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .upd-step.now { animation: none; border-top-color: var(--accent); } }
+.upd-journal { margin-top: .4rem; font-size: .82rem; } .upd-journal pre { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 10rem; overflow: auto; }
+.upd-editor textarea { width: 100%; box-sizing: border-box; min-height: 4.2rem; border: 1.5px solid var(--control-line); border-radius: 8px; background: var(--bg); color: var(--fg); padding: .5rem .6rem; font: inherit; font-size: .92rem; resize: vertical; }
+
 /* a long device name wraps inside its box: a grid item would otherwise grow to its content and push the box past the column */
 .mount-found { grid-template-columns: minmax(0, 1fr); }
 .mount-found li { min-width: 0; }
@@ -987,13 +1054,11 @@ summary { min-height: 44px; }
 
 /* Aim keeps its picture: as big as the width allows (a 4:3 frame cannot be taller than width / 1.33), fixed for every state */
 /* the picture has a height of its own (as big as the width allows, never taller than its share of the screen); the strip under it takes what it needs and the PANEL gives way,
-   so a wider font, a second line on Start or a recording bar never changes the picture's size */
-@media (max-width: 699px) and (orientation: portrait) {
-  .app { grid-template-rows: auto auto minmax(0, 1fr) auto auto; --pic-h: calc(34dvh - 58px); }
-  .app[data-tab='camera'] { --pic-h: min(36dvh, 75vw); }
-  .app[data-tab='aim'] { --pic-h: min(40dvh, 75vw); }
-  .app[data-tab='track'] { --pic-h: calc(36dvh - 58px); }
-  .app[data-tab='record'], .app[data-tab='more'] { --pic-h: calc(30dvh - 58px); }
+   so a wider font, a second line on Start or a recording bar never changes the picture's size.
+   Up to 899 px: a tablet held upright has this same one-column layout (the wide one starts at 900 px); without a height here its panel took everything and the picture was 0 px tall */
+@media (max-width: 899px) and (orientation: portrait) {
+  /* one size and place on every tab (ADR 0022 point 2, addendum 2026-12-29): as big as the width allows, never taller than 36 % of the screen; a tab whose controls need more scrolls inside its own panel */
+  .app { grid-template-rows: auto auto minmax(0, 1fr) auto auto; --pic-h: min(36dvh, 75vw); }
   .app[data-nocam] { --pic-h: 16dvh; }
   .live-slot { flex: none; height: var(--pic-h); }
   .app[data-full] .live-slot { flex: 1 1 0; height: auto; } /* Hide controls: the picture has the whole screen, and so do the widgets */
@@ -1900,6 +1965,7 @@ fieldset.locked:disabled { opacity: .55; }
 .cb-why { color: var(--muted); }
 .cb-detail { border: 1.5px solid var(--control-line); border-radius: var(--radius); background: var(--bg); padding: .6rem .75rem .75rem; margin-top: .4rem; min-width: 0; overflow-wrap: anywhere; }
 .cb-detail p { margin: .3rem 0; }
+@media (prefers-reduced-motion: no-preference) { .cb-flash { animation: cb-flash 1.2s ease-out; } @keyframes cb-flash { 0%, 35% { box-shadow: 0 0 0 3px var(--accent); background: color-mix(in srgb, var(--accent) 18%, var(--bg)); } 100% { box-shadow: 0 0 0 0 transparent; } } }
 .cb-hands { margin: .25rem 0 .5rem; padding-left: 1.3rem; }
 .cb-hands li { margin: .25rem 0; }
 .cb-gauge progress, .cb-detail-in > progress { width: 100%; height: .8rem; }
@@ -2395,6 +2461,16 @@ h3.grp { margin: .8rem 0 .3rem; font-size: .95rem; }
 .strip { grid-template-columns: minmax(0, 1fr); }
 .strip > .recbar { min-width: 0; max-width: 100%; }
 
+/* ---------- Settings > Computer (the box, its connections, restart and shut down) ---------- */
+.computer .cmp-id { border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); padding: .6rem .75rem; margin: 0 0 .75rem; display: flex; flex-direction: column; gap: .15rem; }
+.computer .cmp-id b { font-size: 1.05rem; }
+.computer .cmp-row { display: grid; gap: .1rem; padding: .45rem 0; border-top: 1px solid var(--line); min-width: 0; }
+.computer .cmp-row:first-of-type { border-top: 0; }
+.computer .cmp-label { font-size: .75rem; color: var(--muted); }
+.computer .cmp-row b { overflow-wrap: anywhere; display: flex; align-items: center; gap: .35rem; }
+.computer .cmp-row small { margin: 0; }
+.computer .confirm { margin: 0 0 .5rem; }
+
 /* ---------- the 12 V outputs (ADR 0095): the card on the picture and Settings > Power outputs ---------- */
 .po-card { width: 16.5rem; max-width: 100%; }
 .po-head { display: flex; align-items: baseline; justify-content: space-between; gap: .5rem; border-bottom: 1px solid var(--line-soft); padding-bottom: .3rem; }
@@ -2523,3 +2599,72 @@ h3.grp { margin: .8rem 0 .3rem; font-size: .95rem; }
 :root[data-theme='red'] .coll-overlay [style*='stroke'] { stroke: var(--fg) !important; }
 :root[data-theme='red'] .coll-overlay text { fill: var(--fg) !important; }
 :root[data-theme='red'] .coll-overlay circle[style*='fill'] { fill: none !important; }
+
+/* ==============================================================================================================
+   Phone landscape (the landscape study, owner's decision 2026-12-29; ADR 0022 point 2 addendum): the picture has the whole height above a foot row, one size and place
+   on every tab. Left to right: the rail, the picture (the vitals strip over its foot, the chips on its top left), and a 296 px column with the tab icons on top,
+   the tab panel scrolling inside itself, and the Start strip, the recording bar or, while the mount moves, STOP at its foot. The header's buttons and the status
+   line share the foot row under the picture; there is no wordmark. Everything sits inside the safe areas. Tablets and desktop never match (they are taller).
+   ============================================================================================================== */
+@media (max-height: 520px) and (orientation: landscape) {
+  :root { --rail-w: 52px; --side-w: 296px; }
+  .app {
+    --foot-h: 60px;
+    grid-template-columns: auto minmax(0, 1fr) var(--side-w);
+    grid-template-rows: auto minmax(0, 1fr) var(--foot-h);
+    grid-template-areas: 'view view tabs' 'view view panel' 'top sbar strip';
+    padding: 0 env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+  }
+  /* the picture's column and the strip are both children of .view: they become cells of the app's own grid */
+  .view { display: contents; }
+  .live-slot { grid-area: view; position: relative; padding: .3rem .4rem 0 .4rem; box-sizing: border-box; min-height: 0; }
+  .live-slot > .live-row { gap: .4rem; }
+  /* no wordmark, no connection text, no camera name: the five buttons and nothing else */
+  .top { padding: 0 .25rem 0 .4rem; min-height: var(--foot-h); gap: 0; border-bottom: 0; border-top: 1px solid var(--line-soft); align-items: center; }
+  .top .mark, .top .conn, .top .camname { display: none; }
+  .top h1 { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  .hright { gap: .25rem; }
+  .hfiles, .hidebtn, .themebtn, .gearbtn, .helpbtn { display: inline-grid; place-items: center; min-width: 44px; min-height: 44px; padding: 0; }
+  .helpbtn { display: inline-grid; }
+  .hico { display: block; }
+  .hlbl { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  .sbar { grid-area: sbar; height: auto; min-height: var(--foot-h); padding-bottom: 0; }
+  .sbar-btn { min-height: var(--foot-h); padding: 0 .5rem; }
+  .sbar-ver { display: none; }
+  /* the vitals strip lies over the picture's foot (ADR 0078: "on the picture"), translucent, and takes no height from it */
+  .live-slot > .vitals { position: absolute; left: calc(.4rem + var(--rail-w) + .4rem); right: .4rem; bottom: 0; z-index: 4; border-top: 0; background: color-mix(in srgb, var(--bg) 78%, transparent); -webkit-backdrop-filter: blur(3px); backdrop-filter: blur(3px); grid-template-rows: 40px; }
+  :root[data-theme='red'] .live-slot > .vitals { background: var(--bg); }
+  .live-slot > .vitals .vt { height: 40px; min-height: 40px; }
+  .live-slot { min-height: 0; }
+  /* the right column: icons only on the tabs (the name is the button's label), the panel scrolling inside itself */
+  .tabs { grid-area: tabs; border-top: 0; border-bottom: 1px solid var(--line); }
+  .tabs button { flex-direction: column; min-height: 48px; }
+  .tabs button > span:not(.sr-only):not(.tone-icon) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  .panel { grid-area: panel; padding: .5rem .75rem .75rem; }
+  /* the strip is one row high, always (the picture must not change size when a recording starts); an answer that needs more room (Stop? Keep or Stop) grows upward over the panel's foot */
+  .strip, .strip:has(.quick), .strip:has(.chips-wrap), .strip:has(.recbar) { grid-area: strip; position: relative; display: flex; flex-direction: column; justify-content: flex-end; gap: .3rem; height: var(--foot-h); padding: 4px .5rem; border-top: 1px solid var(--line-soft); background: var(--bg); box-sizing: border-box; z-index: 6; }
+  .strip:not(:has(> :not(.sr-only, .chips-wrap))) { display: flex; height: var(--foot-h); padding: 4px .5rem; }
+  .strip > .quick, .strip > .recbar, .strip > .mount-stop { margin: 0; flex: none; }
+  .strip .quick { display: flex; gap: .3rem; }
+  .strip .quick .mode-seg button { min-width: 0; padding: 0 .4rem; font-size: .82rem; min-height: 44px; }
+  .strip .quick-rec { min-width: 0; min-height: 48px; gap: .3rem; padding-left: .2rem; }
+  .strip .quick-rec .rec-glyph { width: 32px; height: 32px; }
+  .strip .quick-rec .qr-main { font-size: .85rem; }
+  .strip .quick-rec .qr-main .muted { display: none; }
+  .strip .quick > button:not(.quick-rec) { flex: none; padding: 0 .5rem; min-height: 44px; }
+  .strip .recbar { padding: .2rem .35rem .2rem .4rem; gap: .3rem; min-height: 52px; }
+  .strip .recbar .rec-stop { width: 44px; height: 44px; min-height: 44px; }
+  .strip .recbar .rec-stop .rec-glyph { width: 40px; height: 40px; }
+  .strip > .recbar button:not(.rec-stop):not(.t2) { padding: 0 .45rem; min-height: 44px; }
+  /* the column is 296 px: the first line may take two (never cut), the second keeps to one; the whole sentence is behind a tap */
+  .strip .recbar .t2-full b { font-size: .76rem; line-height: 1.12; white-space: normal; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+  .strip .recbar .t2 small { font-size: .7rem; line-height: 1.1; }
+  .strip .mount-stop { width: 100%; min-height: 52px; font-size: 1.25rem; font-weight: 800; letter-spacing: .04em; }
+  /* the chips sit on the picture's top left, as on a tablet: the strip is not under the picture any more */
+  .chips-wrap { position: fixed; top: calc(.3rem + .4rem); bottom: auto; left: calc(env(safe-area-inset-left) + .4rem + var(--rail-w) + .4rem + .4rem); max-width: calc(100vw - var(--side-w) - var(--rail-w) - env(safe-area-inset-left) - env(safe-area-inset-right) - 3.6rem); }
+  .chips { flex-direction: column; flex-wrap: nowrap; align-items: flex-start; }
+  .notes-sheet { top: calc(100% + .35rem); bottom: auto; }
+  .app[data-full] { padding: 0; }
+  .app[data-full] .view { display: flex; }
+  .app[data-full] .live-slot { padding: 0; }
+}

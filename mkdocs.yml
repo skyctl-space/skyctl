@@ -91,6 +91,7 @@ nav:
       - Next-round plan: project/next-round.md
       - Hardware verification checklist: project/hardware-checklist.md
       - Plan to 1.0: project/plan-1.0.md
+      - The box at 1.0: project/box-1.0-verification.md
       - Checklist, next Sun session: project/session-sun.md
       - Checklist, next planet session: project/session-planet.md
       - Checklist, next Moon session: project/session-moon.md
@@ -111,6 +112,7 @@ nav:
       - Design, recording modes and their UI: project/design-recording-modes.md
       - Stacker telemetry run 2026-11-22: project/stacker-telemetry-run-2026-11-22.md
       - Spike, NEON and GPU 2026-11-22: project/stacker-simd-gpu-spike-2026-11-22.md
+      - Stacker benchmark on a CM4 2026-12-29: project/stacker-cm4-bench-2026-12-29.md
       - Performance audit: project/performance-audit.md
       - Stall baseline 2026-11-23: project/stall-baseline-2026-11-23.md
       - UI guidelines (for agents and contributors): project/ui-guidelines.md

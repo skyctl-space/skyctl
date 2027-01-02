@@ -15,6 +15,8 @@ A mark on a tab shows whether that step is ready (a check), needs attention (a w
 
 The page itself never scrolls: the header, the picture and the tab bar stay where they are, and only the controls of the selected tab scroll. Nothing moves when a message appears.
 
+**Phone held on its side.** The picture takes the whole height and is the same size on every tab. The tabs (icons only; a screen reader reads each name) and their controls are a column at the right, and the **Start** button, or the recording bar, is at the foot of that column. While the mount moves, a large **STOP** takes the place of Start there; during a recording it stands above the recording bar. The header's buttons (help, Files, theme, Settings, Hide controls) and the status line are in a row under the picture; the SkyCtl name is not shown, and the version is in Settings, Help and records.
+
 !!! note "Screenshots"
     The pictures on the manual pages (`docs/img/manual/`) were taken on 2026-11-21 and are out of date: the old Tools sheet (now the rail), the notes chip, the Start strip, the optical setup dropdown, the colour histogram and the cooler section are newer than they are. The text is current.
 

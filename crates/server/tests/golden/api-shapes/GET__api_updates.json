@@ -1,0 +1,51 @@
+{
+  "content_type": "application/json",
+  "request": "GET /api/updates",
+  "route": "GET /api/updates",
+  "shape": {
+    "busy": "null",
+    "can_install": "bool",
+    "check": {
+      "auto": "bool",
+      "available": "bool",
+      "backend": "string",
+      "can": "bool",
+      "last_at": "null",
+      "last_error": "null",
+      "last_result": "null",
+      "latest": "null",
+      "latest_notes": "null",
+      "state": "string"
+    },
+    "floor": "string",
+    "go_back": "null",
+    "install": "null",
+    "local_build": "bool",
+    "pin": {
+      "at": "null",
+      "on": "bool"
+    },
+    "platform": "string",
+    "state": "string",
+    "version": "string",
+    "versions": [
+      {
+        "before": "string",
+        "failed": "null",
+        "first_seen": "null",
+        "good": "bool",
+        "hours": "float",
+        "in_short": "string",
+        "installable": "bool",
+        "kept": "bool",
+        "left": "null",
+        "note": "string",
+        "running": "bool",
+        "starts": "int",
+        "undo": "null",
+        "version": "string"
+      }
+    ]
+  },
+  "status": 200
+}

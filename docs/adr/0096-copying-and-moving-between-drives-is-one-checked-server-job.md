@@ -2,7 +2,7 @@
 
 <!-- rustflare-legacy:file: names the drive folder `rustflare/` that an older drive keeps for good (AGENTS.md, storage::capture_folder) -->
 
-- Status: Accepted (design only: nothing is built; the owner's decisions of 2026-12-28)
+- Status: Accepted (the server side is built: devices, plan, job and routes; the page follows; the owner's decisions of 2026-12-28)
 - Date: 2026-12-28
 - Design: [file-manager-storage-2026-12-28.md](../project/file-manager-storage-2026-12-28.md) and its mockups (the flow, the routes, the states, the failure table, the 22 decisions)
 - Related: [0011](0011-storage-selection-and-safety.md) (storage and FAT32), [0018](0018-storage-by-uuid.md) (the capture drive by its UUID), [0031](0031-name-files-in-local-time.md) (names are local), [0033](0033-keep-only-the-master-of-flats-and-darks.md) (masters), [0059](0059-rename-to-skyctl-and-move-to-the-skyctl-space-organization.md) (the drive folder kept for good), [0078](0078-tabs-lead-with-operational-controls-what-the-record-tab-and-the-status-bar-say-during-a-recording.md) (the status bar)
@@ -43,6 +43,7 @@ A copy that a page drives (one request per file, as the selection delete does to
 
 - A person can empty a Nightbase box onto a USB drive, or change the capture drive and take the darks and flats library along, from a phone, with no console, and see on the destination a record that a laptop can check again.
 - New routes go in `crates/server/data/api-routes.json` with the tags above, and `docs/reference/openapi.json`, `docs/reference/api.md` and `docs/guide/record.md` are updated as each step is built (the build order is in the design).
+- Darks, flats and logs are always copied in a move and never deleted from the source (owner, 2026-12-28, after the build: stricter than waiting until no recording left behind names them).
 - Every copy reads each file twice on the destination and once on the source: about half again the time of a plain copy.
 - Files the job leaves behind after a crash are hidden part files in their final folders; the next job on that drive sweeps them, and the listing hides them.
 - A drive that comes back read-only cannot be repaired from the app until the *Check and repair* action (its own issue) exists; until then the job says how to check it.

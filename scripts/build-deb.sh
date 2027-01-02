@@ -57,6 +57,8 @@ cargo zigbuild --release -p skyctl-server --features playerone,playerone-wheel,a
 cargo zigbuild --release -p skyctl-stack --target "$TARGET.$GLIBC"
 # the Wi-Fi helper (ADR 0081): a root helper, std and serde only, started as skyctl-wifi@<verb>.service
 cargo zigbuild --release -p skyctl-wifi-helper --target "$TARGET.$GLIBC"
+# the update helper (ADR 0098): a root helper, std and serde only, started as skyctl-update@<verb>.service
+cargo zigbuild --release -p skyctl-update-helper --target "$TARGET.$GLIBC"
 
 # The vendor libraries are NOT in the app's package: each vendor is a package of its own, skyctl-driver-<vendor> (ADR 0090: ZWO's camera, filter wheel, EAF and rotator, ToupTek's
 # libtoupcam, QHY's libqhyccd with its firmware, Player One's filter wheel), installed in /opt/skyctl/lib (ADR 0043), so each can be updated without the app. They are not in the

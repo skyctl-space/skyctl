@@ -176,6 +176,20 @@ test('while a dark is being taken the camera controls are greyed with their reas
   await expect(page.getByRole('slider', { name: /^Gain/ })).toBeEnabled({ timeout: 15_000 })
 })
 
+test('Take new brings its panel into view inside the sheet and the page does not scroll', async ({ page }) => {
+  await put(page, '/camera/control', { id: 'gain', value: await freeGain(page) })
+  const dlg = await openFromRecord(page)
+  await step(page, 'dark').getByRole('button', { name: 'Take new' }).click()
+  const take = dlg.getByTestId('take-dark')
+  await expect(take).toBeVisible()
+  await expect.poll(async () => take.evaluate((el) => {
+    const r = el.getBoundingClientRect()
+    const box = el.closest('.modal-body')!.getBoundingClientRect()
+    return r.top >= box.top - 1 && r.bottom <= box.bottom + 1
+  }), { timeout: 5_000 }).toBe(true)
+  expect(await page.evaluate(() => document.scrollingElement!.scrollTop)).toBe(0)
+})
+
 test('Take new a dark: the hands, the frames, then the master is ready and the line says what it will use; a changed gain says what no longer fits and puts it back', async ({ page }) => {
   const g1 = await freeGain(page)
   const g2 = await freeGain(page, [g1])

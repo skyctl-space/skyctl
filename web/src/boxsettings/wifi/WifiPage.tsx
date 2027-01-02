@@ -9,6 +9,7 @@ import { getWifi, oneRowPerNetwork, wifiPost, type FindMe, type ScanNet, type Sc
 import { rememberWifi } from './section'
 import { NetworkStatus } from './NetworkStatus'
 import { onDesktop, onMac } from '../../platform'
+import { useComputer } from '../computer/api'
 
 /** The page's draft: everything the person can change before Apply. A password field is empty until it is typed in (write-only: the box never sends one back). */
 interface Draft {
@@ -113,6 +114,9 @@ export function WifiPage({ c }: { c: Ctx }) {
   const [secret, setSecret] = useState<{ ssid: string; password: string; qr?: string; fresh?: boolean } | null>(null)
   const [country, setCountry] = useState('')
   const alive = useRef(true)
+  // a box with a choice of Wi-Fi antenna says so when a scan finds nothing: with nothing screwed on the external socket that is the usual reason
+  const antenna = useComputer(60000).facts?.antenna
+  const hasAntennaChoice = !!antenna && antenna.options.length > 1
   const draftRef = useRef<Draft | null>(null)
   draftRef.current = draft
   const boxName = c.status?.box?.name
@@ -278,6 +282,12 @@ export function WifiPage({ c }: { c: Ctx }) {
           {shown && (
             <ul className="remote-cmds" data-testid="wifi-networks" aria-label={t('wifi.networks_seen')}>
               {shown.length === 0 && <li className="hint-text">{joining ? t('wifi.join_box_none') : t('wifi.networks_none')}</li>}
+              {shown.length === 0 && !joining && hasAntennaChoice && (
+                <li className="hint-text" data-testid="wifi-antenna-hint">
+                  {t(antenna.choice === 'internal' ? 'wifi.none_found_internal' : 'wifi.none_found_external')}{' '}
+                  <button type="button" className="linklike" onClick={() => c.openSettings('computer')}>{t('wifi.open_computer')}</button>
+                </li>
+              )}
               {shown.map((n) => (
                 <li key={n.ssid}>
                   <button type="button" className="wide" aria-pressed={draft.netSsid === n.ssid} disabled={!!changeWhy} onClick={() => set({ netSsid: n.ssid })}>

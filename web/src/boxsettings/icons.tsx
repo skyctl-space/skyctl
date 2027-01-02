@@ -11,6 +11,8 @@ const P: Record<IconName, JSX.Element> = {
   plug: <><path d="M7.5 3v4M12.5 3v4M5.5 7h9v2.5a4.5 4.5 0 0 1-9 0zM10 14v3" /></>,
   sliders: <><path d="M4 6h12M4 10h12M4 14h12" /><circle cx="7" cy="6" r="1.6" fill="var(--bg)" /><circle cx="13" cy="10" r="1.6" fill="var(--bg)" /><circle cx="8" cy="14" r="1.6" fill="var(--bg)" /></>,
   sky: <><circle cx="10" cy="10" r="7" /><path d="M10 5.2l1.1 2.9 3 .2-2.3 1.9.8 3-2.6-1.7-2.6 1.7.8-3-2.3-1.9 3-.2z" /></>,
+  chip: <><rect x="5" y="5" width="10" height="10" rx="1.5" /><path d="M8 2.5v2.5M12 2.5v2.5M8 15v2.5M12 15v2.5M2.5 8h2.5M2.5 12h2.5M15 8h2.5M15 12h2.5" /></>,
+  refresh: <><path d="M16 10a6 6 0 1 1-1.9-4.4M16 3.5V6h-2.5" /></>,
   help: <><circle cx="10" cy="10" r="7" /><path d="M8 8a2 2 0 1 1 3 1.7c-.7.4-1 .8-1 1.5M10 14h.01" /></>,
 }
 

@@ -86,7 +86,7 @@ export function PowerOutputsCard({ status }: { status: Status | null }) {
   return (
     <PictureCard id="powerout" home="left" title={t('rail.power')} label={t('powerout.title')} testId="powerout-card" onClose={closeIt}>
       <PowerSwitches status={status} />
-      <p className="hint-text">{t('powerout.settings_hint')}{' '}<button type="button" className="linklike" onClick={() => { closeIt(); openSettings('power-outputs') }}>{t('powerout.settings_link')}</button></p>
+      <p className="hint-text">{t('powerout.settings_hint')}{' '}<button type="button" className="linklike" onClick={() => { closeIt(); openSettings('power') }}>{t('powerout.settings_link')}</button></p>
     </PictureCard>
   )
 }

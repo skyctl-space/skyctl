@@ -8,3 +8,5 @@ export const MOVED_TO_SETTINGS: Record<string, string> = {
 }
 /** Ids that More used to have and no longer has anywhere (`display` is a card on the picture). */
 export const GONE_FROM_MORE = ['guides', 'display']
+/** Settings sections that were merged into another (2026-12-29: Power outputs joined Power, which was Power and computer): a link to the old id opens the new one. */
+export const RENAMED_SECTIONS: Record<string, string> = { 'power-outputs': 'power', 'power-and-computer': 'power' }

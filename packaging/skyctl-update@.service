@@ -1,0 +1,15 @@
+[Unit]
+Description=SkyCtl update helper (%i)
+Documentation=https://github.com/skyctl-space/skyctl
+# A unit of its own, outside skyctl.service's cgroup: stopping the app (an update does) never stops it (ADR 0098, decision 4).
+
+[Service]
+# Started on request by the app (the polkit rule of the package lets the service account start the app's verbs and nothing else); never enabled.
+# The helper takes the instance name as its one argument and refuses any other.
+Type=oneshot
+ExecStart=/usr/lib/skyctl/skyctl-update-helper %i
+# an install downloads and unpacks several packages; the app waits for the answer file, not for this limit
+TimeoutStartSec=3600
+NoNewPrivileges=yes
+ProtectHome=yes
+PrivateTmp=yes

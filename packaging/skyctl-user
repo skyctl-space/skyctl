@@ -56,9 +56,9 @@ polkit.addRule(function (action, subject) {
 RULE
         chmod 644 $RULES_DIR/50-skyctl-stack.rules
         # lets the recorder power the Pi off, for a recording that finished by itself with the owner's "Power off the Pi" switched on, and nothing else:
-        # not a reboot, not any other unit. The app only shows the switch when this file is there.
+        # not any other unit. The app only shows the switch when this file is there.
         cat > $RULES_DIR/50-skyctl-poweroff.rules <<RULE
-// Lets the recorder (account "$RUN_USER") power the Pi off (the owner asks for it in the Record tab), and nothing else: no reboot, no other action.
+// Lets the recorder (account "$RUN_USER") power the Pi off (the owner asks for it in the Record tab), and nothing else (a restart has its own rule, 50-skyctl-computer.rules).
 polkit.addRule(function (action, subject) {
     if ((action.id == "org.freedesktop.login1.power-off" ||
          action.id == "org.freedesktop.login1.power-off-multiple-sessions") &&
@@ -68,6 +68,25 @@ polkit.addRule(function (action, subject) {
 });
 RULE
         chmod 644 $RULES_DIR/50-skyctl-poweroff.rules
+        # lets the recorder restart the computer (Settings > Computer > Restart) and choose the Wi-Fi antenna of a box that has the choice: Nightbase's two
+        # units nightbase-box@antenna-internal and nightbase-box@antenna-external, and nothing else
+        cat > $RULES_DIR/50-skyctl-computer.rules <<RULE
+// Lets the recorder (account "$RUN_USER") restart the computer and start the two antenna units of Nightbase's box helper, and nothing else.
+polkit.addRule(function (action, subject) {
+    if ((action.id == "org.freedesktop.login1.reboot" ||
+         action.id == "org.freedesktop.login1.reboot-multiple-sessions") &&
+        subject.user == "$RUN_USER") {
+        return polkit.Result.YES;
+    }
+    if (action.id == "org.freedesktop.systemd1.manage-units" &&
+        (action.lookup("unit") == "nightbase-box@antenna-internal.service" || action.lookup("unit") == "nightbase-box@antenna-external.service") &&
+        action.lookup("verb") == "start" &&
+        subject.user == "$RUN_USER") {
+        return polkit.Result.YES;
+    }
+});
+RULE
+        chmod 644 $RULES_DIR/50-skyctl-computer.rules
         # lets the recorder start the two diagnostic collections behind the app's Send diagnostics button (they run as root and read the kernel
         # log, the USB devices and the journal), and nothing else
         cat > $RULES_DIR/50-skyctl-diag.rules <<RULE
@@ -134,6 +153,25 @@ polkit.addRule(function (action, subject) {
 RULE
         chmod 644 "$WIFI_RULE"
         mv -f "$WIFI_RULE" $RULES_DIR/50-skyctl-wifi.rules
+        # lets the recorder start the update helper's app verbs (ADR 0098), only "start", and nothing else. The helper reads one validated request file from
+        # /run/skyctl-update and runs apt-get itself: the app never gets apt, a shell or a package name of its own.
+        UPDATE_RULE=$(mktemp $RULES_DIR/.50-skyctl-update.XXXXXX)
+        cat > "$UPDATE_RULE" <<RULE
+// Lets the recorder (account "$RUN_USER") start the update helper's app verbs (refresh, install, pin, unpin), and nothing else.
+polkit.addRule(function (action, subject) {
+    var verbs = ["refresh", "install", "pin", "unpin"];
+    var unit = action.lookup("unit");
+    if (action.id == "org.freedesktop.systemd1.manage-units" &&
+        action.lookup("verb") == "start" &&
+        subject.user == "$RUN_USER" &&
+        typeof unit == "string" &&
+        verbs.some(function (v) { return unit == "skyctl-update@" + v + ".service"; })) {
+        return polkit.Result.YES;
+    }
+});
+RULE
+        chmod 644 "$UPDATE_RULE"
+        mv -f "$UPDATE_RULE" $RULES_DIR/50-skyctl-update.rules
 }
 # rules:end
 RESTART=1

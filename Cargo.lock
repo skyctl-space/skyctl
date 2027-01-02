@@ -93,9 +93,15 @@ checksum = "3c3610892ee6e0cbce8ae2700349fcf8f98adb0dbfbee85aec3c9179d29cc072"
 dependencies = [
  "base64ct",
  "blake2",
- "cpufeatures",
+ "cpufeatures 0.2.17",
  "password-hash",
 ]
+
+[[package]]
+name = "arrayvec"
+version = "0.7.9"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "47a64a0fd06e123e9e3cf3ad01432af17dcab8185e8023edcf184fe696f9675d"
 
 [[package]]
 name = "asn1-rs"
@@ -406,6 +412,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "blake3"
+version = "1.8.9"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "68fe79e887dd9b3d00ffb29973ff39df3d99b81e6fefbde49636989bd56264d6"
+dependencies = [
+ "arrayvec",
+ "cc",
+ "cfg-if",
+ "constant_time_eq",
+ "cpufeatures 0.3.2",
+]
+
+[[package]]
 name = "block-buffer"
 version = "0.10.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -622,6 +641,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "constant_time_eq"
+version = "0.6.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "144e7f1de087984240b7816d47f698b414979faa6f40839c5b86d6bd47db57b7"
+dependencies = [
+ "rustversion",
+]
+
+[[package]]
 name = "core-foundation"
 version = "0.10.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -642,6 +670,15 @@ name = "cpufeatures"
 version = "0.2.17"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "59ed5838eebb26a2bb2e58f6d5b5316989ae9d08bab10e0e6d103e656d1b0280"
+dependencies = [
+ "libc",
+]
+
+[[package]]
+name = "cpufeatures"
+version = "0.3.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "792875f53bfca91efff5671af88fdc4e2522c9f2252002f23045316c3aaaba4f"
 dependencies = [
  "libc",
 ]
@@ -2341,7 +2378,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "a978451301f4db1d02937a4ab3ccce137717b81826e79b7d49ffe3244a13c3b8"
 dependencies = [
  "cfg-if",
- "cpufeatures",
+ "cpufeatures 0.2.17",
  "digest",
 ]
 
@@ -2352,7 +2389,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "a7507d819769d01a365ab707794a4084392c824f54a7a6a7862f8c3d0892b283"
 dependencies = [
  "cfg-if",
- "cpufeatures",
+ "cpufeatures 0.2.17",
  "digest",
 ]
 
@@ -2407,7 +2444,7 @@ checksum = "33f4fe9184a62d842c9ef383018f3306d8ba224fd9d836f56d7288308847c256"
 
 [[package]]
 name = "skyctl-access"
-version = "1.0.0-beta3"
+version = "1.0.0-beta5"
 dependencies = [
  "argon2",
  "base64 0.22.1",
@@ -2421,7 +2458,7 @@ dependencies = [
 
 [[package]]
 name = "skyctl-camera"
-version = "1.0.0-beta3"
+version = "1.0.0-beta5"
 dependencies = [
  "libloading",
  "log",
@@ -2431,7 +2468,7 @@ dependencies = [
 
 [[package]]
 name = "skyctl-capture"
-version = "1.0.0-beta3"
+version = "1.0.0-beta5"
 dependencies = [
  "libc",
  "log",
@@ -2442,7 +2479,7 @@ dependencies = [
 
 [[package]]
 name = "skyctl-core"
-version = "1.0.0-beta3"
+version = "1.0.0-beta5"
 dependencies = [
  "libc",
  "log",
@@ -2454,7 +2491,7 @@ dependencies = [
 
 [[package]]
 name = "skyctl-cover"
-version = "1.0.0-beta3"
+version = "1.0.0-beta5"
 dependencies = [
  "serialport",
  "skyctl-core",
@@ -2463,7 +2500,7 @@ dependencies = [
 
 [[package]]
 name = "skyctl-filterwheel"
-version = "1.0.0-beta3"
+version = "1.0.0-beta5"
 dependencies = [
  "libloading",
  "log",
@@ -2473,7 +2510,7 @@ dependencies = [
 
 [[package]]
 name = "skyctl-focuser"
-version = "1.0.0-beta3"
+version = "1.0.0-beta5"
 dependencies = [
  "libc",
  "libloading",
@@ -2485,7 +2522,7 @@ dependencies = [
 
 [[package]]
 name = "skyctl-mount"
-version = "1.0.0-beta3"
+version = "1.0.0-beta5"
 dependencies = [
  "btleplug",
  "chrono",
@@ -2500,7 +2537,7 @@ dependencies = [
 
 [[package]]
 name = "skyctl-ring"
-version = "1.0.0-beta3"
+version = "1.0.0-beta5"
 dependencies = [
  "libc",
  "windows-sys 0.61.2",
@@ -2508,7 +2545,7 @@ dependencies = [
 
 [[package]]
 name = "skyctl-rotator"
-version = "1.0.0-beta3"
+version = "1.0.0-beta5"
 dependencies = [
  "libloading",
  "log",
@@ -2517,10 +2554,11 @@ dependencies = [
 
 [[package]]
 name = "skyctl-server"
-version = "1.0.0-beta3"
+version = "1.0.0-beta5"
 dependencies = [
  "axum",
  "base64 0.22.1",
+ "blake3",
  "bytes",
  "chrono",
  "chrono-tz",
@@ -2555,6 +2593,7 @@ dependencies = [
  "skyctl-mount",
  "skyctl-ring",
  "skyctl-rotator",
+ "skyctl-shell-logic",
  "skyctl-sky",
  "skyctl-stack",
  "skyctl-tracking",
@@ -2575,8 +2614,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "skyctl-shell-logic"
+version = "0.0.0"
+dependencies = [
+ "semver",
+ "serde_json",
+ "sha2",
+]
+
+[[package]]
 name = "skyctl-sky"
-version = "1.0.0-beta3"
+version = "1.0.0-beta5"
 dependencies = [
  "serde",
  "serde_json",
@@ -2587,7 +2635,7 @@ dependencies = [
 
 [[package]]
 name = "skyctl-stack"
-version = "1.0.0-beta3"
+version = "1.0.0-beta5"
 dependencies = [
  "chrono",
  "libc",
@@ -2602,7 +2650,7 @@ dependencies = [
 
 [[package]]
 name = "skyctl-tracking"
-version = "1.0.0-beta3"
+version = "1.0.0-beta5"
 dependencies = [
  "schemars",
  "serde",
@@ -2611,8 +2659,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "skyctl-update-helper"
+version = "1.0.0-beta5"
+dependencies = [
+ "libc",
+ "serde",
+ "serde_json",
+ "sha2",
+]
+
+[[package]]
 name = "skyctl-wifi-helper"
-version = "1.0.0-beta3"
+version = "1.0.0-beta5"
 dependencies = [
  "libc",
  "serde",

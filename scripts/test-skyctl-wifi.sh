@@ -12,6 +12,14 @@ ok() { [ "$1" = "$2" ] || { echo "FAIL: $3 (expected '$2', got '$1')"; fail=1; }
 has() { grep -q -- "$2" "$1" || { echo "FAIL: $3"; fail=1; }; }
 hasnt() { grep -q -- "$2" "$1" && { echo "FAIL: $3"; fail=1; }; return 0; }
 
+# 0. the app's unit makes the request folder itself (the helper trusts its owner: root-set, the account's, 0700), besides the tmpfiles line
+has "$pk/skyctl.service" '^RuntimeDirectory=skyctl-wifi skyctl-update$' "skyctl.service makes /run/skyctl-wifi"
+has "$pk/skyctl.service" '^RuntimeDirectoryMode=0700$' "the request folder is closed to others"
+has "$pk/skyctl.service" '^RuntimeDirectoryPreserve=yes$' "a restart of the app keeps the request folder"
+if command -v systemd-analyze >/dev/null 2>&1; then
+    systemd-analyze verify "$pk/skyctl.service" 2>&1 | grep -i "RuntimeDirectory" && { echo "FAIL: systemd-analyze objects to the RuntimeDirectory lines"; fail=1; }
+fi
+
 # 1. the template passes the instance name as the helper's one argument, and nothing else
 has "$pk/skyctl-wifi@.service" '^ExecStart=/usr/lib/skyctl/skyctl-wifi-helper %i$' "the template's ExecStart is the helper with %i only"
 hasnt "$pk/skyctl-wifi@.service" '^\[Install\]' "the template is never enabled"

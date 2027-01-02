@@ -1,6 +1,6 @@
 import { gb, StorageSettings } from '../components/Storage'
-import { PowerSettings } from '../components/PowerSettings'
-import { registerPowerOutputsSection } from './powerout/section'
+import { registerPowerSection } from './powerout/section'
+import { registerComputerSection } from './computer/section'
 import { LANGUAGES, currentLanguage, t } from '../i18n'
 import { registerGroup, registerSection } from './registry'
 import { BoxPage } from './BoxPage'
@@ -10,6 +10,7 @@ import { startRemoteSection } from './remote/section'
 import { registerSecureSection } from './secure/section'
 import { registerWifiSection } from './wifi/section'
 import { registerAlertsSection } from './alerts/section'
+import { registerUpdatesSection } from './updates/section'
 import { SkyPage } from '../sky/SkySettings'
 import { HorizonBlock, HorizonEditor } from '../deepsky/limits/HorizonEditor'
 import { horizonDrawn } from '../deepsky/limits/horizon'
@@ -82,23 +83,12 @@ export function registerSolarSections(): void {
     safeDuringRecording: 'partly', keywords: ['drive', 'folder', 'eject', 'usb', 'disk', 'free space'],
     // the deep-sky screen counts frames, and its file manager opens from here (its Review is not one)
     render: (c) => c.mode === 'deepsky'
-      ? <><p><button type="button" data-testid="storage-manage-files" onClick={() => c.openFiles()}>{t('deepsky.review.manage')}</button></p><StorageSettings status={c.status} deepSky /></>
-      : <StorageSettings status={c.status} />,
+      ? <><p><button type="button" data-testid="storage-manage-files" onClick={() => c.openFiles()}>{t('deepsky.review.manage')}</button></p><StorageSettings status={c.status} deepSky openFiles={c.openFiles} /></>
+      : <StorageSettings status={c.status} openFiles={c.openFiles} />,
   })
-  registerPowerOutputsSection()
-  registerSection({
-    id: 'power', title: () => t('moretab.power_and_computer'), icon: 'power', group: 'place', order: 30, scope: 'box',
-    // absent, not greyed, where the machine has nothing to show (a Pi 4 has no battery): the one exception of ADR 0021 that More already had
-    when: (c) => { const pw = c.status?.power; return pw && (pw.battery || pw.pi || pw.can_sleep || pw.has_lid) ? 'show' : 'hide' },
-    summary: (c) => {
-      const pw = c.status?.power
-      if (!pw) return { text: '' }
-      const text = pw.battery ? t('moretab.battery_percent_charging', { percent: Math.round(pw.battery.percent), charging: pw.battery.charging || pw.battery.on_ac ? t('moretab.mains') : '' }) : pw.pi?.undervoltage_now ? 'under-voltage' : pw.pi?.input_v != null ? t('settings.power_supply_v', { volts: pw.pi.input_v.toFixed(2) }) : pw.awake_held ? t('moretab.keeping_awake') : ''
-      return { text, tone: pw.pi?.undervoltage_now ? 'warn' : undefined }
-    },
-    safeDuringRecording: 'partly', keywords: ['battery', 'supply', 'sleep', 'awake', 'lid', 'voltage'],
-    render: (c) => <PowerSettings status={c.status} />,
-  })
+  registerPowerSection()
+  registerComputerSection()
+  registerUpdatesSection()
   registerSection({
     id: 'advanced', title: () => t('moretab.advanced'), icon: 'sliders', group: 'place', order: 40, scope: 'box',
     summary: (c) => ({ text: `RAM buffer ${c.status?.capture ? t('moretab.buffer_mb_mb', { buffer_mb: c.status.capture.buffer_mb }) : 'automatic'} · ${c.status?.startup.enabled ?? true ? t('moretab.reconnects_at_startup') : t('moretab.manual_startup')}` }),

@@ -9,6 +9,8 @@ SkyCtl installs on four kinds of computer. Pick the one that will be at the tele
 | **Mac** (Apple silicon, macOS 15 or newer) | [SkyCtl on macOS](macos.md#install-it) |
 | **Windows** 10 or 11, 64-bit (only two cameras and one mount on one PC tried) | [SkyCtl on Windows](windows.md#install-it). **First install your camera maker's Windows driver** ([links](windows.md#install-it)) |
 
+**A ready system instead (beta).** Besides installing the package, a Raspberry Pi and an ASIAIR Plus can get **SkyCtl OS**: an image with SkyCtl already installed, on top of the plain Nightbase Linux. [SkyCtl Imager](https://skyctl.space/imager/) writes it from another computer onto the Pi's SD card or into the ASIAIR Plus, and reads it back to check it; its window walks you through every step. On the ASIAIR Plus built on a CM4 the case is opened once and a backup of the factory system is made first and kept in a library. The one built on an RK3568 is flash only: SkyCtl Imager makes no backup of it. Without a backup there is no way back to the factory system; a backup you made yourself can be imported and checked. It is a beta: the CM4 path has been tried on one unit, a Pi 5 and the RK3568 not yet. A command line alone does the same steps, for scripts and computers without a screen (on Windows it cannot write to a card or a box yet). SkyCtl is independent. All trademarks belong to their owners. Its code and releases: [skyctl-imager](https://github.com/skyctl-space/skyctl-imager), [skyctl-os](https://github.com/skyctl-space/skyctl-os), [nightbase](https://github.com/skyctl-space/nightbase).
+
 The rest of this page is for Linux, which is what SkyCtl is made and tested on.
 
 From a blank memory card to the SkyCtl screen on your phone, about twenty minutes. You do this once. Everything runs on a computer at the telescope, usually a **Raspberry Pi**; you control it from a phone, tablet or computer on the same network.
@@ -24,6 +26,8 @@ From a blank memory card to the SkyCtl screen on your phone, about twenty minute
 | Extras | the Pi's supply is monitored | battery, sleep and lid are handled ([details](linux-computer.md)) |
 
 Both install the same program from the same apt repository, and the rest of the guide is shared. Where the paths differ, the step says so.
+
+**SkyCtl OS** (the ready-to-use system image for an ASIAIR Plus CM4 or a Raspberry Pi, written with SkyCtl Imager) needs none of these steps. Its box answers at `http://<name>.local` (and still at `http://<name>.local:8080`); in the field, over its own hotspot, at `http://10.42.0.1`. The plain package installed as below also answers on port 80 when it can, and on 8080 always.
 
 ## What you need
 
@@ -125,6 +129,6 @@ At a dark site with no Wi-Fi, use the Pi's own hotspot: [Field networking](hotsp
 
 ## Updating, and when something is wrong
 
-- Update with `sudo apt update && sudo apt install skyctl` (or, with [downloaded packages](updating.md#with-a-downloaded-package), newer ones), with the Pi idle: [Updating](updating.md). Your settings and recordings stay.
+- Update with `sudo apt update && sudo apt install skyctl` (or, with [downloaded packages](updating.md#with-a-downloaded-package), newer ones), with the Pi idle: [Updating](updating.md). Your settings and recordings stay. From 1.0.0-beta5 the app also does this itself: **Settings > Updates** installs a newer version, goes back to an older one with your settings as they were, and can pin the version (tested on simulators only, not yet on a real Pi).
 - The address does not open: check `systemctl status skyctl` on the Pi, and see [Troubleshooting](troubleshooting.md). The log is `journalctl -u skyctl -e`.
 - Remove it with `sudo apt remove skyctl`; `sudo apt purge skyctl` also deletes `/etc/default/skyctl` (the password and addresses you set there). Your settings, what is in `/var/lib/skyctl`, and the recordings on your drive, are deliberately kept either way.

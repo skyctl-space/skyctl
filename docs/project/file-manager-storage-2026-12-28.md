@@ -235,6 +235,10 @@ The owner answered all 22 questions of the first version of this document on 202
 | 20 | A record of checksums on the destination | **Yes**: `<folder>/logs/transfers/<local stamp>.json`. |
 | 21 | Network places (SMB, NFS) | **Later**, a separate design after the decision on serving files over SMB. |
 | 22 | An ADR for the job's rules | **Yes, before the copy job is built**: [ADR 0096](../adr/0096-copying-and-moving-between-drives-is-one-checked-server-job.md). |
+| 23 | Which screen Files opens on (asked after the build) | **Browse of the capture drive**, as built; Places is one tap away. |
+| 24 | Darks, flats and logs in a move (asked after the build) | **Always copied, never deleted from the source**, as built; this makes row 9 stricter (it no longer waits for the recordings left behind to stop naming them). |
+| 25 | Translations of the new texts | **Spanish and French now**, before the pull requests are merged (`check-i18n` stays green). |
+| 26 | The Settings > Storage door | **Accepted** as built: an "Other drives" list plus an "Open Places in Files" button; Eject lives on the cards in Places. |
 
 ## Mockups
 

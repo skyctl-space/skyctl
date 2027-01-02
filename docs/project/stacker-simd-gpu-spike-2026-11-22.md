@@ -20,6 +20,8 @@ Question: the stacker takes about 7 s per 100-frame burst on a Pi 5. Is there a 
 - **The GPU is not worth it.** The Pi's VideoCore VII (V3D 7.1.7, Mesa V3DV, Vulkan 1.3) works through `wgpu` and the shader gives the same numbers, but even with no upload and no readback it needs 17 ms per frame against 3.1 ms for **one** CPU core. Small, memory-bound kernels on a small GPU that shares RAM with the CPU gain nothing; on the Mac's much stronger GPU the CPU still wins. A GPU FFT could be a different story but would be a large piece of work for a stage that is already about 2 s.
 - The spike code is `spikes/gpu-binlap` (outside the workspace) and `crates/stack/examples/simd_spike.rs`; both print the table above.
 
+**The same programs on an ASIAIR Plus (CM4)**, kernels, FFTs and a burst: [stacker-cm4-bench-2026-12-29.md](stacker-cm4-bench-2026-12-29.md) (a burst takes about 24 s with 2 threads, 4.8 times the Pi 5's time).
+
 ## Libraries (open source, ARM-optimised): what exists
 
 Checked by search on 2026-11-22; "unverified" means I know of it but did not confirm it today.

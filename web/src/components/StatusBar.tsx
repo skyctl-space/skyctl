@@ -6,6 +6,8 @@ import { fmtTime, t, tr } from '../i18n'
 import { digestText, dismissMissed, isLost, useJournal, useStaleSeconds } from '../journal'
 import { digestMissed, limitDigest } from '../journalDigest'
 import { serverTime } from '../timeofday'
+import { openSettings } from '../boxsettings/route'
+import { useUpdates } from '../boxsettings/updates/store'
 
 /** The idle text of the bar (ADR 0078, section 4): the one sentence for the session, no countdown and nothing the strip or the vitals already say. A warning replaces it. */
 function sessionText(status: Status | null, deepsky = false): string {
@@ -29,6 +31,12 @@ const RANK: Record<Severity, number> = { bad: 0, warn: 1, info: 2 }
  */
 export function StatusBar({ status, connected, storage, saved, onRecordTab, onAction, deepsky, night }: { status: Status | null; connected: boolean; storage: StorageInfo | null; saved: Saved | null; onRecordTab: boolean; onAction: (a: NonNullable<Message['action']>) => void; deepsky?: boolean; /** what the deep-sky bar says besides a message (deepsky/NightStatus.tsx) */ night?: { sentence: string | null; idle: ReactNode; end: ReactNode } }) {
   const [open, setOpen] = useState(false)
+  const upd = useUpdates(true)
+  const ins = upd?.install
+  const badge = ins && ins.phase !== 'ended' ? { tone: 'run', text: t('updates.badge_installing', { version: ins.to ?? '' }) }
+    : ins && ins.result === 'went_back' ? { tone: 'bad', text: t('updates.badge_went_back') }
+    : upd?.pin.on ? { tone: 'warn', text: t('updates.badge_pinned') }
+    : upd?.state === 'available' && upd.check.latest ? { tone: 'info', text: t('updates.badge_available', { latest: upd.check.latest }) } : null
   const [uiError, clearUiError, uiErrorAt] = useUiError()
   // the time each page message first appeared (the server's notices carry their own): kept while the message stays, forgotten when it goes
   const seen = useRef(new Map<string, string>())
@@ -84,7 +92,7 @@ export function StatusBar({ status, connected, storage, saved, onRecordTab, onAc
         </button>
       ) : <span className="sbar-btn"><span className="sbar-idle">{night?.sentence ?? sessionText(status, deepsky)}</span>{night?.idle}</span>}
       {night?.end}
-      {status?.version && <span className="sbar-ver" title={t('statusbar.skyctl_version')}>v{status.version}</span>}
+      {status?.version && <button type="button" className="sbar-ver sbar-ver-btn" data-testid="sbar-version" title={t('updates.corner_title')} aria-label={t('updates.corner_label', { version: status.version })} data-badge={badge ? badge.tone : undefined} onClick={() => openSettings('updates')}><span className="sbar-ver-num">v{status.version}</span>{badge && <span className={`sbar-ver-badge ${badge.tone}`} data-testid="sbar-version-badge">{badge.text}</span>}</button>}
       {first?.action && <button type="button" className="sbar-dismiss sbar-action" onClick={act(first.action)}>{first.action.label}</button>}
       {first?.dismiss && <button type="button" className="sbar-dismiss" title={t('statusbar.hide_this_message_it_comes')} onClick={done(first.dismiss)}>{t('statusbar.dismiss')}</button>}
       {open && first && (

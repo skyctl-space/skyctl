@@ -4,6 +4,25 @@ An update restarts the service, so do not update in the middle of an observation
 
 This page is for Linux. The desktop apps update their own way: [Windows](windows.md#updating), [macOS](macos.md#updating).
 
+**Updating from the app (1.0.0-beta5 and newer).** Open the gear at the top right of any screen and choose **Settings > Updates**, or press the version number in the corner of the status bar. There SkyCtl says whether a newer version exists and what changes in it, and can **Install** it, **Go back** to an older version, or **Stay on this version (pin)**. The sections below say what each does.
+
+> **Not tried on real equipment yet.** Looking for updates, Install, Go back, the pin and the automatic way back are tested on simulators and in containers only. They have not run on a real Raspberry Pi, nor on a real Windows or macOS install. Until they have, do not rely on them on the evening of an important observation: update in daylight, with the computer idle, and keep the terminal steps below at hand. Tell us how it went ([Sending diagnostics](sending-diagnostics.md)).
+
+### What the settings copy is
+
+Before every Install and every Go back, SkyCtl copies the folder where it keeps your settings, `/var/lib/skyctl` on Linux (`skyctl.json` and the files next to it: profiles, optical setups, plans, calibration and the like). It leaves out the recordings, the logs, the update history (your notes and "good" marks) and big files that can be fetched again, and it never touches those. The copy is named after the version being left, so that **Go back** can offer the settings that version knew; the newest 20 copies are kept. Why it matters: a newer version may write settings in a form an older one cannot read, and an older version then starts that section from its defaults. Going back with the copy from when you left avoids that. Going back with today's settings keeps what you changed since, at the price of that risk.
+
+### Linux and the desktop apps
+
+| | Linux (Raspberry Pi, x86-64 computer) | Windows and macOS apps |
+| --- | --- | --- |
+| Where | Settings > Updates | Settings > Updates, and the tray menu's *Check for updates* |
+| Install and Go back | Done by the computer with `apt`, from the signed repository or a kept installer | Done by the app: it downloads the version and checks its signature |
+| Internet to go back | Not needed for the last three versions you ran and the ones you marked good | Always needed: the app keeps no installer |
+| A version that does not start | Put back by itself, with its settings, after 4 minutes | SkyCtl asks whether to go back |
+| Pin | Holds the app and its camera-library and sky-picture packages | The app refuses every other version |
+| Before 1.0.0-beta5 | Terminal steps below | Download that version's installer from the releases page and run it |
+
 ## With a downloaded package
 
 Each release has a package for the Raspberry Pi (arm64) and one for an x86-64 Linux computer (amd64), and a checksum file, on the [releases page](https://github.com/skyctl-space/skyctl/releases). Download both, check, install:
@@ -73,6 +92,39 @@ A restart of the service (an update, `systemctl restart`, a crash, a reboot) kee
 **The session log and the cooler.** A session log you had on stays on: SkyCtl starts a new log file after the restart or the reboot (when the capture drive is not there yet, as soon as it is). Ejecting the drive, a failed write and the log's size limit switch it off, and then it stays off. When a camera's cooler was on before a restart of the service and is not on now, the status bar says so once. SkyCtl switches no cooler on because of that message and sends it nothing: switch it on again if you want it. A cooler that came back by itself (see [Camera](camera.md#cooler-cooled-cameras)) is not mentioned. The message waits up to two minutes for the camera to open. After a reboot or a power cycle there is no such message.
 
 Settings that a page keeps in its own browser (the exposure of each mode, the last screen) are not on the computer: another phone starts from the computer's values.
+
+## Looking for updates from the app
+
+On a SkyCtl installed from the apt repository, **Settings > Updates** says which version runs, whether a newer one exists and what changes in it (a short "In short", and "Before you update" when something needs your attention). The box looks once a day by itself when it has internet (the switch "Look for updates by itself" turns that off) and never installs anything by itself. **Look for updates** asks now. With no internet the page says so calmly and shows what the box knew at the last look.
+
+The version in the status bar's corner is a button that opens this page; when a newer version exists it carries a short "available" badge. A build made on your own computer (`(local ...)` in the status bar) is not installed from the repository, so the page offers nothing for it.
+
+The page also lists the versions this box has run, from 1.0.0-beta5 on. Write a note on any of them, and mark one **good**: notes and marks stay on the box through updates.
+
+## Installing, going back and pinning from the app
+
+When a newer version exists, **Settings > Updates** shows **Install**. It asks once and says what will happen: your settings are copied first, the version you run stays on the box, SkyCtl restarts (about a minute without the page, on every phone and computer), and until it is back nobody can start a recording, a run or a Go to. Install is greyed, with the reason written under it, while a recording, a run, a Go to, tracking or guiding is going, and while the version is pinned. Only an admin can use it.
+
+**If the new version does not start**, the box notices: when it does not answer within 4 minutes, or stops again in its first minute, the box puts the previous version back with the settings it had, by itself, and the page says so in a red box that stays until you read it (the status bar's corner says "went back"). Nothing tries that version again by itself.
+
+**Going back to an older version** works the same way: pick it in the list and press **Go back**. You choose the settings: the copy taken when you left that version (the default; the page lists what that undoes), or today's settings. Today's are copied first either way. An older version reads what it knows of newer settings and starts a section it does not understand from its defaults, which is why the copy is the default. Recordings, calibration frames, logs, your notes and the "good" marks are never touched. The versions you can go back to start at 1.0.0-beta5; older ones are done from a terminal (see below). The box keeps the installers of the last three versions it ran and of every version you marked good, so going back works in a field with no internet; other versions are downloaded.
+
+**Stay on this version (pin)** holds the app together with its camera-library and sky-picture packages (`apt-mark hold`): neither the app nor `apt upgrade` changes them until you turn the pin off. Install and Go back are greyed while it is on.
+
+On a computer where a package tool cannot take a version away without removing something, the page says so and changes nothing.
+
+## Going back from a terminal
+
+Versions before 1.0.0-beta5 have no Updates page, so going back to one is done with apt, from a terminal on the box. Take a copy of `/var/lib/skyctl` first (without `captures`), stop the service, install the version, and start it again:
+
+```sh
+apt-cache madison skyctl                                   # the versions the repository has
+sudo systemctl stop skyctl
+sudo apt-get install --allow-downgrades --no-remove skyctl=<version>
+sudo systemctl start skyctl
+```
+
+apt refuses a version older than 0.30.1 (the camera-library packages would have to go, and `--no-remove` says no). From there, **Settings > Updates** takes over again.
 
 ## With the signed apt repository
 

@@ -1,0 +1,18 @@
+[Unit]
+Description=SkyCtl update: finish or undo an install that a power cut stopped
+Documentation=https://github.com/skyctl-space/skyctl
+# After the app has had its chance to start: the check needs it to answer (ADR 0098, decision 6). It does nothing when no install was cut short.
+After=skyctl.service network.target
+Wants=skyctl.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/lib/skyctl/skyctl-update-helper boot-check
+TimeoutStartSec=3600
+RemainAfterExit=yes
+NoNewPrivileges=yes
+ProtectHome=yes
+PrivateTmp=yes
+
+[Install]
+WantedBy=multi-user.target

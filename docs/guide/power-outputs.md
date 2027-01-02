@@ -12,7 +12,7 @@ On the deep-sky screen, the switches are in the settings page below.
 
 ## Names, uses and power-on
 
-**Settings** (the gear), **Power outputs**. Choose a port in the list, then:
+**Settings** (the gear), **Power**, the *12 V outputs* part. Choose a port in the list, then:
 
 - **Name**: what the port is called everywhere.
 - **Used for**: Mount, Camera, Dew heater, Other or None. It decides what is locked and what can be dimmed.

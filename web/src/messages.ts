@@ -3,6 +3,7 @@ import { explainStatus, LaneCalibration, Status, StorageInfo } from './api'
 import { Saved, sizeText } from './saved'
 import { fmtNumber, t as tx, tr } from './i18n'
 import { listText, wordText } from './calline'
+import { inPhoneApp } from './platform'
 import { noun, profileOf } from './profile'
 import { offFraming } from './flipTimeline'
 import { formatTime } from './timeofday'
@@ -17,7 +18,7 @@ import { runWords } from './components/FocusOps'
  * A chip on the picture is about what you are looking at; a message is about the setup. See docs/project/proposal-record-tab.md.
  */
 export type Severity = 'bad' | 'warn' | 'info'
-export type MessageGo = 'storage' | 'stacking' | 'files' | 'camera' | 'calibration' | 'security' | 'box' | 'wifi' | 'secure' | 'monitor'
+export type MessageGo = 'storage' | 'stacking' | 'files' | 'camera' | 'calibration' | 'security' | 'box' | 'wifi' | 'secure' | 'monitor' | 'computer'
 export interface Message {
   /** Stable and readable (`drive.usb3`), never derived from the wording. */
   id: string
@@ -112,7 +113,8 @@ export function messagesFor(status: Status | null, storage: StorageInfo | null, 
     detail: tx('messages.a_device_call_is_not') })
   // set to a mode this box does not offer: it works as a solar box and says why
   // Safari runs this page much slower over plain http (measured 20x): on an iPhone or iPad the Secure address is offered here, loudly; other browsers get only the Settings section
-  if (window.location.protocol === 'http:' && isIos()) {
+  // (not in the SkyCtl app: it passes the page through the phone itself, where it runs at full speed)
+  if (window.location.protocol === 'http:' && isIos() && !inPhoneApp()) {
     const sa = status.secure_address
     const addr = sa?.enabled && sa.state === 'issued' ? secureAddress(sa) : null
     if (addr) out.push({ id: 'safari.secure_open', sig: addr, severity: 'warn', text: tx('messages.secure_open'), detail: tx('messages.secure_open_detail', { address: addr }), action: { label: tx('messages.secure_action'), go: 'secure' } })
@@ -126,6 +128,17 @@ export function messagesFor(status: Status | null, storage: StorageInfo | null, 
   if (status.access?.throttled) out.push({ id: 'security.throttled', sig: 'throttled', severity: 'warn', text: tx('access.msg_throttled'), detail: tx('access.msg_throttled_detail'), action: { label: tx('access.msg_open_action'), go: 'security' } })
   if (status.access?.env_password_left) out.push({ id: 'security.env_password_left', sig: 'env', severity: 'info', text: tx('access.msg_env_left'), detail: tx('access.msg_env_left_detail') })
   if (status.error && !(lost && /^tracking lost/i.test(status.error))) out.push({ id: 'error', sig: status.error, severity: 'bad', text: explainStatus(status.error, status.error_key, status.error_params) })
+  // a copy or move between drives (ADR 0096; ADR 0078: one sentence, no percentage): good to know while it runs, then a word on how it ended
+  const tf = status.transfer
+  if (tf) {
+    const act = { label: tx('messages.open_in_files'), go: 'files' as const, path: '@transfer' }
+    const move = tf.op === 'move'
+    if (tf.state === 'running') out.push({ id: 'transfer.running', sig: tf.id, severity: 'info', text: tx(move ? 'messages.transfer_moving' : 'messages.transfer_copying', { to: tf.to_label }), action: act })
+    else if (tf.state === 'paused') out.push({ id: 'transfer.paused', sig: `${tf.id}|${tf.reason_key}`, severity: tf.reason_key === 'recording' ? 'info' : 'warn', text: tx(tf.reason_key === 'recording' ? 'messages.transfer_paused_recording' : 'messages.transfer_paused', { drive: tf.to_label }), action: act })
+    else if (tf.state === 'interrupted') out.push({ id: 'transfer.interrupted', sig: tf.id, severity: 'warn', text: tx(move ? 'messages.transfer_interrupted_move' : 'messages.transfer_interrupted'), action: act })
+    else if (tf.state === 'done') out.push({ id: 'transfer.done', sig: tf.id, severity: 'info', text: tx(move ? 'messages.transfer_done_move' : 'messages.transfer_done', { size: sizeText(tf.bytes_total), to: tf.to_label }), action: act })
+    else if (tf.state === 'done_with_problems') out.push({ id: 'transfer.problem', sig: tf.id, severity: 'warn', text: tx('messages.transfer_problem', { to: tf.to_label }), action: act })
+  }
   // a camera that is plugged in and cannot be listed for want of its library: the worst kind of silent failure, so it is first
   for (const p of status.camera_sdk ?? []) {
     // ToupTek's cameras and wheels share one library: name what is on the bus
@@ -224,6 +237,9 @@ export function messagesFor(status: Status | null, storage: StorageInfo | null, 
     out.push({ id: 'usb.trouble', sig: `${ut.camera_drops}|${ut.drive_losses}`, severity: 'warn', text: tx('messages.usb_trouble_parts_in_the', { parts: parts.join(', ') }),
       detail: tx('messages.seen_at_value_last_what', { value: formatTime(new Date(ut.last_at * 1000), { hour: 'numeric', minute: '2-digit', second: '2-digit' }), last_what: ut.last_what, drive_link_mbps: speed(ut.drive_link_mbps), camera_link_mbps: speed(ut.camera_link_mbps) }), action: { label: tx('messages.storage'), go: 'storage' } })
   }
+  // the processor was slowed down to cool off while recording: shown only while it lasts (nothing on the picture; Settings > Computer has the temperature)
+  const hot = status.power?.pi
+  if (c.state !== 'idle' && hot && (hot.soft_temp_limit_now || (hot.freq_capped_now && !hot.undervoltage_now))) out.push({ id: 'computer-throttled', sig: 'hot', severity: 'warn', text: tx('statusstrip.throttled_recording'), detail: tx('statusstrip.throttled_recording_detail'), action: { label: tx('computer.title'), go: 'computer' } })
   const busy = c.state !== 'idle'
   if (busy && c.buffer_capacity > 0 && c.buffer_queued / c.buffer_capacity >= 0.85) {
     const dropping = (c.dropped ?? 0) > 0

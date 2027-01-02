@@ -8,6 +8,7 @@ publish = false
 
 [dependencies]
 serde_json = "1"
+sha2 = "0.10"
 
 [dev-dependencies]
 semver = "1" # the order tauri-plugin-updater compares versions with

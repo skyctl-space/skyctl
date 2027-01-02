@@ -8623,6 +8623,9 @@
               }
             ]
           },
+          "transfer": {
+            "description": "The copy or move between drives that runs, waits or finished a moment ago (`transfer.rs`). Absent when none. Set by the HTTP side."
+          },
           "usb_trouble": {
             "anyOf": [
               {
@@ -9151,7 +9154,7 @@
   "info": {
     "description": "The recorder, mount, tracker and guider of a SkyCtl Pi. JSON over HTTP; errors are 400 {\"error\": \"...\"}. The web page uses only this API. This is an access-controlled LAN service, not an internet service: set a password (on a plain http page it is not encrypted: use a network you trust) before giving anything outside your network access to it. Every operation carries a safety tag (`x-safety`, the first of its `tags`): an agent may call `read`, `debug` and `test` (simulators only) freely and must ask the owner first for `settings`, `session`, `security`, `moves` and `destructive`. Every operation also names the lowest role that may call it (`x-skyctl-role`: `device` or `admin`) and whether it needs no credential (`x-skyctl-public`). The state an agent reads most is `GET /api/status` (schema `Status`).",
     "title": "SkyCtl API",
-    "version": "1.0.0-beta3"
+    "version": "1.0.0-beta5"
   },
   "openapi": "3.1.0",
   "paths": {
@@ -12036,6 +12039,171 @@
         "x-skyctl-role": "device"
       }
     },
+    "/api/computer": {
+      "get": {
+        "description": "`{model, box_id, verified_on_hardware, memory_mb, is_pi, usb3, wifi_radio, bluetooth, antenna, temperature_c, nightbase, kernel, debian, uptime_s, actions, simulated}`. Everything is read from files the system keeps readable (Nightbase's `box.json`, the kernel); a fact the system does not give is `null`. `usb3` is `ok`, `no_firmware` or `not_working`; `antenna` is `{options, choice, default, pending_restart, can_set}` (`options` empty on a Raspberry Pi that has only its own antenna, `antenna` null where there is no such thing); `actions` is `{restart, shutdown, reason, locked, ports_on, has_ports}` (`locked`: `recording`, `slewing`, `guiding`, `flip` or `run`).",
+        "operationId": "get_api_computer",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "JSON; the description says what it holds."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Refused: the reason is in `error`."
+          }
+        },
+        "summary": "What this computer is: model, USB 3 and Wi-Fi state, antenna choice, temperature, versions, and whether it may restart.",
+        "tags": [
+          "read"
+        ],
+        "x-safety": "read",
+        "x-skyctl-public": false,
+        "x-skyctl-role": "device"
+      }
+    },
+    "/api/computer/antenna": {
+      "put": {
+        "description": "Body `{choice: \"internal\"|\"external\"}`. Written by Nightbase's helper to the box's boot file, read back, and effective at the next start (`antenna.pending_restart`). 409 `error.computer.no_antenna_choice` (this box has no such choice) or `error.computer.no_helper` (an image without the helper); 502 `error.computer.antenna_not_saved`. Answers like `GET /api/computer`.",
+        "operationId": "put_api_computer_antenna",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          },
+          "description": "A JSON object; the description of the operation says which fields it takes.",
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "JSON; the description says what it holds."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Refused: the reason is in `error`."
+          }
+        },
+        "summary": "Chooses the Wi-Fi antenna of a box that has the choice; it takes effect after a restart.",
+        "tags": [
+          "settings"
+        ],
+        "x-safety": "settings",
+        "x-skyctl-public": false,
+        "x-skyctl-role": "device"
+      }
+    },
+    "/api/computer/restart": {
+      "post": {
+        "description": "No body. 202 `{ok, action: \"restart\"}`, and the computer restarts about a second and a half later (`systemctl reboot`). Refused with 409 while a recording, a run, a flip, a slew or guiding is going (`error.computer.locked_*`) and where the permission is missing (`error.computer.not_available`).",
+        "operationId": "post_api_computer_restart",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          },
+          "description": "A JSON object; the description of the operation says which fields it takes.",
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "JSON; the description says what it holds."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Refused: the reason is in `error`."
+          }
+        },
+        "summary": "Restarts the computer. Ends everything that runs; the 12 V ports go off while it restarts.",
+        "tags": [
+          "destructive"
+        ],
+        "x-safety": "destructive",
+        "x-skyctl-public": false,
+        "x-skyctl-role": "device"
+      }
+    },
+    "/api/computer/shutdown": {
+      "post": {
+        "description": "Body `{ports_off_first?: bool}` (default false: the ports are left as they are). With it true, every 12 V port that is on is switched off first, one at a time; a port that will not switch off stops the shut down (502 `error.computer.ports_off_failed`). 202 `{ok, action: \"shutdown\", ports_off_first}`, then `systemctl poweroff` about a second and a half later. Same refusals as restart.",
+        "operationId": "post_api_computer_shutdown",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          },
+          "description": "A JSON object; the description of the operation says which fields it takes.",
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "JSON; the description says what it holds."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Refused: the reason is in `error`."
+          }
+        },
+        "summary": "Powers the computer off. Optionally switches the 12 V ports off first. It will not come back until it is powered on by hand.",
+        "tags": [
+          "destructive"
+        ],
+        "x-safety": "destructive",
+        "x-skyctl-public": false,
+        "x-skyctl-role": "device"
+      }
+    },
     "/api/cooler-off-when-done": {
       "put": {
         "description": "Cooler off when done: set. Body: `{\"enabled\": bool}`: arm or disarm switching the camera's cooler off (at once) when a recording finishes by itself, without powering the Pi off (an error when the camera has no cooler); `status.cooler_off_when_done`. Armed for one recording, a day at most; a stop leaves the cooler as it is",
@@ -12606,6 +12774,50 @@
         "x-skyctl-role": "device"
       }
     },
+    "/api/debug/sim-computer": {
+      "post": {
+        "description": "Test hook, test routes and a simulated computer only: {kind: \"asiair\"|\"pi\", verified_on_hardware, usb3, wifi_radio, helper, actions, antenna}. Answers `{last_action, pending, facts}`; a restart or a shut down is written down and never run.",
+        "operationId": "post_api_debug_sim_computer",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          },
+          "description": "A JSON object; the description of the operation says which fields it takes.",
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "JSON; the description says what it holds."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Refused: the reason is in `error`."
+          }
+        },
+        "summary": "Test hook (SKYCTL_COMPUTER_SIM): changes the simulated computer and says what was last asked of it.",
+        "tags": [
+          "test"
+        ],
+        "x-safety": "test",
+        "x-skyctl-public": false,
+        "x-skyctl-role": "device"
+      }
+    },
     "/api/debug/sim-guide-camera-drop": {
       "post": {
         "description": "test hook, simulated guide camera only: it drops as if unplugged (used to test that a guide camera that drops never stops a capture)",
@@ -12906,6 +13118,50 @@
           }
         },
         "summary": "Test hook: the scale (arcseconds per pixel) the simulated plate solve answers.",
+        "tags": [
+          "test"
+        ],
+        "x-safety": "test",
+        "x-skyctl-public": false,
+        "x-skyctl-role": "device"
+      }
+    },
+    "/api/debug/sim-updates": {
+      "post": {
+        "description": "Test routes only (`SKYCTL_TEST_ROUTES=1`; 404 otherwise) and `SKYCTL_UPDATE_SIM=1` (503 without it). Body `{reset?: true, running?: version, progress?: object|null, held?: bool, copies?: object, install_fail?: code|null, online?: bool, versions?: [version], notes?: {version: markdown}, fail?: helper error code|null}` (`reset` forgets the last look and empties the repository first): the versions the repository lists, whether the network is reachable, the release notes it serves and an error the next look fails with. Answers the page's state.",
+        "operationId": "post_api_debug_sim_updates",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          },
+          "description": "A JSON object; the description of the operation says which fields it takes.",
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "JSON; the description says what it holds."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Refused: the reason is in `error`."
+          }
+        },
+        "summary": "Simulators only: what the simulated update repository offers.",
         "tags": [
           "test"
         ],
@@ -22989,6 +23245,39 @@
         "x-skyctl-role": "device"
       }
     },
+    "/api/storage/devices": {
+      "get": {
+        "description": "Every storage device the file manager can browse and copy between: `{devices:[{id, label, kind, fstype, total, free, read_only, problem, capture, folder, folder_used, max_file_bytes, link_mbps, removable, in_use_by, identity:{uuid, size, usb_serial}, duplicate_id, reserve_bytes, cluster}], reserve_bytes}`. `id` is the filesystem UUID (or `path:<folder>:<device number>` for a folder of the computer's own disk), never the mount point; two drives with one id are both `duplicate_id` and refused by a plan. `kind` is `internal`, `sd_card`, `usb` or `fixed`; `folder` is `skyctl`, the folder name used before the rename, or null. The Nightbase data partition `/srv/data` is listed when present, with a 2 GB reserve. A drive that does not answer in time gives the last answer back with `stale` and `age_s`. The file routes (`/api/files/list`, `search`, `archive`, `stats`, `/files/<path>`) take `?device=<id>` (the archive and its prepare body `device`)",
+        "operationId": "get_api_storage_devices",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "JSON; the description says what it holds."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Refused: the reason is in `error`."
+          }
+        },
+        "summary": "Every storage device: identity, filesystem, free space, 4 GB limit, read-only, what uses it",
+        "tags": [
+          "read"
+        ],
+        "x-safety": "read",
+        "x-skyctl-public": false,
+        "x-skyctl-role": "device"
+      }
+    },
     "/api/storage/eject": {
       "post": {
         "description": "Storage: eject. Body: `{\"mount_point\"}`: flush, unmount and power off a removable drive; refused while capturing or writing",
@@ -23240,6 +23529,259 @@
         "x-skyctl-role": "device"
       }
     },
+    "/api/transfer": {
+      "get": {
+        "description": "`{job, last:[...]}`: state (`running`, `paused`, `interrupted`, `done`, `done_with_problems`, `cancelled`, `failed`), `reason` (`recording`, `device_gone`, `read_only`, `full`, `restart`, `identity_changed`), counters, the units with their state, the files that failed or were refused, `record` (the checksum record on the destination)",
+        "operationId": "get_api_transfer",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "JSON; the description says what it holds."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Refused: the reason is in `error`."
+          }
+        },
+        "summary": "The copy or move job in full, and the last finished ones",
+        "tags": [
+          "read"
+        ],
+        "x-safety": "read",
+        "x-skyctl-public": false,
+        "x-skyctl-role": "device"
+      }
+    },
+    "/api/transfer/cancel": {
+      "post": {
+        "description": "Removes the unfinished file, keeps every file already checked on the destination, deletes nothing that a move had not already moved",
+        "operationId": "post_api_transfer_cancel",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          },
+          "description": "A JSON object; the description of the operation says which fields it takes.",
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "JSON; the description says what it holds."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Refused: the reason is in `error`."
+          }
+        },
+        "summary": "Stop the job after the current block; what was checked stays",
+        "tags": [
+          "session"
+        ],
+        "x-safety": "session",
+        "x-skyctl-public": false,
+        "x-skyctl-role": "device"
+      }
+    },
+    "/api/transfer/copy": {
+      "post": {
+        "description": "Body `{token}`. Starts the job on a worker thread of its own; 409 while a recording or plan runs, while another job exists, or when the plan is stale. Every file is written, flushed, read back from the drive and compared by BLAKE3 before it counts; nothing is overwritten",
+        "operationId": "post_api_transfer_copy",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          },
+          "description": "A JSON object; the description of the operation says which fields it takes.",
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "JSON; the description says what it holds."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Refused: the reason is in `error`."
+          }
+        },
+        "summary": "Start the planned copy",
+        "tags": [
+          "session"
+        ],
+        "x-safety": "session",
+        "x-skyctl-public": false,
+        "x-skyctl-role": "device"
+      }
+    },
+    "/api/transfer/move": {
+      "post": {
+        "description": "Body `{token, confirm: true}`. As a copy; then a recording (with its note and parts) or a stack is deleted from the source only when every one of its files is checked on the destination. Darks, flats and logs are copied, never moved",
+        "operationId": "post_api_transfer_move",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          },
+          "description": "A JSON object; the description of the operation says which fields it takes.",
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "JSON; the description says what it holds."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Refused: the reason is in `error`."
+          }
+        },
+        "summary": "Start the planned move: the originals are deleted only after their copy is read back and matches",
+        "tags": [
+          "destructive"
+        ],
+        "x-safety": "destructive",
+        "x-skyctl-public": false,
+        "x-skyctl-role": "device"
+      }
+    },
+    "/api/transfer/plan": {
+      "post": {
+        "description": "Body `{op: \"copy\"|\"move\", from: {device, paths: [...]}, to: {device}, with_stacks, with_calibration}` (paths are relative to the SkyCtl folder of the source). Answers `{token, op, units, files, bytes, needed_bytes, free, free_after, reserve_bytes, lands_in, skipped, refused, checks:[{key, level: ok|warn|block, params, text}], estimate_s, can_start}`: room (cluster size, a margin, the internal reserve), FAT32 files over 4 GiB - 1 (refused with the reason), same-path clashes (identical: skipped; different: refused and listed), whether something records or a plan runs. The token is valid for 10 minutes and only while the sources and the destination's free space are as planned",
+        "operationId": "post_api_transfer_plan",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          },
+          "description": "A JSON object; the description of the operation says which fields it takes.",
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "JSON; the description says what it holds."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Refused: the reason is in `error`."
+          }
+        },
+        "summary": "Plan a copy or move between drives; changes nothing",
+        "tags": [
+          "read"
+        ],
+        "x-safety": "read",
+        "x-skyctl-public": false,
+        "x-skyctl-role": "device"
+      }
+    },
+    "/api/transfer/resume": {
+      "post": {
+        "description": "Checks that both drives are there and are the planned ones (else 409 with the reason), removes the job's part files, checks again every file that was checked and whose original is not yet deleted, and carries on. Nothing resumes by itself after a restart",
+        "operationId": "post_api_transfer_resume",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          },
+          "description": "A JSON object; the description of the operation says which fields it takes.",
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "JSON; the description says what it holds."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Refused: the reason is in `error`."
+          }
+        },
+        "summary": "Resume a paused or interrupted job",
+        "tags": [
+          "session"
+        ],
+        "x-safety": "session",
+        "x-skyctl-public": false,
+        "x-skyctl-role": "device"
+      }
+    },
     "/api/ui": {
       "get": {
         "description": "The saved user-interface settings (last tab, units, widgets).",
@@ -23307,6 +23849,375 @@
           }
         },
         "summary": "Saves user-interface settings.",
+        "tags": [
+          "settings"
+        ],
+        "x-safety": "settings",
+        "x-skyctl-public": false,
+        "x-skyctl-role": "device"
+      }
+    },
+    "/api/updates": {
+      "get": {
+        "description": "`{version, local_build, platform: linux|windows|macos, floor, state: local|unknown|up_to_date|available, check: {can, backend, state: idle|checking, last_at, last_result: online|offline|failed|null, last_error, auto, latest, available, latest_notes: {version, in_short, before}|null}, can_install, install: {id, mode, phase, from, to, started_at, ended_at, result: done|went_back|failed|refused, reason, back_ok, journal}|null, pin: {on, at}, go_back: version|null, busy: {code, text}|null, versions: [{version, running, good, note, first_seen, left, hours, starts, in_short, before, installable, kept, failed: {at, reason, went_back}|null, undo: {taken_at, files, sections}|null}]}`, newest first. The list is the running version and the versions from `floor` (the first release with the Updates page) that the package has release notes for or that this box ran. `in_short` and `before` are the two parts of a release note (`## In short`, `## Before you update`), as plain text. `local_build` is true for a build that was not installed from the repository (the page then offers nothing). `check` says what the last look found: apt's own signed list, read without root; `latest` is the newest version it lists above the running one. Nothing secret: the same for every device.",
+        "operationId": "get_api_updates",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "JSON; the description says what it holds."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Refused: the reason is in `error`."
+          }
+        },
+        "summary": "The versions this box ran, whether an update is available, the release notes of each, your notes and Marked good.",
+        "tags": [
+          "read"
+        ],
+        "x-safety": "read",
+        "x-skyctl-public": false,
+        "x-skyctl-role": "device"
+      }
+    },
+    "/api/updates/check": {
+      "post": {
+        "description": "No body. Runs the update helper's `apt-get update` for the SkyCtl source alone (apt checks the repository's signature) and answers at once, 202, with the page's state, `check.state: checking`; ask `GET /api/updates` until it is `idle`. Offline is a normal answer (`check.last_result: offline`: apt exits 0 when it cannot reach the network, so the helper reads its output) and shows what the box knew at the last look. 409 `error.updates.already_looking`; 503 `error.updates.not_here` on a computer with no helper (a local build, a Mac, a Windows PC). Allowed during a recording: it only reads the repository, it installs nothing.",
+        "operationId": "post_api_updates_check",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          },
+          "description": "A JSON object; the description of the operation says which fields it takes.",
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "JSON; the description says what it holds."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Refused: the reason is in `error`."
+          }
+        },
+        "summary": "Look for updates now.",
+        "tags": [
+          "settings"
+        ],
+        "x-safety": "settings",
+        "x-skyctl-public": false,
+        "x-skyctl-role": "device"
+      }
+    },
+    "/api/updates/go-back": {
+      "post": {
+        "description": "Body `{version, settings: copy|keep}`: a version older than the running one, from 1.0.0-beta5 on, that the repository lists or whose installer is kept. `copy` puts back the settings copy taken when that version was left (what that undoes is `versions[].undo` of `GET /api/updates`), `keep` keeps today's settings; today's are copied first either way. The same checks, answers and lock as install; apt refuses a version whose packages would have to be removed (`needs_removal`). Recordings, calibration frames, logs and the notes are never touched.",
+        "operationId": "post_api_updates_go_back",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          },
+          "description": "A JSON object; the description of the operation says which fields it takes.",
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "JSON; the description says what it holds."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Refused: the reason is in `error`."
+          }
+        },
+        "summary": "Go back to an older version.",
+        "tags": [
+          "destructive"
+        ],
+        "x-safety": "destructive",
+        "x-skyctl-public": false,
+        "x-skyctl-role": "admin"
+      }
+    },
+    "/api/updates/install": {
+      "delete": {
+        "description": "No body. The notice of a finished install (done, went back, failed) goes away from the page; the history of the version keeps the line.",
+        "operationId": "delete_api_updates_install",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "JSON; the description says what it holds."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Refused: the reason is in `error`."
+          }
+        },
+        "summary": "Dismiss how the last install ended.",
+        "tags": [
+          "settings"
+        ],
+        "x-safety": "settings",
+        "x-skyctl-public": false,
+        "x-skyctl-role": "device"
+      },
+      "post": {
+        "description": "Body `{version}`: a version newer than the running one that the repository lists (as of the last look) or whose installer is kept on the box. 202 with the page's state at once: the update helper copies the settings, keeps the installer of the running set, installs, and the new version has four minutes to answer `/api/hello` and stay up for 60 seconds, or the previous version and its settings come back by itself (`install.result: went_back`). Admin only and audited; send an `Idempotency-Key`. 409 while a recording, run, flip, Go to, centring, live stack, tracking or guiding is running (`error.updates.busy`), while an install runs, and while pinned. From the press until the new version answers, starting a recording, a run or a Go to is refused (`error.updates.locked`). 503 where this computer cannot install (a local build, a Mac, a Windows PC).",
+        "operationId": "post_api_updates_install",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          },
+          "description": "A JSON object; the description of the operation says which fields it takes.",
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "JSON; the description says what it holds."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Refused: the reason is in `error`."
+          }
+        },
+        "summary": "Update to a newer version.",
+        "tags": [
+          "destructive"
+        ],
+        "x-safety": "destructive",
+        "x-skyctl-public": false,
+        "x-skyctl-role": "admin"
+      }
+    },
+    "/api/updates/pin": {
+      "delete": {
+        "description": "No body. `apt-mark unhold` of the same packages. Admin only.",
+        "operationId": "delete_api_updates_pin",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "JSON; the description says what it holds."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Refused: the reason is in `error`."
+          }
+        },
+        "summary": "Release the pin.",
+        "tags": [
+          "settings"
+        ],
+        "x-safety": "settings",
+        "x-skyctl-public": false,
+        "x-skyctl-role": "admin"
+      },
+      "put": {
+        "description": "No body. `apt-mark hold` of `skyctl`, the installed `skyctl-driver-*` packages and `skyctl-sky-colour`, so `apt upgrade` and unattended upgrades leave the set alone. While pinned, install and go back answer 409 `error.updates.pinned`. A hand-typed `apt install skyctl=<version>` still overrides a hold (apt's behaviour). Admin only; refused while something runs that an update would interrupt.",
+        "operationId": "put_api_updates_pin",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          },
+          "description": "A JSON object; the description of the operation says which fields it takes.",
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "JSON; the description says what it holds."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Refused: the reason is in `error`."
+          }
+        },
+        "summary": "Pin the app and its packages to the running version.",
+        "tags": [
+          "settings"
+        ],
+        "x-safety": "settings",
+        "x-skyctl-public": false,
+        "x-skyctl-role": "admin"
+      }
+    },
+    "/api/updates/settings": {
+      "put": {
+        "description": "Body `{look_daily: bool}` (default on). The box looks once a day (a failed or offline look is repeated after an hour) and only says what it found: it never installs by itself. Answers the page's state as `GET /api/updates`.",
+        "operationId": "put_api_updates_settings",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          },
+          "description": "A JSON object; the description of the operation says which fields it takes.",
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "JSON; the description says what it holds."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Refused: the reason is in `error`."
+          }
+        },
+        "summary": "Look for updates by itself once a day, on or off.",
+        "tags": [
+          "settings"
+        ],
+        "x-safety": "settings",
+        "x-skyctl-public": false,
+        "x-skyctl-role": "device"
+      }
+    },
+    "/api/updates/versions/{version}": {
+      "put": {
+        "description": "Body `{note?: text, good?: bool}` (at least one). The note is cleaned (`clean_text`) and cut to 500 characters, and is only ever shown as text. 404 `error.updates.unknown_version` for a version that is not in `GET /api/updates`; 400 `error.updates.invalid` names the field. Notes and Marked good are kept on the box in `updates/history.json`, outside every settings copy, so an update or going back never loses them. Allowed at any time, also during a recording. Answers the list as `GET /api/updates` does.",
+        "operationId": "put_api_updates_versions_version",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "version",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          },
+          "description": "A JSON object; the description of the operation says which fields it takes.",
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "JSON; the description says what it holds."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Refused: the reason is in `error`."
+          }
+        },
+        "summary": "Write a note on a version, or mark it good.",
         "tags": [
           "settings"
         ],

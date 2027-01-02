@@ -255,6 +255,11 @@ impl SimMount {
     }
 }
 
+/// Like the real drivers, which stop the mount when they are dropped (the engine detaches the mount on a panic and on a clean stop).
+impl Drop for SimMount {
+    fn drop(&mut self) { let _ = Mount::stop(self); }
+}
+
 impl Mount for SimMount {
     fn info(&self) -> String { "Simulated mount".into() }
 

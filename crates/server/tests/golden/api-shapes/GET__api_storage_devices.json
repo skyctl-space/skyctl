@@ -1,0 +1,11 @@
+{
+  "content_type": "application/json",
+  "request": "GET /api/storage/devices",
+  "route": "GET /api/storage/devices",
+  "shape": {
+    "devices": "(host)",
+    "reserve_bytes": "(host)"
+  },
+  "status": "2xx",
+  "top_level_only": "the drives mounted on the machine"
+}

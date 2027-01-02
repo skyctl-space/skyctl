@@ -67,6 +67,10 @@ Nothing identifying is logged: no site, device names or file paths. The mount lo
 
 The stacker's own log, `stack.jsonl`, is in the same day folders (limits it was given, every job with CPU, throttling, temperature and what the recorder was doing, state changes with reasons). Summarise it with `scripts/analysis/stack_telemetry.py`; see [Stacking](../guide/stacking.md#telemetry-how-it-behaves-next-to-a-recording).
 
+## When the engine thread panics
+
+A panic on the engine thread is caught at the top of the thread (`crates/server/src/engine/panic_guard.rs`): the log has `the engine thread panicked: <message>` (the default hook has written the file and line just before it), the recording buffer is written to the drive, the process exits with code 70 and systemd starts it again (`Restart=on-failure`). The next start raises the warning `notice.engine_stopped_unexpectedly` and the event `engine_restarted_after_panic` (with the message). The mount is dropped on the way out and every driver stops its motion when it is dropped (one `:Q#` on a ZWO mount, as it did before the guard, when the unwinding thread dropped it), so a flip's slew is cut short, as 2026-12-29 showed (`:MS#` at 17:43:20.570, `:Q#` at 17:43:21.220). The owner decided (2026-12-29) that this is what should happen: our own move is stopped. Nothing else is sent: tracking, which a flip turned off, is not switched back on, and the restarted service moves nothing by itself; it raises the notice, and the person checks the pointing and the tracking.
+
 ## Simulator-only routes (ADR 0057)
 
 These routes exist for the simulators and the browser tests and are NOT served by a normal run: each answers 404 unless the server is started with `SKYCTL_TEST_ROUTES=1` (the Playwright configuration sets it; the package, the systemd unit and `scripts/smoke.sh` do not, and the smoke test checks that they are off). To use one on a development server: `SKYCTL_TEST_ROUTES=1 ./target/release/skyctl-server ...`.

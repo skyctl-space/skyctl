@@ -331,6 +331,8 @@ export interface Status {
   filter_plan?: { phase: 'running' | 'done' | 'stopped' | 'ended' | 'failed'; message: string; message_key?: string; message_params?: Record<string, string>; step: number; steps_total: number; round: number; rounds: number; filter: string | null; frames_done: number; frames_total: number; started_unix: number; ended_unix: number | null; ends_at_unix?: number | null; flip?: NightFlip | null; dither?: NightDither | null } | null
   /** USB trouble that was seen (never predicted): absent until a camera drop or a lost drive happened. */
   usb_trouble?: UsbTrouble | null
+  /** The copy or move between drives (ADR 0096): present while it runs, waits for the person, and for about five minutes after it ended. */
+  transfer?: import('./filemanager/types').TransferStatus | null
   /** Seconds since the engine last turned, when over 5: a device call is not returning and every value here is old. Absent or null while healthy (ADR 0052). */
   engine_stalled_s?: number | null
   /** The seq of the last journalled event, which server run it belongs to (`epoch`) and the server's clock in Unix ms (ADR 0054). */

@@ -24,6 +24,12 @@ SupplementaryGroups=dialout plugdev
 AmbientCapabilities=CAP_NET_BIND_SERVICE
 CapabilityBoundingSet=CAP_NET_BIND_SERVICE
 StateDirectory=skyctl
+# The Wi-Fi helper's request folder (ADR 0081, addendum): made by systemd for whatever account the unit runs as (also after `skyctl-user pi`, which
+# changes User= by a drop-in), root-set and closed to everybody else, before the app starts. A tmpfiles.d line alone was missed on a SkyCtl OS box.
+# Preserve: a restart of the app keeps the folder (it is tmpfs: a reboot clears it).
+RuntimeDirectory=skyctl-wifi skyctl-update
+RuntimeDirectoryMode=0700
+RuntimeDirectoryPreserve=yes
 WorkingDirectory=/var/lib/skyctl
 ExecStart=/opt/skyctl/skyctl-server --web-dir /opt/skyctl/web
 Restart=on-failure

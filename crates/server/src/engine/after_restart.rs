@@ -22,6 +22,8 @@ pub(super) struct Pending {
     cooler: Option<Instant>,
     /// The log to open again: its `frame_every_s`, and when to try next.
     log: Option<(Option<f64>, Instant)>,
+    /// The engine thread panicked in the run before this one (`panic_guard.rs`): when (Unix seconds) and what it said, read once and taken off the file.
+    pub(super) panicked: Option<(i64, String)>,
 }
 
 pub(super) fn load(file: &std::path::Path, boot: &str, now: Instant) -> Pending {
@@ -32,7 +34,9 @@ pub(super) fn load(file: &std::path::Path, boot: &str, now: Instant) -> Pending 
         let _ = crate::config::update(file, |m| { m.remove(COOLER); });
         None
     });
-    Pending { cooler, log }
+    let panicked = cfg.get(super::panic_guard::KEY).map(|v| (v.get("at_unix").and_then(|a| a.as_i64()).unwrap_or(0), v.get("message").and_then(|m| m.as_str()).unwrap_or("").to_string()));
+    if panicked.is_some() { let _ = crate::config::update(file, |m| { m.remove(super::panic_guard::KEY); }); }
+    Pending { cooler, log, panicked }
 }
 
 impl Engine {
@@ -56,6 +60,7 @@ impl Engine {
     pub(super) fn step_after_restart(&mut self) {
         self.step_session_log_restore();
         self.step_cooler_notice();
+        self.step_panic_notice();
     }
 
     fn step_session_log_restore(&mut self) {

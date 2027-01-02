@@ -182,6 +182,15 @@ On Windows the tester runs `tools/svbony-probe` and sends `svbony-report.txt`; o
 | new | Aim > Go to: pick Moon, Jupiter, Saturn, Mars and Venus in turn (Venus, Mercury, Uranus and Neptune were added in 0.27 on the simulators only: check Venus lands within a degree of the camera's field, in daylight or at dusk if you can; Uranus and Neptune are tiny and faint: expect to centre them by hand) (the selector shows altitude; one below the horizon is greyed with its reason: the screen never sends the mount below the horizon). Check the mount arrives within a degree or two, tracking starts (lunar rate for the Moon), and how far the target is from the frame centre (note it: the planets use approximate elements) |
 | new | Record a short planetary video (SER, short exposure, high gain) and check it plays; try *Home when finished* at the end of a counted recording |
 
+## Copy and move between drives (ADR 0096; built, run on temporary folders only)
+
+- [ ] With two real drives (ext4 or exFAT, and a FAT32 stick): copy a day folder from one to the other; every file is read back (the job takes about half again the time of a plain copy) and `logs/transfers/<stamp>.json` on the destination matches `b3sum` of the files on a laptop.
+- [ ] Pull the destination mid-copy: the job pauses with `device_gone`, nothing is deleted from the source, and after plugging it in again Resume copies the unfinished file again from the start.
+- [ ] Power the box off mid-copy: after the restart the job is `interrupted` and waits; Resume re-checks the checked files before anything is deleted (a move).
+- [ ] Start a recording during a copy: the job pauses between two blocks and carries on by itself afterwards; Start was not held back; the recording lost no frames.
+- [ ] A FAT32 destination refuses a file over 4 GB with the reason; a destination without room is refused at the plan.
+- [ ] Idle I/O priority with the stacker running on exFAT over USB 2, and BLAKE3's speed on a CM4 and an RK3568.
+
 ## Storage by UUID
 
 | Check | How |
@@ -712,6 +721,8 @@ Rows for what 0.34.0 changed that the sections above do not cover. SVBONY, alt-a
 - [ ] **Short still exposures** ([#1176](https://github.com/skyctl-space/skyctl/pull/1176)): on a real camera, take many short stills in a row (under 100 ms), also while the filter wheel turns: each one gives a new picture.
 - [ ] **Windows installer from the release** ([#1165](https://github.com/skyctl-space/skyctl/pull/1165), [#1175](https://github.com/skyctl-space/skyctl/pull/1175), a volunteer): download it from the release page, install past the unknown publisher warning, record on the simulated camera, *Quit SkyCtl*. 2026-12-25: 0.34.0 installed on one PC and recorded with a real camera; *Quit SkyCtl* not reported.
 - [ ] **Windows update** (from 0.34.0 to the next release): *Check for updates* offers it, refuses while a recording runs, installs on the person's click, and settings and recordings stay. 2026-12-25: 0.34.0 to 0.35.0 worked first time from the tray on one PC; the refusal during a recording, and settings and recordings staying, were not reported.
+- [ ] **Update, go back and pin from the app (Linux, ADR 0098; simulators and containers only so far)**: on a Pi 4, a Pi 5 and a CM4 installed from the repository, Settings > Updates > *Install* with a newer version published: time from the press to "Updated to" (the helper gives the new version 4 minutes to answer and 60 seconds to stay up: is that enough on a Pi 4 with the sky pack?), that the settings and the old installer are kept, that a recording is refused with the reason and Install is greyed during one. Cut the power during the *installing* step, then boot: `skyctl-update-boot.service` must finish or undo it and the page must say which (`power_cut`). Go back one version with the copy from when it was left and with today's settings: what the page said it would undo is what changed. Pin, then `sudo apt upgrade`: nothing moves. With the network off, go back to a kept version.
+- [ ] **Update, go back and pin from the app (Windows and macOS, ADR 0098; built, only the macOS compile and the logic tests have run)**: from a signed build, Settings > Updates > *Install* to the next release (settings copied, signature checked, app closes and starts again, the page says "Updated to"); *Go back* with the copy and with today's settings; pin, then the tray's *Check for updates* must refuse; a release whose server cannot start (a bad build on a test key): after 4 minutes the app asks, and *Go back* returns to the old version and the page says it went back. Check that the shell and the server share one state folder (`updates/desktop/shell.json` appears next to `skyctl.json`).
 
 ## macOS devices (2026-12-25; to check)
 

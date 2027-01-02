@@ -52,6 +52,9 @@ The words the app uses, in the same wording as the **i** bubbles in the app (the
 **Cooler**
 :   A cooled camera holds its sensor at a set temperature to reduce noise. Switching it off is immediate; if the maker recommends a gradual warm-up, raise the target in steps by hand first.
 
+**Copy and check**
+:   A copy to another drive reads every file back from the destination and compares its checksum before it counts; a move deletes an original only after that. It runs on the box, so you can close the page.
+
 **Coronagraph mask**
 :   Blocking out the bright disc so faint things beside it show. Here it only changes the display and the optional mask lane.
 
@@ -192,6 +195,9 @@ The words the app uses, in the same wording as the **i** bubbles in the app (the
 
 **Pixel size**
 :   The size of one sensor pixel in micrometres. With the focal length it gives the image scale.
+
+**Places**
+:   The drives SkyCtl can see in Files: the built-in storage and every stick or disk that is plugged in. Open one to browse it, or press Use for captures… to record to it.
 
 **Planet settings helper**
 :   Works out a region around the planet, the longest exposure that keeps the frame rate, a gain that puts the disc at a good level without clipping it, and how long a recording may last before the planet's turning blurs it, and says why for each. It only proposes: nothing changes until you press a button, and the measurement puts the exposure and gain back when it ends.
