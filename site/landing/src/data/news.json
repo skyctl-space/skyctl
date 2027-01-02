@@ -1,5 +1,5 @@
 {
-  "_note": "The source of https://skyctl.app/news.json, the opt-in news feed of the iPhone, iPad and Android apps (docs/adr/0104). The build (src/news.mjs) checks every item and writes the file; the newest item goes first. Plain text only: the apps never show HTML. Keep the list short (at most 20 items): remove old ones.",
+  "_note": "The source of https://skyctl.app/news.json, the opt-in news feed of the iPhone, iPad and Android apps (docs/adr/0104). The build (src/news.mjs) checks every item and writes the file; the newest item goes first. Plain text only: the apps never show HTML. Keep the list short (at most 20 items): remove old ones. The owner curates this list (ADR 0104, point 4): an item is added only when the owner has explicitly approved its text, never per release by default, and no script or agent adds one on its own.",
   "items": [
     {
       "id": "skyctl-1.0.0-rc2",
