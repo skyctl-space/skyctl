@@ -129,6 +129,8 @@ test('a simulated camera is not offered until Show simulators is ticked', async 
   await page.request.put('/api/ui', { data: { key: 'ui.show_simulators', value: false } })
   await page.route('**/api/cameras', (r) => json(r, 200, [{ driver: 'asi', id: '0', name: 'ZWO ASI2600MM Pro' }, { driver: 'simulator', id: 'sim0', name: 'Simulated solar camera' }]))
   await page.goto('/#/equipment')
+  // the page read the setting when it loaded (ticked, by resetSimulators): a hash change does not load it again
+  await page.reload()
   await page.getByTestId('eq-row-camera').click()
   const p = page.locator('[data-panel="ds.device_inspector"]')
   await expect(p.getByRole('button', { name: /ASI2600MM/ })).toBeVisible()
