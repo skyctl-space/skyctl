@@ -33,7 +33,7 @@ Each switch adds a group of tools. A tool that is switched off is not offered to
 | Moving the telescope | Go to, tracking, guiding, focus, filter wheel, cooler, park, plan runs. The stop tools come with it |
 | Deleting and powering off | Deleting recordings for good, power off when a recording ends |
 
-Every tool that changes something is marked so that Claude asks you first, unless you have told Claude not to ask. Before a tool of the last two groups runs, the server also asks you itself where Claude Code can show the question. SkyCtl's own refusals always apply: no moves while recording, nothing below the horizon, no other target close to the Sun.
+Every tool that changes something is marked so that Claude asks you first, unless you have told Claude not to ask. Before a tool of the last two groups runs, the server also asks you itself, with the target, altitude and distance from the Sun that SkyCtl works out. If the question cannot be shown, or nobody answers, nothing moves and nothing is deleted. A stop never waits. SkyCtl's own refusals always apply: no moves while recording, nothing below the horizon, no other target close to the Sun.
 
 **Safety.** Moving tools move real equipment. Use them only when the telescope is free to move and someone can reach it. Never point at the Sun without a solar filter on every telescope and finder on the mount.
 

@@ -14,7 +14,7 @@ It starts read only: Claude can look at everything and change nothing until you 
 
 Both contain the same server and ask for the same settings. Your computer has to reach SkyCtl: on the same network, or through [Tailscale](remote-access.md).
 
-You need **Python 3.9 or newer** on that computer, as the command `python3`. On a Mac, `xcode-select --install` brings it; Linux has it. Windows has not been tested: Python's installer there names the command `python`, and the plugin looks for `python3`.
+You need **Python 3.9 or newer** on that computer, as the command `python3`. On a Mac, `xcode-select --install` brings it; Linux has it. Windows has not been tested. Python's installer there names the command `python`: the desktop extension starts `python`, the plugin starts `python3`.
 
 ## Set it up
 
@@ -37,7 +37,11 @@ Each switch adds a group of tools. With a switch off, Claude is not offered thos
 | **Allow moving the telescope** | Go to, tracking, guiding, focus, filter wheel, cooler, park, running a plan. Stopping the mount, the guiding and the focuser comes with it |
 | **Allow deleting recordings and powering off** | Deleting files for good, power off when a recording ends |
 
-Claude normally asks you before it uses a tool that changes something. That question is Claude's, and you can turn it off there, so do not count on it alone. Where Claude can show it, the connector asks a second question of its own before a move and before a deletion. If nobody can answer, as in an unattended `claude -p` run, nothing moves. Stopping never waits for a question.
+Claude normally asks you before it uses a tool that changes something. That question is Claude's, and you can turn it off there. The connector therefore asks a second question of its own before every move and every deletion, and you cannot turn that one off. Before a Go to it shows what SkyCtl itself says: the target, its altitude now and its distance from the Sun. For the Sun it asks whether a solar filter is on every telescope and finder. While a recording is in progress, it also asks before ending it or disconnecting the camera or the mount.
+
+If the question cannot be shown, or nobody answers it, nothing moves and nothing is deleted. Claude Code can show it. Whether chats in the desktop app can has not been checked: if they cannot, the moving and deleting tools refuse there and say so.
+
+Stopping never waits, even while a question is open or Claude is busy with something else. A move that was still waiting for your answer is dropped.
 
 SkyCtl's own rules hold for Claude as they do for you: no moves during a recording, nothing below the horizon, no other target close to the Sun. The connector has no way to override them; do that on SkyCtl's own page. Passwords, devices, Wi-Fi access and updates are never offered.
 
@@ -61,6 +65,8 @@ SkyCtl's own rules hold for Claude as they do for you: no moves during a recordi
 | SkyCtl did not answer | Open the same address in a browser on this computer. Is SkyCtl on? Are you on its network, or is Tailscale connected? |
 | SkyCtl wants a token, or does not accept it | Make a new one. Changing SkyCtl's password ends every token |
 | The tool is switched off | Turn the switch on, then start a new conversation |
+| This app cannot show the person a question | Move the telescope or delete on SkyCtl's own page, or use Claude Code |
+| The stop may not have arrived | Use STOP on SkyCtl's page, or the mount's own hand controller or power switch |
 | The switches are held back | SkyCtl has no password, or no token was given. Set a password, make a token |
 | SkyCtl refused: ... | SkyCtl's own reason follows. It is the same rule as on its page |
 | There are no SkyCtl tools at all | Python is missing: run `python3 --version` in a terminal |

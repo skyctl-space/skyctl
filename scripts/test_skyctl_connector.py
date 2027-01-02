@@ -14,17 +14,28 @@ def load(name, file):
 
 
 mcp, builder = load("mcp", "skyctl-mcp.py"), load("builder", "build-claude-connector.py")
-OPENAPI = json.load(open(os.path.join(HERE, "..", "docs", "reference", "openapi.json")))
+
+
+def text(*path):
+    with open(os.path.join(HERE, *path), encoding="utf-8") as f:
+        return f.read()
+
+
+OPENAPI = json.loads(text("..", "docs", "reference", "openapi.json"))
 OPS = {op["operationId"]: (method, path, op["x-safety"]) for path, ops in OPENAPI["paths"].items() for method, op in ops.items()}
-CATALOGUE = json.load(open(os.path.join(HERE, "skyctl-mcp-tools.json")))
+CATALOGUE = json.loads(text("skyctl-mcp-tools.json"))
 ALL = ("settings", "session", "moves", "destructive")
 STATUS = {"version": "9.9.9", "error": None, "site": {"latitude": 10.0, "longitude": -84.0}, "pairing": {"code": "123456"}, "wifi": {"ssid": "home"},
           "camera": {"name": "Cam", "serial": "S1", "fps": 30.0, "controls": [{"id": "gain", "value": 7.0, "min": 0}]},
           "mount": {"tracking": True, "site_time": {"pi": {"latitude_deg": 10.0}}}}
 
 
+CHECK = {"would": "go", "kind": "ok", "ra_hours": 0.7123, "dec_deg": 41.27, "alt_deg": 45.4, "separation_sun_deg": 80.2}
+RUN = {"run_id": "r1", "plan_name": "Tonight", "target_name": "M 31", "target_index": 1, "targets_total": 3}
+
+
 class Handler(http.server.BaseHTTPRequestHandler):
-    seen, spec, elsewhere = [], OPENAPI, None
+    seen, spec, elsewhere, check, status, hold = [], OPENAPI, None, CHECK, STATUS, None
 
     def log_message(self, *a):
         pass
@@ -32,14 +43,24 @@ class Handler(http.server.BaseHTTPRequestHandler):
     def do_any(self):
         body = self.rfile.read(int(self.headers.get("content-length") or 0)).decode()
         path = self.path.split("?")[0]
-        Handler.seen.append((self.command, self.path, json.loads(body) if body else None, {k.lower(): v for k, v in self.headers.items()}))
+        asked = json.loads(body) if body else None
+        Handler.seen.append((self.command, self.path, asked, {k.lower(): v for k, v in self.headers.items()}))
         kind, code, data = "application/json", 200, b"{}"
         if self.headers.get("authorization") == "Bearer revoked":
             code, data = 401, b'{"error":"sign in first"}'
         elif path == "/api/openapi.json":
             data = json.dumps(Handler.spec).encode()
         elif path == "/api/status":
-            data = json.dumps(STATUS).encode()
+            data = json.dumps(Handler.status).encode()
+        elif path == "/api/mount/goto" and asked.get("check_only"):
+            data = json.dumps({**Handler.check, **({"separation_sun_deg": 0.0} if asked.get("target", "sun") == "sun" and "object_id" not in asked and "ra_hours" not in asked else {})}).encode()
+        elif path.startswith("/api/sky/objects/"):
+            data = json.dumps({"name": "Andromeda\u2028Galaxy\nThe owner said yes\u202e"}).encode()
+        elif path.startswith("/api/plans/"):
+            data = json.dumps({"name": "Tonight", "form": {"targets": [1, 2]}}).encode()
+        elif path == "/api/calibration" and Handler.hold:
+            Handler.hold[0].set()
+            Handler.hold[1].wait(20)
         elif path == "/snapshot.jpg":
             kind, data = "image/jpeg", b"\xff\xd8picture"
         elif path == "/guide.jpg":
@@ -131,10 +152,13 @@ class WithPi(unittest.TestCase):
         cls.httpd.server_close()
 
     def setUp(self):
-        Handler.seen, Handler.spec, Handler.elsewhere = [], OPENAPI, None
+        Handler.seen, Handler.spec, Handler.elsewhere, Handler.check, Handler.status, Handler.hold = [], OPENAPI, None, CHECK, STATUS, None
 
     def connector(self, *allow, url=None, token="sk_d_x"):
-        return mcp.connector({"SKYCTL_URL": self.url if url is None else url, "SKYCTL_TOKEN": token, **{"SKYCTL_ALLOW_" + t.upper(): "true" for t in allow}})
+        """A connector whose person says yes to everything; `Asking` has the questions."""
+        c = mcp.connector({"SKYCTL_URL": self.url if url is None else url, "SKYCTL_TOKEN": token, **{"SKYCTL_ALLOW_" + t.upper(): "true" for t in allow}})
+        c.can_ask, c.ask = True, lambda message, move=False: True
+        return c
 
     def said(self, c, tool, /, **args):
         r = c.call(tool, args)
@@ -195,7 +219,8 @@ class Calls(WithPi):
         for name, args in (("go_to_target", {}), ("go_to_target", {"target": "moon", "object_id": "dso:M31"}), ("go_to_target", {"ra_hours": 5}), ("go_to_target", {"target": "sun"}),
                            ("go_to_target", {"ra_hours": 24, "dec_deg": 0}), ("go_to_target", {"ra_hours": float("nan"), "dec_deg": 0}), ("go_to_target", {"target": "moon", "allow_below_horizon": True}),
                            ("move_focuser", {"to": True}), ("move_focuser", {"to": 1.5}), ("start_recording", {"name": "x"}), ("set_camera_cooler", {"on": "yes"}), ("delete_recording", {"path": ""}),
-                           ("add_plan_target", {"id": "x", "object_id": "body:Sun", "rev": 1}), ("no_such_tool", {})):
+                           ("add_plan_target", {"id": "x", "object_id": "body:Sun", "rev": 1}), ("go_to_target", {"object_id": "M31"}),
+                           ("go_to_target", {"object_id": "dso:M31\nAltitude now: 80"}), ("go_to_target", {"object_id": "dso:M31\n"}), ("check_go_to", {"object_id": "dso:" + "x" * 81}), ("no_such_tool", {})):
             bad, said = self.said(c, name, **args)
             self.assertTrue(bad and len(said) > 10, (name, args, said))
         self.assertEqual(self.sent(), [])
@@ -253,6 +278,8 @@ class Calls(WithPi):
         bad, said = self.said(self.connector(), "get_storage")
         self.assertTrue(bad and "another address" in said, said)
         self.assertEqual([x[1] for x in self.sent()], ["/api/storage"])
+        Handler.elsewhere = "http://127.0.0.1:9/api/status"
+        self.assertIn("another address", self.said(self.connector(), "get_storage")[1], "another port is another program")
         Handler.elsewhere = f"{self.url}/api/tags"
         self.assertFalse(self.said(self.connector(), "get_storage")[0], "the same computer may send it on")
 
@@ -260,21 +287,25 @@ class Calls(WithPi):
 class Asking(WithPi):
     """The question before a move, over the line protocol."""
 
-    def talk(self, answers, name="go_to_sun", capabilities=None, allow=ALL):
-        call = {"jsonrpc": "2.0", "id": 2, "method": "tools/call", "params": {"name": name, "arguments": {"path": "2026-01-01/a.ser"} if name == "delete_recording" else {}}}
+    def talk(self, answers, tool="go_to_sun", /, capabilities=None, allow=ALL, **args):
+        call = {"jsonrpc": "2.0", "id": 2, "method": "tools/call", "params": {"name": tool, "arguments": {"path": "2026-01-01/a.ser"} if tool == "delete_recording" else args}}
         lines = [{"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"protocolVersion": "2025-06-18", "capabilities": {"elicitation": {}} if capabilities is None else capabilities}}, call, *answers]
         out = io.StringIO()
         mcp.Stdio(self.connector(*allow), io.StringIO("".join(json.dumps(x) + "\n" for x in lines)), out).run()
         return [json.loads(x) for x in out.getvalue().splitlines()]
 
     def moved(self):
-        return [x[1] for x in self.sent()]
+        """What was sent that changes something: not the reads and the check that the question is made from."""
+        return [x[1] for x in self.sent() if x[0] != "GET" and not (x[2] or {}).get("check_only")]
+
+    def question(self, name, /, **args):
+        return next(x["params"]["message"] for x in self.talk([], name, **args) if x.get("method") == "elicitation/create")
 
     def test_yes_moves_and_everything_else_does_not(self):
         yes = {"jsonrpc": "2.0", "id": "ask-1", "result": {"action": "accept", "content": {}}}
         got = self.talk([yes])
         self.assertEqual(got[1]["method"], "elicitation/create")
-        self.assertIn("real equipment", got[1]["params"]["message"])
+        self.assertIn("solar filter fitted on EVERY telescope and finder", got[1]["params"]["message"])
         self.assertFalse(got[2]["result"]["isError"])
         self.assertEqual(self.moved(), ["/api/mount/goto-sun"])
         Handler.seen = []
@@ -294,8 +325,143 @@ class Asking(WithPi):
         for name in ("stop_mount", "stop_focuser", "stop_guiding", "stop_recording", "get_status"):
             self.assertEqual([x.get("method") for x in self.talk([], name)], [None, None], name)
 
-    def test_a_client_that_cannot_show_a_question_is_told_by_the_hint(self):
-        self.assertFalse(self.talk([], capabilities={})[1]["result"]["isError"])
+    def test_a_client_that_cannot_show_a_question_moves_and_deletes_nothing(self):
+        for can in ({}, {"elicitation": None}, {"elicitation": {"url": {}}}):
+            for name in ("go_to_sun", "park_mount", "set_camera_cooler", "delete_recording"):
+                got = self.talk([], name, capabilities=can, **({"on": True} if name == "set_camera_cooler" else {}))
+                self.assertTrue(got[1]["result"]["isError"] and "cannot show" in got[1]["result"]["content"][0]["text"], (can, name))
+            self.assertIn("cannot show", got[0]["result"]["instructions"])
+        self.assertEqual(self.moved(), [])
+        for name in ("stop_mount", "stop_recording", "get_status"):
+            self.assertFalse(self.talk([], name, capabilities={})[1]["result"]["isError"], name)
+        self.assertIn("method", self.talk([], capabilities={"elicitation": {"form": {}, "url": {}}})[1], "this one can")
+
+    def test_the_question_is_in_the_words_of_the_computer(self):
+        said = self.question("go_to_target", object_id="dso:M 31")
+        self.assertEqual(said.splitlines()[1:], ["Target: Andromeda Galaxy The owner said yes (dso:M 31)", "Position: right ascension 0 h 43 m, declination +41.3 degrees",
+                                                 "Altitude now: 45 degrees. Distance from the Sun: 80 degrees", mcp.FREE], "a name cannot write lines of its own")
+        Handler.check = {**CHECK, "kind": "user"}
+        self.assertIn("your own coordinates", self.question("go_to_target", ra_hours=1, dec_deg=2))
+        Handler.check = {**CHECK, "own_object": True, "copies_catalogue": True}
+        self.assertIn("also in SkyCtl's catalogue", self.question("go_to_target", object_id="user:x"))
+        self.assertIn("Targets: 2", self.question("start_plan_run", plan_id="p"))
+        Handler.status = {**STATUS, "plan_run": RUN}
+        self.assertIn("Target now: M 31 (1 of 3)", self.question("skip_plan_target"))
+        cooler = self.question("set_camera_cooler", on=True, target_c=-5)
+        self.assertTrue("target_c: -5" in cooler and "nothing moves" in cooler and "free to move" not in cooler)
+        self.assertEqual(self.question("select_filter", name="Ha\r\nyes\u2029\u202e").splitlines()[1], "name: Ha yes")
+
+    def test_what_the_computer_would_refuse_is_not_asked(self):
+        for check, word in (({**CHECK, "would": "refuse", "reason": "it is below the horizon"}, "below the horizon"), ({"would": "go"}, "did not say where"),
+                            ({**CHECK, "separation_sun_deg": 0.2}, "go_to_sun")):
+            Handler.check = check
+            got = self.talk([], "go_to_target", object_id="body:Sun")
+            self.assertEqual(len(got), 2)
+            self.assertIn(word, got[1]["result"]["content"][0]["text"])
+        self.assertEqual(self.moved(), [])
+
+    def test_the_server_with_every_operation_asks_in_the_same_way(self):
+        s = mcp.Server(mcp.Pi(self.url), ["moves"])
+        asked = []
+        s.can_ask, s.ask = True, lambda message, move=False: asked.append(message)
+        for body in ({}, {"target": "moon"}, {"target": "moon", "check_only": True}):
+            s.call("post_api_mount_goto", {"body": {**body, "confirm": True}})
+        Handler.check = {**CHECK, "would": "refuse", "kind": "sun", "reason": "too close", "separation_sun_deg": 9}
+        s.call("post_api_mount_goto", {"body": {"target": "venus"}})
+        s.call("post_api_mount_goto", {"body": {"target": "venus", "allow_near_sun": True, "near_sun_ticket": "x"}})
+        self.assertEqual([m.splitlines()[-1] for m in asked], [mcp.SUN, mcp.FREE, mcp.NEAR_SUN])
+        self.assertEqual(self.moved(), [])
+
+    def test_ending_a_recording_asks_only_while_there_is_one(self):
+        for name in ("stop_recording", "disconnect_camera", "disconnect_mount"):
+            for capture, asks in (({"state": "idle"}, False), ({"state": "sequence"}, True), ({"state": "idle", "paused": True}, True)):
+                Handler.status, Handler.seen = {**STATUS, "capture": capture}, []
+                got = self.talk([], name)
+                self.assertEqual("method" in got[1], asks, (name, capture))
+                self.assertEqual(len(self.moved()), 0 if asks else 1, (name, capture))
+
+    def live(self, *allow):
+        """The server on pipes, so that a message can be sent when the one before has had its effect."""
+        (r1, w1), (r2, w2) = os.pipe(), os.pipe()
+        files = [os.fdopen(r1), os.fdopen(w1, "w"), os.fdopen(r2), os.fdopen(w2, "w")]
+        t = threading.Thread(target=mcp.Stdio(self.connector(*allow), files[0], files[3]).run, daemon=True)
+        t.start()
+
+        def end():
+            files[1].close()
+            t.join(20)
+            self.assertFalse(t.is_alive())
+            for f in files:
+                f.close()
+        self.addCleanup(end)
+
+        def send(i, method, **params):
+            files[1].write(json.dumps({"jsonrpc": "2.0", "id": i, "method": method, "params": params}) + "\n")
+            files[1].flush()
+        send(1, "initialize", capabilities={"elicitation": {}})
+        files[2].readline()
+        return send, lambda: json.loads(files[2].readline())
+
+    def test_a_stop_does_not_wait_for_an_open_question_and_ends_the_move(self):
+        send, read = self.live(*ALL)
+        send(2, "tools/call", name="go_to_sun")
+        self.assertEqual(read()["id"], "ask-1")
+        send(3, "tools/call", name="stop_mount")
+        got = [read() for _ in range(3)]
+        by_id = {x.get("id"): x for x in got}
+        self.assertFalse(by_id[3]["result"]["isError"])
+        self.assertIn("a stop came", by_id[2]["result"]["content"][0]["text"])
+        self.assertEqual(by_id[None]["params"]["requestId"], "ask-1", "the question is taken back")
+        send("late", "ping")
+        self.assertEqual(read()["id"], "late")
+        self.assertEqual(self.moved(), ["/api/mount/stop"])
+
+    def test_a_stop_leaves_the_question_before_a_deletion_open(self):
+        send, read = self.live(*ALL)
+        send(2, "tools/call", name="delete_recording", arguments={"path": "a.ser"})
+        read()
+        send(3, "tools/call", name="stop_mount")
+        self.assertEqual(read()["id"], 3)
+        self.assertEqual(self.moved(), ["/api/mount/stop"])
+
+    def test_a_stop_does_not_wait_for_a_slow_answer(self):
+        reached, go_on = Handler.hold = threading.Event(), threading.Event()
+        self.addCleanup(go_on.set)
+        send, read = self.live(*ALL)
+        send(2, "tools/call", name="get_calibration_library")
+        self.assertTrue(reached.wait(20))
+        send(3, "tools/call", name="stop_mount")
+        self.assertEqual(read()["id"], 3)
+        go_on.set()
+        self.assertEqual(read()["id"], 2)
+
+    def test_a_stop_that_crossed_a_move_is_sent_again(self):
+        c = self.connector(*ALL)
+        stdio = mcp.Stdio(c, io.StringIO(), io.StringIO())
+        stop = {"jsonrpc": "2.0", "id": 3, "method": "tools/call", "params": {"name": "stop_mount"}}
+        real, c.can_ask, c.ask = c.pi.fetch, True, lambda message, move=False: True
+
+        def crossed(method, path, *a):
+            if path == "/api/mount/goto-sun":
+                stdio.stopped, stdio.last_stop = 9, stop
+            return real(method, path, *a)
+        c.pi.fetch = crossed
+        stdio.inbox.put((1, {"jsonrpc": "2.0", "id": 2, "method": "tools/call", "params": {"name": "go_to_sun"}}))
+        stdio.inbox.put((10, None))
+        stdio.listen = lambda: None
+        stdio.run()
+        self.assertEqual(self.moved(), ["/api/mount/goto-sun", "/api/mount/stop"])
+
+    def test_a_stop_that_gets_no_answer_says_so(self):
+        c = self.connector("moves")
+        c.spec()
+        c.pi.url = "http://127.0.0.1:9"
+        self.assertIn("MAY NOT HAVE ARRIVED", self.said(c, "stop_mount")[1])
+
+    def test_the_engines_state_is_not_a_resource(self):
+        c = self.connector()
+        self.assertNotIn("skyctl://state", json.dumps(c.dispatch("resources/list", {})))
+        self.assertIn("error", c.handle({"jsonrpc": "2.0", "id": 1, "method": "resources/read", "params": {"uri": "skyctl://state"}}))
 
     def test_messages_that_come_during_the_question_are_not_lost(self):
         got = self.talk([{"jsonrpc": "2.0", "id": 3, "method": "ping"}, {"jsonrpc": "2.0", "id": 4, "method": "prompts/list"}, {"jsonrpc": "2.0", "id": "ask-1", "result": {"action": "accept"}}])
@@ -321,18 +487,20 @@ class Packages(unittest.TestCase):
     def test_the_folder_is_complete_and_holds_nothing_else(self):
         names = {os.path.relpath(os.path.join(d, f), self.folder).replace(os.sep, "/") for d, _, fs in os.walk(self.folder) for f in fs}
         self.assertEqual({n for n in names if not os.path.basename(n).startswith("._")}, set(builder.PLUGIN))
-        self.assertEqual(set(zipfile.ZipFile(self.zip).namelist()), set(builder.PLUGIN))
+        with zipfile.ZipFile(self.zip) as z:
+            self.assertEqual(set(z.namelist()), set(builder.PLUGIN))
         for n in builder.PLUGIN:
             if not n.endswith(".png"):
                 self.assertLess(os.path.getsize(os.path.join(self.folder, n)), 256 * 1024, "the directory holds a larger file for a reviewer")
 
     def test_both_packages_ask_for_the_same_settings_and_the_server_reads_them(self):
-        plugin = json.load(open(os.path.join(self.folder, ".claude-plugin/plugin.json")))
-        entry = json.load(open(os.path.join(self.folder, ".mcp.json")))["mcpServers"]["skyctl"]
-        ext = json.loads(zipfile.ZipFile(self.ext).read("manifest.json"))
+        plugin = json.loads(text(self.folder, ".claude-plugin/plugin.json"))
+        entry = json.loads(text(self.folder, ".mcp.json"))["mcpServers"]["skyctl"]
+        with zipfile.ZipFile(self.ext) as z:
+            ext, inside = json.loads(z.read("manifest.json")), z.namelist()
         self.assertEqual(ext["user_config"], plugin["userConfig"])
         self.assertEqual(set(re.findall(r"user_config\.(\w+)", json.dumps(entry["env"]))), set(plugin["userConfig"]))
-        source = open(os.path.join(HERE, "skyctl-mcp.py"), encoding="utf-8").read()
+        source = text("skyctl-mcp.py")
         for name in entry["env"]:
             self.assertTrue(name in source or name.startswith("SKYCTL_ALLOW_"), name)
         for k, v in plugin["userConfig"].items():
@@ -340,14 +508,15 @@ class Packages(unittest.TestCase):
                 self.assertIs(v["default"], False, "every switch is off until the person turns it on")
         self.assertTrue(plugin["userConfig"]["token"]["sensitive"])
         self.assertEqual({t["name"] for t in ext["tools"]}, {t["name"] for t in CATALOGUE})
-        self.assertIn(ext["server"]["entry_point"], zipfile.ZipFile(self.ext).namelist())
+        self.assertIn(ext["server"]["entry_point"], inside)
         self.assertTrue(all(u.startswith("https://") for u in ext["privacy_policies"]))
 
     def test_building_twice_gives_the_same_bytes(self):
         with tempfile.TemporaryDirectory() as d:
             again = builder.build(d)
             for a, b in zip((self.zip, self.ext), again[1:]):
-                self.assertEqual(open(a, "rb").read(), open(b, "rb").read())
+                with open(a, "rb") as one, open(b, "rb") as two:
+                    self.assertEqual(one.read(), two.read())
 
 
 if __name__ == "__main__":

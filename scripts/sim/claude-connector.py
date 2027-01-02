@@ -64,7 +64,7 @@ class Claude:
         env = {**{k: v for k, v in os.environ.items() if not k.startswith("SKYCTL_")}, **{k: fill(v) for k, v in entry["env"].items()}}
         self.p = subprocess.Popen([entry["command"], *map(fill, entry["args"])], env=env, cwd=WORK, stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
         STARTED.append(self.p)
-        self.n, self.questions, self.answer = 0, [], "accept"
+        self.n, self.questions, self.answer, self.stopped = 0, [], "accept", None
         self.hello = self.rpc("initialize", {"protocolVersion": "2025-11-25", "capabilities": {"elicitation": {}} if asks else {}, "clientInfo": {"name": "sim", "version": "1"}})
         self.send({"jsonrpc": "2.0", "method": "notifications/initialized"})
         self.tools = {t["name"]: t for t in self.rpc("tools/list")["tools"]}
@@ -80,7 +80,12 @@ class Claude:
             msg = json.loads(self.p.stdout.readline())
             if msg.get("method") == "elicitation/create":
                 self.questions.append(msg["params"]["message"])
+                if self.answer == "stop":  # the person does not answer; Claude is told to stop
+                    self.send({"jsonrpc": "2.0", "id": "stop", "method": "tools/call", "params": {"name": "stop_mount"}})
+                    continue
                 self.send({"jsonrpc": "2.0", "id": msg["id"], "result": {"action": self.answer}})
+            elif msg.get("id") == "stop":
+                self.stopped = not msg["result"]["isError"]
             elif msg.get("id") == self.n:
                 if "error" in msg:
                     raise Fail(f"{method}: {msg['error']}")
@@ -173,12 +178,21 @@ def sun(folder, port):
     c.answer = "decline"
     bad, said = c.raw("go_to_sun")
     check(bad and "did not confirm" in said and "goto" not in c.status(), "a move the person declines is not made")
+    c.answer = "stop"
+    bad, said = c.raw("go_to_sun")
+    # the two answers come in either order
+    until(lambda: "goto" not in c.status() and c.stopped is not None, "the stop is answered")
+    check(bad and "a stop came" in said and c.stopped and "goto" not in c.status(), "a stop during the question is carried out at once, and the move is dropped")
     c.answer = "accept"
+    mute = Claude(folder, box, allow=("moves", "destructive"), asks=False)
+    check(all("cannot show" in mute.raw(n)[1] for n in ("go_to_sun", "park_mount")) and not mute.raw("stop_mount")[0], "where nobody can be asked nothing moves, and a stop works")
+    bad, said = c.raw("go_to_target", object_id="body:Sun")
+    check(bad and "goto" not in c.status(), f"the Sun is not reached by another name: {said[:80]}")
     c.call("check_go_to", target="moon")
     asked = len(c.questions)
     # the simulator's computer may not know whether its clock is synchronised; the connector never overrides that check, so a refusal is told as it is
     c.call("go_to_sun")
-    check(len(c.questions) == asked + 1 and "moves real equipment" in c.questions[-1], "the person was asked before the move")
+    check(len(c.questions) == asked + 1 and "solar filter" in c.questions[-1] and "Altitude now" in c.questions[-1], "the person was asked before the move, with SkyCtl's numbers")
     until(lambda: c.status().get("goto"), "the Go to is running")
     c.call("stop_mount")
     check(len(c.questions) == asked + 1, "the stop asked nothing")
@@ -229,12 +243,17 @@ def recording(folder, port):
     until(lambda: c.status()["capture"]["state"] != "idle" and not c.status()["capture"]["paused"], "the recording goes on")
     bad, said = c.raw("go_to_target", target="moon")
     check(bad and "refused" in said, "SkyCtl refuses a Go to during a recording, and the reason is passed on")
+    asked = len(c.questions)
+    c.answer = "decline"
+    bad, _ = c.raw("stop_recording")
+    check(bad and len(c.questions) == asked + 1 and c.status()["capture"]["state"] != "idle", "a recording in progress is ended only after a yes")
+    c.answer = "accept"
     c.call("stop_recording")
     until(lambda: c.status()["capture"]["state"] == "idle", "the recording has ended")
     top = c.call("list_recordings")
     check(any(e.get("type") == "day" for e in top["entries"]), "the day folder is listed")
     found = c.call("search_recordings", text="film")
-    film = next(e["path"] for e in found["entries"] if not e.get("dir"))
+    film = next(e["path"] for e in found["entries"] if e["path"].endswith(".ser"))
     folder_of = film.rpartition("/")[0]
     c.call("get_recording_details", path=film)
     c.answer = "decline"

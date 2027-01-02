@@ -34,13 +34,14 @@ short list of purpose-built tools (skyctl-mcp-tools.json, beside this file) inst
 (SKYCTL_URL, SKYCTL_TOKEN, SKYCTL_ALLOW_SETTINGS, _SESSION, _MOVES, _DESTRUCTIVE = true) and never exits over a missing one: it starts, reads what it may and
 says what is missing. Each of its tools names an operation of the Pi's description, and the Pi's own safety tag decides whether it may be called.
 
-**Before a call that moves the telescope or deletes something** the person is asked by the server itself when the client can show a question (MCP elicitation);
-a client that cannot is told by `destructiveHint`. The stops (`stop_mount` ...) are never held up, and come with `moves` even without `session`.
+**Before a call that moves the telescope or deletes something** the person is asked by the server itself (MCP elicitation), with the target, altitude and distance
+from the Sun that the Pi works out. A client that cannot show a question gets a refusal: nothing moves and nothing is deleted. The stops (`stop_mount` ...) are never
+held up, not by an open question and not by another call in progress, and come with `moves` even without `session`. A move asked for before a stop is dropped by it.
 
 Resources: the status, the recent events, the mount conversation, the API description. Prompts: "why did the recording stop", "is guiding holding",
 "what did the mount do". The token or the password is read from a file or the environment, never from the command line, where other users can see it.
 """
-import argparse, base64, collections, json, os, re, ssl, sys, urllib.error, urllib.parse, urllib.request
+import argparse, base64, collections, json, os, queue, re, ssl, sys, threading, unicodedata, urllib.error, urllib.parse, urllib.request
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 # newest first: a client that asks for one of these gets it, any other gets the newest
@@ -55,6 +56,9 @@ MAX_TEXT_CONNECTOR = 40_000
 MAX_IMAGE = 3_000_000
 # what stops a motion that `moves` can start: offered with it, and never held up by a question
 STOPS = {"post_api_mount_stop", "post_api_guiding_stop", "post_api_focuser_halt", "post_api_guide_stop", "post_api_rotator_halt", "post_api_polar_stop"}
+GO_TO, GO_TO_SUN = "post_api_mount_goto", "post_api_mount_goto_sun"
+# a stop that gets no answer has to be told quickly: the person still has the STOP of the page and of the mount
+STOP_TIMEOUT = 5
 API_DOCS = "https://github.com/skyctl-space/skyctl/blob/main/docs/reference/api.md"
 # not JSON: a tool cannot return them
 NOT_TOOLS = {"/api/ws", "/stream.mjpg", "/snapshot.jpg", "/files/{path}", "/api/files/archive", "/api/stack/thumb/{path}", "/api/docs"}
@@ -127,13 +131,18 @@ def status_view(status, section="overview"):
     return out
 
 
+def place(u):
+    """The computer and the port of a parsed address: another port is another program."""
+    return u.hostname, u.port or {"http": 80, "https": 443}.get(u.scheme)
+
+
 class SameHost(urllib.request.HTTPRedirectHandler):
-    """Follows a redirect only to the same computer: the token goes with the request, so it must not go anywhere else."""
+    """Follows a redirect only to the same computer and port: the token goes with the request, so it must not go anywhere else."""
 
     def redirect_request(self, req, fp, code, msg, headers, newurl):
         old, new = urllib.parse.urlparse(req.full_url), urllib.parse.urlparse(newurl)
-        if new.hostname != old.hostname or (old.scheme == "https" and new.scheme != "https"):
-            raise urllib.error.URLError(f"the computer sent the request on to another address ({new.scheme}://{new.hostname}), which was not followed")
+        if place(new) != place(old) or (old.scheme == "https" and new.scheme != "https"):
+            raise urllib.error.URLError(f"the computer sent the request on to another address ({new.scheme}://{new.netloc.rpartition('@')[2]}), which was not followed")
         return super().redirect_request(req, fp, code, msg, headers, newurl)
 
 
@@ -153,11 +162,11 @@ class Pi:
                 self.ctx.verify_mode = ssl.CERT_NONE
         self.opener = urllib.request.build_opener(SameHost, *([urllib.request.HTTPSHandler(context=self.ctx)] if self.ctx else []))
 
-    def request(self, method, path, query=None, body=None, headers=None):
-        status, _, data = self.fetch(method, path, query, body, headers)
+    def request(self, method, path, query=None, body=None, headers=None, timeout=None):
+        status, _, data = self.fetch(method, path, query, body, headers, timeout)
         return status, data.decode("utf-8", "replace")
 
-    def fetch(self, method, path, query=None, body=None, headers=None):
+    def fetch(self, method, path, query=None, body=None, headers=None, timeout=None):
         """(status, content type, bytes)"""
         url = self.url + path
         if query:
@@ -171,7 +180,7 @@ class Pi:
         for k, v in (headers or {}).items():
             req.add_header(k, v)
         try:
-            with self.opener.open(req, timeout=self.timeout) as r:
+            with self.opener.open(req, timeout=timeout or self.timeout) as r:
                 return r.status, r.headers.get("content-type", ""), r.read()
         except urllib.error.HTTPError as e:
             return e.code, e.headers.get("content-type", ""), e.read()
@@ -191,11 +200,33 @@ def is_local(url):
 
 
 VERSION = "1.0.0"
-NOT_CONFIRMED = "Not done: the person did not confirm it. Nothing was sent to the telescope."
+NOT_CONFIRMED = "Not done: the person did not confirm it. Nothing was changed."
+CANNOT_ASK = ("Not done: this app cannot show the person a question, and SkyCtl's connector moves and deletes nothing without a yes. "
+              "Do it on SkyCtl's own page, or use an app that supports MCP elicitation, such as Claude Code. The stop tools work.")
+STOPPED = "Not done: a stop came after this was asked for, so it was dropped. Ask for it again if it is still wanted."
+FREE = "This moves real equipment. Is the telescope free to move?"
+SUN = "This points the telescope AT THE SUN. Is a solar filter fitted on EVERY telescope and finder on the mount, and is the telescope free to move?"
+NEAR_SUN = "This goes CLOSE TO THE SUN. Is a solar filter fitted on EVERY telescope and finder on the mount, and is the telescope free to move?"
 
 
 def error(text):
     return {"isError": True, "content": [{"type": "text", "text": text}]}
+
+
+class Refused(Exception):
+    """The Pi answered, and not with what was asked for: the text is for the person."""
+
+
+def shown(v, most=500):
+    """A value as a question shows it: on one line, without the characters that could start another line or turn the text around."""
+    text = v if isinstance(v, str) else json.dumps(v, ensure_ascii=False)
+    text = " ".join("".join(" " if unicodedata.category(c)[0] == "C" or unicodedata.category(c) in ("Zl", "Zp") else c for c in text).split())
+    return text if len(text) <= most else text[:most] + "..."
+
+
+def hours(h):
+    m = round(h * 60) % 1440
+    return f"{m // 60} h {m % 60:02} m"
 
 
 def annotations(title, tag, read_only, stop=False):
@@ -213,6 +244,10 @@ class Server:
         # asks the person a question through the client: set by the stdio loop once the client says it can show one
         self.ask = None
         self.can_ask = False
+        # whether a stop came after the call in hand: set by the stdio loop
+        self.superseded = lambda: False
+        # whether the call in hand sent a move
+        self.moved = False
         self._tools = None
         self._spec = None
 
@@ -220,6 +255,24 @@ class Server:
         return tag in self.allow or ("moves" in self.allow and op_id in STOPS)
 
     # ------------------------------------------------------------------ the tools, from the API description
+    @staticmethod
+    def is_stop(name):
+        return name in STOPS
+
+    def operation(self, op_id):
+        for path, ops in self.spec()["paths"].items():
+            for method, op in ops.items():
+                if op["operationId"] == op_id:
+                    return method, path, op["x-safety"]
+        return None
+
+    @staticmethod
+    def refusal(status, value, text):
+        said = value.get("error") if isinstance(value, dict) else None
+        if status == 401:
+            return "SkyCtl refused the token, or needs one. Make a new one in SkyCtl: Settings, Security, For scripts and the MCP server, and put it in the connector's settings. A password change revokes every token."
+        return f"SkyCtl refused: {said or text[:500] or 'no reason given'} (HTTP {status})"
+
     def spec(self):
         if self._spec is None:
             status, text = self.pi.request("GET", "/api/openapi.json")
@@ -256,13 +309,72 @@ class Server:
         self._tools = out
         return out
 
-    def confirmed(self, tag, title, args):
-        """Whether the person agrees to a call that moves the telescope or deletes something. True when the client cannot show a question: `destructiveHint` told it to ask."""
-        if tag not in ("moves", "destructive") or not (self.can_ask and self.ask):
-            return True
-        said = "\n".join(f"{k}: {json.dumps(v, ensure_ascii=False)}" for k, v in (args or {}).items())
-        warn = "This moves real equipment. Is the telescope free to move?" if tag == "moves" else "This cannot be undone."
-        return self.ask(f"{title} ({self.pi.url})\n{said}\n{warn}".replace("\n\n", "\n"))
+    def read_json(self, path):
+        """What the Pi says at a path, or None: for the words of a question."""
+        status, text = self.pi.request("GET", path)
+        try:
+            return json.loads(text) if status == 200 else None
+        except ValueError:
+            return None
+
+    def go_to_facts(self, body):
+        """(lines, the question) for a Go to, in the Pi's words and numbers (ADR 0070, R6): the Pi is asked what it would do. Raises Refused when it would not go."""
+        found = self.operation(GO_TO)
+        sent = {k: v for k, v in body.items() if k not in ("confirm", "near_sun_ticket")}
+        status, text = self.pi.request("POST", found[1], body={**sent, "check_only": True}) if found else (404, "")
+        try:
+            v = json.loads(text)
+        except ValueError:
+            v = None
+        if status != 200:
+            raise Refused(self.refusal(status, v, text))
+        if not isinstance(v, dict) or "would" not in v:
+            raise Refused("SkyCtl did not say where this would point the telescope, so nothing was moved.")
+        near = v.get("kind") == "sun" and body.get("allow_near_sun") is True
+        if v["would"] != "go" and not near:
+            raise Refused(f"SkyCtl refused: {v.get('reason') or 'no reason given'}")
+        try:
+            ra, dec, alt, sun = (float(v[k]) for k in ("ra_hours", "dec_deg", "alt_deg", "separation_sun_deg"))
+        except (KeyError, TypeError, ValueError):
+            raise Refused("SkyCtl did not say where this would point the telescope, so nothing was moved.")
+        what, name = body.get("object_id"), None
+        if what and str(what).startswith("user:"):
+            name = next((o.get("name") for o in (self.read_json("/api/sky/user-objects") or {}).get("objects", []) if o.get("id") == what), None)
+        elif what:
+            name = (self.read_json("/api/sky/objects/" + urllib.parse.quote(str(what), safe="")) or {}).get("name")
+        # the Sun by any name: nothing else is let through this close to it
+        at_sun = sun < 1
+        what = f"{name} ({what})" if name else what or ("Sun" if at_sun else str(body.get("target") or "a point given by its coordinates").capitalize())
+        lines = [f"Target: {shown(what)}", f"Position: right ascension {hours(ra)}, declination {dec:+.1f} degrees", f"Altitude now: {alt:.0f} degrees. Distance from the Sun: {sun:.0f} degrees"]
+        if v.get("copies_catalogue"):
+            lines.append("This is your own object. Its name is also in SkyCtl's catalogue, which may mean another place.")
+        elif v.get("kind") == "user" or v.get("own_object"):
+            lines.append("These are your own coordinates, not from SkyCtl's catalogue.")
+        if v.get("flip"):
+            lines.append("The telescope ends on the other side of the mount.")
+        return lines, SUN if at_sun else NEAR_SUN if near else FREE
+
+    def facts(self, op_id, args, body):
+        """(lines, the question or None) that describe a call to the person."""
+        if op_id == GO_TO_SUN:
+            return self.go_to_facts({**{k: v for k, v in body.items() if k != "target"}, "target": "sun"})
+        if op_id == GO_TO:
+            return self.go_to_facts(body)
+        return [f"{shown(k, 60)}: {shown(v)}" for k, v in args.items()], None
+
+    def not_agreed(self, op_id, tag, title, args, body, question=None):
+        """Why a call that moves or deletes must not be sent, or None when the person said yes. No question can be shown: that is a no."""
+        if tag not in ("moves", "destructive") or (op_id == GO_TO and body.get("check_only") is True):
+            return None
+        if not (self.can_ask and self.ask):
+            return CANNOT_ASK
+        lines, own = self.facts(op_id, args, body)
+        question = own or question or (FREE if tag == "moves" else "This cannot be undone. Go on?")
+        yes = self.ask("\n".join([f"{title} ({self.pi.url})", *lines, question]), tag == "moves")
+        if tag == "moves" and self.superseded():
+            return STOPPED
+        self.moved = yes and tag == "moves"
+        return None if yes else NOT_CONFIRMED
 
     def call(self, name, args):
         tool = self.tools().get(name)
@@ -275,9 +387,18 @@ class Server:
                 return {"isError": True, "content": [{"type": "text", "text": f"missing {prm}"}]}
             value = urllib.parse.quote(str(args[prm]), safe="/" if prm == "path" else "")
             path = path.replace("{" + prm + "}", value)
-        if name not in STOPS and not self.confirmed(tag, tool["annotations"]["title"], args.get("body") or {}):
-            return error(NOT_CONFIRMED)
-        status, text = self.pi.request(method.upper(), path, query=args.get("query"), body=args.get("body") if method != "get" else None)
+        body = args.get("body")
+        if name not in STOPS:
+            if body is not None and not isinstance(body, dict):
+                return error("body must be an object.")
+            said = {**{k: args[k] for k in tool["inputSchema"]["required"]}, **(body or {})}
+            try:
+                no = self.not_agreed(name, tag, tool["annotations"]["title"], said, body or {})
+            except Refused as e:
+                return error(str(e))
+            if no:
+                return error(no)
+        status, text = self.pi.request(method.upper(), path, query=args.get("query"), body=body if method != "get" else None, timeout=STOP_TIMEOUT if name in STOPS else None)
         try:
             text = json.dumps(json.loads(text), indent=1, ensure_ascii=False)
         except ValueError:
@@ -308,7 +429,9 @@ class Server:
 
     def dispatch(self, method, params):
         if method == "initialize":
-            self.can_ask = "elicitation" in (params.get("capabilities") or {})
+            can = (params.get("capabilities") or {}).get("elicitation")
+            # {} is what a client said before there were two kinds; one that only opens web pages cannot show a question
+            self.can_ask = isinstance(can, dict) and (not can or "form" in can)
             asked = params.get("protocolVersion")
             return {"protocolVersion": asked if asked in PROTOCOLS else PROTOCOLS[0],
                     "capabilities": {"tools": {}, "resources": {}, "prompts": {}},
@@ -337,10 +460,6 @@ class Server:
         return NotImplemented
 
 
-class Refused(Exception):
-    """The Pi answered, and not with what was asked for: the text is for the person."""
-
-
 class Connector(Server):
     """The purpose-built tools of skyctl-mcp-tools.json, for the Claude plugin and the desktop extension."""
 
@@ -356,6 +475,8 @@ class Connector(Server):
                 "get_camera_picture shows what the camera sees. Tools that move the telescope act on real equipment that may be out of the user's sight.")
         if off:
             text += f" Switched off in the connector's settings, so not offered: {', '.join(off)}."
+        if not self.can_ask and self.allow & {"moves", "destructive"}:
+            text += " This app cannot show the person a question, so the tools that move or delete refuse; the stops work."
         return text + (" " + self.withheld_text() if self.withheld else "") + ("" if self.pi else " " + NO_ADDRESS)
 
     def withheld_text(self):
@@ -388,12 +509,8 @@ class Connector(Server):
             self._spec = value
         return self._spec
 
-    def operation(self, op_id):
-        for path, ops in self.spec()["paths"].items():
-            for method, op in ops.items():
-                if op["operationId"] == op_id:
-                    return method, path, op["x-safety"]
-        return None
+    def is_stop(self, name):
+        return bool(self.catalogue.get(name, {}).get("stop"))
 
     def call(self, name, args):
         t = self.catalogue.get(name)
@@ -416,7 +533,8 @@ class Connector(Server):
             return error(str(e))
         except (urllib.error.URLError, OSError) as e:
             why = getattr(e, "reason", e)
-            return error(f"SkyCtl did not answer at {self.pi.url}: {why}. Check that the computer is on, that this one is on the same network (or Tailscale), and the address in the connector's settings.")
+            return error(f"SkyCtl did not answer at {self.pi.url}: {why}. Check that the computer is on, that this one is on the same network (or Tailscale), and the address in the connector's settings."
+                         + (" THE STOP MAY NOT HAVE ARRIVED: use STOP on SkyCtl's page, or the mount's own hand controller or power switch." if t.get("stop") else ""))
 
     def send(self, t, args):
         found = self.operation(t["operation"])
@@ -437,9 +555,11 @@ class Connector(Server):
                 body[key] = v
             elif where == "if-match":
                 headers["if-match"] = f'"{v}"'
-        if not t.get("stop") and not t.get("read_only") and not self.confirmed(tag, t["title"], args):
-            return error(NOT_CONFIRMED)
-        status, kind, data = self.pi.fetch(method.upper(), path, query, None if method == "get" else body, headers)
+        if not t.get("stop") and not t.get("read_only"):
+            no = self.not_agreed(t["operation"], tag, t["title"], args, body, t.get("ask")) or self.recording_goes_on(t)
+            if no:
+                return error(no)
+        status, kind, data = self.pi.fetch(method.upper(), path, query, None if method == "get" else body, headers, STOP_TIMEOUT if t.get("stop") else None)
         if t.get("view") == "image":
             return self.image(status, kind, data)
         text = data.decode("utf-8", "replace")
@@ -461,6 +581,36 @@ class Connector(Server):
             text = text[:MAX_TEXT_CONNECTOR] + f"\n... (cut here: the answer has {len(text)} characters; ask for less)"
         return {"isError": False, "content": [{"type": "text", "text": text}]}
 
+    def facts(self, op_id, args, body):
+        if op_id == GO_TO:
+            lines, question = self.go_to_facts(body)
+            if question == SUN:
+                raise Refused("This is the Sun, or a place right beside it. Use go_to_sun, which asks about the solar filter.")
+            return lines, question
+        if op_id == "post_api_run":
+            plan = self.read_json("/api/plans/" + urllib.parse.quote(args["plan_id"], safe=""))
+            if not isinstance(plan, dict):
+                raise Refused("SkyCtl has no such plan. list_plans gives the ids.")
+            targets = (plan.get("form") or {}).get("targets") or []
+            return [f"Plan: {shown(plan.get('name') or 'without a name')}", f"Targets: {len(targets)}", "It runs unattended, for hours if the plan says so."], None
+        if op_id.startswith("post_api_run_id_"):
+            run = (self.read_json("/api/status") or {}).get("plan_run")
+            if not run or args.get("id") not in ("active", run.get("run_id")):
+                return super().facts(op_id, args, body)
+            now = f"Target now: {shown(run.get('target_name') or 'none')} ({run.get('target_index', 0)} of {run.get('targets_total', 0)})"
+            return [f"Plan: {shown(run.get('plan_name') or 'without a name')}", now], None
+        return super().facts(op_id, args, body)
+
+    def recording_goes_on(self, t):
+        """Why a call that would end a recording must not be sent, or None. Asks only while one is in progress; a client that cannot ask is let through (ADR 0097)."""
+        if "ask_while_recording" not in t or not (self.can_ask and self.ask):
+            return None
+        status = self.read_json("/api/status")
+        capture = (status or {}).get("capture") or {}
+        if status is not None and capture.get("state", "idle") == "idle" and not capture.get("paused"):
+            return None
+        return None if self.ask(f"{t['title']} ({self.pi.url})\n{t['ask_while_recording']}") else NOT_CONFIRMED
+
     def image(self, status, kind, data):
         if status == 204 or (status == 200 and not data):
             return {"isError": False, "content": [{"type": "text", "text": "There is no picture: the camera is not connected or has not taken one yet."}]}
@@ -470,20 +620,15 @@ class Connector(Server):
             return error(f"The picture is too large to show here ({len(data) // 1000} kB). A smaller camera region makes a smaller one.")
         return {"isError": False, "content": [{"type": "image", "data": base64.b64encode(data).decode(), "mimeType": kind.split(";")[0] or "image/jpeg"}]}
 
-    @staticmethod
-    def refusal(status, value, text):
-        said = value.get("error") if isinstance(value, dict) else None
-        if status == 401:
-            return "SkyCtl refused the token, or needs one. Make a new one in SkyCtl: Settings, Security, For scripts and the MCP server, and put it in the connector's settings. A password change revokes every token."
-        return f"SkyCtl refused: {said or text[:500] or 'no reason given'} (HTTP {status})"
-
     def dispatch(self, method, params):
         if self.pi is None and method == "resources/read":
             raise RuntimeError(NO_ADDRESS)
         if method == "resources/list":
-            # the API description is for programs: it is larger than a conversation should hold
+            # the API description is larger than a conversation should hold; the engine's state is for a programmer, and can name serial numbers and the site
             r = super().dispatch(method, params)
-            return {"resources": [x for x in r["resources"] if x["uri"] != "skyctl://openapi"]}
+            return {"resources": [x for x in r["resources"] if x["uri"] not in WITHOUT]}
+        if method == "resources/read" and params["uri"] in WITHOUT:
+            raise KeyError(params["uri"])
         if method == "resources/read" and params["uri"] == "skyctl://status":
             r = super().dispatch(method, params)
             for c in r["contents"]:
@@ -492,6 +637,7 @@ class Connector(Server):
         return super().dispatch(method, params)
 
 
+WITHOUT = ("skyctl://openapi", "skyctl://state")
 NO_ADDRESS = "No address is set. Put the address of the SkyCtl computer (the one in the browser when its page is open, for example http://skyctl.local:8080) in the connector's settings."
 TYPES = {"string": str, "integer": int, "number": (int, float), "boolean": bool}
 
@@ -509,7 +655,7 @@ def check_args(t, args):
             return f"{k} must be of type {s['type']}."
         if "enum" in s and v not in s["enum"]:
             return f"{k} must be one of: {', '.join(s['enum'])}."
-        if "pattern" in s and not re.search(s["pattern"], v):
+        if "pattern" in s and not re.fullmatch(s["pattern"], v):
             return f"{k} does not have the right form. {s['description']}"
         if isinstance(v, str) and not s.get("minLength", 0) <= len(v) <= s.get("maxLength", 1000):
             return f"{k} is too short or too long."
@@ -531,7 +677,7 @@ def setting(name, env=os.environ):
 
 
 def clean_url(text):
-    """The address as a person types it: `skyctl.local:8080`, or with a path behind it. None when it is not one."""
+    """The address as a person types it: `skyctl.local:8080`. A path behind it, from a copied page address, is left out: SkyCtl is always at the top. None when it is not an address."""
     if not text:
         return None
     u = urllib.parse.urlparse(text if "://" in text else "http://" + text)
@@ -548,13 +694,17 @@ def connector(env=os.environ):
 
 
 class Stdio:
-    """The conversation with the client: one JSON message a line. While the person is being asked, other messages wait their turn."""
+    """The conversation with the client: one JSON message a line. A thread of its own reads, so that a stop is carried out the moment it arrives, whatever the server
+    is busy with (a question, a slow answer). Everything else waits its turn."""
 
     def __init__(self, server, source, sink):
         self.server, self.source, self.sink = server, source, sink
-        self.waiting = collections.deque()
+        self.inbox, self.waiting = queue.Queue(), collections.deque()
+        self.writing = threading.Lock()
         self.asked = 0
-        server.ask = self.ask
+        # messages are numbered as they arrive: the one in hand, and the last stop
+        self.current, self.turn, self.stopped, self.last_stop, self.stops = None, 0, 0, None, []
+        server.ask, server.superseded = self.ask, lambda: self.stopped > self.turn
 
     def read(self):
         for line in iter(self.source.readline, ""):
@@ -567,38 +717,71 @@ class Stdio:
         return None
 
     def write(self, msg):
-        self.sink.write(json.dumps(msg) + "\n")
-        self.sink.flush()
+        with self.writing:
+            self.sink.write(json.dumps(msg) + "\n")
+            self.sink.flush()
 
-    def ask(self, message):
-        """True only when the person says yes. A no, a closed question, a call that was cancelled and a client that went away are all a no."""
+    def listen(self):
+        n = 0
+        try:
+            while True:
+                msg = self.read()
+                if msg is None:
+                    return
+                n += 1
+                params = msg.get("params")
+                if msg.get("method") == "tools/call" and msg.get("id") is not None and isinstance(params, dict) and self.server.is_stop(params.get("name")):
+                    self.stopped, self.last_stop = n, msg
+                    t = threading.Thread(target=lambda m=msg: self.write(self.server.handle(m)))
+                    self.stops.append(t)
+                    t.start()
+                    msg = {"stopped": True}  # wakes an open question
+                self.inbox.put((n, msg))
+        finally:
+            self.inbox.put((n + 1, None))
+
+    def ask(self, message, move=False):
+        """True only when the person says yes. A no, a closed question, a call that was cancelled, a client that went away and, for a move, a stop are all a no."""
+        if move and self.stopped > self.turn:
+            return False
         self.asked += 1
         qid = f"ask-{self.asked}"
         self.write({"jsonrpc": "2.0", "id": qid, "method": "elicitation/create", "params": {"message": message, "requestedSchema": {"type": "object", "properties": {}}}})
         while True:
-            msg = self.read()
+            n, msg = self.inbox.get()
             if msg is None:
+                self.waiting.append((n, None))
                 return False
             if msg.get("id") == qid and "method" not in msg:
                 return (msg.get("result") or {}).get("action") == "accept"
-            if msg.get("method") == "ping" and msg.get("id") is not None:
+            if "stopped" in msg:
+                if move:
+                    self.write({"jsonrpc": "2.0", "method": "notifications/cancelled", "params": {"requestId": qid, "reason": "a stop was asked for"}})
+                    return False
+            elif msg.get("method") == "ping" and msg.get("id") is not None:
                 self.write(self.server.handle(msg))
             elif msg.get("method") == "notifications/cancelled" and (msg.get("params") or {}).get("requestId") == self.current:
                 return False
             else:
-                self.waiting.append(msg)
+                self.waiting.append((n, msg))
 
     def run(self):
+        threading.Thread(target=self.listen, daemon=True).start()
         while True:
-            msg = self.waiting.popleft() if self.waiting else self.read()
+            n, msg = self.waiting.popleft() if self.waiting else self.inbox.get()
             if msg is None:
-                return
+                break
             if "method" not in msg:
                 continue
-            self.current = msg.get("id")
+            self.turn, self.current, self.server.moved = n, msg.get("id"), False
             reply = self.server.handle(msg)
+            if self.server.moved and self.stopped > n:
+                # the stop and the move were under way together, and the move may have arrived last: stop once more
+                self.server.handle(self.last_stop)
             if reply is not None:
                 self.write(reply)
+        for t in self.stops:
+            t.join()
 
 
 def main():
