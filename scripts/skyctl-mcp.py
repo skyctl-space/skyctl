@@ -55,7 +55,8 @@ MAX_TEXT = 100_000
 MAX_TEXT_CONNECTOR = 40_000
 MAX_IMAGE = 3_000_000
 # what stops a motion that `moves` can start: offered with it, and never held up by a question
-STOPS = {"post_api_mount_stop", "post_api_guiding_stop", "post_api_focuser_halt", "post_api_guide_stop", "post_api_rotator_halt", "post_api_polar_stop"}
+STOPS = {"post_api_mount_stop", "post_api_guiding_stop", "post_api_focuser_halt", "post_api_guide_stop", "post_api_rotator_halt", "post_api_polar_stop",
+         "post_api_mount_hand_search_stop"}
 GO_TO, GO_TO_SUN = "post_api_mount_goto", "post_api_mount_goto_sun"
 # a stop that gets no answer has to be told quickly: the person still has the STOP of the page and of the mount
 STOP_TIMEOUT = 5

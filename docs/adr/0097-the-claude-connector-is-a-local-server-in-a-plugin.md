@@ -44,5 +44,5 @@ One tool per operation gives some 360 tools with generated names. That suits deb
 - A new route does not appear in the connector by itself; someone adds it to the list. `scripts/test_skyctl_connector.py` fails when a tool's operation or tag no longer matches the API.
 - The user needs Python 3.
 - An unattended agent cannot move the telescope or delete a recording, also with `scripts/skyctl-mcp.py --allow moves`. It can read, run a session and stop.
-- `--allow moves` offers the six stop operations, which needed `--allow session` before.
+- `--allow moves` offers the seven stop operations, which needed `--allow session` before.
 - The directory reviews from a repository of at most 50 MiB, and this one is larger, so the built plugin goes into a small repository of its own ([how](../project/claude-connector.md)).

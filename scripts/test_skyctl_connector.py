@@ -181,7 +181,12 @@ class Calls(WithPi):
         self.assertNotIn("stop_recording", self.connector("moves").tools())
         self.assertNotIn("stop_mount", self.connector("settings").tools())
         # and the same for the server that offers every operation
-        self.assertIn("post_api_mount_stop", mcp.Server(mcp.Pi(self.url), ["moves"]).tools())
+        every = mcp.Server(mcp.Pi(self.url), ["moves"]).tools()
+        self.assertIn("post_api_mount_stop", every)
+        self.assertEqual(mcp.STOPS - set(every), set())
+        # a search by hand moves the mount, so its own stop is there and is not held up by a question
+        self.assertIn("post_api_mount_hand_search_start", every)
+        self.assertFalse(every["post_api_mount_hand_search_stop"]["annotations"]["destructiveHint"])
 
     def test_a_tool_that_is_off_is_refused_and_nothing_is_sent(self):
         bad, said = self.said(self.connector(), "go_to_sun")
