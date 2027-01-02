@@ -20,7 +20,7 @@ const CSS = path.join(here, '..', 'src', 'styles.css')
 export const HUE_MAX = 0 // green and blue: exactly zero in every colour
 export const LUM_MAX = 0.22 // the brightest permitted ink (--fg #ff0000 is 0.2126); white is 1.0
 export const TEXT_MIN = 4.0 // the floor for text and for text-like marks (see the header)
-export const DIM_MIN = 4.5 // dim and greyed TEXT: 4.5:1 on every ground it sits on (owner's decision of 2027-01-02; before: dim #e00000 4.1, greyed #c00000 3.2)
+export const DIM_MIN = 4.5 // dim TEXT: 4.5:1 on every ground it sits on (owner's decision of 2027-01-02; before: dim #e00000 4.1). Greyed text is GREYED_MIN below
 
 export function redTokens(css = fs.readFileSync(CSS, 'utf8')) {
   const out = {}
@@ -44,7 +44,9 @@ export function dimGrounds(tok) {
   const mix = (ground) => { const r = Math.round(0xff * 0.08 + rgb(tok[ground])[0] * 0.92); return '#' + r.toString(16).padStart(2, '0') + '0000' }
   return [['--bg', tok['--bg']], ['--surface', tok['--surface']], ['--raised', tok['--raised']], ['--plot-bg', tok['--plot-bg']], ['a selected row on --bg', mix('--bg')], ['a selected row on --surface', mix('--surface')]]
 }
-export const DIM_TOKENS = [['--muted', 'dim text'], ['--faint', 'faint text'], ['--disabled-fg', 'greyed text']]
+export const DIM_TOKENS = [['--muted', 'dim text'], ['--faint', 'faint text']]
+// greyed text stays dimmer on purpose, owner's decision 2027-01-02 (it must read as off): 3:1 on every ground, not 4.5
+export const GREYED_MIN = 3.0
 
 /** [foreground token, background token, minimum ratio, what it is] */
 export const PAIRS = [
@@ -109,6 +111,12 @@ export function check(tok = redTokens()) {
     for (const [name, g] of dimGrounds(tok)) {
       const r = ratio(tok[t], g)
       if (r < DIM_MIN) bad.push(`${what}: ${t} on ${name} is ${r.toFixed(2)}:1, needs ${DIM_MIN}`)
+    }
+  }
+  if (tok['--disabled-fg']) {
+    for (const [name, g] of dimGrounds(tok)) {
+      const r = ratio(tok['--disabled-fg'], g)
+      if (r < GREYED_MIN) bad.push(`greyed text: --disabled-fg on ${name} is ${r.toFixed(2)}:1, needs ${GREYED_MIN}`)
     }
   }
   for (const [k, v] of Object.entries(tok)) {
