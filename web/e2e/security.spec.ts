@@ -113,6 +113,7 @@ test('a token is shown once, works as a device and stops working when it is revo
   await adminPage(page)
   const pg = await openSettings(page, 'security')
   const tokens = pg.getByTestId('tokens')
+  await tokens.getByTestId('token-new').click()
   await tokens.getByLabel('Name', { exact: true }).fill('Home automation')
   await tokens.getByTestId('token-create').click()
   const value = await tokens.getByTestId('token-value').inputValue()
@@ -123,10 +124,11 @@ test('a token is shown once, works as a device and stops working when it is revo
   expect((await bare.get('/api/auth/sessions')).status()).toBe(403) // a token is a device, never an Admin
   await tokens.getByRole('button', { name: 'I have copied it' }).click()
   await expect(tokens.getByTestId('token-value')).toHaveCount(0)
-  const row = tokens.getByTestId('token-row').filter({ hasText: 'Home automation' })
+  // the token is listed with the devices that have access
+  const row = pg.getByTestId('devices').getByTestId('token-row').filter({ hasText: 'Home automation' })
   await row.getByRole('button', { name: 'Revoke' }).click()
   await row.getByRole('button', { name: 'Revoke', exact: true }).last().click()
-  await expect(tokens.getByTestId('token-row').filter({ hasText: 'Home automation' })).toHaveCount(0)
+  await expect(pg.getByTestId('token-row').filter({ hasText: 'Home automation' })).toHaveCount(0)
   expect((await bare.get('/api/auth/me')).status()).toBe(401)
   await bare.dispose()
 })

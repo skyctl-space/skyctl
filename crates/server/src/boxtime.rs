@@ -3,7 +3,7 @@
 //! A box on a mini PC or a Pi that has never been told its zone shows file and folder names in the wrong local time (ADR 0031), and one with
 //! no clock battery and no network starts at a wrong date. The wizard offers the phone's zone and, only when the box is not synchronised,
 //! the phone's time. Both go to `org.freedesktop.timedate1` (systemd's timedated) over the system D-Bus, behind the [`Timedate`] trait so
-//! the rules are tested with a fake. The service user needs polkit's `org.freedesktop.timedate1.set-timezone` and `.set-time`
+//! the rules are tested with a fake. The service user needs polkit's `org.freedesktop.timedate1.set-timezone`, `.set-time` and `.set-ntp` (the package writes them: `50-skyctl-time.rules`)
 //! (see `docs/reference/api.md`, "Time zone and clock"); without them the answer is a 403 with the reason.
 //!
 //! Rules: a zone changes only when the system lists it and no recording runs (names are local); the clock is set only when the system says
@@ -28,6 +28,10 @@ pub trait Timedate: Send + Sync {
     fn set_timezone(&self, tz: &str) -> Result<(), String>;
     /// Sets the clock to this many microseconds since the epoch (`SetTime`, absolute).
     fn set_time_usec(&self, usec: i64) -> Result<(), String>;
+    /// Whether automatic time synchronisation is switched on (the `NTP` property: the user's switch, not whether a server answered).
+    fn ntp_enabled(&self) -> Result<bool, String>;
+    /// Switches automatic time synchronisation on or off (`SetNTP`, not interactive).
+    fn set_ntp(&self, on: bool) -> Result<(), String>;
 }
 
 /// The real timedated, over the system bus.
@@ -53,6 +57,12 @@ impl Timedate for Timedated {
     }
     fn set_time_usec(&self, usec: i64) -> Result<(), String> {
         proxy()?.call::<_, _, ()>("SetTime", &(usec, false, false)).map_err(|e| e.to_string())
+    }
+    fn ntp_enabled(&self) -> Result<bool, String> {
+        proxy()?.get_property::<bool>("NTP").map_err(|e| e.to_string())
+    }
+    fn set_ntp(&self, on: bool) -> Result<(), String> {
+        proxy()?.call::<_, _, ()>("SetNTP", &(on, false)).map_err(|e| e.to_string())
     }
 }
 
@@ -87,12 +97,14 @@ fn refuse(status: u16, key: &'static str) -> Refusal {
 }
 
 /// A device error from timedated: a polkit denial is a 403 (the packaging rule is missing), the rest a 502.
+/// The raw D-Bus text goes to the log only: it is English jargon of systemd's, not something to show a person.
 fn bus_error(e: String) -> Refusal {
     let denied = e.contains("AccessDenied") || e.to_lowercase().contains("not authorized");
+    log::warn!("the system's time service refused or did not answer (denied: {denied}): {e}");
     Refusal {
         status: if denied { 403 } else { 502 },
         key: if denied { "error.box.time_denied" } else { "error.box.time_unavailable" },
-        params: vec![("e", e)],
+        params: vec![],
     }
 }
 
@@ -132,7 +144,25 @@ pub fn set_clock(td: &dyn Timedate, busy: Busy, unix_ms: i64) -> Result<i64, Ref
     if td.ntp_synchronized().map_err(bus_error)? {
         return Err(refuse(409, "error.box.clock_synchronised"));
     }
-    td.set_time_usec(unix_ms.saturating_mul(1000)).map_err(bus_error)?;
+    // timedated refuses SetTime while automatic synchronisation is on, and a box with no network has it on with no server to reach. So: switch it
+    // off, set the time, switch it on again (it then syncs by itself once a network is there), and switch it on again even when SetTime failed.
+    // A box that had it off keeps it off: that was the person's choice.
+    let was_on = td.ntp_enabled().map_err(bus_error)?;
+    if was_on {
+        td.set_ntp(false).map_err(bus_error)?;
+    }
+    let set = td.set_time_usec(unix_ms.saturating_mul(1000));
+    if was_on {
+        if let Err(e) = td.set_ntp(true) {
+            log::error!("automatic time synchronisation could not be switched on again: {e}");
+            // the time is set but the box would never sync: say so rather than leave it quietly off
+            return Err(match set {
+                Err(first) => bus_error(first),
+                Ok(()) => refuse(502, "error.box.clock_ntp_not_restored"),
+            });
+        }
+    }
+    set.map_err(bus_error)?;
     Ok(unix_ms)
 }
 
@@ -224,6 +254,13 @@ mod tests {
         fail: Option<String>,
         zone: Mutex<Option<String>>,
         time: Mutex<Option<i64>>,
+        /// What the fake's NTP switch is now (starts on), and every change made to it, in order.
+        ntp_on: Mutex<bool>,
+        ntp_calls: Mutex<Vec<String>>,
+        /// `SetTime` fails the way timedated does while automatic sync is on.
+        refuse_time_while_ntp: bool,
+        /// `SetNTP(true)` fails.
+        fail_ntp_on: bool,
     }
     impl Timedate for Fake {
         fn timezones(&self) -> Result<Vec<String>, String> {
@@ -243,7 +280,23 @@ mod tests {
             if let Some(e) = &self.fail {
                 return Err(e.clone());
             }
+            if self.refuse_time_while_ntp && *self.ntp_on.lock().unwrap() {
+                self.ntp_calls.lock().unwrap().push("set_time_refused".into());
+                return Err("org.freedesktop.timedate1.AutomaticTimeSyncEnabled: Automatic time synchronization is enabled".into());
+            }
+            self.ntp_calls.lock().unwrap().push("set_time".into());
             *self.time.lock().unwrap() = Some(usec);
+            Ok(())
+        }
+        fn ntp_enabled(&self) -> Result<bool, String> {
+            Ok(*self.ntp_on.lock().unwrap())
+        }
+        fn set_ntp(&self, on: bool) -> Result<(), String> {
+            if on && self.fail_ntp_on {
+                return Err("SetNTP refused".into());
+            }
+            self.ntp_calls.lock().unwrap().push(format!("ntp_{on}"));
+            *self.ntp_on.lock().unwrap() = on;
             Ok(())
         }
     }
@@ -282,6 +335,41 @@ mod tests {
         let e = set_clock(&s, IDLE, NOW_MS).unwrap_err();
         assert_eq!((e.status, e.key), (409, "error.box.clock_synchronised"));
         assert!(s.time.lock().unwrap().is_none());
+    }
+
+    fn fake_with_ntp_on() -> Fake {
+        Fake { ntp_on: Mutex::new(true), refuse_time_while_ntp: true, ..Default::default() }
+    }
+
+    #[test]
+    fn the_clock_is_set_with_automatic_sync_off_and_sync_is_switched_on_again() {
+        let f = fake_with_ntp_on();
+        assert_eq!(set_clock(&f, IDLE, NOW_MS).unwrap(), NOW_MS);
+        assert_eq!(*f.ntp_calls.lock().unwrap(), ["ntp_false", "set_time", "ntp_true"]);
+        assert_eq!(*f.time.lock().unwrap(), Some(NOW_MS * 1000));
+        assert!(*f.ntp_on.lock().unwrap(), "sync is never left off");
+    }
+
+    #[test]
+    fn sync_is_switched_on_again_even_when_setting_the_time_fails() {
+        let f = Fake { fail: Some("no system bus".into()), ntp_on: Mutex::new(true), ..Default::default() };
+        // `fail` also fails SetTime only (the switch itself answers), so the sequence reaches the restore
+        let e = set_clock(&f, IDLE, NOW_MS).unwrap_err();
+        assert_eq!(e.key, "error.box.time_unavailable");
+        assert!(e.params.is_empty(), "the raw text never reaches the person");
+        assert_eq!(*f.ntp_calls.lock().unwrap(), ["ntp_false", "ntp_true"]);
+        assert!(*f.ntp_on.lock().unwrap());
+    }
+
+    #[test]
+    fn a_box_that_had_sync_off_keeps_it_off_and_a_failed_restore_is_said() {
+        let off = Fake::default();
+        set_clock(&off, IDLE, NOW_MS).unwrap();
+        assert_eq!(*off.ntp_calls.lock().unwrap(), ["set_time"], "the person's own choice is not touched");
+        let stuck = Fake { fail_ntp_on: true, ..fake_with_ntp_on() };
+        let e = set_clock(&stuck, IDLE, NOW_MS).unwrap_err();
+        assert_eq!((e.status, e.key), (502, "error.box.clock_ntp_not_restored"));
+        assert_eq!(*stuck.time.lock().unwrap(), Some(NOW_MS * 1000), "the time was set");
     }
 
     #[test]
@@ -334,6 +422,7 @@ mod tests {
             "error.box.clock_synchronised",
             "error.box.time_denied",
             "error.box.time_unavailable",
+            "error.box.clock_ntp_not_restored",
         ] {
             assert!(cat.contains(&format!("\"{k}\"")), "{k}");
         }
