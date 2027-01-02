@@ -45,6 +45,7 @@ impl Engine {
         if let Some(g) = self.star.guide.as_mut() { g.lock_moved(); }
         let lock = self.star.tracker.as_ref().map(|t| t.lock());
         let d = mv.image_delta(&cal, 1.0);
+        self.star_log_event(skyctl_tracking::guidelog::LogEvent::SettleRule { tolerance_px: spec.tolerance_px, settle_s: spec.settle_secs, timeout_s: spec.timeout_secs });
         self.star_log_event(skyctl_tracking::guidelog::LogEvent::SettleStart);
         if let Some(l) = lock { self.star_log_event(skyctl_tracking::guidelog::LogEvent::Dither { dx: d.x, dy: d.y, lock_x: l.x, lock_y: l.y }); }
         self.star.watch.set_settling(true);

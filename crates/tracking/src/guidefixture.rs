@@ -392,7 +392,7 @@ mod tests {
             source: GuideSource::GuideCamera,
         });
         w.guiding_begins(
-            &GuidingStart { begins_at: "2026-12-29 22:40:00".into(), exposure_ms: 2000.0, pixel_scale_arcsec: 2.5, binning: 1, focal_mm: 240.0, dec_deg: Some(12.5), pier: None },
+            &GuidingStart { begins_at: "2026-12-29 22:40:00".into(), exposure_ms: 2000.0, pixel_scale_arcsec: 2.5, binning: 1, focal_mm: 240.0, dec_deg: Some(12.5), pier: None, setup: None },
             "Some Mount",
         );
         for k in 1..=12u32 {

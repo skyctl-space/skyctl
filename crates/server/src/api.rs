@@ -192,6 +192,8 @@ pub fn router(state: AppState, web_dir: PathBuf) -> Router {
         .route("/api/guide/settings", get(star_guide_settings_get).put(star_guide_settings_put))
         .route("/api/guide/dither", post(star_guide_dither))
         .route("/api/guide/samples", get(crate::guidesamples::get))
+        .route("/api/guide/logs", get(crate::guideloganalysis::logs))
+        .route("/api/guide/log/analysis", get(crate::guideloganalysis::analysis))
         .route("/guide.jpg", get(guide_jpg))
         .route("/api/filter-wheels", get(|s: State<AppState>| run(s, Command::ListFilterWheels)))
         .route("/api/filter-wheel/open", post(filter_wheel_open))

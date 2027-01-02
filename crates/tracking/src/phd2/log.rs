@@ -238,6 +238,12 @@ pub enum Event {
     /// `Guiding parameter change, <axis> <algorithm> <parameter> = <value>`. `value` is in PHD2's units: the log prints
     /// aggression and hysteresis as percent, and they are divided by 100 here; other values are as printed.
     ParamChange { axis: Option<Axis>, algo: String, param: String, value: f64 },
+    /// SkyCtl's `Settle rule, 1.50 px for 10 s, timeout 60 s` (PHD2's logs do not print the rule).
+    SettleRule { tolerance_px: f64, settle_s: f64, timeout_s: f64 },
+    /// SkyCtl's `Meridian flip, calibration turned over, pier side = East`.
+    Flip { pier: Option<String> },
+    /// SkyCtl's `Calibration in force, <how>, declination = 12.0 deg` (`how`: made in this run, restored from a saved one, turned over for the pier side).
+    CalibrationInForce { how: String },
     /// Any other `INFO:` line, without the prefix.
     Other(String),
 }
@@ -339,7 +345,7 @@ fn header_line(h: &mut Header, line: &str) -> bool {
         h.dec_mode = find(&p, "DEC guide mode").map(|s| s.to_string());
         return true;
     }
-    if t.starts_with("Dec =") && t.contains("Hour angle") {
+    if t.starts_with("Dec =") && (t.contains("Hour angle") || t.contains("Pier side")) {
         let p = comma_pairs(t);
         h.dec_deg = find(&p, "Dec").and_then(parse_value);
         h.hour_angle_h = find(&p, "Hour angle").and_then(parse_value);
@@ -460,6 +466,23 @@ fn event(text: &str) -> Event {
     }
     if t.eq_ignore_ascii_case("Server received RESUME") {
         return Event::Resume;
+    }
+    if let Some(r) = t.strip_prefix("Settle rule,") {
+        // "1.50 px for 10 s, timeout 60 s"
+        let w: Vec<&str> = r.split(|c: char| c == ',' || c.is_whitespace()).filter(|x| !x.is_empty()).collect();
+        if let [tol, "px", "for", secs, "s", "timeout", to, "s"] = w.as_slice() {
+            if let (Some(tolerance_px), Some(settle_s), Some(timeout_s)) = (num(tol), num(secs), num(to)) {
+                return Event::SettleRule { tolerance_px, settle_s, timeout_s };
+            }
+        }
+    }
+    if let Some(r) = t.strip_prefix("Meridian flip,") {
+        let pier = r.split_once("pier side =").map(|(_, p)| p.trim().to_string()).filter(|p| !p.is_empty());
+        return Event::Flip { pier };
+    }
+    if let Some(r) = t.strip_prefix("Calibration in force,") {
+        let how = r.split(", declination").next().unwrap_or(r).trim().to_string();
+        return Event::CalibrationInForce { how };
     }
     if let Some(r) = t.strip_prefix("Guiding parameter change,") {
         return param_change(r);

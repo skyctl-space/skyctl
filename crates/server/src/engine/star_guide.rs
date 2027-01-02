@@ -234,6 +234,7 @@ impl Engine {
             if let Err(e) = crate::star_calstore::save(self.storage.config_file(), "guide_camera", &ctx, &turned, at, side, old.and_then(|i| i.backlash_ms)) { log::warn!("the turned-over star guiding calibration was not saved: {e}"); }
             self.star.cal_ctx = Some(ctx);
         }
+        self.star_log_flip(side.map(|s| match s { crate::calstore::Side::East => "East", crate::calstore::Side::West => "West" }));
         self.event("guide_calibration_turned", json!({ "source": "guide_camera", "side": side.map(|s| s.word()) }));
         self.refresh_star_status();
         self.publish();
@@ -585,7 +586,12 @@ impl Engine {
             crate::starsettings::save(self.storage.config_file(), &ctx, &s)?;
             self.star.settings = Some((ctx, s.clone()));
             let p = self.star_params();
-            if let Some(g) = self.star.guide.as_mut() { g.set_params(p); }
+            let mut changes = Vec::new();
+            if let Some(g) = self.star.guide.as_mut() {
+                changes = skyctl_tracking::guidelog::param_changes(g.params(), &p);
+                g.set_params(p);
+            }
+            for e in changes { self.star_log_event(e); }
             if patch.dec_mode.is_some() { self.star.drift = DriftAgainst::new(DRIFT_AGAINST_S); self.star.drifting_against = false; }
             self.event("guide_settings", json!({ "source": "guide_camera", "dec_mode": s.dec_mode, "backlash_ms": s.backlash_ms, "backlash_adjust": s.backlash_adjust, "min_move_px": s.min_move_px, "ra": s.ra.effective(), "dec": s.dec.effective(), "max_ra_ms": p.max_ra_ms, "max_dec_ms": p.max_dec_ms }));
             self.refresh_star_status();
