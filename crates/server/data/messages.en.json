@@ -27,6 +27,7 @@
   "error.computer.ports_off_failed": "the 12 V port {number} would not switch off ({message}): nothing was shut down",
   "error.power.boot_not_saved": "the computer's power-on file could not be read or written: nothing was changed",
   "error.power.cannot_save": "the port's settings could not be saved",
+  "error.power.denied": "port {number} could not be switched: this computer does not let SkyCtl write its power files ({message}). Update the box, or see the manual, Settings > Power.",
   "error.power.driver": "the port did not answer: {message}",
   "error.power.duty_not_heater": "only a dew heater on a port that can dim is turned down",
   "error.power.duty_range": "the power is 1 to 100 percent",

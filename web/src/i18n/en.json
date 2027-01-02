@@ -7723,6 +7723,7 @@
   "srv.error.pointing.alt_az": "On an alt-az mount there is no pointing offset to learn: align or sync the mount instead.",
   "srv.error.power.boot_not_saved": "the computer's power-on file could not be read or written: nothing was changed",
   "srv.error.power.cannot_save": "the port's settings could not be saved",
+  "srv.error.power.denied": "port {number} could not be switched: this computer does not let SkyCtl write its power files ({message}). Update the box, or see the manual, Settings > Power.",
   "srv.error.power.driver": "the port did not answer: {message}",
   "srv.error.power.duty_not_heater": "only a dew heater on a port that can dim is turned down",
   "srv.error.power.duty_range": "the power is 1 to 100 percent",

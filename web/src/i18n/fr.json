@@ -3156,6 +3156,7 @@
   "srv.error.no_warmup_running": "aucun réchauffement n'est en cours",
   "srv.error.power.boot_not_saved": "le fichier de mise sous tension de l’ordinateur n’a pas pu être lu ou écrit : rien n’a été modifié",
   "srv.error.power.cannot_save": "les réglages du port n’ont pas pu être enregistrés",
+  "srv.error.power.denied": "le port {number} n’a pas pu être commuté : cet ordinateur ne laisse pas SkyCtl écrire ses fichiers d’alimentation ({message}). Mettez la box à jour ou consultez le manuel, Réglages > Alimentation.",
   "srv.error.power.driver": "le port n’a pas répondu : {message}",
   "srv.error.power.duty_not_heater": "seule une résistance antibuée sur un port réglable peut être baissée",
   "srv.error.power.duty_range": "la puissance va de 1 à 100 pour cent",

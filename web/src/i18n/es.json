@@ -3150,6 +3150,7 @@
   "srv.error.no_warmup_running": "no hay ningún calentamiento en curso",
   "srv.error.power.boot_not_saved": "No se pudo leer o escribir el archivo de encendido del equipo: no se ha cambiado nada",
   "srv.error.power.cannot_save": "no se pudieron guardar los ajustes del puerto",
+  "srv.error.power.denied": "el puerto {number} no se pudo conmutar: este ordenador no deja que SkyCtl escriba sus archivos de alimentación ({message}). Actualice la caja o consulte el manual, Ajustes > Alimentación.",
   "srv.error.power.driver": "el puerto no respondió: {message}",
   "srv.error.power.duty_not_heater": "solo se puede bajar la potencia de un calefactor en un puerto regulable",
   "srv.error.power.duty_range": "la potencia va de 1 a 100 por ciento",

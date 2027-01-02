@@ -251,7 +251,16 @@ impl Owner {
 
     fn write(&mut self, i: usize, state: OutputState) -> Result<(), Refusal> {
         log::info!("power port {}: {}", self.ports[i].id, if state.on { format!("on at {} %", state.duty) } else { "off".into() });
-        self.outputs.write(i, state).map_err(|e| Refusal { status: 502, key: "error.power.driver", params: vec![("message", e.to_string())] })
+        self.outputs.write(i, state).map_err(|e| self.driver_refusal(i, e))
+    }
+
+    /// A failed write is said in the log (it was not) and to the person, in a message of its own when the computer does not let SkyCtl write the port.
+    fn driver_refusal(&self, i: usize, e: skyctl_core::Error) -> Refusal {
+        log::warn!("power port {}: {e}", self.ports[i].id);
+        match e {
+            skyctl_core::Error::PowerDenied(m) => Refusal { status: 502, key: "error.power.denied", params: vec![("number", (i + 1).to_string()), ("message", m)] },
+            e => Refusal { status: 502, key: "error.power.driver", params: vec![("message", e.to_string())] },
+        }
     }
 
     fn switch(&mut self, id: &str, c: Switch) -> Result<(), Refusal> {
@@ -264,7 +273,7 @@ impl Owner {
         if c.duty.is_some_and(|d| d < 100) && !heater {
             return Err(refuse(400, "error.power.duty_not_heater"));
         }
-        let now = self.outputs.read(i).map_err(|e| Refusal { status: 502, key: "error.power.driver", params: vec![("message", e.to_string())] })?;
+        let now = self.outputs.read(i).map_err(|e| self.driver_refusal(i, e))?;
         let on = c.on.unwrap_or(now.on);
         let level = c.duty.unwrap_or(if !heater { 100 } else if now.on { now.duty } else { s.level.unwrap_or(50) });
         // less power than now on a mount's or camera's port: refused while the telescope works

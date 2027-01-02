@@ -143,3 +143,23 @@ fn every_way_the_telescope_works_locks_and_an_idle_one_does_not() {
     assert_eq!(lock_of(&s), Some(Lock::Recording));
     assert!(Power::default().view(&idle).is_none());
 }
+
+#[tokio::test]
+async fn a_port_the_user_may_not_write_is_refused_with_its_own_message_and_stays_off() {
+    use std::os::unix::fs::PermissionsExt;
+    let b = Bench::new();
+    let period = b.dir.join("dc1").join("period");
+    std::fs::set_permissions(&period, std::fs::Permissions::from_mode(0o444)).unwrap();
+    if std::fs::OpenOptions::new().write(true).open(&period).is_ok() {
+        return; // root ignores the mode
+    }
+    let e = b.on("dc1", true, None).await.unwrap_err();
+    assert_eq!((e.status, e.key), (502, "error.power.denied"));
+    assert!(e.params.iter().any(|(k, v)| *k == "number" && v == "1"));
+    assert_eq!(b.file("dc1", "enable"), "0");
+    // the chip reads the real state: still off
+    assert!(!b.power.view(&Status::default()).unwrap().ports[0].on);
+    // the other ports are not touched by it
+    b.on("dc2", true, None).await.unwrap();
+    assert_eq!(b.file("dc2", "enable"), "1");
+}

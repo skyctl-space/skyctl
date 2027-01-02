@@ -10,6 +10,8 @@ A port used for the **mount** or the **camera** stays on while a recording, a me
 
 On the deep-sky screen, the switches are in the settings page below.
 
+**When a switch does not take.** The switch shows what the computer's port really reads, never what was asked. If the computer refuses (for instance because the port's files do not belong to the group SkyCtl runs in), the switch stays off, a red line under the switches says why (*port 1 could not be switched: this computer does not let SkyCtl write its power files*) and the reason is in the log (`journalctl -u skyctl`, a line `power port dc1: ...`). On a SkyCtl OS box the files are given to the group `power` at boot and again whenever the system changes them; if you see this message, update the box (Nightbase's `99-nightbase-power.rules` and `nightbase-power permit` fix it, see its power notes) and report it. A port that never got a period (`period 0` in its files) is normal until it is switched on once.
+
 ## Names, uses and power-on
 
 **Settings** (the gear), **Power**, the *12 V outputs* part. Choose a port in the list, then:
