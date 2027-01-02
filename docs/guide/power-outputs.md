@@ -18,6 +18,6 @@ On the deep-sky screen, the switches are in the settings page below.
 
 - **Name**: what the port is called everywhere.
 - **Used for**: Mount, Camera, Dew heater, Other or None. It decides what is locked and what can be dimmed.
-- **At power-on**: what the port does when the computer gets 12 V, before SkyCtl has started. Every port is off unless you set it on. For a dew heater set on, also its power.
+- **At power-on**: what the port does the next time the computer gets 12 V, before SkyCtl has started. **It does not switch the port now**: use the switches at the top of the page (or **Power** on the rail). Every port is off unless you set it on. For a dew heater set on, also its power.
 
 If SkyCtl restarts or stops, the ports stay as they are.

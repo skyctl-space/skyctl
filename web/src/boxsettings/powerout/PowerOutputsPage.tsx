@@ -63,8 +63,8 @@ export function PowerOutputsPage({ c }: { c: Ctx }) {
         <p><b>{t('powerout.all_off')}</b></p>
         <p className="hint-text">{t('powerout.box_applies')}</p>
       </div>
-      {/* the deep-sky screen has no rail: its switches are here */}
-      {c.mode === 'deepsky' && <PowerSwitches status={c.status} />}
+      {/* the switches are here too, not only on the rail: "At power-on" below changes what happens at the next power-on and switches nothing now */}
+      <PowerSwitches status={c.status} />
       {!data.boot_known && <p className="err" role="alert">{t('powerout.boot_unknown')}</p>}
       <div className="po-split">
         <ul className="po-rows">

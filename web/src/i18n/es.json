@@ -2354,7 +2354,7 @@
   "poweroffcontrol.when_the_recording_finishes_by": "Cuando la grabación termina por sí sola",
   "powerout.all_off": "Todos los puertos están apagados al encender, salvo los que pongas en Encendido aquí.",
   "powerout.at_power_on": "Al encender",
-  "powerout.at_power_on_hint": "Lo que hace el puerto cuando el equipo recibe los 12 V, antes de que arranque SkyCtl.",
+  "powerout.at_power_on_hint": "Lo que hace el puerto cuando el equipo recibe los 12 V, antes de que arranque SkyCtl. No conmuta el puerto ahora: use los interruptores de arriba.",
   "powerout.badge_off": "No",
   "powerout.badge_on": "Sí",
   "powerout.badge_unknown": "?",

@@ -2360,7 +2360,7 @@
   "poweroffcontrol.when_the_recording_finishes_by": "Quand l'enregistrement se termine de lui-même",
   "powerout.all_off": "Chaque port est coupé à la mise sous tension, sauf si vous le mettez sur Allumé ici.",
   "powerout.at_power_on": "À la mise sous tension",
-  "powerout.at_power_on_hint": "Ce que fait le port quand l’ordinateur reçoit le 12 V, avant le démarrage de SkyCtl.",
+  "powerout.at_power_on_hint": "Ce que fait le port quand l’ordinateur reçoit le 12 V, avant le démarrage de SkyCtl. Cela ne commute pas le port maintenant : utilisez les interrupteurs ci-dessus.",
   "powerout.badge_off": "Non",
   "powerout.badge_on": "Oui",
   "powerout.badge_unknown": "?",

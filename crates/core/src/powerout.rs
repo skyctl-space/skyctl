@@ -211,4 +211,21 @@ mod tests {
         assert_eq!(file(&d, "period"), "10000000", "the period was set first");
         std::fs::remove_dir_all(d).ok();
     }
+
+    #[test]
+    fn channels_reached_through_links_like_the_boxs_run_folder_are_switched_on_and_off() {
+        let real = fake("links-real");
+        let links = std::env::temp_dir().join(format!("skyctl-pwm-links-{}", std::process::id()));
+        std::fs::create_dir_all(&links).unwrap();
+        let link = links.join("dc1");
+        std::os::unix::fs::symlink(&real, &link).unwrap();
+        let mut o = SysfsPwm::new(vec![(link, 10_000_000)]);
+        o.write(0, OutputState::at(100)).unwrap();
+        assert_eq!((file(&real, "period"), file(&real, "enable")), ("10000000".into(), "1".into()));
+        assert_eq!(o.read(0).unwrap(), OutputState::at(100));
+        o.write(0, OutputState::OFF).unwrap();
+        assert_eq!((file(&real, "enable"), file(&real, "duty_cycle")), ("0".into(), "0".into()));
+        std::fs::remove_dir_all(real).ok();
+        std::fs::remove_dir_all(links).ok();
+    }
 }

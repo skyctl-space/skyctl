@@ -5539,7 +5539,7 @@
   "poweroffcontrol.when_the_recording_finishes_by": "When the recording finishes by itself",
   "powerout.all_off": "Every port is off at power-on unless you set it On here.",
   "powerout.at_power_on": "At power-on",
-  "powerout.at_power_on_hint": "What the port does when the computer gets 12 V, before SkyCtl has started.",
+  "powerout.at_power_on_hint": "What the port does when the computer gets 12 V, before SkyCtl has started. It does not switch the port now: use the switches above.",
   "powerout.badge_off": "Off",
   "powerout.badge_on": "On",
   "powerout.badge_unknown": "?",
