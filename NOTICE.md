@@ -13,6 +13,8 @@ SkyCtl's own code is MIT: the engine, the server, the web interface (all of `web
 
 <https://github.com/GreatAttractor/vidoxide> — Copyright (c) 2020-2024 Filip Szczerek. Licence text: `LICENSE.vidoxide`.
 
+Portions of SkyCtl are derived from Vidoxide, Copyright (c) 2020-2024 Filip Szczerek (ga.software@yahoo.com), and (the ZWO mount driver) Copyright (c) 2024 Diego Dompe; both under the MIT licence. See the table below and `LICENSE.vidoxide`. (This paragraph used to be in `LICENSE`; it moved here so that `LICENSE` is the plain MIT text that GitHub recognises. Vidoxide's own notice and licence text are kept unchanged in `LICENSE.vidoxide`, which is what its licence requires.)
+
 | SkyCtl file | Derived from (Vidoxide `src/`) | What changed |
 |---|---|---|
 | `crates/mount/src/zwo.rs` | `mount/zwo.rs` (also © 2024 Diego Dompe) | Generic I/O + unit tests; guide-rate clamp fix; solar/lunar/sidereal rate; `stop()` keeps tracking (ADR 0007) |
