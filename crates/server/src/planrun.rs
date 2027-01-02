@@ -172,7 +172,7 @@ fn request_of(form: &Form, plan_name: &str, t: &Target, end_at_unix: Option<f64>
     r.flip_after_min = Some(form.flip.after_min);
     r.flip_recentre = Some(form.flip.recentre);
     r.flip_settle_s = Some(form.flip.settle_s);
-    r.dither = t.dither.as_ref().map(|d| crate::night::DitherRequest { every_frames: Some(d.every_frames), arcsec: Some(d.arcsec), settle_s: Some(d.settle_s), seed: None });
+    r.dither = t.dither.as_ref().map(|d| crate::night::DitherRequest { every_frames: Some(d.every_frames), arcsec: Some(d.arcsec), settle_s: Some(d.settle_s), seed: None, mode: d.mode.clone(), ra_only: d.ra_only.then_some(true) });
     let (a, w) = (&t.autofocus, &form.rules);
     r.autofocus = (a.every_frames.is_some() || w.af_every_min.is_some() || w.af_on_filter_change || w.af_on_temp_c.is_some())
         .then(|| crate::nightnodes::AutofocusTrigger { every_frames: a.every_frames.unwrap_or(0), every_min: w.af_every_min, on_filter_change: w.af_on_filter_change, on_temp_c: w.af_on_temp_c, span: None, points: None, exposure_s: None, then_finer: None });

@@ -206,7 +206,7 @@ async fn a_dither_moves_the_lock_the_guider_settles_it_and_the_walk_is_seeded() 
     let d = dir("dither");
     let (h, _jh) = engine_in(&d);
     // not guiding: refused with its reason
-    let e = h.call(Command::StarGuideDither { arcsec: 20.0, seed: 7, tolerance_px: None, settle_s: None, timeout_s: None, restart_walk: false, pattern: Default::default() }).await.unwrap_err();
+    let e = h.call(Command::StarGuideDither { arcsec: 20.0, seed: 7, tolerance_px: None, settle_s: None, timeout_s: None, restart_walk: false, pattern: None, ra_only: false }).await.unwrap_err();
     assert!(e.contains("not guiding"), "{e}");
     ready(&h).await;
     h.call(Command::TestStarCalibration(sim_calibration())).await.unwrap();
@@ -214,10 +214,10 @@ async fn a_dither_moves_the_lock_the_guider_settles_it_and_the_walk_is_seeded() 
     until(&h, 30.0, "guiding", |s| s.guide.as_ref().is_some_and(|g| g.state == "guiding" && g.measured >= 5)).await;
     let before = h.status.borrow().guide.as_ref().unwrap().lock.unwrap();
     // 30 arcseconds is about 9 guide pixels at 3.2 arcsec a pixel
-    let r = h.call(Command::StarGuideDither { arcsec: 30.0, seed: 7, tolerance_px: Some(1.5), settle_s: Some(1.0), timeout_s: Some(40.0), restart_walk: false, pattern: Default::default() }).await.unwrap();
+    let r = h.call(Command::StarGuideDither { arcsec: 30.0, seed: 7, tolerance_px: Some(1.5), settle_s: Some(1.0), timeout_s: Some(40.0), restart_walk: false, pattern: None, ra_only: false }).await.unwrap();
     assert_eq!(r["index"], 1);
     // never asked for during a settle
-    let e = h.call(Command::StarGuideDither { arcsec: 30.0, seed: 7, tolerance_px: None, settle_s: None, timeout_s: None, restart_walk: false, pattern: Default::default() }).await.unwrap_err();
+    let e = h.call(Command::StarGuideDither { arcsec: 30.0, seed: 7, tolerance_px: None, settle_s: None, timeout_s: None, restart_walk: false, pattern: None, ra_only: false }).await.unwrap_err();
     assert!(e.contains("settling"), "{e}");
     let moved = h.status.borrow().guide.as_ref().unwrap().lock.unwrap();
     let step = ((moved.0 - before.0).powi(2) + (moved.1 - before.1).powi(2)).sqrt();
@@ -227,7 +227,7 @@ async fn a_dither_moves_the_lock_the_guider_settles_it_and_the_walk_is_seeded() 
     assert_eq!(g.dither.as_ref().unwrap().not_settled, 0, "it settled in time");
     assert!(g.error_px.unwrap() < 2.5, "the picture is at the new place: {:?}", g.error_px);
     // a second dither after the settle is another step of the same walk
-    let r2 = h.call(Command::StarGuideDither { arcsec: 30.0, seed: 7, tolerance_px: None, settle_s: Some(1.0), timeout_s: Some(40.0), restart_walk: false, pattern: Default::default() }).await.unwrap();
+    let r2 = h.call(Command::StarGuideDither { arcsec: 30.0, seed: 7, tolerance_px: None, settle_s: Some(1.0), timeout_s: Some(40.0), restart_walk: false, pattern: None, ra_only: false }).await.unwrap();
     assert_eq!(r2["index"], 2);
     h.call(Command::StarGuideStop).await.unwrap();
     let _ = std::fs::remove_dir_all(&d);
@@ -241,7 +241,7 @@ async fn a_spiral_dither_moves_the_lock_restarts_the_algorithms_and_settles_by_m
     h.call(Command::TestStarCalibration(sim_calibration())).await.unwrap();
     h.call(Command::StarGuideStart { source: None }).await.unwrap();
     until(&h, 30.0, "guiding", |s| s.guide.as_ref().is_some_and(|g| g.state == "guiding" && g.measured >= 5)).await;
-    let dither = |settle: f64| Command::StarGuideDither { arcsec: 30.0, seed: 1, tolerance_px: Some(1.5), settle_s: Some(settle), timeout_s: Some(60.0), restart_walk: false, pattern: skyctl_tracking::stardither::DitherPattern::Spiral };
+    let dither = |settle: f64| Command::StarGuideDither { arcsec: 30.0, seed: 1, tolerance_px: Some(1.5), settle_s: Some(settle), timeout_s: Some(60.0), restart_walk: false, pattern: Some(skyctl_tracking::stardither::DitherPattern::Spiral), ra_only: false };
     let lock = |h: &Handle| h.status.borrow().guide.as_ref().unwrap().lock.unwrap();
     let mut at = lock(&h);
     // PHD2's spiral with both axes: (0, 1), (1, 0), (0, -1), (0, -1) times the amount, in the mount's axes
@@ -275,17 +275,53 @@ async fn a_spiral_dither_with_dec_guided_one_way_dithers_in_dec_and_guides_both_
     h.call(Command::StarGuideSettings(serde_json::from_str(r#"{"dec_mode":"north_only"}"#).unwrap())).await.unwrap();
     h.call(Command::StarGuideStart { source: None }).await.unwrap();
     until(&h, 30.0, "guiding", |s| s.guide.as_ref().is_some_and(|g| g.state == "guiding" && g.measured >= 5)).await;
-    let r = h.call(Command::StarGuideDither { arcsec: 20.0, seed: 1, tolerance_px: Some(3.0), settle_s: Some(0.2), timeout_s: Some(30.0), restart_walk: false, pattern: skyctl_tracking::stardither::DitherPattern::Spiral }).await.unwrap();
+    let r = h.call(Command::StarGuideDither { arcsec: 20.0, seed: 1, tolerance_px: Some(3.0), settle_s: Some(0.2), timeout_s: Some(30.0), restart_walk: false, pattern: Some(skyctl_tracking::stardither::DitherPattern::Spiral), ra_only: false }).await.unwrap();
     assert!(r["dec_px"].as_f64().unwrap().abs() > 1.0, "a step in Dec: {r}");
     assert_eq!(h.status.borrow().guide.as_ref().unwrap().dec.effective_mode, "both", "Dec is guided both ways while it settles");
     until(&h, 40.0, "the dither ends", |s| s.guide.as_ref().and_then(|g| g.dither.as_ref()).is_some_and(|d| d.count == 1 && !d.settling)).await;
     until(&h, 10.0, "the Dec mode is back", |s| s.guide.as_ref().is_some_and(|g| g.dec.effective_mode == "north_only")).await;
     // with Dec off, the same pattern is along RA only
     h.call(Command::StarGuideSettings(serde_json::from_str(r#"{"dec_mode":"off"}"#).unwrap())).await.unwrap();
-    let r = h.call(Command::StarGuideDither { arcsec: 20.0, seed: 1, tolerance_px: Some(3.0), settle_s: Some(0.2), timeout_s: Some(30.0), restart_walk: false, pattern: skyctl_tracking::stardither::DitherPattern::Spiral }).await.unwrap();
+    let r = h.call(Command::StarGuideDither { arcsec: 20.0, seed: 1, tolerance_px: Some(3.0), settle_s: Some(0.2), timeout_s: Some(30.0), restart_walk: false, pattern: Some(skyctl_tracking::stardither::DitherPattern::Spiral), ra_only: false }).await.unwrap();
     assert!(r["dec_px"].as_f64().unwrap().abs() < 1e-9, "{r}");
     h.call(Command::StarGuideStop).await.unwrap();
     let _ = std::fs::remove_dir_all(&d);
+}
+
+#[tokio::test]
+async fn a_random_dither_is_seeded_reflected_at_the_edges_and_a_dither_now_goes_on_with_the_runs_pattern() {
+    use skyctl_tracking::stardither::DitherPattern;
+    let run = |d: &str, seed: u64| {
+        let d = dir(d);
+        async move {
+            let (h, _jh) = engine_in(&d);
+            ready(&h).await;
+            h.call(Command::TestStarCalibration(sim_calibration())).await.unwrap();
+            h.call(Command::StarGuideStart { source: None }).await.unwrap();
+            until(&h, 30.0, "guiding", |s| s.guide.as_ref().is_some_and(|g| g.state == "guiding" && g.measured >= 5)).await;
+            let mut steps = vec![];
+            for i in 1..=3u64 {
+                // the first asks for the pattern; the others are Dither now: no pattern, the run's goes on
+                let pattern = (i == 1).then_some(DitherPattern::Random);
+                let r = h.call(Command::StarGuideDither { arcsec: 20.0, seed, tolerance_px: Some(3.0), settle_s: Some(0.2), timeout_s: Some(40.0), restart_walk: false, pattern, ra_only: false }).await.unwrap();
+                steps.push((r["ra_px"].as_f64().unwrap(), r["dec_px"].as_f64().unwrap()));
+                until(&h, 60.0, "the dither ends", |s| s.guide.as_ref().and_then(|g| g.dither.as_ref()).is_some_and(|d| d.count as u64 == i && !d.settling)).await;
+            }
+            let g = h.status.borrow().guide.clone().unwrap();
+            assert_eq!(g.dither.as_ref().unwrap().mode, "random");
+            assert!(g.dither.as_ref().unwrap().arcsec.is_some());
+            h.call(Command::StarGuideStop).await.unwrap();
+            let _ = std::fs::remove_dir_all(&d);
+            steps
+        }
+    };
+    let a = run("random-a", 5).await;
+    let b = run("random-b", 5).await;
+    let c = run("random-c", 6).await;
+    assert!(a.iter().all(|s| s.0.abs() > 0.01 && s.1.abs() > 0.01), "both axes move: {a:?}");
+    // the same seed gives the same draws (the reflection at an edge can only turn one, and the simulated star is far from the edges)
+    assert_eq!(a, b);
+    assert_ne!(a, c);
 }
 
 #[tokio::test]
@@ -325,7 +361,7 @@ async fn the_guide_settings_are_the_old_guider_by_default_kept_per_rig_and_refus
     h.call(set(r#"{"ra":{"algorithm":"hysteresis"},"dec":{"algorithm":"resist_switch"}}"#)).await.unwrap();
     // a dither with Dec guided one way is along RA only
     for index in 1..=3 {
-        let r = h.call(Command::StarGuideDither { arcsec: 20.0, seed: 3, tolerance_px: Some(3.0), settle_s: Some(0.2), timeout_s: Some(1.0), restart_walk: false, pattern: Default::default() }).await.unwrap();
+        let r = h.call(Command::StarGuideDither { arcsec: 20.0, seed: 3, tolerance_px: Some(3.0), settle_s: Some(0.2), timeout_s: Some(1.0), restart_walk: false, pattern: None, ra_only: false }).await.unwrap();
         assert_eq!((r["index"].as_u64(), r["dec_px"].as_f64()), (Some(index), Some(0.0)));
         until(&h, 30.0, "the dither ends", |s| s.guide.as_ref().and_then(|g| g.dither.as_ref()).is_some_and(|d| d.count as u64 == index && !d.settling)).await;
     }
@@ -416,7 +452,7 @@ async fn the_assistant_measures_with_corrections_off_and_the_guider_corrects_aga
     let pulses = assisting(&h.status.borrow()).unwrap().1;
     let e = h.call(Command::GuideAssistantStart { seconds: 30.0, backlash: false }).await.unwrap_err();
     assert!(e.contains("Assistant is running"), "{e}");
-    let e = h.call(Command::StarGuideDither { arcsec: 5.0, seed: 1, tolerance_px: None, settle_s: None, timeout_s: None, restart_walk: false, pattern: Default::default() }).await.unwrap_err();
+    let e = h.call(Command::StarGuideDither { arcsec: 5.0, seed: 1, tolerance_px: None, settle_s: None, timeout_s: None, restart_walk: false, pattern: None, ra_only: false }).await.unwrap_err();
     assert!(e.contains("Assistant is running"), "{e}");
     until(&h, 60.0, "the measurement ends", |s| s.guide.as_ref().is_some_and(|g| g.assistant.is_none() && g.pulses == pulses || g.assistant.is_none())).await;
     let r = h.call(Command::GuideAssistant).await.unwrap();

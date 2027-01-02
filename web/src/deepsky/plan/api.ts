@@ -33,7 +33,7 @@ export interface PlanTargetDoc {
   end?: { when_done?: boolean; at_next_start?: boolean; at_local?: string | null; below_alt_deg?: number | null; [k: string]: unknown }
   centre_on_start?: boolean
   autofocus?: { at_start?: boolean; every_frames?: number | null; [k: string]: unknown }
-  dither?: { every_frames: number; arcsec: number; settle_s: number; [k: string]: unknown } | null
+  dither?: { every_frames: number; arcsec: number; settle_s: number; /** absent: the walk */ mode?: 'walk' | 'random' | 'spiral'; ra_only?: boolean; [k: string]: unknown } | null
   /** The tree editor's mark (plan-workspace.md, (e)): a target edited in the tree is read only in the form. */
   detached?: boolean
   blocks?: PlanBlock[]; rounds?: number

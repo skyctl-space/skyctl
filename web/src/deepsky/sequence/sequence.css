@@ -93,3 +93,12 @@ li[data-mark='done'] > .seq-row .seq-line { color: var(--muted); }
 .insp-panels { display: flex; flex-direction: column; gap: 6px; }
 .insp-panels-head { display: flex; justify-content: space-between; align-items: center; }
 .insp-panels .hint-text { margin: 0; }
+
+/* The dither pattern: three tiles, each with a picture of ten dithers (M3 of the PHD2 parity mockups). */
+.pat-label { display: block; color: var(--muted); font-size: .9rem; font-weight: 600; }
+.pat { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; margin-top: 3px; }
+.ds .pf .pat button.po { display: flex; flex-direction: column; align-items: center; gap: 3px; min-height: var(--hit); padding: 6px; border: 1px solid var(--control-line); border-radius: 8px; background: var(--bg); color: var(--fg); font-size: 13px; cursor: pointer; }
+.ds .pf .pat button.po[aria-checked='true'] { border: 2px solid var(--accent); padding: 5px; }
+.ds .pf .pat button.po:disabled { border-style: dashed; color: var(--disabled-fg, var(--muted)); cursor: default; }
+.pat .po .pat-pic { width: 100%; max-width: 74px; height: auto; }
+.pat .po .p2 { font-size: 12px; color: var(--muted); }

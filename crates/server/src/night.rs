@@ -130,6 +130,12 @@ pub struct DitherRequest {
     pub settle_s: Option<f64>,
     /// The seed of the walk: the same seed, the same nudges (default 1).
     pub seed: Option<u64>,
+    /// How the places are chosen: `walk` (the default: ADR 0077's seeded walk), `random` or `spiral` (PHD2's). The two of PHD2 are for the star guider; without it the walk is used.
+    #[serde(default)]
+    pub mode: Option<String>,
+    /// Dither along right ascension only (the walk and PHD2's patterns; PHD2's also do it when Dec guiding is off).
+    #[serde(default)]
+    pub ra_only: Option<bool>,
 }
 
 /// One stage of the night's meridian flip, for the timeline.
@@ -775,6 +781,9 @@ pub fn check(req: &PlanRequest) -> Result<Flat, String> {
         if d.every_frames.is_some_and(|n| !(1..=100).contains(&n)) || d.arcsec.is_some_and(|a| !a.is_finite() || !(1.0..=60.0).contains(&a)) || d.settle_s.is_some_and(|x| !x.is_finite() || !(0.0..=120.0).contains(&x)) {
             return Err(crate::msg::keyed("error.night.plan_dither_numbers", &[]));
         }
+        if d.mode.as_deref().is_some_and(|m| skyctl_tracking::stardither::DitherPattern::from_word(m).is_none()) {
+            return Err(crate::msg::keyed("error.night.plan_dither_mode", &[]));
+        }
     }
     crate::nightnodes::check(req)?;
     let name = req.name.as_deref().map(|n| clean_text(n, TextLimit::NAME)).filter(|n| !n.is_empty()).unwrap_or_default();
@@ -1128,7 +1137,7 @@ async fn night_flip(cx: &Ctx<'_>) -> Result<bool, Say> {
 async fn dither_through_guider(cx: &Ctx<'_>, skipped_total: &mut u32, count: &mut u32) {
     let req = cx.req.dither.as_ref();
     let (arcsec, seed, settle_s) = (req.and_then(|r| r.arcsec).unwrap_or(10.0), req.and_then(|r| r.seed).unwrap_or(1), req.and_then(|r| r.settle_s));
-    let r = cx.engine.call(Command::StarGuideDither { arcsec, seed, tolerance_px: None, settle_s, timeout_s: None, restart_walk: false, pattern: Default::default() }).await;
+    let r = cx.engine.call(Command::StarGuideDither { arcsec, seed, tolerance_px: None, settle_s, timeout_s: None, restart_walk: false, pattern: req.and_then(|r| r.mode.as_deref()).and_then(skyctl_tracking::stardither::DitherPattern::from_word), ra_only: req.and_then(|r| r.ra_only).unwrap_or(false) }).await;
     let log = |count: u32, skipped: u32, at: (f64, f64), m: (String, Option<String>, Option<serde_json::Map<String, serde_json::Value>>)| {
         cx.night.set(|p| p.dither = Some(DitherLog { count, skipped, offset_ra_arcsec: at.0, offset_dec_arcsec: at.1, message: m.0.clone(), message_key: m.1.clone(), message_params: m.2.clone() }));
     };
@@ -1893,11 +1902,11 @@ mod tests {
         r.flip_after_min = Some(40.0);
         assert!(check(&r).is_err());
         r.flip_after_min = None;
-        r.dither = Some(DitherRequest { every_frames: Some(0), arcsec: None, settle_s: None, seed: None });
+        r.dither = Some(DitherRequest { every_frames: Some(0), arcsec: None, settle_s: None, seed: None, mode: None, ra_only: None });
         assert!(check(&r).is_err());
-        r.dither = Some(DitherRequest { every_frames: Some(2), arcsec: Some(500.0), settle_s: None, seed: None });
+        r.dither = Some(DitherRequest { every_frames: Some(2), arcsec: Some(500.0), settle_s: None, seed: None, mode: None, ra_only: None });
         assert!(check(&r).is_err());
-        r.dither = Some(DitherRequest { every_frames: Some(2), arcsec: Some(12.0), settle_s: Some(3.0), seed: Some(7) });
+        r.dither = Some(DitherRequest { every_frames: Some(2), arcsec: Some(12.0), settle_s: Some(3.0), seed: Some(7), mode: None, ra_only: None });
         assert!(check(&r).is_ok());
         for p in ["sun_white", "sun_ha", "moon", "planet"] { assert!(profile_forbids_dither(p), "{p}"); }
         assert!(!profile_forbids_dither("other") && !profile_forbids_dither("deep_sky"));
@@ -2152,7 +2161,7 @@ mod tests {
         tracking_mount(&h).await;
         let (o0, t0) = (sky.offset(), Instant::now());
         let mut r = req(vec![step(Some("L"), 3)]);
-        r.dither = Some(DitherRequest { every_frames: Some(1), arcsec: Some(30.0), settle_s: Some(0.0), seed: Some(3) });
+        r.dither = Some(DitherRequest { every_frames: Some(1), arcsec: Some(30.0), settle_s: Some(0.0), seed: Some(3), mode: None, ra_only: None });
         let flat = check(&r).unwrap();
         let n = Arc::new(Night::default());
         begin(&n, &flat);
@@ -2185,7 +2194,7 @@ mod tests {
         ready(&h).await;
         tracking_mount(&h).await;
         let mut r = req(vec![step(Some("L"), 3)]);
-        r.dither = Some(DitherRequest { every_frames: Some(1), arcsec: Some(20.0), settle_s: Some(0.0), seed: Some(3) });
+        r.dither = Some(DitherRequest { every_frames: Some(1), arcsec: Some(20.0), settle_s: Some(0.0), seed: Some(3), mode: None, ra_only: None });
         r.then = Some("park".into());
         r.cooler_off = true;
         let flat = check(&r).unwrap();
@@ -2214,7 +2223,7 @@ mod tests {
         tracking_mount(&h).await;
         h.call(Command::MountTracking { enabled: Some(false), rate: None }).await.unwrap();
         let mut r = req(vec![step(Some("L"), 2)]);
-        r.dither = Some(DitherRequest { every_frames: Some(1), arcsec: Some(10.0), settle_s: Some(0.0), seed: None });
+        r.dither = Some(DitherRequest { every_frames: Some(1), arcsec: Some(10.0), settle_s: Some(0.0), seed: None, mode: None, ra_only: None });
         let flat = check(&r).unwrap();
         let n = Arc::new(Night::default());
         begin(&n, &flat);

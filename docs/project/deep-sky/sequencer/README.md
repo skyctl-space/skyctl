@@ -81,6 +81,7 @@ Inspector controls before Advanced (limit 16): Plan target 11 and 13, Sequence t
 | Guide during the run | Inspector > All night | simple | to build |
 | Dither every N frames | Inspector > All night | simple | built per target: move |
 | Dither distance, settle | Inspector > All night > Advanced | Advanced | built per target: move |
+| Dither pattern (Walk, Random, Spiral), RA only | Inspector > All night > Advanced | Advanced | built (PHD2 parity 6.2, mockup M3) |
 | Autofocus every N min / N frames / on filter change / on temperature °C | Inspector > All night | simple | every N frames built; the rest to build |
 | Re-centre every N min beyond N′ | Inspector > All night | simple | to build (30 min, 1′) |
 | Clouds: hold and alert | Inspector > All night | simple | to build (said only today) |
