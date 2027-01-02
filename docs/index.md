@@ -28,6 +28,7 @@ For the person using the app at the telescope. Task by task, in plain language. 
 - [Setting up the Pi](guide/pi-setup.md): the capture drive, memory, services
 - [Installation guide](guide/install.md): from a blank card to the screen on your phone
 - [Phone setup](guide/phone-setup.md): add the Home Screen app and the phone's location
+- [The remote control apps](guide/remote-control-apps.md): the iPhone, iPad and Android apps (beta)
 - [Passwords, devices and who can do what](guide/passwords-and-devices.md)
 - [The Secure address](guide/secure-address.md) (a trusted https name) and [Remote access with Tailscale](guide/remote-access.md)
 - [Field networking](guide/hotspot.md): the Pi as a Wi-Fi hotspot

@@ -20,7 +20,7 @@ The SkyCtl icon is now on the Home Screen and opens full screen, with no address
 
 **If `<pi-name>.local` does not open on your Android phone.** Some Android versions do not resolve `.local` names. Use the Pi's IP address instead (`http://<address>`, or `http://<address>:8080`) and give the Pi a fixed address in your router (a *DHCP reservation*), so the address does not change.
 
-**In the SkyCtl app for iPhone, iPad or Android** the page is on the phone already, so the setup leaves out these Home Screen steps. Where the page names an address for another device, it is the computer's own.
+**In the SkyCtl app for iPhone, iPad or Android** ([how to install the beta](remote-control-apps.md)) the page is on the phone already, so the setup leaves out these Home Screen steps. Where the page names an address for another device, it is the computer's own.
 
 **A computer:** Chrome and Edge can install the page as an app from the address bar's install icon only on a secure page; on plain `http://` just use the page in a browser tab.
 
