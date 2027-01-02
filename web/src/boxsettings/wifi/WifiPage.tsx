@@ -212,6 +212,7 @@ export function WifiPage({ c }: { c: Ctx }) {
     if (p) setSecret({ ssid: info.config?.hotspot?.ssid ?? '', password: p, qr: `WIFI:T:WPA;S:${info.config?.hotspot?.ssid ?? ''};P:${p};;`, fresh: true })
   })
 
+  const joinFailed = info.client_join && info.config?.client?.ssid ? info.client_join.reason : null
   const wentBack = (info.last?.kind === 'reverted' && info.last.by !== 'person') ? info.last.by : null
   const hotMin = hot?.seconds_left != null ? clock(hot.seconds_left) : null
   const modeOptions: { id: WifiMode; label: string; off: string | null }[] = [
@@ -243,6 +244,7 @@ export function WifiPage({ c }: { c: Ctx }) {
           </div>
         </div>
       )}
+      {joinFailed && <p className="hint-text" role="status" data-testid="wifi-join-failed" data-reason={joinFailed}>{t(`wifi.join_failed_${joinFailed}`, { network: info.config?.client?.ssid ?? '' })}</p>}
       {wentBack && <p className="hint-text" role="status" data-testid="wifi-went-back">{wentBack === 'boot' ? t('wifi.went_back_boot') : t('wifi.went_back_timer')}</p>}
 
       <p className="hint-text">{t('wifi.intro')}</p>
