@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { useAuth } from '../../access/auth'
 import { api } from '../../api'
 import { AuditLog } from '../../boxsettings/security/SecurityPage'
@@ -9,10 +9,15 @@ import { t } from '../../i18n'
 import { PanelMenu, type MenuItem } from '../../shell/PanelFrame'
 import type { PanelCtx, PanelSpec } from '../../shell/types'
 import { formatTime } from '../../timeofday'
-import { MASK, rowsOf, shownNight, useEvents, useFrames, type Row } from './data'
+import { MASK, noonOf, nightOf, rowsOf, shownNight, useEvents, useFrames, useQuiet, type Row } from './data'
+import { GuideAnalysis } from './guide/Analysis'
+import { guidingIn, pickStretch, type GLog, type Ref, type Target } from './guide/model'
+import { takeGuideLog, useGuideLogWanted } from './guide/store'
+import { fetchGuideLogs } from './guide/useAnalysis'
 import { EventCard, StoryList, timeOf } from './Story'
 import { Timeline } from './Timeline'
 import './logs.css'
+import './guide/guide.css'
 
 /** The Logs screen (visual mockup 10-logs): the night as a timeline, the story in sentences, one event opened; Mount commands, the security log and the diagnostics are behind its menu. */
 const when = (iso: string) => { const ms = Date.parse(iso); return Number.isFinite(ms) ? formatTime(new Date(ms), { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', second: '2-digit' }) : iso }
@@ -32,6 +37,27 @@ function Logs({ c }: { c: PanelCtx }) {
   const [around, setAround] = useState<number | null>(null)
   const [side, setSide] = useState<Side>('event')
   const { night, tonight } = shownNight(events)
+  // the guide analysis (slice 2): the guide logs' stretches, the one being read (`sel`, with the part of it an event asked for), and "nothing was logged there"
+  const desk = !c.phone && c.workspace === 'logs'
+  const polled = useQuiet<{ logs: GLog[] }>(desk ? '/guide/logs' : null, 30)
+  const [logs, setLogs] = useState<GLog[]>([])
+  const [sel, setSel] = useState<(Ref & { zoom?: [number, number] }) | null>(null)
+  const [noLog, setNoLog] = useState(false)
+  useEffect(() => { if (polled) setLogs(polled.logs) }, [polled])
+  const entry = useCallback(async (target: Target) => {
+    setNoLog(false)
+    let list: GLog[] = []
+    try { list = await fetchGuideLogs() } catch { /* the box says nothing: there is nothing to open */ }
+    setLogs(list)
+    const r = pickStretch(list, target)
+    if (!r) { setNoLog(true); return }
+    const s = list.find((l) => l.file === r.file)?.stretches.find((x) => x.id === r.id)
+    // an event asks for ten minutes around its moment, when that moment is inside the stretch
+    const zoom: [number, number] | undefined = target.kind === 'at' && s && target.ms >= s.start_ms && target.ms <= (s.end_ms ?? Infinity) ? [target.ms - 5 * 60_000, target.ms + 5 * 60_000] : undefined
+    setSel({ ...r, zoom })
+  }, [])
+  const wanted = useGuideLogWanted()
+  useEffect(() => { if (wanted && desk) { const w = takeGuideLog(); if (w) void entry(w) } }, [wanted, desk, entry])
   const rows = rowsOf(events ?? [], frames, night, all)
   const total = rowsOf(events ?? [], frames, night, true).length
   const shown = rows.filter((r) => passes(filter, r) && (around === null || Math.abs(r.ms - around) <= 10 * 60_000))
@@ -65,9 +91,22 @@ function Logs({ c }: { c: PanelCtx }) {
     ...(role === 'admin' ? [{ id: 'audit', label: t('deepsky.p_audit'), go: () => setSide('audit') }] : []),
     { id: 'diagnostics', label: t('deepsky.p_diagnostics'), go: () => setSide('diagnostics') },
   ]
+  const shownStretch = sel ? logs.find((l) => l.file === sel.file)?.stretches.find((x) => x.id === sel.id) : undefined
+  if (sel && shownStretch) {
+    const n = nightOf(shownStretch.start_ms)
+    const date = formatTime(new Date(noonOf(n)), { day: 'numeric', month: 'short' })
+    return (
+      <div className="logs-screen" data-testid="logs-screen" data-mode="analysis">
+        <GuideAnalysis sel={sel} setSel={(r) => setSel(r)} nightStretches={guidingIn(logs, noonOf(n), noonOf(n) + 24 * 3600_000)} onBack={() => setSel(null)}
+          title={t(n === nightOf(Date.now()) ? 'deepsky.ga_log.folded_tonight' : 'deepsky.ga_log.folded_night', { date })} />
+      </div>
+    )
+  }
+  const nightStart = noonOf(night)
   return (
     <div className="logs-screen" data-testid="logs-screen">
       <Timeline c={c} night={night} tonight={tonight} events={events ?? []} frames={frames} rows={rows} selected={open?.id ?? null} pick={(id) => { setFilter('all'); setAround(null); pick(id) }}
+        stretches={guidingIn(logs, nightStart, nightStart + 24 * 3600_000)} analyse={(r) => void entry({ kind: 'stretch', ...r })}
         tools={<span className="lg-tools">{segment}<PanelMenu title={t('shell.ws_logs')} items={menu} /></span>} />
       <div className="lg-lower">
         <section className="lg-card lg-story-card" aria-label={t('deepsky.logs.story')}>
@@ -79,6 +118,7 @@ function Logs({ c }: { c: PanelCtx }) {
           </header>
           <div className="lg-body" data-scrolls="">
             <ErrorLine error={err} />
+            {noLog && <p className="hint-text" role="status" data-testid="ga-none">{t('deepsky.ga_log.none')}</p>}
             {empty}
             <StoryList rows={shown} selected={open?.id ?? null} pick={pick} names={names} />
           </div>
@@ -86,7 +126,7 @@ function Logs({ c }: { c: PanelCtx }) {
         <section className="lg-card lg-side" data-testid="logs-side" data-side={side}>
           {side === 'event'
             ? open
-              ? <EventCard head row={open} runId={runId} frames={frames} names={names} setNames={setNames} around={around !== null} setAround={(v) => setAround(v ? open.ms : null)} />
+              ? <EventCard head row={open} runId={runId} frames={frames} names={names} setNames={setNames} analyse={(ms) => void entry({ kind: 'at', ms })} around={around !== null} setAround={(v) => setAround(v ? open.ms : null)} />
               : <div className="lg-body"><p className="hint-text">{t('deepsky.logs.nothing_open')}</p></div>
             : (
               <>

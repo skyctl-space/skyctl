@@ -1,0 +1,72 @@
+/* The guide log analysis inside Logs (visual mockup docs/project/mockups-guide-log-2027-01-02, slice 2). Colours are the shell's, RA is --info solid and Dec --warn dashed (the Guiding card's), so the red theme still tells them apart. */
+.lg-folded .lg-lanes { padding-bottom: 2px; }
+.ds .lg-track > button.lg-stretch { position: absolute; top: 6px; bottom: 6px; min-width: 0; min-height: 0; padding: 0; background: color-mix(in srgb, var(--ok) 70%, var(--surface)); border: 1px solid transparent; border-radius: 4px; }
+.ds .lg-track > button.lg-stretch.high { background: color-mix(in srgb, var(--warn) 80%, var(--surface)); }
+.ds .lg-track > button.lg-stretch:hover { border-color: var(--accent); }
+:root[data-theme='red'] .ds .lg-track > button.lg-stretch { background: var(--raised); border-color: var(--fg); }
+.ds .lg-track > button.gx-band[aria-current='true'] { opacity: 1; }
+.gx-bracket { top: 2px; bottom: 2px; border: 2px solid var(--accent); border-radius: 5px; background: color-mix(in srgb, var(--accent) 12%, transparent); pointer-events: none; }
+.gx-bracket .h { position: absolute; top: 5px; bottom: 5px; width: 6px; background: var(--accent); border-radius: 2px; }
+.gx-bracket .h.l { left: -4px; } .gx-bracket .h.r { right: -4px; }
+.gx-shown { top: 0; bottom: 0; background: color-mix(in srgb, var(--fg) 22%, transparent); pointer-events: none; }
+.gx-dither { top: 50%; transform: translate(-50%, -50%); color: var(--fg); font-size: var(--font-small); line-height: 1; pointer-events: none; text-shadow: 0 0 2px var(--bg); }
+
+/* the pop-over of a tap on a stretch of the Guiding lane */
+.lg-pop-at { z-index: var(--z-popover); top: calc(100% - 6px); width: min(19rem, 90cqw); }
+.lg-pop { display: flex; flex-direction: column; gap: 6px; padding: 10px 12px; background: var(--raised); border: 1px solid var(--line); border-radius: var(--radius-shell); box-shadow: 0 10px 28px rgba(0, 0, 0, .6); }
+.lg-pop .btnrow { display: flex; gap: var(--gap); }
+.lg-pop p { margin: 0; }
+.lg-pop .gx-big { margin: 0; }
+.lg-timeline .lg-lanes { position: relative; }
+.ds .lg-track > button.lg-stretch[aria-current='true'] { outline: 2px solid var(--accent); outline-offset: 1px; }
+
+/* the analysis card and its column */
+.lg-ga { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) minmax(15rem, 21rem); gap: var(--gap); }
+.gx-main { min-width: 0; }
+.gx-head { flex-wrap: wrap; row-gap: 4px; padding-block: 4px; }
+.gx-head .lg-tools { margin-left: auto; flex-wrap: wrap; justify-content: flex-end; }
+.gx-head .lg-tools .seg button.on, .gx-right .seg button.on { background: var(--accent); color: var(--accent-ink); }
+.gx-body { overflow: hidden; }
+.gx-right { min-width: 0; min-height: 0; display: flex; flex-direction: column; gap: var(--gap); }
+.gx-this { flex: none; max-height: 100%; }
+.gx-found { flex: 1; }
+@container (max-width: 800px) {
+  .lg-ga { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 2fr) minmax(0, 1fr); }
+  .gx-right { flex-direction: row; }
+  .gx-right > section { flex: 1; min-width: 0; }
+}
+.gx-legend { display: flex; flex-wrap: wrap; gap: 4px 14px; color: var(--muted); font-size: var(--font-small); }
+.gx-legend .k::before { content: ''; display: inline-block; width: 1.2rem; height: 0; margin-right: 6px; vertical-align: middle; border-top: 2px solid var(--info); }
+.gx-legend .k.dec::before { border-top: 2px dashed var(--warn); }
+.gx-legend .k.shade::before { height: .7rem; border: 0; background: color-mix(in srgb, var(--muted) 35%, transparent); }
+.gx-legend .lost { color: var(--warn); }
+:root[data-theme='red'] .gx-legend .lost { color: var(--fg); }
+.gx-plot-wrap { flex: 1; min-height: 9rem; display: flex; flex-direction: column; gap: 2px; }
+.gx-marks { position: relative; flex: none; height: 1.6rem; margin-left: 3rem; }
+.ds .gx-marks > button.gx-mark { position: absolute; top: 0; transform: translateX(-50%); min-width: 1.6rem; min-height: 0; height: 1.6rem; padding: 0; border: 0; background: none; color: var(--fg); font-size: var(--font-small); line-height: 1.6rem; }
+.ds .gx-marks > button.gx-mark.warn { color: var(--warn); }
+:root[data-theme='red'] .ds .gx-marks > button.gx-mark.warn { color: var(--fg); }
+.ds .gx-marks > button.gx-mark[aria-pressed='true'] { outline: 2px solid var(--accent); border-radius: 4px; }
+.gx-plot { position: relative; flex: 1; min-height: 6rem; margin-left: 3rem; background: var(--bg); border: 1px solid var(--line-soft); border-radius: 6px; cursor: crosshair; touch-action: none; user-select: none; }
+.gx-plot svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+.gx-line { fill: none; stroke-width: 1.4; vector-effect: non-scaling-stroke; stroke-linejoin: round; }
+.gx-line.ra { stroke: var(--info); }
+.gx-line.dec { stroke: var(--warn); stroke-dasharray: 5 3; }
+.gx-grid { stroke: var(--line-soft); stroke-width: 1; vector-effect: non-scaling-stroke; fill: none; }
+.gx-grid.dotted { stroke-dasharray: 2 4; }
+.gx-settle { fill: color-mix(in srgb, var(--muted) 30%, transparent); }
+.gx-cursor { stroke: var(--accent); stroke-width: 1.5; vector-effect: non-scaling-stroke; }
+.gx-y { position: absolute; right: calc(100% + 6px); transform: translateY(-50%); color: var(--muted); font-size: var(--font-small); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.gx-y.top { top: .6rem; transform: none; } .gx-y.mid { top: 50%; } .gx-y.bottom { bottom: .2rem; top: auto; transform: none; }
+.gx-dragbox { position: absolute; top: 0; bottom: 0; background: color-mix(in srgb, var(--accent) 18%, transparent); border: 2px solid var(--accent); pointer-events: none; }
+.gx-xaxis { position: relative; flex: none; height: 1.3rem; margin-left: 3rem; color: var(--muted); font-size: var(--font-small); font-variant-numeric: tabular-nums; }
+.gx-xaxis b { position: absolute; top: 2px; transform: translateX(-50%); font-weight: 500; white-space: nowrap; }
+.gx-readout { flex: none; min-height: 1.3rem; margin: 0; overflow-wrap: anywhere; }
+
+/* This stretch */
+.gx-big { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 10px; margin: 0; }
+.gx-big b { font-size: 2rem; line-height: 1.1; color: var(--fg); font-variant-numeric: tabular-nums; }
+.gx-big span { color: var(--muted); }
+.gx-kv { display: grid; grid-template-columns: max-content 1fr; gap: 4px 14px; margin: 0; }
+.gx-kv dt { color: var(--muted); }
+.gx-kv dd { margin: 0; font-variant-numeric: tabular-nums; }

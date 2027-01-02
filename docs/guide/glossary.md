@@ -136,6 +136,9 @@ The words the app uses, in the same wording as the **i** bubbles in the app (the
 **Guiding**
 :   Small corrections from the app that cancel the slow drift left after the mount tracks. It never chases the seeing.
 
+**Guiding stretch**
+:   Guiding from a start to a stop. A calibration, a meridian flip or a stop ends one, so a night has a few. The guide log analysis reads one stretch at a time.
+
 **H-alpha**
 :   A narrow red light from hydrogen. A telescope that passes only that shows the Sun's chromosphere: filaments, plage and prominences.
 
@@ -267,6 +270,9 @@ The words the app uses, in the same wording as the **i** bubbles in the app (the
 
 **SER**
 :   A raw video format for astronomy. It stores every frame untouched, so stacking software can use the original data.
+
+**Settling**
+:   The seconds after a dither while the guider brings the star back to its place. The large errors of those seconds are left out of the RMS by default, so they do not hide how well the guiding does the rest of the time.
 
 **SQM (sky darkness)**
 :   A sky quality meter's reading in magnitudes per square arcsecond: about 18 under a city, 19.5 in a suburb, 21 in the country and over 21.5 under a dark sky. Settings, Site and clock takes it, or a level you can judge by eye, so Tonight ranks faint objects lower under a bright sky.

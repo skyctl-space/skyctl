@@ -9,6 +9,7 @@ import type { PanelCtx, PanelSpec } from '../../shell/types'
 import { profileOf } from '../../profile'
 import { GuidePicture } from '../devices/GuideCamera'
 import { openAssistant } from './assistantStore'
+import { openGuideLog } from '../logs/guide/store'
 import { Bullseye, GuidePlot, useGuideSamples } from '../monitor/GuideGraph'
 
 type G = StarGuideStatus
@@ -221,7 +222,7 @@ function GuidingBody({ c }: { c: PanelCtx }) {
           {running && calibrate}
           <div className="ds-guide-dither">{amountField}{!running && ditherNow}</div>
           {!running && ditherReason}
-          {log && <a className="ds-guide-log" data-testid="ds-guide-log" href={log} target="_blank" rel="noreferrer">{t('deepsky.guiding.log')}</a>}
+          {log && <button type="button" className="quiet ds-guide-log" data-testid="ds-guide-log" onClick={() => openGuideLog({ kind: 'live' })}>{t('deepsky.guiding.analyse')}</button>}
         </details>
         <ErrorLine error={act.err} />
       </div>
@@ -240,7 +241,7 @@ function GuidingBody({ c }: { c: PanelCtx }) {
           {fixes}
           <div className="ds-guide-dither">{amountField}{ditherNow}</div>
           {ditherReason}
-          {log && <a className="ds-guide-log" data-testid="ds-guide-log" href={log} target="_blank" rel="noreferrer">{t('deepsky.guiding.log')}</a>}
+          {log && <button type="button" className="quiet ds-guide-log" data-testid="ds-guide-log" onClick={() => openGuideLog({ kind: 'live' })}>{t('deepsky.guiding.analyse')}</button>}
           <ErrorLine error={act.err} />
         </>
       )}
