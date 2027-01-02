@@ -9765,5 +9765,6 @@
   "deepsky.guiding.box_age": "Fotograma entero hace {age}",
   "deepsky.guiding.box_lost": "Estrella perdida: leyendo el fotograma entero",
   "glossary.subframes.term": "Leer solo un recuadro (subframes)",
-  "glossary.subframes.short": "La cámara de guiado lee solo un pequeño recuadro alrededor de la estrella guía en vez del fotograma entero: fotogramas más rápidos y menos tráfico USB. El fotograma entero se lee al empezar, para una calibración, cuando se pierde la estrella, tras un dither que salga del recuadro y una vez por minuto para la imagen de guiado. Desactivado por defecto, como en PHD2; en gris para una cámara que no indica región de interés."
+  "glossary.subframes.short": "La cámara de guiado lee solo un pequeño recuadro alrededor de la estrella guía en vez del fotograma entero: fotogramas más rápidos y menos tráfico USB. El fotograma entero se lee al empezar, para una calibración, cuando se pierde la estrella, tras un dither que salga del recuadro y una vez por minuto para la imagen de guiado. Desactivado por defecto, como en PHD2; en gris para una cámara que no indica región de interés.",
+  "api.box_not_answering": "El ordenador no responde. Esta página sigue intentándolo y el aviso desaparece cuando vuelva."
 }
