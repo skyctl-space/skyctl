@@ -101,10 +101,11 @@ pub struct CalParams {
 }
 
 impl CalParams {
-    /// Steps sized for the optics: about eight steps to the target at half the sidereal guide rate by default. `scale` is arc seconds a
+    /// The target is PHD2's calibration distance (25 pixels, more on a fine scale); steps sized for the optics: about eight steps to it at half the sidereal guide rate by default. `scale` is arc seconds a
     /// pixel, `guide_rate` the mount's guide rate as a fraction of sidereal. The RA step is longer by 1/cos(dec).
     pub fn for_optics(scale_arcsec_px: f64, guide_rate: f64, dec_deg: f64, clear_backlash: bool) -> CalParams {
-        let target_px = 25.0;
+        // PHD2's calibration distance: 20 arc seconds or 25 pixels, whichever is more (`phd2::calcheck`)
+        let target_px = crate::phd2::calcheck::calibration_distance(scale_arcsec_px.max(0.01)) as f64;
         let dec_rate = (guide_rate.max(0.05) * 15.0417 / scale_arcsec_px.max(0.01)).max(1e-3);
         let c = dec_deg.to_radians().cos().abs().max(0.2);
         let dec_step_ms = (target_px / dec_rate / 8.0 * 1000.0).clamp(200.0, 20000.0);
@@ -568,6 +569,174 @@ impl CalRecord {
     }
 }
 
+// ---------------------------------------------------------------------------------------------------------------------------------
+// PHD2's calibration advice (plan stage 3): advice beside our refusals, never instead of them
+// ---------------------------------------------------------------------------------------------------------------------------------
+
+use crate::phd2::calcheck::{self, CalDetails, CalForm, CalIssue, Previous, StartIssue};
+
+/// Advice about a calibration. PHD2 raises these as alerts and guides on; so do we. Our refusals ([`StarCalRefusal`]) are a different layer.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum CalAlert {
+    /// Fewer than 4 RA steps, or 1 to 3 Dec steps.
+    Steps { ra: u32, dec: u32 },
+    /// More than 12.5 degrees from square.
+    Square { deg: f64 },
+    /// The RA/Dec rate ratio is not cos(dec) within 0.20.
+    Ratio { dec_deg: f64, expected: f64, actual: f64 },
+    /// The Dec rate is more than 20 % from the last calibration's, same scale and angle.
+    Changed { ratio: f64 },
+    /// Calibrated more than 60 degrees from the equator, and the declination is not the same now (raised when guiding starts).
+    High { dec_deg: f64 },
+}
+
+impl CalAlert {
+    /// The word on the wire and in the guide log's key.
+    pub fn code(&self) -> &'static str {
+        match self {
+            CalAlert::Steps { .. } => "steps",
+            CalAlert::Square { .. } => "square",
+            CalAlert::Ratio { .. } => "ratio",
+            CalAlert::Changed { .. } => "changed",
+            CalAlert::High { .. } => "high",
+        }
+    }
+
+    /// PHD2's `Last Cal Issue` word (`CalibrationIssueString`), for the guide log's header.
+    pub fn phd2_word(&self) -> &'static str {
+        match self {
+            CalAlert::Steps { .. } => "Steps",
+            CalAlert::Square { .. } => "Orthogonality",
+            CalAlert::Ratio { .. } => "Rates",
+            CalAlert::Changed { .. } => "Difference",
+            CalAlert::High { .. } => "None",
+        }
+    }
+
+    /// The numbers, as the texts name them (`{ra}`, `{dec}`, `{deg}`, `{pct}`, `{expected}`, `{actual}`): whole degrees and percent, two decimals for ratios.
+    pub fn params(&self) -> Vec<(&'static str, String)> {
+        let pct = |x: f64| format!("{}", (x * 100.0).round().min(999.0));
+        match *self {
+            CalAlert::Steps { ra, dec } => vec![("ra", ra.to_string()), ("dec", dec.to_string())],
+            CalAlert::Square { deg } => vec![("deg", format!("{}", deg.round()))],
+            CalAlert::Ratio { dec_deg, expected, actual } => vec![
+                ("dec", format!("{:+}", dec_deg.round())),
+                ("expected", format!("{expected:.2}")),
+                ("actual", format!("{actual:.2}")),
+                ("pct", pct(if expected != 0.0 { (1.0 - actual / expected).abs() } else { 1.0 })),
+            ],
+            CalAlert::Changed { ratio } => vec![("pct", pct((1.0 - ratio).abs()))],
+            CalAlert::High { dec_deg } => vec![("dec", format!("{:+}", dec_deg.round()))],
+        }
+    }
+
+    pub fn to_json(&self) -> serde_json::Value {
+        use serde_json::json;
+        match *self {
+            CalAlert::Steps { ra, dec } => json!({ "code": "steps", "ra": ra, "dec": dec }),
+            CalAlert::Square { deg } => json!({ "code": "square", "deg": deg }),
+            CalAlert::Ratio { dec_deg, expected, actual } => json!({ "code": "ratio", "dec_deg": dec_deg, "expected": expected, "actual": actual }),
+            CalAlert::Changed { ratio } => json!({ "code": "changed", "ratio": ratio }),
+            CalAlert::High { dec_deg } => json!({ "code": "high", "dec_deg": dec_deg }),
+        }
+    }
+
+    pub fn from_json(v: &serde_json::Value) -> Option<CalAlert> {
+        let f = |k: &str| v.get(k).and_then(|x| x.as_f64()).filter(|x| x.is_finite());
+        let u = |k: &str| v.get(k).and_then(|x| x.as_u64()).map(|x| x as u32);
+        Some(match v.get("code")?.as_str()? {
+            "steps" => CalAlert::Steps { ra: u("ra")?, dec: u("dec")? },
+            "square" => CalAlert::Square { deg: f("deg")? },
+            "ratio" => CalAlert::Ratio { dec_deg: f("dec_deg")?, expected: f("expected")?, actual: f("actual")? },
+            "changed" => CalAlert::Changed { ratio: f("ratio")? },
+            "high" => CalAlert::High { dec_deg: f("dec_deg")? },
+            _ => return None,
+        })
+    }
+
+    /// PHD2's own words for the debug log (`Calibration alert details`), or ours for the start check.
+    pub fn details(&self) -> String {
+        match *self {
+            CalAlert::Steps { ra, dec } => CalIssue::Steps { ra: ra as i32, dec: dec as i32 }.details(),
+            CalAlert::Square { deg } => CalIssue::Angle { deg }.details(),
+            CalAlert::Ratio { dec_deg, expected, actual } => CalIssue::Rates { dec_deg, expected, actual }.details(),
+            CalAlert::Changed { ratio } => CalIssue::Different { ratio }.details(),
+            CalAlert::High { dec_deg } => format!("Calibration was made at dec={dec_deg:.1}, too far from the equator"),
+        }
+    }
+}
+
+impl From<CalIssue> for CalAlert {
+    fn from(i: CalIssue) -> CalAlert {
+        match i {
+            CalIssue::Steps { ra, dec } => CalAlert::Steps { ra: ra.max(0) as u32, dec: dec.max(0) as u32 },
+            CalIssue::Angle { deg } => CalAlert::Square { deg },
+            CalIssue::Rates { dec_deg, expected, actual } => CalAlert::Ratio { dec_deg, expected, actual },
+            CalIssue::Different { ratio } => CalAlert::Changed { ratio },
+        }
+    }
+}
+
+/// What is kept with a calibration for the advice: the steps it took, the image scale it was made at and the advice it raised.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct CalMeta {
+    pub ra_steps: u32,
+    pub dec_steps: u32,
+    pub scale_arcsec_px: f64,
+    pub alert: Option<CalAlert>,
+}
+
+impl CalMeta {
+    pub fn to_json(&self) -> serde_json::Value {
+        serde_json::json!({ "ra_steps": self.ra_steps, "dec_steps": self.dec_steps, "scale_arcsec_px": self.scale_arcsec_px, "alert": self.alert.map(|a| a.to_json()) })
+    }
+
+    pub fn from_json(v: &serde_json::Value) -> Option<CalMeta> {
+        Some(CalMeta {
+            ra_steps: v.get("ra_steps")?.as_u64()? as u32,
+            dec_steps: v.get("dec_steps")?.as_u64()? as u32,
+            scale_arcsec_px: v.get("scale_arcsec_px")?.as_f64().filter(|s| s.is_finite() && *s > 0.0)?,
+            alert: v.get("alert").and_then(CalAlert::from_json),
+        })
+    }
+}
+
+/// A calibration in PHD2's form (`Calibration`): our RA+ is PHD2's West and our Dec+ its North, so PHD2's South moves the star against `dec_dir`;
+/// rates are pixels a millisecond at the calibration's declination.
+pub fn phd2_form(c: &StarCalibration) -> CalForm {
+    CalForm {
+        x_angle: c.ra_dir.y.atan2(c.ra_dir.x),
+        y_angle: (-c.dec_dir.y).atan2(-c.dec_dir.x),
+        x_rate: c.ra_rate / 1000.0,
+        y_rate: c.dec_rate / 1000.0,
+        declination: Some(c.dec_deg.to_radians()),
+    }
+}
+
+impl StarCalResult {
+    /// PHD2's sanity checks on this calibration (`Scope::SanityCheckCalibration`), against the one it replaces and the scale that one was made at
+    /// (nothing to compare with when either is not known). The guide speed is the same on both axes.
+    pub fn advice(&self, scale_arcsec_px: f64, guide_speed: f64, previous: Option<(&StarCalibration, f64)>) -> Option<CalAlert> {
+        let details = CalDetails {
+            ra_steps: self.ra_steps as i32,
+            dec_steps: self.dec_steps as i32,
+            ra_guide_speed: guide_speed,
+            dec_guide_speed: guide_speed,
+            image_scale: scale_arcsec_px,
+        };
+        let prev = previous.map(|(c, scale)| Previous { y_rate: c.dec_rate / 1000.0, x_angle: phd2_form(c).x_angle, image_scale: scale });
+        calcheck::sanity_check(&phd2_form(&self.calibration), &details, prev.as_ref()).map(CalAlert::from)
+    }
+}
+
+/// `AdjustCalibrationForScopePointing`'s "too far from the equator" alert, for a calibration about to be used at `now_dec_deg` (None: not known).
+pub fn start_advice(c: &StarCalibration, now_dec_deg: Option<f64>) -> Option<CalAlert> {
+    match calcheck::high_declination(Some(c.dec_deg.to_radians()), now_dec_deg.map(f64::to_radians))? {
+        StartIssue::HighDeclination { dec_deg } => Some(CalAlert::High { dec_deg }),
+        StartIssue::SpeedChanged { .. } => None,
+    }
+}
+
 #[cfg(test)]
 pub(crate) mod tests {
     use super::*;
@@ -812,5 +981,82 @@ pub(crate) mod tests {
         let r = rec.rotated_by(90.0);
         assert!(r.rotated);
         assert!((r.calibration.ra_dir.y - 1.0).abs() < 1e-9);
+    }
+
+    #[test]
+    fn a_fine_image_scale_calibrates_over_phd2s_longer_distance() {
+        assert_eq!(CalParams::for_optics(3.2, 0.5, 0.0, false).target_px, 25.0);
+        assert_eq!(CalParams::for_optics(0.8, 0.5, 0.0, false).target_px, 25.0);
+        assert_eq!(CalParams::for_optics(0.4, 0.5, 0.0, false).target_px, 50.0);
+        assert_eq!(CalParams::for_optics(0.2, 0.5, 0.0, false).target_px, 100.0);
+    }
+
+    #[test]
+    fn a_clean_simulator_calibration_raises_no_advice() {
+        let mut n = 0;
+        for (i, angle) in [0.0, 95.0, 137.0, -60.0, 200.0].into_iter().enumerate() {
+            for (j, (dec, mirrored)) in [(0.0, false), (30.0, false), (-45.0, true), (55.0, false)].into_iter().enumerate() {
+                let cfg = SimGuideConfig { camera_angle_deg: angle, dec_deg: dec, mirrored, seed: 100 + (i * 4 + j) as u64, ..SimGuideConfig::default() };
+                let mut sim = SimGuideCamera::new(cfg.clone());
+                let p = params(&sim, true);
+                let r = drive(&mut sim, p).0.expect("calibration");
+                assert_eq!(r.advice(cfg.scale(), cfg.guide_rate, None), None, "angle {angle} dec {dec} mirrored {mirrored}: {:?}", r.advice(cfg.scale(), cfg.guide_rate, None));
+                n += 1;
+            }
+        }
+        assert_eq!(n, 20);
+    }
+
+    #[test]
+    fn advice_reads_our_calibration_in_phd2s_form() {
+        let mut sim = SimGuideCamera::new(SimGuideConfig::default());
+        let p = params(&sim, false);
+        let mut r = drive(&mut sim, p).0.unwrap();
+        let scale = sim.config().scale();
+        // the RA rate too slow for the declination: the ratio alert, with the numbers
+        r.calibration.ra_rate *= 0.6;
+        assert!(matches!(r.advice(scale, 0.5, None), Some(CalAlert::Ratio { .. })));
+        r.calibration.ra_rate /= 0.6;
+        // the axes 20 degrees from square
+        let a = 20.0_f64.to_radians();
+        let dd = r.calibration.dec_dir;
+        r.calibration.dec_dir = Vec2::new(dd.x * a.cos() - dd.y * a.sin(), dd.x * a.sin() + dd.y * a.cos());
+        let sq = r.advice(scale, 0.5, None);
+        assert!(matches!(sq, Some(CalAlert::Square { deg }) if (deg - 20.0).abs() < 3.0), "{sq:?}");
+        // a turned-over calibration (the other side of the pier) is not a change
+        let good = drive(&mut SimGuideCamera::new(SimGuideConfig::default()), p).0.unwrap();
+        let same = good.calibration;
+        assert_eq!(good.advice(scale, 0.5, Some((&same, scale))), None);
+        let slower = StarCalibration { dec_rate: same.dec_rate * 1.3, ..same };
+        assert!(matches!(good.advice(scale, 0.5, Some((&slower, scale))), Some(CalAlert::Changed { .. })));
+        assert_eq!(good.advice(scale, 0.5, Some((&slower, scale * 1.5))), None);
+        assert_eq!(good.advice(scale, 0.5, Some((&same.turned_over(), scale))), None);
+    }
+
+    #[test]
+    fn high_declination_advice_only_when_the_declination_is_not_the_same() {
+        let c = StarCalibration { ra_dir: Vec2::new(1.0, 0.0), dec_dir: Vec2::new(0.0, 1.0), ra_rate: 1.0, dec_rate: 1.0, dec_deg: 68.0 };
+        assert!(matches!(start_advice(&c, Some(10.0)), Some(CalAlert::High { dec_deg }) if (dec_deg - 68.0).abs() < 1e-9));
+        assert_eq!(start_advice(&c, Some(68.0)), None);
+        assert_eq!(start_advice(&c, None), None);
+        assert_eq!(start_advice(&StarCalibration { dec_deg: 59.9, ..c }, Some(10.0)), None);
+    }
+
+    #[test]
+    fn an_alert_and_its_meta_survive_json() {
+        for a in [CalAlert::Steps { ra: 3, dec: 10 }, CalAlert::Square { deg: 14.2 }, CalAlert::Ratio { dec_deg: 32.0, expected: 0.85, actual: 0.64 }, CalAlert::Changed { ratio: 1.27 }, CalAlert::High { dec_deg: 68.0 }] {
+            assert_eq!(CalAlert::from_json(&a.to_json()), Some(a));
+            let m = CalMeta { ra_steps: 9, dec_steps: 8, scale_arcsec_px: 1.2, alert: Some(a) };
+            assert_eq!(CalMeta::from_json(&m.to_json()), Some(m));
+        }
+        assert_eq!(CalAlert::from_json(&serde_json::json!({ "code": "nonsense" })), None);
+    }
+
+    #[test]
+    fn the_words_carry_whole_numbers() {
+        let p = CalAlert::Ratio { dec_deg: 32.4, expected: 0.8443, actual: 0.6411 }.params();
+        assert_eq!(p, vec![("dec", "+32".to_string()), ("expected", "0.84".into()), ("actual", "0.64".into()), ("pct", "24".into())]);
+        assert_eq!(CalAlert::Square { deg: 13.6 }.params(), vec![("deg", "14".to_string())]);
+        assert_eq!(CalAlert::Changed { ratio: 0.73 }.params(), vec![("pct", "27".to_string())]);
     }
 }

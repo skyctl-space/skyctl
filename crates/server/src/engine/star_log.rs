@@ -48,9 +48,9 @@ impl Engine {
 
     fn star_mount_name(&self) -> String { self.mnt.mount.info().map(|i| crate::calstore::mount_model(&i)).unwrap_or_default() }
 
-    pub(super) fn star_log_calibration(&mut self, begins_at: &str, result: &StarCalResult) {
+    pub(super) fn star_log_calibration(&mut self, begins_at: &str, result: &StarCalResult, issue: Option<&str>) {
         let mount = self.star_mount_name();
-        self.star_log().writer.calibration(begins_at, &mount, result);
+        self.star_log().writer.calibration(begins_at, &mount, result, issue);
         self.star_log_flush();
     }
 

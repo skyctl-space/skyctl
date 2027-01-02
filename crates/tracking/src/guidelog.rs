@@ -226,12 +226,16 @@ impl GuideLogWriter {
     }
 
     /// A finished calibration: its table and the two axes' results.
-    pub fn calibration(&mut self, begins_at: &str, mount: &str, r: &StarCalResult) {
+    /// `issue` is PHD2's word for the advice the calibration raised (`Last Cal Issue`), when it raised one.
+    pub fn calibration(&mut self, begins_at: &str, mount: &str, r: &StarCalResult, issue: Option<&str>) {
         self.calibration_table(begins_at, &r.steps);
         let c = &r.calibration;
         let _ = writeln!(self.buf, "West calibration complete. Angle = {:.1} deg, Rate = {:.3} px/sec", r.ra_angle_deg, c.ra_rate);
         let _ = writeln!(self.buf, "North calibration complete. Angle = {:.1} deg, Rate = {:.3} px/sec, Parity = {}", r.dec_angle_deg, c.dec_rate, if r.mirrored { "Mirrored" } else { "Normal" });
         let _ = writeln!(self.buf, "INFO: Calibration declination = {:.1} deg, Dec backlash = {:.2} px ({:.0} ms)", c.dec_deg, r.backlash_px, r.backlash_ms);
+        if let Some(w) = issue {
+            let _ = writeln!(self.buf, "INFO: Last Cal Issue = {}", clean(w));
+        }
         let _ = writeln!(self.buf, "Calibration complete, mount = {}.\n", clean(mount));
     }
 
@@ -556,7 +560,7 @@ mod tests {
         let p = CalParams::for_optics(sim.config().scale(), 0.5, 30.0, true);
         let res = drive(&mut sim, p).0.expect("cal");
         let mut w = GuideLogWriter::new(&header());
-        w.calibration("2026-12-20 21:01:00", "Sim mount", &res);
+        w.calibration("2026-12-20 21:01:00", "Sim mount", &res, None);
 
         let (wd, ht) = (sim.width(), sim.height());
         let f0 = sim.expose(2.0);

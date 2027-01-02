@@ -22,7 +22,7 @@ export interface StarGuideStatus {
   source: string; stars: number; tracked: number; lost: boolean; unguided: boolean
   error_px: number | null; rms_px: number | null; rms_ra_px: number | null; rms_dec_px: number | null; rms_arcsec: number | null
   frames: number; measured: number; pulses: number; lock: [number, number] | null; marks: [number, number][]; calibrated: boolean
-  calibration?: { at_unix: number | null; side: 'east' | 'west' | null; restored: boolean; turned_over: boolean } | null
+  calibration?: { at_unix: number | null; side: 'east' | 'west' | null; restored: boolean; turned_over: boolean; ra_angle_deg: number; dec_angle_deg: number; ra_rate_px_s: number; dec_rate_px_s: number; dec_deg: number; ra_steps?: number | null; dec_steps?: number | null; /** PHD2's advice about it: guiding works, this is advice (stage 3) */ alert?: { code: 'steps' | 'square' | 'ratio' | 'changed' | 'high'; params: Record<string, string>; details: string } | null } | null
   calibrating?: { leg: string | null; steps: number } | null
   dither?: { count: number; not_settled: number; settling: boolean; at_ra_arcsec: number | null; at_dec_arcsec: number | null } | null
   /** The Dec guide mode and backlash compensation, as chosen and as applied. */

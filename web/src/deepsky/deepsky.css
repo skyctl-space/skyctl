@@ -367,3 +367,13 @@
 .eq-method-list button { display: flex; flex-direction: column; align-items: stretch; gap: 2px; width: 100%; text-align: left; height: auto; padding: 6px 8px; }
 .eq-method-list button.on { border-color: var(--accent); }
 .eq-method-head { display: flex; justify-content: space-between; gap: var(--gap); align-items: baseline; }
+
+/* PHD2's advice about the calibration (M2): a triangle and a word with the colour, never the colour alone; the Warn tone, no ember button */
+.cal-advice-line { display: grid; gap: 2px; }
+.cal-advice-line p { margin: 0; }
+.cal-advice-title { display: flex; flex-wrap: wrap; align-items: center; gap: 0 6px; color: var(--warn); }
+.cal-advice-title .tone-icon { flex: none; }
+.cal-advice-box { border: 1px solid var(--warn); border-radius: var(--radius-shell); padding: 8px var(--pad); display: grid; gap: 6px; }
+.cal-advice-box h4 { margin: 0; display: flex; align-items: center; gap: 6px; color: var(--warn); font-size: inherit; }
+.cal-advice-box p { margin: 0; }
+.cal-advice-box .btnrow { display: flex; gap: var(--gap); flex-wrap: wrap; justify-content: space-between; }

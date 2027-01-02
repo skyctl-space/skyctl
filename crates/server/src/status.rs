@@ -822,6 +822,20 @@ pub struct StarCalStatus {
     /// It was brought back from an earlier session (the camera may have been turned since), and turned over for the other side of the pier.
     pub restored: bool,
     pub turned_over: bool,
+    /// The steps the calibration took on each axis (absent for one saved before they were kept).
+    pub ra_steps: Option<u32>,
+    pub dec_steps: Option<u32>,
+    /// PHD2's advice about it (plan stage 3): never a refusal, guiding works. Absent when there is none.
+    pub alert: Option<StarCalAlertStatus>,
+}
+
+/// One piece of advice about the star guider's calibration: the code (`steps`, `square`, `ratio`, `changed`, `high`), the numbers its text names
+/// (`ra`, `dec`, `deg`, `pct`, `expected`, `actual`) and PHD2's own details line.
+#[derive(Clone, Serialize, schemars::JsonSchema)]
+pub struct StarCalAlertStatus {
+    pub code: &'static str,
+    pub params: std::collections::BTreeMap<String, String>,
+    pub details: String,
 }
 
 #[derive(Clone, Serialize, schemars::JsonSchema)]
