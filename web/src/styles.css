@@ -193,7 +193,7 @@ input[type=range]:focus-visible::-moz-range-thumb { box-shadow: 0 0 0 3px var(--
 .numwrap { container-type: inline-size; }
 @container (max-width: 7.5rem) {
   .numwrap .unit { display: none; }
-  .numwrap input.num:not([type=range]):not([type=checkbox]):not([type=radio]) { padding: 0 .4rem; font-size: max(14px, .9rem); }
+  .numwrap input.num:not([type=range]):not([type=checkbox]):not([type=radio]) { padding: 0 .3rem; font-size: max(13px, .85rem); }
 }
 .range-pick { display: flex; align-items: center; gap: .75rem; margin-top: .6rem; }
 .range-pick label { margin: 0; flex: none; }

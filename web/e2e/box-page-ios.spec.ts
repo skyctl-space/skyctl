@@ -58,7 +58,9 @@ for (const [size, label] of [['gloves', 'Gloves'], ['standard', 'Standard'], ['c
         // the longest the field holds: 0.1 s is 100000 us
         for (const us of [2000, 100000]) {
           expect((await page.request.put('/api/camera/control', { data: { id: 'exposure_us', value: us } })).ok()).toBe(true)
+          expect((await page.request.put('/api/camera/manual-exposure', { data: { enabled: false } })).ok()).toBe(true) // Video mode has the exposure field; an earlier test may have left Still
           await page.goto('/')
+          await page.getByRole('tab', { name: /^Camera/ }).click()
           const field = page.locator('.fine5 .numwrap input.num').first()
           await expect(field).toHaveValue(String(us))
           const f = await field.evaluate((e: HTMLInputElement) => ({ over: e.scrollWidth - e.clientWidth }))
@@ -83,6 +85,13 @@ test('a relay 502 is the calm "not answering" line, not "failed", and it clears 
   let down = true
   // the relay answers every route so while the box is down (a success on another route would end the notice at once)
   await page.route('**/api/**', (r) => (down ? r.fulfill(unreachable) : r.fallback()))
+  // the socket stays open but says nothing while the box is away (a status message is an answer too, and would end the notice at once)
+  let first = true
+  await page.routeWebSocket(/\/api\/ws/, (ws) => {
+    const server = ws.connectToServer()
+    server.onMessage((m) => { if (first || !down) { first = false; ws.send(m) } })
+    ws.onMessage((m) => server.send(m))
+  })
   await page.goto('/')
   const bar = page.locator('.sbar')
   await expect(bar).toContainText('is not answering', { timeout: 15_000 })
