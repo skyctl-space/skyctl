@@ -220,6 +220,9 @@ The words the app uses, in the same wording as the **i** bubbles in the app (the
 **Pairing code**
 :   Six digits, or a QR code, that connect a phone or tablet to the computer without the password. The code works once, for 5 minutes. Add a device, in Settings, Security, makes a new one.
 
+**Periodic error**
+:   The slow back-and-forth error of a mount’s RA drive, repeating with every turn of its worm gear (several minutes, different for each mount) plus smaller harmonics. Guiding removes most of it; the guide log analysis shows it by undoing the guider’s RA corrections and looking for the periods that swing the most.
+
 **Pin**
 :   Stay on this version: in Settings, Updates, a pinned version is not replaced by a newer one, and the version button shows it. Unpin to follow the updates again.
 
@@ -324,4 +327,7 @@ The words the app uses, in the same wording as the **i** bubbles in the app (the
 
 **White light**
 :   The Sun's ordinary visible surface (sunspots and granulation), seen through a safe full-aperture solar filter.
+
+**Worm period**
+:   How long the worm gear of the RA drive takes to turn once, and so the period of the main periodic error. SkyCtl does not know it for your mount: read it from the highest peak of the periodogram, or mark it yourself.
 

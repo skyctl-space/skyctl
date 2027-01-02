@@ -91,6 +91,26 @@ const FINDINGS = [
     'RA swings back and forth for 6 minutes: it may be correcting too hard', 'The RA error changed side on 82 % of the frames, and its RMS over that time was 0.85″.', 'Lower the RA aggressiveness a little, then watch again.'),
 ]
 
+/** A made-up unguided RA: a worm-like swing of 7.2 minutes (2.9 arcsec at 2 arcsec a pixel) and two smaller ones, in two runs (a dither between), and its periodogram. */
+function periodicAnswer(lo: number, hi: number, include: boolean, noRate: boolean) {
+  const mount = 'Simulator mount'
+  if (noRate) return { available: false, reason: 'no_rate', rate_px_s: null, mount, unit: 'px', samples: 0, segments: 0, span_s: 0, period_min_s: null, period_max_s: null, rms_px: null, columns: [], curve: [], peaks: [] }
+  const span = (hi - lo) / 1000, pmin = 30, pmax = span / 2, n = 400
+  const mid = lo + (hi - lo) / 2
+  const columns = Array.from({ length: n }, (_, i) => {
+    const t = lo + ((hi - lo) * i) / n, s = (t - lo) / 1000
+    const v = 1.45 * Math.sin((2 * Math.PI * s) / 432) + 0.35 * Math.sin((2 * Math.PI * s) / 144 + 1) + 0.25 * Math.sin((2 * Math.PI * s) / 216 + 2) + 0.05 * Math.sin(s / 7)
+    return { t_ms: Math.round(t), min: +(v - 0.05).toFixed(3), max: +(v + 0.05).toFixed(3), start: i === 0 || (!include && t >= mid && t - (hi - lo) / n < mid) }
+  })
+  const peaks = [{ period_s: 432, amp_px: 1.45, amp_arcsec: 2.9, share: 0.81 }, { period_s: 144, amp_px: 0.35, amp_arcsec: 0.7, share: 0.05 }, { period_s: 216, amp_px: 0.25, amp_arcsec: 0.5, share: 0.02 }]
+  const curve = Array.from({ length: 200 }, (_, k) => {
+    const p = pmin * (pmax / pmin) ** (k / 199)
+    const a = 0.02 + peaks.reduce((m, q) => m + q.amp_px * Math.exp(-(Math.log(p / q.period_s) ** 2) / 0.004), 0)
+    return [+p.toFixed(2), +a.toFixed(3)] as [number, number]
+  })
+  return { available: true, reason: null, rate_px_s: 2, mount, unit: 'px', samples: Math.round(span / 2), segments: include ? 1 : 2, span_s: span, period_min_s: pmin, period_max_s: +pmax.toFixed(2), rms_px: 1.1, columns, curve, peaks }
+}
+
 const stretch = (id: string, start: number, end: number | null, more: Record<string, unknown> = {}) => ({
   id, kind: 'guiding', start_utc: new Date(start).toISOString(), start_ms: start, end_utc: end ? new Date(end).toISOString() : null, end_ms: end, open: end === null,
   frames: 6479, lost: 20, dithers: 12, pier: 'West', pixel_scale_arcsec: 2, rms_px: 0.31, rms_arcsec: 0.62, ok: null, ...more,
@@ -98,7 +118,7 @@ const stretch = (id: string, start: number, end: number | null, more: Record<str
 const STRETCHES = [stretch('g1', G1.start, G1.end), stretch('g2', G2.start, null, { pier: 'East', frames: 1800, lost: 0, dithers: 4, rms_px: 0.29, rms_arcsec: 0.58 })]
 
 /** The guide logs' answers: g1 is closed, g2 is being written (every answer about it has a little more in it). */
-async function guideLogs(page: Page, opts: { noDithers?: boolean; noFindings?: boolean } = {}) {
+async function guideLogs(page: Page, opts: { noDithers?: boolean; noFindings?: boolean; noRate?: boolean } = {}) {
   const asked: string[] = []
   let live = 0
   await page.route(/\/api\/guide\/logs$/, (r) => r.fulfill({ json: { logs: [{ file: FILE, bytes: 1_200_000, modified_unix: Math.round(NOW / 1000), too_large: false, stretches: STRETCHES }] } }))
@@ -139,6 +159,7 @@ async function guideLogs(page: Page, opts: { noDithers?: boolean; noFindings?: b
       summary: { frames: s.open ? 1800 + live * 15 : Math.round((hi - lo) / 2000), measured: 0, lost: 20, dithers: nDith, settling_frames: include ? 0 : nDith * 30, duration_s: (hi - lo) / 1000, rms_px: sc ? sc.summaryRms : px(rms), rms_arcsec: sc ? { total: +(sc.summaryRms.total * 2).toFixed(3), ra: +(sc.summaryRms.ra * 2).toFixed(3), dec: +(sc.summaryRms.dec * 2).toFixed(3) } : rms, peak: { total_px: 1.1, ra_px: 0.95, dec_px: 1.1, t_ms: lo }, snr_mean: 38 },
       ...(view === 'time' ? { series: { unit: 'px', decimation: { method: 'min_max_per_column', columns: n, frames: Math.round((hi - lo) / 2000), decimated: true }, columns } } : {}),
       ...(sc ? { scatter: { ...sc, summaryRms: undefined } } : {}), ...(view === 'dithers' ? { dithers: opts.noDithers ? ditherAnswer(0, -1) : ditherAnswer(lo, hi) } : {}),
+      ...(view === 'periodic' ? { periodic: periodicAnswer(lo, hi, include, !!opts.noRate) } : {}),
       events, events_truncated: false, findings: id === 'g1' && !opts.noFindings ? FINDINGS : [],
     } })
   })
@@ -293,11 +314,11 @@ test('Scatter and Dithers: the view tabs, the ellipse and the histograms, every 
   await page.goto('/#/logs')
   await openStretch(page, 'g1')
   const g = screen(page)
-  // the tabs that are built; Periodic error is not one of them
+  // the tabs: the four views
   await expect(g.getByRole('radio', { name: 'Over time' })).toBeChecked()
   await expect(g.getByRole('radio', { name: 'Scatter' })).toBeVisible()
   await expect(g.getByRole('radio', { name: 'Dithers' })).toBeVisible()
-  await expect(g.getByRole('radio', { name: 'Periodic error' })).toHaveCount(0)
+  await expect(g.getByRole('radio', { name: 'Periodic error' })).toBeVisible()
   // Scatter: the points, the ellipse with its elongation read in words, a histogram per axis
   await g.getByRole('radio', { name: 'Scatter' }).click()
   const sc = g.getByTestId('ga-scatter')
@@ -560,4 +581,90 @@ test('a stretch with no finding says nothing stands out @one-viewport', async ({
   await openStretch(page, 'g1')
   await expect(screen(page).getByTestId('ga-found-empty')).toHaveText('Nothing stands out in this stretch.')
   await expect(screen(page).getByTestId('ga-finding')).toHaveCount(0)
+})
+
+test('Periodic error: the unguided RA, the periodogram with its peaks, and a period marked by hand that stays with the mount @one-viewport', async ({ page }, info) => {
+  test.skip(info.project.name.includes('phone'), 'the phone gets a reduced view in a later slice')
+  await night(page)
+  const log = await guideLogs(page)
+  await page.setViewportSize({ width: 1180, height: 820 })
+  await page.goto('/#/logs')
+  await openStretch(page, 'g1')
+  const g = screen(page)
+  await g.getByRole('radio', { name: 'Periodic error' }).click()
+  const pe = g.getByTestId('ga-periodic')
+  await expect(pe).toHaveAttribute('data-available', 'true')
+  expect(log.asked.some((q) => q.includes('view=periodic'))).toBe(true)
+  await expect(g.getByTestId('ga-pe-ra')).toBeVisible()
+  await expect(g.getByTestId('ga-pe-spec')).toBeVisible()
+  await expect(g.getByText('RA without the corrections (approximate)')).toBeVisible()
+  await expect(pe).toContainText('drift left in')
+  // the peaks, strongest first, in the shown unit
+  const peaks = g.getByTestId('ga-pe-peak')
+  await expect(peaks).toHaveCount(3)
+  await expect(peaks.first()).toHaveText('7.2 min · ±2.9″')
+  await expect(peaks.nth(1)).toHaveText('2.4 min · ±0.7″')
+  await expect(peaks.first()).toHaveAttribute('title', /81 % of the variance/)
+  // This stretch and its switches are the same as on every view
+  await expect(g.getByTestId('ga-rms-total')).toContainText('″')
+  await g.getByRole('radio', { name: 'px', exact: true }).click()
+  await expect(peaks.first()).toHaveText('7.2 min · ±1.45 px')
+  await g.getByRole('radio', { name: '″', exact: true }).click()
+  await expect(peaks.first()).toHaveText('7.2 min · ±2.9″')
+  await g.getByRole('switch', { name: 'Leave out settling' }).uncheck()
+  await expect(g.getByText('settling counted, lost frames left out')).toBeVisible()
+  await expect.poll(() => log.asked.some((q) => q.includes('view=periodic') && q.includes('settling=include'))).toBe(true)
+  await g.getByRole('switch', { name: 'Leave out settling' }).check()
+  await expect(g.getByText('settling and lost frames left out')).toBeVisible()
+  await expect(g.getByTestId('ga-found')).toContainText('Dec kept pulling north')
+  // no worm period is assumed
+  await expect(g.getByTestId('ga-pe-worm-note')).toContainText('The worm period of Simulator mount is not known to the computer, so none is marked.')
+  await expect(g.getByTestId('ga-pe-marked-line')).toHaveCount(0)
+  expect((await overflowing(page)).filter((o) => !o.clippedBy)).toEqual([])
+  await shots(page, 'periodic-1', async () => { await openStretch(page, 'g1'); await g.getByRole('radio', { name: 'Periodic error' }).click(); await expect(g.getByTestId('ga-pe-spec')).toBeVisible() })
+  // Mark a period: a wrong one is refused, a right one is drawn and kept for this mount
+  await g.getByTestId('ga-pe-mark-btn').click()
+  await g.getByTestId('ga-pe-mark-input').fill('abc')
+  await g.getByTestId('ga-pe-mark-save').click()
+  await expect(g.getByTestId('ga-pe-mark-hint')).toContainText('Enter a period in minutes, from 0.5 to 1440.')
+  await g.getByTestId('ga-pe-mark-input').fill('7,2')
+  await g.getByTestId('ga-pe-mark-save').click()
+  await expect(g.getByTestId('ga-pe-marked')).toContainText('A period you marked for this mount: 7.2 min.')
+  await expect(g.getByTestId('ga-pe-marked-line')).toHaveCount(1)
+  await expect(g.getByText('period you marked: 7.2 min')).toBeVisible()
+  expect(await page.evaluate(() => localStorage.getItem('skyctl.guidelog.worm.Simulator mount'))).toBe('432')
+  expect((await overflowing(page)).filter((o) => !o.clippedBy)).toEqual([])
+  await shots(page, 'periodic-2', async () => { await openStretch(page, 'g1'); await g.getByRole('radio', { name: 'Periodic error' }).click(); await expect(g.getByTestId('ga-pe-marked')).toBeVisible() })
+  // it stays after the page is read again, and Change / Clear work
+  await page.reload()
+  await openStretch(page, 'g1')
+  await g.getByRole('radio', { name: 'Periodic error' }).click()
+  await expect(g.getByTestId('ga-pe-marked')).toHaveAttribute('data-seconds', '432')
+  await g.getByTestId('ga-pe-mark-btn').click()
+  await expect(g.getByTestId('ga-pe-mark-input')).toHaveValue('7.2')
+  await g.getByTestId('ga-pe-mark-clear').click()
+  await expect(g.getByTestId('ga-pe-worm-note')).toBeVisible()
+  expect(await page.evaluate(() => localStorage.getItem('skyctl.guidelog.worm.Simulator mount'))).toBeNull()
+})
+
+test('Periodic error without the calibration rate in the log says why and draws nothing', async ({ page }, info) => {
+  test.skip(info.project.name.includes('phone'), 'the phone gets a reduced view in a later slice')
+  await night(page)
+  await guideLogs(page, { noRate: true })
+  await page.setViewportSize({ width: 1180, height: 820 })
+  await page.goto('/#/logs')
+  await openStretch(page, 'g1')
+  const g = screen(page)
+  await g.getByRole('radio', { name: 'Periodic error' }).click()
+  await expect(g.getByTestId('ga-periodic')).toHaveAttribute('data-reason', 'no_rate')
+  await expect(g.getByTestId('ga-pe-reason')).toContainText('no RA calibration rate in its header')
+  await expect(g.getByTestId('ga-pe-reason')).toContainText('Nothing is guessed.')
+  await expect(g.getByTestId('ga-pe-peak')).toHaveCount(0)
+  await expect(g.getByTestId('ga-pe-ra')).toHaveCount(0)
+  await expect(g.getByTestId('ga-pe-mark-btn')).toHaveCount(0)
+  // the rest of the screen is the same, and the other views still read
+  await expect(g.getByTestId('ga-rms-total')).toBeVisible()
+  await g.getByRole('radio', { name: 'Scatter' }).click()
+  await expect(g.getByTestId('ga-scatter')).toBeVisible()
+  expect((await overflowing(page)).filter((o) => !o.clippedBy)).toEqual([])
 })

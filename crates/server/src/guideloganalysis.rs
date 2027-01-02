@@ -106,14 +106,15 @@ fn int(q: &HashMap<String, String>, key: &str) -> Result<Option<i64>, Response> 
     }
 }
 
-/// `GET /api/guide/log/analysis?file=&stretch=&from=&to=&view=time|scatter|dithers&settling=exclude|include&columns=&points=` (tag `read`).
+/// `GET /api/guide/log/analysis?file=&stretch=&from=&to=&view=time|scatter|dithers|periodic&settling=exclude|include&columns=&points=` (tag `read`).
 pub async fn analysis(State(st): State<AppState>, Query(q): Query<HashMap<String, String>>) -> Response {
     let Some(file) = q.get("file").filter(|f| !f.is_empty()) else { return bad(StatusCode::BAD_REQUEST, "file is required: a name from GET /api/guide/logs") };
     let view = match q.get("view").map(String::as_str) {
         None | Some("time") => ga::View::Time,
         Some("scatter") => ga::View::Scatter,
         Some("dithers") => ga::View::Dithers,
-        Some(_) => return bad(StatusCode::BAD_REQUEST, "view must be \"time\", \"scatter\" or \"dithers\" (periodic error is not built yet)"),
+        Some("periodic") => ga::View::Periodic,
+        Some(_) => return bad(StatusCode::BAD_REQUEST, "view must be \"time\", \"scatter\", \"dithers\" or \"periodic\""),
     };
     let exclude = match q.get("settling").map(String::as_str) {
         None | Some("exclude") => true,

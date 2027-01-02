@@ -145,3 +145,27 @@
 .gx-fnd p b { color: var(--fg); font-weight: 600; }
 .gx-fnd .gx-show { align-self: flex-start; }
 .gx-found-more { margin-top: 6px; }
+
+/* Periodic error (slice 5: visual mockup 04-frequencies): the unguided RA, and the periodogram below it */
+.gx-pe { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 2px; }
+.gx-pe-plot { position: relative; flex: 1; min-height: 5rem; background: var(--bg); border: 1px solid var(--line-soft); border-radius: 6px; }
+.gx-pe-plot svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+.gx-pe-title { position: absolute; top: 4px; left: 8px; font-size: var(--font-small); color: var(--fg); }
+.gx-pe-sub { position: absolute; bottom: 4px; left: 8px; font-size: var(--font-small); color: var(--muted); }
+.gx-pe-note, .gx-pe-foot p { margin: 0; }
+.gx-pe.off .gx-pe-plot { opacity: .45; }
+.gx-pe-peak { position: absolute; transform: translate(-6px, 0); padding-left: 6px; font-size: var(--font-small); color: var(--fg); white-space: nowrap; pointer-events: auto; }
+.gx-pe-peak.right { transform: translate(calc(-100% + 6px), 0); padding: 0 6px 0 0; text-align: right; }
+.gx-pe-peak i { position: absolute; left: 0; bottom: -3px; width: 7px; height: 7px; border-radius: 50%; background: var(--info); }
+.gx-pe-peak.right i { left: auto; right: 0; }
+.gx-pe-peak { margin-bottom: 6px; }
+.gx-pe-none { position: absolute; inset: auto 8px 8px 8px; color: var(--muted); font-size: var(--font-small); }
+.gx-pe-worm { position: absolute; top: 1.7rem; transform: translateX(-100%); padding-right: 6px; font-size: var(--font-small); color: var(--accent); white-space: nowrap; }
+.gx-cursor.dashed { stroke-dasharray: 5 3; }
+.gx-pe-axis { margin-left: 0; }
+.gx-pe-axis b:first-child { transform: none; }
+.gx-pe-form { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
+.gx-pe-form input { width: 6rem; }
+.gx-pe-form .bad { color: var(--warn); }
+:root[data-theme='red'] .gx-pe-form .bad { color: var(--fg); }
+.ds button.linkish { display: inline; min-height: 0; padding: 0; border: 0; background: none; color: var(--accent); text-decoration: underline; }

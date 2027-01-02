@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { findingId, findingZoom, orderFindings, type Finding, ditherAxes, ditherOk, ellipsePoints, guidingIn, histShape, linePath, niceLimit, pickStretch, plotLimit, ringRadii, scatterLimit, segmentStarts, settlingRuns, timeTicks, toUnit, unitOf, type Column, type DitherRow, type GLog, type GStretch } from '../src/deepsky/logs/guide/model'
+import { ampTop, curvePoints, parseMinutes, periodParts, periodTicks, periodX, raLimit, readWorm, writeWorm, findingId, findingZoom, orderFindings, type Finding, ditherAxes, ditherOk, ellipsePoints, guidingIn, histShape, linePath, niceLimit, pickStretch, plotLimit, ringRadii, scatterLimit, segmentStarts, settlingRuns, timeTicks, toUnit, unitOf, type Column, type DitherRow, type GLog, type GStretch } from '../src/deepsky/logs/guide/model'
 
 const st = (id: string, start: number, end: number | null, more: Partial<GStretch> = {}): GStretch => ({
   id, kind: 'guiding', start_utc: '', start_ms: start, end_utc: null, end_ms: end, open: end === null, frames: 10, lost: 0, dithers: 0, pier: null, pixel_scale_arcsec: 2,
@@ -145,5 +145,74 @@ describe('findings', () => {
     expect(findingZoom(fnd('a', 'warn', 1_000_000, 1_000_000))).toEqual([940_000, 1_060_000])
     expect(findingZoom(fnd('a', 'warn', 0, 1_200_000))).toEqual([-300_000, 1_500_000])
     expect(findingId(fnd('polar_alignment', 'warn', 0, 1))).toBe('g1/polar_alignment')
+  })
+})
+
+describe('periodic error: the periodogram axes', () => {
+  it('puts a period on a logarithmic axis from the shortest to the longest', () => {
+    expect(periodX(30, 30, 1800)).toBe(0)
+    expect(periodX(1800, 30, 1800)).toBe(1)
+    expect(periodX(Math.sqrt(30 * 1800), 30, 1800)).toBeCloseTo(0.5)
+    expect(periodX(10, 30, 1800)).toBe(0)
+    expect(periodX(99999, 30, 1800)).toBe(1)
+    expect(periodX(60, 0, 0)).toBe(0)
+  })
+  it('labels with round periods inside the range, at most as many as asked', () => {
+    expect(periodTicks(30, 1800)).toEqual([30, 60, 120, 300, 600, 1200, 1800])
+    expect(periodTicks(30, 1800, 4).length).toBe(4)
+    expect(periodTicks(30, 1800, 4)[0]).toBe(30)
+    expect(periodTicks(30, 100)).toEqual([30, 60])
+  })
+  it('says a period in seconds under a minute and a half, else in minutes with a decimal when it needs one', () => {
+    expect(periodParts(30)).toEqual({ unit: 's', value: '30' })
+    expect(periodParts(60)).toEqual({ unit: 's', value: '60' })
+    expect(periodParts(120)).toEqual({ unit: 'min', value: '2' })
+    expect(periodParts(432)).toEqual({ unit: 'min', value: '7.2' })
+    expect(periodParts(144)).toEqual({ unit: 'min', value: '2.4' })
+    expect(periodParts(1200)).toEqual({ unit: 'min', value: '20' })
+  })
+  it('scales the amplitude axis to the largest value with room, in the shown unit', () => {
+    expect(ampTop([[60, 0.1], [432, 1.45]], [{ amp_px: 1.45 }], 2)).toBeCloseTo(2.9 * 1.25)
+    expect(ampTop([], [], 2)).toBe(1)
+    const pts = curvePoints([[30, 0], [432, 1.45], [1800, 0.5]], 30, 1800, 2.9 * 1.25, 2)
+    expect(pts[0]).toEqual([0, 0])
+    expect(pts[1][1]).toBeCloseTo(1 / 1.25)
+    expect(pts[2][0]).toBe(1)
+  })
+  it('keeps the RA plot round: a round limit over the largest value, nothing clipped', () => {
+    const cols = [{ t_ms: 0, min: -2.4, max: 1, start: true }, { t_ms: 1, min: -1, max: 2.6, start: false }]
+    expect(raLimit(cols, 1)).toBe(3)
+    expect(raLimit(cols, 2)).toBe(6)
+    expect(raLimit([], 1)).toBeGreaterThan(0)
+  })
+})
+
+describe('periodic error: the period a person marks', () => {
+  const memory = () => { const m = new Map<string, string>(); return { getItem: (k: string) => m.get(k) ?? null, setItem: (k: string, v: string) => void m.set(k, v), removeItem: (k: string) => void m.delete(k), m } }
+  it('takes minutes, with a comma or a point, from half a minute to a day', () => {
+    expect(parseMinutes('7.2')).toBe(432)
+    expect(parseMinutes(' 7,2 ')).toBe(432)
+    expect(parseMinutes('0.5')).toBe(30)
+    expect(parseMinutes('1440')).toBe(86400)
+    for (const bad of ['', 'abc', '0.4', '1441', '-3', 'NaN', '7 min']) expect(parseMinutes(bad)).toBeNull()
+  })
+  it('is kept per mount, and forgotten on request', () => {
+    const st = memory()
+    expect(readWorm('AM5', st)).toBeNull()
+    writeWorm('AM5', 432, st)
+    writeWorm('CEM70', 479, st)
+    expect(readWorm('AM5', st)).toBe(432)
+    expect(readWorm('CEM70', st)).toBe(479)
+    writeWorm('AM5', null, st)
+    expect(readWorm('AM5', st)).toBeNull()
+    expect(readWorm('CEM70', st)).toBe(479)
+    st.setItem('skyctl.guidelog.worm.bad', 'x')
+    expect(readWorm('bad', st)).toBeNull()
+    expect(readWorm(null, st)).toBeNull()
+  })
+  it('survives a browser that refuses storage', () => {
+    const refuse = { getItem: () => { throw new Error('no') }, setItem: () => { throw new Error('no') }, removeItem: () => { throw new Error('no') } }
+    expect(readWorm('AM5', refuse)).toBeNull()
+    expect(() => writeWorm('AM5', 432, refuse)).not.toThrow()
   })
 })
