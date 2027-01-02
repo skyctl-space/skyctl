@@ -41,7 +41,7 @@ SkyMapView props (P1)
 
 ## View profiles
 
-Layers are skyview's ids ([layers](https://github.com/skyctl-space/skyview/blob/main/docs/layers.md)); "defaults" means skyview's own defaults, and a profile lists only what it changes. "Go to" always means the server's check and confirmation of ADR 0070 (`GotoFoot`): the map never moves the mount, by a tap, a drag or a list.
+Layers are skyview's ids ([layers](https://github.com/skyctl-space/skyview/blob/main/docs/layers.md)); "defaults" means skyview's own defaults, and a profile lists only what it changes. Every profile turns `horizon_fill` (Ground) on, an app-level default over skyview's own (which stays off, a contract); a person who turns it off keeps it off. "Go to" always means the server's check and confirmation of ADR 0070 (`GotoFoot`): the map never moves the mount, by a tap, a drag or a list.
 
 | | `sheet` (solar Sky sheet) | `plan` | `frame` | `sequence` |
 |---|---|---|---|---|

@@ -8,7 +8,7 @@ import { viewLayers } from '../src/sky/views'
 
 test('the shift is -1, 0, +1 magnitudes and reaches the layers handed to the map only when asked for', () => {
   expect(DENSITY_OFFSET).toEqual({ fewer: -1, standard: 0, more: 1 })
-  expect(viewLayers('sheet', {})).toEqual({})
+  expect(viewLayers('sheet', {})).toEqual({ horizon_fill: true })
   expect(viewLayers('sheet', {}, 'off', 0).star_offset).toBe(0)
   expect(viewLayers('sheet', {}, 'on', -1).star_offset).toBe(-1)
 })

@@ -1,0 +1,1 @@
+Built screens of the Sky sheet (night theme, 90 degrees wide, centred on the southern horizon, simulators): `*-before.png` has Ground off (how the map opened before), `*-after.png` is the new default (Ground on).

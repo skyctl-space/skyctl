@@ -1,22 +1,32 @@
 import { expect, test } from '@playwright/test'
 import { frameDraggable, layerSettingKey, viewDefs, viewLayers, VIEWS } from '../src/sky/views'
-import type { LayerDef } from '../src/sky/mapLogic'
+import { layerChanges, type LayerDef } from '../src/sky/mapLogic'
 
 // The pure part of the map's view profiles (docs/project/deep-sky/sky-map.md), without a browser.
-const defs: LayerDef[] = ['fov_compass', 'constellation_lines', 'constellation_names', 'stars'].map((id) => ({ id, default: id !== 'fov_compass', group: 'sky', later: false }))
+const defs: LayerDef[] = ['fov_compass', 'constellation_lines', 'constellation_names', 'stars', 'horizon_fill'].map((id) => ({ id, default: id !== 'fov_compass' && id !== 'horizon_fill', group: 'sky', later: false }))
 
-test('the sheet changes nothing, Frame turns the compass on and the constellations off', () => {
-  expect(VIEWS.sheet.layers).toEqual({})
-  expect(VIEWS.plan.layers).toEqual({ observation_list: false })
-  expect(VIEWS.frame.layers).toEqual({ fov_compass: true, constellation_lines: false, constellation_names: false })
+test('every view starts with the Ground on (skyview\'s own default stays off); Frame also turns the compass on and the constellations off', () => {
+  expect(VIEWS.sheet.layers).toEqual({ horizon_fill: true })
+  expect(VIEWS.plan.layers).toEqual({ horizon_fill: true, observation_list: false })
+  expect(VIEWS.frame.layers).toEqual({ horizon_fill: true, fov_compass: true, constellation_lines: false, constellation_names: false })
   const frame = Object.fromEntries(viewDefs('frame', defs).map((d) => [d.id, d.default]))
-  expect(frame).toEqual({ fov_compass: true, constellation_lines: false, constellation_names: false, stars: true })
-  expect(viewDefs('sheet', defs)).toEqual(defs)
+  expect(frame).toEqual({ fov_compass: true, constellation_lines: false, constellation_names: false, stars: true, horizon_fill: true })
+  for (const v of ['sheet', 'plan', 'frame'] as const) expect(viewDefs(v, defs).find((d) => d.id === 'horizon_fill')!.default).toBe(true)
+})
+
+test('Ground: a saved choice without it gets it on; a person who turned it off keeps it off, and only that difference is saved', () => {
+  expect(viewLayers('sheet', {}).horizon_fill).toBe(true)
+  expect(viewLayers('sheet', { constellation_lines: false }).horizon_fill).toBe(true)
+  expect(viewLayers('sheet', { horizon_fill: false }).horizon_fill).toBe(false)
+  const sheet = viewDefs('sheet', defs)
+  expect(layerChanges(sheet, { horizon_fill: true })).toEqual({})
+  expect(layerChanges(sheet, { horizon_fill: false })).toEqual({ horizon_fill: false })
+  expect(layerChanges(sheet, { horizon_fill: false, stars: false })).toEqual({ horizon_fill: false, stars: false })
 })
 
 test('the person\'s changes lie on top of the view\'s own layers', () => {
-  expect(viewLayers('frame', { constellation_lines: true, stars: false })).toEqual({ fov_compass: true, constellation_lines: true, constellation_names: false, stars: false })
-  expect(viewLayers('plan', { stars: false })).toEqual({ observation_list: false, stars: false })
+  expect(viewLayers('frame', { constellation_lines: true, stars: false })).toEqual({ horizon_fill: true, fov_compass: true, constellation_lines: true, constellation_names: false, stars: false })
+  expect(viewLayers('plan', { stars: false })).toEqual({ horizon_fill: true, observation_list: false, stars: false })
 })
 
 test('only Plan draws the plan\'s targets on the map', () => {

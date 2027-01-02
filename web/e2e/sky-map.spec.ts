@@ -218,6 +218,26 @@ test.describe('the map in the Sky sheet', () => {
     await page.evaluate(() => Object.keys(localStorage).filter((k) => k.startsWith('rf-sky-layers-')).forEach((k) => localStorage.removeItem(k)))
   })
 
+  test('a fresh map has the Ground on, and turning it off is remembered', async ({ page }) => {
+    needArtifact()
+    await serveArtifact(page)
+    await stubSky(page)
+    await page.goto('/#sky')
+    await expect.poll(() => mapState(page), { timeout: 60_000 }).toBe('ready')
+    await expect.poll(() => el(page).evaluate((e: any) => e.layers.horizon_fill), { timeout: 30_000 }).toBe(true) // eslint-disable-line @typescript-eslint/no-explicit-any
+    await page.getByTestId('sky-layers-open').click()
+    const sw = page.getByTestId('sky-layer-horizon_fill')
+    await expect(sw).toBeChecked()
+    await sw.locator('xpath=ancestor::label').click()
+    await expect(sw).not.toBeChecked()
+    await expect.poll(() => el(page).evaluate((e: any) => e.layers.horizon_fill), { timeout: 30_000 }).toBe(false) // eslint-disable-line @typescript-eslint/no-explicit-any
+    await page.getByTestId('sky-layers-close').click()
+    await page.reload()
+    await expect.poll(() => mapState(page), { timeout: 60_000 }).toBe('ready')
+    await expect.poll(() => el(page).evaluate((e: any) => e.layers.horizon_fill), { timeout: 30_000 }).toBe(false) // eslint-disable-line @typescript-eslint/no-explicit-any
+    await page.evaluate(() => Object.keys(localStorage).filter((k) => k.startsWith('rf-sky-layers-')).forEach((k) => localStorage.removeItem(k)))
+  })
+
   test('the sky strip moves the map\'s time and never the mount; Now is always there and puts it back', async ({ page }) => {
     needArtifact()
     await serveArtifact(page)
