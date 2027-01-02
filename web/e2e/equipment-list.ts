@@ -5,7 +5,8 @@ export const listView = (page: Page) => page.addInitScript(() => localStorage.se
 
 /** The guide camera's settings are behind the Inspector's Advanced fold, open by itself only while the guide optics are not entered (a box keeps them per camera). */
 export async function openAdvanced(card: Locator) {
-  await expect(card.getByTestId('ds-guide-scale')).toBeVisible()
+  // the fold decides itself (open while the optics are missing) when the scale arrives: read it after that, or it closes again under the click
+  await expect(card.getByTestId('ds-guide-scale')).toContainText('″/px')
   const fold = card.locator('.disc')
   if ((await fold.getAttribute('open')) === null) await fold.locator('> summary').click()
   await expect(card.getByTestId('ds-guide-settings')).toBeVisible()

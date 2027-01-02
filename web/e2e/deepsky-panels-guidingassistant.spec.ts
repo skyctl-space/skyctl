@@ -60,13 +60,7 @@ test('Read only a box around the star is a switch under Advanced, on the simulat
   await page.goto('/#/equipment')
   await page.getByTestId('eq-co-guide_camera').click()
   await openAdvanced(page.locator('[data-device="guide_camera"]'))
-  // the fold closes by itself once the optics are known; the person opens it
-  const fold = page.locator('[data-device="guide_camera"] .disc')
-  if ((await fold.getAttribute('open')) === null) await fold.locator('> summary').click()
-  const flip = () => expect(async () => {
-    if ((await fold.getAttribute('open')) === null) await fold.locator('> summary').click()
-    await sw.click({ force: true, timeout: 3000 })
-  }).toPass()
+  const flip = () => sw.click({ force: true })
   const sw = page.getByRole('switch', { name: 'Read only a box around the star' })
   await expect(sw).toBeEnabled()
   await expect(sw).not.toBeChecked()
