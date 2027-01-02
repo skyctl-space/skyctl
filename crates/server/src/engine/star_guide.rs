@@ -123,7 +123,7 @@ pub(super) struct StarGuideUnit {
 
 /// About the calibration in use (for the status).
 #[derive(Clone, Copy, Debug)]
-pub(super) struct CalInfo { pub(super) at: i64, pub(super) side: Option<crate::calstore::Side>, pub(super) restored: bool, pub(super) turned_over: bool, pub(super) backlash_ms: Option<f64> }
+pub(super) struct CalInfo { pub(super) at: i64, pub(super) side: Option<crate::calstore::Side>, pub(super) restored: bool, pub(super) turned_over: bool, pub(super) backlash_ms: Option<f64>, pub(super) meta: Option<skyctl_tracking::starcal::CalMeta> }
 
 impl StarGuideUnit {
     pub(super) fn new() -> Self {
@@ -196,6 +196,9 @@ impl Engine {
             (Some(_), None) => self.event("guide_side_unknown", json!({ "source": "guide_camera" })),
             _ => {}
         }
+        self.star_settings_migration_notice();
+        // calibrated far from the equator and pointing elsewhere now: PHD2's advice at the start of guiding (it guides on)
+        if let Some(a) = skyctl_tracking::starcal::start_advice(&cal, self.mnt.pointing.map(|((_, d), _)| d)) { self.raise_cal_alert(&a, "guiding_start"); }
         let now = self.now();
         self.star.reset(now);
         let p = self.star_params();
@@ -228,10 +231,10 @@ impl Engine {
         // the side it holds now: the judged one, else the opposite of the side it was made for
         let side = self.star_side_now().or_else(|| old.and_then(|i| i.side).map(|s| match s { crate::calstore::Side::East => crate::calstore::Side::West, crate::calstore::Side::West => crate::calstore::Side::East }));
         self.star.cal = Some(turned);
-        self.star.cal_info = Some(CalInfo { at: old.map_or_else(|| chrono::Utc::now().timestamp(), |i| i.at), side, restored: old.is_some_and(|i| i.restored), turned_over: true, backlash_ms: old.and_then(|i| i.backlash_ms) });
+        self.star.cal_info = Some(CalInfo { at: old.map_or_else(|| chrono::Utc::now().timestamp(), |i| i.at), side, restored: old.is_some_and(|i| i.restored), turned_over: true, backlash_ms: old.and_then(|i| i.backlash_ms), meta: old.and_then(|i| i.meta) });
         if let Some(ctx) = self.star_cal_context() {
             let at = self.star.cal_info.map_or(0, |i| i.at);
-            if let Err(e) = crate::star_calstore::save(self.storage.config_file(), "guide_camera", &ctx, &turned, at, side, old.and_then(|i| i.backlash_ms)) { log::warn!("the turned-over star guiding calibration was not saved: {e}"); }
+            if let Err(e) = crate::star_calstore::save(self.storage.config_file(), "guide_camera", &ctx, &turned, at, side, old.and_then(|i| i.backlash_ms), old.and_then(|i| i.meta).as_ref()) { log::warn!("the turned-over star guiding calibration was not saved: {e}"); }
             self.star.cal_ctx = Some(ctx);
         }
         self.star_log_flip(side.map(|s| match s { crate::calstore::Side::East => "East", crate::calstore::Side::West => "West" }));
@@ -519,6 +522,10 @@ impl Engine {
             ra_angle_deg: angle(c.ra_dir), dec_angle_deg: angle(c.dec_dir), ra_rate_px_s: c.ra_rate, dec_rate_px_s: c.dec_rate, dec_deg: c.dec_deg,
             at_unix: self.star.cal_info.map(|i| i.at), side: self.star.cal_info.and_then(|i| i.side).map(|s| s.word()),
             restored: self.star.cal_info.is_some_and(|i| i.restored), turned_over: self.star.cal_info.is_some_and(|i| i.turned_over),
+            ra_steps: self.star.cal_info.and_then(|i| i.meta).map(|m| m.ra_steps), dec_steps: self.star.cal_info.and_then(|i| i.meta).map(|m| m.dec_steps),
+            alert: self.star.cal_info.and_then(|i| i.meta).and_then(|m| m.alert)
+                .or_else(|| if self.star.active() { skyctl_tracking::starcal::start_advice(&c, self.mnt.pointing.map(|((_, d), _)| d)) } else { None })
+                .map(|a| crate::status::StarCalAlertStatus { code: a.code(), params: a.params().into_iter().map(|(k, v)| (k.to_string(), v)).collect(), details: a.details() }),
         });
         let dither = self.star.dither.as_ref().map(|(p, _, _)| StarDitherStatus {
             count: p.count(), not_settled: p.failed(), settling: p.settling(),
@@ -541,6 +548,26 @@ impl Engine {
         });
         let n = if self.star.phase == StarPhase::Guiding { Some(self.star.stars) } else { None };
         if let Some(o) = self.out.status.guide_camera.as_mut() { o.stars = n; }
+    }
+
+    /// Once per box, when guiding starts after the update that moved the saved corrections to PHD2's (plan section 9): one info line in the status bar
+    /// (dismissable like any) that says what behaves differently now. Only when the migration changed something and nothing was shown before; the mark is
+    /// kept in the box's configuration, so it never comes back, and it is not shown at the start of a session, only when guiding starts.
+    fn star_settings_migration_notice(&mut self) {
+        const MARK: &str = "guide_settings_migration_notice";
+        let Some(ctx) = self.star_cal_context() else { return };
+        let file = self.storage.config_file();
+        if crate::config::read(file).contains_key(MARK) { return; }
+        let Some(m) = crate::starsettings::stored_migration_change(file, &ctx) else { return };
+        if let Err(e) = crate::config::set(file, MARK, json!({ "at_unix": chrono::Utc::now().timestamp() })) { log::warn!("the guide settings notice mark was not saved: {e}"); return; }
+        self.event("guide_settings_migrated", json!({ "dec_aggression_pct": m.dec_aggression_pct, "max_move_px": m.max_move_px }));
+        let p = |k: &'static str, v: f64| (k, format!("{v}"));
+        match (m.dec_aggression_pct, m.max_move_px) {
+            (Some(d), Some(x)) => self.notice_key("info", "notice.guide.settings_migrated_both", &[p("dec", d), p("max", x)]),
+            (Some(d), None) => self.notice_key("info", "notice.guide.settings_migrated_dec", &[p("dec", d)]),
+            (None, Some(x)) => self.notice_key("info", "notice.guide.settings_migrated_max", &[p("max", x)]),
+            (None, None) => {}
+        }
     }
 
     /// The corrections of this guide camera on this mount (the defaults while either is missing). Read once for each context and kept.

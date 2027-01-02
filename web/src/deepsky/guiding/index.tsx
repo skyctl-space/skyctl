@@ -10,6 +10,7 @@ import { profileOf } from '../../profile'
 import { GuidePicture } from '../devices/GuideCamera'
 import { openAssistant } from './assistantStore'
 import { openGuideLog } from '../logs/guide/store'
+import { CalAdviceLine, calAdvice } from './CalAdvice'
 import { Bullseye, GuidePlot, useGuideSamples } from '../monitor/GuideGraph'
 
 type G = StarGuideStatus
@@ -213,6 +214,7 @@ function GuidingBody({ c }: { c: PanelCtx }) {
           </div>
         </div>
         {lost}
+        {calAdvice(status) && <CalAdviceLine a={calAdvice(status)!} />}
         <div className="mon-two">{startStop}{running ? ditherNow : calibrate}</div>
         {why}
         {fixes}

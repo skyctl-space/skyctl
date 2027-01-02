@@ -14,7 +14,7 @@
 use super::star_guide::*;
 use super::*;
 use crate::calstore::Side;
-use skyctl_tracking::starcal::{CalAction, CalAxis, CalParams, StarCalRefusal, StarCalibrator};
+use skyctl_tracking::starcal::{CalAction, CalAlert, CalAxis, CalMeta, CalParams, StarCalRefusal, StarCalibrator};
 use skyctl_tracking::starguide::{StarTracker, TrackParams};
 
 /// A frame is waited for this long after a pulse before the calibration gives up (the star is not coming back to the camera).
@@ -59,6 +59,17 @@ fn refusal_key(r: StarCalRefusal) -> (&'static str, &'static str) {
     }
 }
 
+/// The status-bar message of each piece of advice (plan stage 3; PHD2 raises an alert and guides on, so these are warnings that say what to do).
+pub(super) fn alert_key(a: &CalAlert) -> &'static str {
+    match a {
+        CalAlert::Steps { .. } => "notice.guide.cal_steps",
+        CalAlert::Square { .. } => "notice.guide.cal_square",
+        CalAlert::Ratio { .. } => "notice.guide.cal_ratio",
+        CalAlert::Changed { .. } => "notice.guide.cal_changed",
+        CalAlert::High { .. } => "notice.guide.cal_high",
+    }
+}
+
 fn angle_deg(v: skyctl_core::Vec2) -> f64 { v.y.atan2(v.x).to_degrees() }
 
 impl Engine {
@@ -94,7 +105,7 @@ impl Engine {
         let params = CalParams::for_optics(scale, STAR_GUIDE_SPEED, dec_deg, true);
         self.star.run = Some(CalRun { cal: StarCalibrator::new(params), tracker: None, state: RunState::FindStars, started: now, wait_since: now, dec_deg, begins_at: chrono::Utc::now().format("%Y-%m-%d %H:%M:%S").to_string(), #[cfg(test)] last_primary: None });
         self.star.phase = StarPhase::Calibrating;
-        self.event("guide_calibration_started", json!({ "source": "guide_camera", "scale_arcsec_px": scale, "step_ra_ms": params.ra_step_ms, "step_dec_ms": params.dec_step_ms, "dec_deg": dec_deg }));
+        self.event("guide_calibration_started", json!({ "source": "guide_camera", "scale_arcsec_px": scale, "distance_px": params.target_px, "phd2_step_ms": skyctl_tracking::phd2::calcheck::calibration_step_ms(scale, STAR_GUIDE_SPEED, skyctl_tracking::phd2::calcheck::DEFAULT_STEPS, dec_deg, params.target_px as i32), "step_ra_ms": params.ra_step_ms, "step_dec_ms": params.dec_step_ms, "dec_deg": dec_deg }));
         self.refresh_star_status();
         self.publish();
         Ok(json!({}))
@@ -184,26 +195,46 @@ impl Engine {
 
     fn star_cal_done(&mut self) {
         let Some(result) = self.star.run.as_ref().and_then(|run| run.cal.result().cloned()) else { return self.star_cal_fail(StarCalRefusal::Aborted) };
+        self.star_cal_accept(result);
+    }
+
+    /// A calibration that passed our refusals: judged by PHD2's advice, kept, saved, and the guider goes idle with it.
+    pub(super) fn star_cal_accept(&mut self, result: skyctl_tracking::starcal::StarCalResult) {
         let c = result.calibration;
-        if let Some(begins) = self.star.run.as_ref().map(|run| run.begins_at.clone()) { self.star_log_calibration(&begins, &result); }
+        // PHD2's sanity checks: advice, never a refusal; the calibration is kept and guiding goes on whatever they say
+        let scale = self.out.status.guide_camera.as_ref().and_then(|g| g.scale_arcsec_px).filter(|s| *s > 0.0);
+        let previous = self.star.cal.zip(self.star.cal_info.and_then(|i| i.meta).map(|m| m.scale_arcsec_px));
+        let alert = scale.and_then(|s| result.advice(s, STAR_GUIDE_SPEED, previous.as_ref().map(|(c, ps)| (c, *ps))));
+        let meta = scale.map(|s| CalMeta { ra_steps: result.ra_steps, dec_steps: result.dec_steps, scale_arcsec_px: s, alert });
+        if let Some(begins) = self.star.run.as_ref().map(|run| run.begins_at.clone()) { self.star_log_calibration(&begins, &result, alert.map(|a| a.phd2_word())); }
         let now_unix = chrono::Utc::now().timestamp();
         let side_save = self.mount_meridian().map(|v| Side::from_hour_angle(v.0));
         let side_now = self.mount_meridian().and_then(|v| Side::from_hour_angle_checked(v.0));
         let backlash = skyctl_tracking::starguide::usable_backlash_ms(result.backlash_px, result.noise_px, result.backlash_ms);
         if let Some(ctx) = self.star_cal_context() {
-            if let Err(e) = crate::star_calstore::save(self.storage.config_file(), "guide_camera", &ctx, &c, now_unix, side_save, Some(backlash)) { log::warn!("the star guider's calibration was not saved: {e}"); }
+            if let Err(e) = crate::star_calstore::save(self.storage.config_file(), "guide_camera", &ctx, &c, now_unix, side_save, Some(backlash), meta.as_ref()) { log::warn!("the star guider's calibration was not saved: {e}"); }
             self.star.restore_tried = Some(ctx);
         }
         self.star.cal = Some(c);
-        self.star.cal_info = Some(CalInfo { at: now_unix, side: side_now.or(side_save), restored: false, turned_over: false, backlash_ms: Some(backlash) });
+        self.star.cal_info = Some(CalInfo { at: now_unix, side: side_now.or(side_save), restored: false, turned_over: false, backlash_ms: Some(backlash), meta });
         self.event("guide_calibration_done", json!({
             "source": "guide_camera", "side": side_save.map(|s| s.word()), "ra_angle_deg": result.ra_angle_deg, "dec_angle_deg": result.dec_angle_deg,
             "ra_rate_px_s": c.ra_rate, "dec_rate_px_s": c.dec_rate, "dec_deg": c.dec_deg, "ra_steps": result.ra_steps, "dec_steps": result.dec_steps,
             "ra_residual": result.ra_residual, "dec_residual": result.dec_residual, "backlash_px": result.backlash_px, "backlash_ms": result.backlash_ms, "backlash_usable_ms": backlash,
             "noise_px": result.noise_px, "mirrored": result.mirrored, "table_rows": result.steps.len() }));
         self.notice_key("info", "notice.guide.calibrated", &[]);
+        if let Some(a) = alert { self.raise_cal_alert(&a, "calibration"); }
         self.star.watch.calibration_renewed();
         self.star_to_idle(false);
+    }
+
+    /// A piece of advice about the calibration: an event with its code and numbers and a warning in the status bar. The guider is not touched.
+    pub(super) fn raise_cal_alert(&mut self, a: &CalAlert, when: &str) {
+        let mut detail = a.to_json();
+        detail["when"] = json!(when);
+        detail["details"] = json!(a.details());
+        self.event("guide_cal_alert", detail);
+        self.notice_key("warning", alert_key(a), &a.params().into_iter().map(|(k, v)| (k, v)).collect::<Vec<_>>());
     }
 
     /// A saved calibration comes back when none is in use (after a restart, or a mount that came back), tried once for each context. It cannot know
@@ -237,7 +268,7 @@ impl Engine {
                 let turned = r.plan == crate::calstore::Restore::TurnedOver;
                 self.star.cal = Some(c);
                 self.star.cal_ctx = Some(ctx);
-                self.star.cal_info = Some(CalInfo { at: r.at, side: side_now, restored: true, turned_over: turned, backlash_ms: r.backlash_ms });
+                self.star.cal_info = Some(CalInfo { at: r.at, side: side_now, restored: true, turned_over: turned, backlash_ms: r.backlash_ms, meta: r.meta });
                 self.event("guide_calibration_restored", json!({ "source": "guide_camera", "at": r.at, "turned_over": turned }));
                 let when = chrono::DateTime::from_timestamp(r.at, 0).map(|d| d.with_timezone(&chrono::Local).format("%Y-%m-%d %H:%M").to_string()).unwrap_or_default();
                 self.notice_key("info", if turned { "notice.guide.calibration_restored_turned" } else { "notice.guide.calibration_restored" }, &[("when", when)]);

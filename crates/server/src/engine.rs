@@ -561,9 +561,11 @@ impl Engine {
             Command::TestStarCalibrationSide(c, side) => {
                 let r = self.cmd_test_star_calibration(c);
                 let side = if side == "west" { crate::calstore::Side::West } else { crate::calstore::Side::East };
-                self.star.cal_info = Some(star_guide::CalInfo { at: chrono::Utc::now().timestamp(), side: Some(side), restored: false, turned_over: false, backlash_ms: None });
+                self.star.cal_info = Some(star_guide::CalInfo { at: chrono::Utc::now().timestamp(), side: Some(side), restored: false, turned_over: false, backlash_ms: None, meta: None });
                 r
             }
+            #[cfg(test)]
+            Command::TestStarCalResult(r) => { self.star_cal_accept(r); self.publish(); Ok(json!({})) }
             #[cfg(test)]
             Command::TestSimGuideBacklash(px) => { self.guide_cam.sim.set_dec_backlash_px(px); Ok(json!({})) }
             #[cfg(test)]

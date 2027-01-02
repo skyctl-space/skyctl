@@ -4,6 +4,7 @@
 //! * [`algo`] (stages 2.1 and 2.2) is the guide algorithms' trait and the Identity, Hysteresis, Resist Switch, Low-pass, Low-pass 2 and ZFilter algorithms.
 //! * [`stats`] (stage 2.2) is PHD2's windowed statistics, the running sums Low-pass and Low-pass 2 fit a line to.
 //! * [`zfilter_design`] (stage 2.3) derives ZFilter's Bessel and Butterworth filters from their definitions (SkyCtl's own, no PHD2 table).
+//! * [`calcheck`] (stage 3) is PHD2's calibration sanity checks (advice, never a refusal), the calibration distance and its step calculator.
 //! * [`output`] (stage 2.1) is the output stage: the camera-to-mount transform, `floor(x + 0.5)`, the cap per axis, the Dec guide
 //!   mode and the limit counter.
 //!
@@ -12,6 +13,7 @@
 //! milliseconds).
 
 pub mod algo;
+pub mod calcheck;
 pub mod log;
 pub mod mutant;
 pub mod output;

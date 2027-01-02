@@ -7541,6 +7541,29 @@
         ],
         "type": "object"
       },
+      "StarCalAlertStatus": {
+        "description": "One piece of advice about the star guider's calibration: the code (`steps`, `square`, `ratio`, `changed`, `high`), the numbers its text names (`ra`, `dec`, `deg`, `pct`, `expected`, `actual`) and PHD2's own details line.",
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "details": {
+            "type": "string"
+          },
+          "params": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "type": "object"
+          }
+        },
+        "required": [
+          "code",
+          "details",
+          "params"
+        ],
+        "type": "object"
+      },
       "StarCalProgress": {
         "properties": {
           "leg": {
@@ -7564,6 +7587,17 @@
       "StarCalStatus": {
         "description": "What the calibration of the star guider says (the angles are where RA+ and Dec+ move the star in the guide picture, degrees, x right and y down).",
         "properties": {
+          "alert": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/StarCalAlertStatus"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "PHD2's advice about it (plan stage 3): never a refusal, guiding works. Absent when there is none."
+          },
           "at_unix": {
             "description": "When it was made (or saved), seconds since 1970; absent for one put in by a test.",
             "format": "int64",
@@ -7584,6 +7618,14 @@
             "format": "double",
             "type": "number"
           },
+          "dec_steps": {
+            "format": "uint32",
+            "minimum": 0.0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
           "ra_angle_deg": {
             "format": "double",
             "type": "number"
@@ -7591,6 +7633,15 @@
           "ra_rate_px_s": {
             "format": "double",
             "type": "number"
+          },
+          "ra_steps": {
+            "description": "The steps the calibration took on each axis (absent for one saved before they were kept).",
+            "format": "uint32",
+            "minimum": 0.0,
+            "type": [
+              "integer",
+              "null"
+            ]
           },
           "restored": {
             "description": "It was brought back from an earlier session (the camera may have been turned since), and turned over for the other side of the pier.",

@@ -356,6 +356,30 @@ fn entries(file: &Path) -> Vec<Value> { crate::config::read(file).remove(KEY).an
 
 fn of(e: &Value) -> Option<Context> { e.get("context").and_then(|c| serde_json::from_value(c.clone()).ok()) }
 
+/// What the migration of a version 1 entry changed in how guiding behaves (plan section 9): the Dec aggressiveness (percent) where the old default was
+/// kept and PHD2's is a different number, and the largest move a frame (pixels) where the old default was kept.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Migrated { pub dec_aggression_pct: Option<f64>, pub max_move_px: Option<f64> }
+
+/// What migrating this stored entry changes, or `None` when it is a version 2 entry or nothing it holds behaves differently now (a person's own values are kept).
+pub fn migration_change(stored: &Value) -> Option<Migrated> {
+    if stored.get("v").and_then(Value::as_u64) == Some(2) { return None; }
+    let old: V1 = serde_json::from_value(stored.clone()).ok()?;
+    let new = Settings::from_stored(stored)?;
+    let dec = new.dec.aggression_now();
+    let max = new.max_move_px.unwrap_or(DEFAULT_MAX_MOVE_PX);
+    let m = Migrated {
+        dec_aggression_pct: ((dec - old.aggression).abs() > 1e-9).then(|| (dec * 100.0).round()),
+        max_move_px: ((max - old.advanced.max_move_px).abs() > 1e-9).then_some(max),
+    };
+    (m.dec_aggression_pct.is_some() || m.max_move_px.is_some()).then_some(m)
+}
+
+/// The migration's change for this camera on this mount, when its saved entry is still a version 1 one (it is rewritten when the person next saves).
+pub fn stored_migration_change(file: &Path, ctx: &Context) -> Option<Migrated> {
+    entries(file).iter().find(|e| of(e).as_ref() == Some(ctx)).and_then(|e| migration_change(e.get("settings")?))
+}
+
 /// The settings of this camera on this mount; the defaults when none were saved.
 pub fn load(file: &Path, ctx: &Context) -> Settings {
     entries(file).iter().find(|e| of(e).as_ref() == Some(ctx)).and_then(|e| Settings::from_stored(e.get("settings")?)).unwrap_or_default()
@@ -435,6 +459,23 @@ mod tests {
         let again = Settings::from_stored(&serde_json::to_value(&custom).unwrap()).unwrap();
         assert_eq!(again, custom);
         assert_eq!(serde_json::to_value(&custom).unwrap()["v"], 2);
+    }
+
+    /// The one-time notice's content: only what behaves differently now, and only for a version 1 entry.
+    #[test]
+    fn the_migration_says_what_changed_and_only_that() {
+        let c = |j: &str| migration_change(&serde_json::from_str(j).unwrap());
+        // every default kept: Dec 70 % becomes 100 %, and the largest move 5 becomes 10 px
+        assert_eq!(c(r#"{"aggression":0.7,"advanced":{"ra_hysteresis":0.1,"dec_resist_switch":true,"max_move_px":5}}"#), Some(Migrated { dec_aggression_pct: Some(100.0), max_move_px: Some(10.0) }));
+        assert_eq!(c(r#"{}"#), Some(Migrated { dec_aggression_pct: Some(100.0), max_move_px: Some(10.0) }));
+        // an own aggression goes to both axes as it was, so nothing about Dec changes; an own largest move is kept
+        assert_eq!(c(r#"{"aggression":0.4,"advanced":{"ra_hysteresis":0.1,"dec_resist_switch":true,"max_move_px":8}}"#), None);
+        assert_eq!(c(r#"{"aggression":0.4}"#), Some(Migrated { dec_aggression_pct: None, max_move_px: Some(10.0) }));
+        assert_eq!(c(r#"{"aggression":0.6,"advanced":{"ra_hysteresis":0.1,"dec_resist_switch":false,"max_move_px":5}}"#), Some(Migrated { dec_aggression_pct: None, max_move_px: Some(10.0) }));
+        // without Resist Switch the Dec default stays 70 %
+        assert_eq!(c(r#"{"aggression":0.7,"advanced":{"ra_hysteresis":0.1,"dec_resist_switch":false,"max_move_px":7}}"#), None);
+        // a version 2 entry has nothing to say
+        assert_eq!(migration_change(&serde_json::to_value(Settings::default()).unwrap()), None);
     }
 
     #[test]

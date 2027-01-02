@@ -1066,3 +1066,106 @@ fn the_parameter_file_and_the_bundle_are_read_whole() {
     assert_eq!(m["a"], "1,2,\nRESET\n");
     assert_eq!(m["b"], "3,4,\n");
 }
+
+// ---------------------------------------------------------------------------------------------------------------------------
+// stage 3: the calibration sanity checks, the calibration distance and PHD2's step calculator, bit for bit
+
+/// The harness's `misc-calcheck` cases, with the same inputs and the same arithmetic (`e * D`, `0.001 * cos(radians(dd)) * 1.6`).
+fn calcheck_cases() -> Vec<(String, skyctl_tracking::phd2::calcheck::CalForm, skyctl_tracking::phd2::calcheck::CalDetails, Option<skyctl_tracking::phd2::calcheck::Previous>)> {
+    use skyctl_tracking::phd2::calcheck::{CalDetails, CalForm, Previous};
+    use std::f64::consts::PI;
+    let d = PI / 180.0;
+    let radians = |x: f64| x * PI / 180.;
+    let mut v = Vec::new();
+    // name, xAngle, yAngle, xRate, yRate, dec (999 unknown), ra steps, dec steps, old yRate (0: none), old xAngle, scale, old scale
+    let mut cal = |name: String, x_angle: f64, y_angle: f64, x_rate: f64, y_rate: f64, dec: f64, ra: i32, decs: i32, old_y: f64, old_x: f64, scale: f64, old_scale: f64| {
+        let form = CalForm { x_angle, y_angle, x_rate, y_rate, declination: if dec > 900.0 { None } else { Some(radians(dec)) } };
+        let det = CalDetails { ra_steps: ra, dec_steps: decs, ra_guide_speed: 0.5, dec_guide_speed: 0.5, image_scale: scale };
+        let prev = (old_y > 0.0).then_some(Previous { y_rate: old_y, x_angle: old_x, image_scale: old_scale });
+        v.push((name, form, det, prev));
+    };
+    for st in [3, 4, 5] {
+        cal(format!("ra-steps-{st}"), 0.0, PI / 2.0, 0.001, 0.001, 0.0, st, 10, 0.0, 0.0, 1.0, 1.0);
+    }
+    for st in [0, 1, 3, 4] {
+        cal(format!("dec-steps-{st}"), 0.0, PI / 2.0, 0.001, 0.001, 0.0, 10, st, 0.0, 0.0, 1.0, 1.0);
+    }
+    for e in [12.25, 12.5, 12.75, 0.0, -12.75] {
+        cal(format!("ortho-{e:.2}"), 0.0, PI / 2.0 + e * d, 0.001, 0.001, 0.0, 10, 10, 0.0, 0.0, 1.0, 1.0);
+    }
+    for r in [0.99, 1.19, 1.2, 1.21, 1.3] {
+        cal(format!("rate-ratio-{r:.2}"), 0.0, PI / 2.0, 0.001, 0.001 / r, 0.0, 10, 10, 0.0, 0.0, 1.0, 1.0);
+    }
+    for dd in [0.0, 59.9, 60.0, 60.1] {
+        cal(format!("dec-{dd:.1}"), 0.0, PI / 2.0, 0.001 * radians(dd).cos() * 1.6, 0.001, dd, 10, 10, 0.0, 0.0, 1.0, 1.0);
+    }
+    cal("dec-unknown".into(), 0.0, PI / 2.0, 0.001, 0.0005, 999.0, 10, 10, 0.0, 0.0, 1.0, 1.0);
+    for q in [0.79, 0.81, 1.19, 1.21] {
+        cal(format!("vs-previous-{q:.2}"), 0.0, PI / 2.0, 0.001, 0.001, 999.0, 10, 10, 0.001 * q, 0.0, 1.0, 1.0);
+    }
+    cal("vs-previous-other-scale".into(), 0.0, PI / 2.0, 0.001, 0.001, 999.0, 10, 10, 0.0015, 0.0, 1.0, 1.2);
+    cal("vs-previous-other-angle".into(), 0.0, PI / 2.0, 0.001, 0.001, 999.0, 10, 10, 0.0015, 6.0 * d, 1.0, 1.0);
+    v
+}
+
+/// PHD2's `SanityCheckCalibration` gives the same issue and the same details text on every edge case of the harness.
+#[test]
+fn the_ported_calibration_checks_reproduce_the_calcheck_vectors() {
+    use skyctl_tracking::phd2::calcheck::sanity_check;
+    let text = read(&golden_dir().join("misc/calcheck.csv"));
+    let mut want: BTreeMap<String, (i32, String)> = BTreeMap::new();
+    for line in text.lines().filter(|l| !l.starts_with('#')) {
+        let mut p = line.splitn(3, ',');
+        let (name, issue, det) = (p.next().unwrap(), p.next().unwrap(), p.next().unwrap_or(""));
+        want.insert(name.to_string(), (issue.parse().unwrap(), det.to_string()));
+    }
+    let cases = calcheck_cases();
+    assert_eq!(cases.len(), want.len(), "every vector has its case");
+    let mut bad = Vec::new();
+    for (name, form, det, prev) in &cases {
+        let got = sanity_check(form, det, prev.as_ref());
+        let (issue, details) = got.map_or((0, String::new()), |i| (i.number(), i.details()));
+        if want.get(name) != Some(&(issue, details.clone())) {
+            bad.push(format!("{name}: PHD2 {:?}, here {issue} {details:?}", want.get(name)));
+        }
+    }
+    assert!(bad.is_empty(), "{}", bad.join("\n"));
+}
+
+/// PHD2's calibration distance (in `smartmove.csv`) and step calculator (`calstep.csv`), from the inputs in the vectors; the image scale is
+/// compared as the text `%.17g`, so a last-bit difference fails.
+#[test]
+fn the_ported_calibration_distance_and_step_calculator_reproduce_their_vectors() {
+    use skyctl_tracking::phd2::calcheck::{calibration_distance, calibration_step_ms, pixel_scale, DEFAULT_STEPS};
+    let mut bad = Vec::new();
+    let sm = read(&golden_dir().join("misc/smartmove.csv"));
+    let mut n = 0;
+    for line in sm.lines().filter(|l| !l.starts_with('#')) {
+        let f: Vec<&str> = line.split(',').collect();
+        let (focal, pixel, bin): (i32, f64, i32) = (f[0].parse().unwrap(), f[1].parse().unwrap(), f[2].parse().unwrap());
+        let scale = pixel_scale(pixel, focal, bin);
+        let (want_scale, want_dist) = (f[3], f[5]);
+        if g17(scale) != want_scale || calibration_distance(scale).to_string() != want_dist {
+            bad.push(format!("smartmove {line}: here {} {}", g17(scale), calibration_distance(scale)));
+        }
+        n += 1;
+    }
+    assert_eq!(n, 20);
+    let cs = read(&golden_dir().join("misc/calstep.csv"));
+    let mut n = 0;
+    for line in cs.lines().filter(|l| !l.starts_with('#')) {
+        let f: Vec<&str> = line.split(',').collect();
+        let (focal, pixel, bin): (i32, f64, i32) = (f[0].parse().unwrap(), f[1].parse().unwrap(), f[2].parse().unwrap());
+        let (speed, steps, dec): (f64, i32, f64) = (f[3].parse().unwrap(), f[4].parse().unwrap(), f[5].parse().unwrap());
+        assert_eq!(steps, DEFAULT_STEPS);
+        let scale = pixel_scale(pixel, focal, bin);
+        let dist = calibration_distance(scale);
+        let step = calibration_step_ms(scale, speed, steps, dec, dist);
+        if dist.to_string() != f[6] || g17(scale) != f[7] || step.to_string() != f[8] {
+            bad.push(format!("calstep {line}: here {dist} {} {step}", g17(scale)));
+        }
+        n += 1;
+    }
+    assert_eq!(n, 60);
+    assert!(bad.is_empty(), "{}", bad.join("\n"));
+}

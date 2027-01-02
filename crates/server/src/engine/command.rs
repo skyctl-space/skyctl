@@ -47,6 +47,9 @@ pub enum Command {
     /// Test hook: the same, made on this side of the pier (`east` or `west`), as a real calibration is.
     #[cfg(test)]
     TestStarCalibrationSide(skyctl_tracking::starguide::StarCalibration, &'static str),
+    /// Test hook: this result is what a finished calibration run made (it is judged, kept and saved as one is).
+    #[cfg(test)]
+    TestStarCalResult(skyctl_tracking::starcal::StarCalResult),
     /// Test hook: Dec backlash (guide pixels) of the simulated guide camera's mount.
     #[cfg(test)]
     TestSimGuideBacklash(f64),
