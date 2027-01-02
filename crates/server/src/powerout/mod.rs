@@ -154,6 +154,9 @@ fn refuse(status: u16, key: &'static str) -> Refusal {
 pub struct Switch {
     pub on: Option<bool>,
     pub duty: Option<u8>,
+    /// Not from the API: a switch that must not change what the port does at power-on (the ports switched off before a shut down come back as they were left).
+    #[serde(skip)]
+    pub keep_boot: bool,
 }
 
 #[derive(Debug, Clone, Default, Deserialize)]
@@ -284,11 +287,23 @@ impl Owner {
             }
         }
         if c.on.is_some() || now.on {
+            // the port first: if the computer refuses, nothing is saved
             self.write(i, if on { OutputState::at(level) } else { OutputState::OFF })?;
+            // then what the person left it at is what it comes back as after a power cut or a reboot (one control, one truth)
+            let boot_level = if on { level } else { 0 };
+            if !c.keep_boot {
+                boot::write(&self.boot_config, id, boot_level).map_err(|e| {
+                    log::warn!("power port {id}: {e}");
+                    Refusal { status: 500, key: "error.power.state_not_saved", params: vec![("number", (i + 1).to_string())] }
+                })?;
+            }
         }
         // the heater's power is remembered for the next time it is switched on
-        if heater && s.level != Some(level) {
+        if heater && (s.level != Some(level) || on && s.boot_level != Some(level)) {
             s.level = Some(level);
+            if on {
+                s.boot_level = Some(level);
+            }
             self.save(id, &s)?;
         }
         Ok(())

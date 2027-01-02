@@ -2043,15 +2043,15 @@
   "method": "PUT",
   "path": "/api/power/outputs/:id",
   "tag": "destructive",
-  "summary": "Switches a 12 V port, or sets a dew heater's power. Switching off cuts the power of whatever is plugged in.",
-  "description": "Body `{on?, duty?}`; `duty` is 1 to 100, below 100 only for a port whose role is `dew_heater` and that can dim. A `mount` or `camera` port cannot be switched off while recording, slewing, guiding, flipping or in a run: 409 with the key `error.power.locked_*`. 404 `error.power.none` or `error.power.unknown_port`. Answers like `GET /api/power/outputs`."
+  "summary": "Switches a 12 V port (kept for the next power-on). Off cuts the power of what is plugged in.",
+  "description": "Body `{on?, duty?}`; the port is switched first and, only if that worked, the state is written to the computer's power-on file (after a power cut every port comes back as it was last left; a failed save answers 500 `error.power.state_not_saved`, a refused port write 502 `error.power.denied` or `error.power.driver`); `duty` is 1 to 100, below 100 only for a port whose role is `dew_heater` and that can dim. A `mount` or `camera` port cannot be switched off while recording, slewing, guiding, flipping or in a run: 409 with the key `error.power.locked_*`. 404 `error.power.none` or `error.power.unknown_port`. Answers like `GET /api/power/outputs`."
  },
  {
   "method": "PUT",
   "path": "/api/power/outputs/:id/config",
   "tag": "settings",
-  "summary": "A port's name, use and what it does when the computer gets power.",
-  "description": "Body `{name?, role?, boot_on?, boot_duty?}`, any subset. The boot state is written to the computer's own file and does not switch anything now. A port that stops being a dew heater is given full power. While the telescope works, a mount's or camera's port cannot be given another use (409). Answers like `GET /api/power/outputs`."
+  "summary": "A port's name and use (power-on fields deprecated).",
+  "description": "Body `{name?, role?, boot_on?, boot_duty?}`, any subset. `boot_on` and `boot_duty` are DEPRECATED (kept working for older clients; the page no longer uses them). The boot state is written to the computer's own file and does not switch anything now. A port that stops being a dew heater is given full power. While the telescope works, a mount's or camera's port cannot be given another use (409). Answers like `GET /api/power/outputs`."
  },
  {
   "method": "GET",

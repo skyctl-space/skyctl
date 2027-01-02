@@ -12,11 +12,8 @@ const badge = (p: PowerPort) => (!p.available ? t('powerout.badge_unknown') : !p
 /** One editor for the selected port: beside the list where there is room, below it on a phone. */
 function Editor({ port, send }: { port: PowerPort; send: (body: Record<string, unknown>) => void }) {
   const [name, setName] = useState(port.name ?? '')
-  const [level, setLevel] = useState(port.boot_duty)
   useEffect(() => { setName(port.name ?? '') }, [port.name])
-  useEffect(() => { setLevel(port.boot_duty) }, [port.boot_duty])
   const saveName = () => { if (name.trim() !== (port.name ?? '')) send({ name }) }
-  const commit = () => { if (level !== port.boot_duty) send({ boot_duty: level }) }
   const locked = port.locked && (port.role === 'mount' || port.role === 'camera') ? t(`powerout.locked_${port.role}_${port.locked}`) : null
   return (
     <div className="po-editor" data-testid="port-editor">
@@ -31,21 +28,6 @@ function Editor({ port, send }: { port: PowerPort; send: (body: Record<string, u
           options={ROLES.map((id) => ({ id, label: t(`powerout.role_${id}`), off: locked && id !== 'mount' && id !== 'camera' ? locked : null }))} />
         <div className="hint-text">{t(`powerout.role_hint_${port.role}`)}</div>
       </div>
-      <div className="field">
-        <label>{t('powerout.at_power_on')}</label>
-        <Segmented label={t('powerout.at_power_on')} value={port.boot_on ? 'on' : 'off'} onChange={(v) => send({ boot_on: v === 'on' })}
-          options={[{ id: 'off', label: t('powerout.off') }, { id: 'on', label: t('powerout.on') }]} />
-        <div className="hint-text">{t('powerout.at_power_on_hint')}</div>
-      </div>
-      {port.role === 'dew_heater' && port.can_dim && (
-        <Field label={t('powerout.heater_at_power_on')} hint={t('powerout.heater_at_power_on_hint')}>{(id) => (
-          <div className="po-level">
-            <input id={id} type="range" min={5} max={100} step={5} value={level} disabled={!port.boot_on} aria-valuetext={t('powerout.percent', { duty: level })}
-              onChange={(e) => setLevel(Number(e.target.value))} onPointerUp={commit} onKeyUp={commit} onBlur={commit} />
-            <b>{t('powerout.percent', { duty: level })}</b>
-          </div>
-        )}</Field>
-      )}
     </div>
   )
 }
@@ -59,11 +41,7 @@ export function PowerOutputsPage({ c }: { c: Ctx }) {
   return (
     <>
       <p className="hint-text">{t('powerout.intro', { count: data.ports.length })}</p>
-      <div className="po-intro">
-        <p><b>{t('powerout.all_off')}</b></p>
-        <p className="hint-text">{t('powerout.box_applies')}</p>
-      </div>
-      {/* the switches are here too, not only on the rail: "At power-on" below changes what happens at the next power-on and switches nothing now */}
+      {/* the one control of a port: it switches the port now and the computer keeps it for the next power-on */}
       <PowerSwitches status={c.status} />
       {!data.boot_known && <p className="err" role="alert">{t('powerout.boot_unknown')}</p>}
       <div className="po-split">
@@ -74,7 +52,7 @@ export function PowerOutputsPage({ c }: { c: Ctx }) {
                 <span className="po-num" aria-hidden="true">{p.number}</span>
                 <span className="po-row-main">
                   <b>{portName(p)}</b>
-                  <small>{t('powerout.row_line', { role: p.role === 'none' ? t('powerout.not_used') : t(`powerout.role_${p.role}`), state: p.boot_on ? t('powerout.on') : t('powerout.off') })}</small>
+                  <small>{p.role === 'none' ? t('powerout.not_used') : t(`powerout.role_${p.role}`)}</small>
                 </span>
                 <span className={`po-badge ${p.on ? 'on' : ''}`}>{badge(p)}</span>
               </button>

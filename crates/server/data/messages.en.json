@@ -37,6 +37,7 @@
   "error.power.locked_run": "port {number} powers the mount or the camera and stays on while a run is working",
   "error.power.locked_slewing": "port {number} powers the mount or the camera and stays on while the mount is moving",
   "error.power.none": "this computer has no power outputs",
+  "error.power.state_not_saved": "port {number} was switched, but the computer's power-on file could not be written: after a power cut it will not come back as it is now",
   "error.power.stopped": "the power outputs are not answering",
   "error.power.unknown_port": "there is no such port",
   "error.the_camera_has_no_cooler": "this camera has no cooler",
