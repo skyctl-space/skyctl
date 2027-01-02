@@ -30,6 +30,8 @@ nav:
       - Passwords, devices and roles: guide/passwords-and-devices.md
       - The Secure address (https name): guide/secure-address.md
       - Remote access with Tailscale: guide/remote-access.md
+      - SkyCtl in Claude: guide/claude.md
+      - Privacy policy of the Claude connector: guide/claude-privacy.md
       - Field networking: guide/hotspot.md
       - Setting up the Pi: guide/pi-setup.md
       - Stacking: guide/stacking.md

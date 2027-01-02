@@ -31,6 +31,7 @@ For the person using the app at the telescope. Task by task, in plain language. 
 - [The remote control apps](guide/remote-control-apps.md): the iPhone, iPad and Android apps (beta)
 - [Passwords, devices and who can do what](guide/passwords-and-devices.md)
 - [The Secure address](guide/secure-address.md) (a trusted https name) and [Remote access with Tailscale](guide/remote-access.md)
+- [SkyCtl in Claude](guide/claude.md): ask Claude about your telescope, and its [privacy policy](guide/claude-privacy.md)
 - [Field networking](guide/hotspot.md): the Pi as a Wi-Fi hotspot
 - [The sky](guide/sky.md) (search and the object card), [Plate solving](guide/plate-solving.md) and [Deep sky](guide/deep-sky.md) (map, Sequence, Monitor)
 - [Updating](guide/updating.md)

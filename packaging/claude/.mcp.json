@@ -1,0 +1,16 @@
+{
+  "mcpServers": {
+    "skyctl": {
+      "command": "python3",
+      "args": ["${CLAUDE_PLUGIN_ROOT}/server/skyctl-mcp.py", "--connector"],
+      "env": {
+        "SKYCTL_URL": "${user_config.url}",
+        "SKYCTL_TOKEN": "${user_config.token}",
+        "SKYCTL_ALLOW_SETTINGS": "${user_config.allow_settings}",
+        "SKYCTL_ALLOW_SESSION": "${user_config.allow_session}",
+        "SKYCTL_ALLOW_MOVES": "${user_config.allow_moves}",
+        "SKYCTL_ALLOW_DESTRUCTIVE": "${user_config.allow_destructive}"
+      }
+    }
+  }
+}

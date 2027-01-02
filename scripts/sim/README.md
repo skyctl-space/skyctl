@@ -23,6 +23,7 @@ scripts/sim/<name>.sh
 | `disc-mask.sh` | prominence lane with the coronagraph: frames stay raw, disc positions are saved, the stacker finds the disc in the stack and draws the black disc only if asked, Re-stack remakes a stack |
 | `focus.sh` | focus assist: sharp scores higher than defocused |
 | `plan-run-control.sh` | a plan run is paused and resumed (frames kept), a target skipped, the night ended and the mount parked |
+| `claude-connector.py [server]` | the packaged Claude connector: every tool over MCP against three simulators, the questions before a move, refusals in words, what is off stays off. Exits non-zero on a wrong answer or a tool never run |
 | `nightly.sh` | all the scripts above one after the other as the nightly run plays them: a script fails on a non-zero exit or a server that panicked (`ONLY="flip focus"` runs some) |
 | `power-cut-night.sh` | a night of power cuts on the real binary (built with `--features sim-faults`, never the package): a seed picks crash points, the process aborts there, restarts on the same folder, Resume is pressed when the run waits, and the folder is checked (no `.part` left, journals parse, no frame twice, none more than planned). Prints the seed; `SEED=<n>` repeats it. Exits non-zero on a wrong answer |
 | `mask.sh` | the coronagraph mask only affects the prominence lane |

@@ -136,7 +136,11 @@ class PiTests(unittest.TestCase):
     def test_a_refusal_by_the_pi_is_an_error_result_and_a_tool_not_offered_cannot_be_called(self):
         SEEN.clear()
         s = self.server(["moves"])
-        r = self.rpc(s, "tools/call", {"name": "post_api_mount_goto", "arguments": {"body": {"target": "sun"}}})["result"]
+        call = {"name": "post_api_mount_goto", "arguments": {"body": {"target": "sun"}}}
+        self.assertIn("cannot show", self.rpc(s, "tools/call", call)["result"]["content"][0]["text"], "nobody can be asked: nothing moves")
+        self.assertNotIn("/api/mount/goto", [p for (_, p, _, _) in SEEN])
+        s.can_ask, s.ask = True, lambda message, move=False: True
+        r = self.rpc(s, "tools/call", call)["result"]
         self.assertTrue(r["isError"])
         self.assertIn("no mount connected", r["content"][0]["text"])
         before = len(SEEN)
