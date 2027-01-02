@@ -424,6 +424,31 @@ int main(int argc, char **argv)
         digests += std::string("misc-smartmove-unknown-optics ") + hash(b) + " 1\n";
         write_file(od + "/misc/smartmove-unknown-optics.csv", b);
     }
+    // 3b. the Guiding Assistant's high-pass filter (1 s cutoff) and the sigma of its output, at five exposures (stage 4)
+    {
+        std::string hp;
+        hp = "# exposure_s,index,input,hpf_output (every sample), then 'sigma' rows: exposure_s,sigma_of_hpf\n";
+        std::string sig;
+        for (double exposure : { 0.5, 1.0, 2.0, 3.0, 5.0 })
+        {
+            Rng r(0x4a5b00ULL + (uint64_t)(exposure * 10));
+            HighPassFilter f(1.0, exposure);
+            DescriptiveStats st;
+            for (int i = 0; i < 300; i++)
+            {
+                double in = 0.8 * psin(i * exposure / 90.0) + 0.02 * i * exposure / 60.0 + 0.4 * r.gauss();
+                double out = f.AddValue(in);
+                st.AddValue(out);
+                char b[120]; snprintf(b, sizeof b, "%.17g,%d,%.17g,%.17g\n", exposure, i, in, out);
+                hp += b;
+            }
+            char b[80]; snprintf(b, sizeof b, "sigma,%.17g,%.17g\n", exposure, st.GetSigma());
+            sig += b;
+        }
+        hp += sig;
+        write_file(od + "/misc/hpf.csv", hp);
+        digests += "misc-hpf " + hash(hp) + " 1505\n";
+    }
     // 4. the calibration step calculator
     {
         std::string cs = "# focal_mm,pixel_um,binning,guide_speed,steps,dec_deg,distance_px,image_scale,step_ms\n";

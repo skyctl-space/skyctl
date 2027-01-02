@@ -6,6 +6,7 @@
 use crate::calstore::{Context, Side};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
+use skyctl_tracking::phd2::smartmove::smart_default_or_unknown;
 use skyctl_tracking::starguide::{AxisAlgo, AxisParams, DecMode, GuideParams, MAX_BACKLASH_MS};
 use std::path::Path;
 
@@ -13,6 +14,15 @@ const KEY: &str = "star_guide_settings";
 
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 pub struct PerAxis { pub ra: f64, pub dec: f64 }
+
+/// Which axes have their minimum move on Auto: the smart default of the image scale (stage 4 of the PHD2 parity plan), followed live, not a
+/// number copied once.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct AutoAxes { pub ra: bool, pub dec: bool }
+
+/// The starting minimum move of the version 1 settings and of the first version 2 ones (`AxisParams` before stage 4): a saved value exactly
+/// equal to it was a starting value nobody chose, so it is Auto now (plan section 9).
+pub const OLD_DEFAULT_MIN_MOVE_PX: f64 = 0.15;
 
 /// How one axis corrects (stage 2.4 of the PHD2 parity plan): PHD2's algorithm names, by their words in the API.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -111,7 +121,11 @@ pub struct Settings {
     pub backlash_ms: f64,
     /// The amount follows what the star does after it (less on an overshoot, more when nothing moved).
     pub backlash_adjust: bool,
+    /// The minimum moves the person typed (pixels). An axis on Auto (`min_move_auto`) does not use its number; it is kept in the file only
+    /// so that a version before Auto reads something sensible.
     pub min_move_px: PerAxis,
+    /// Auto: PHD2's smart default of the guide camera's image scale, `max(0.1515 + 0.1548 / scale, 0.15)`. The default of every axis.
+    pub min_move_auto: AutoAxes,
     pub ra: AxisChoice,
     pub dec: AxisChoice,
     /// PHD2's Max RA and Max Dec Duration (milliseconds, 50 to 8000; absent is 2500). Over Bluetooth the computer cuts a pulse shorter (decision D4).
@@ -127,7 +141,7 @@ impl Default for Settings {
     fn default() -> Self {
         Settings {
             v: 2, dec_mode: "both".into(), backlash_ms: 0.0, backlash_adjust: true,
-            min_move_px: PerAxis { ra: GuideParams::default().ra.min_move_px, dec: GuideParams::default().dec.min_move_px },
+            min_move_px: PerAxis { ra: OLD_DEFAULT_MIN_MOVE_PX, dec: OLD_DEFAULT_MIN_MOVE_PX }, min_move_auto: AutoAxes { ra: true, dec: true },
             ra: AxisChoice::ra(), dec: AxisChoice::dec(), max_ra_ms: None, max_dec_ms: None, max_move_px: None, dec_side: None,
         }
     }
@@ -167,9 +181,15 @@ impl Settings {
     /// What was saved, in the shape of version 2: a version 1 entry is migrated here in memory (the file is rewritten when the person next saves, so an older
     /// version can still read it). A value equal to the old default was a starting value nobody chose: it follows PHD2's default now (plan, section 9).
     pub fn from_stored(v: &Value) -> Option<Settings> {
-        if v.get("v").and_then(Value::as_u64) == Some(2) { return serde_json::from_value(v.clone()).ok(); }
+        if v.get("v").and_then(Value::as_u64) == Some(2) {
+            let mut s: Settings = serde_json::from_value(v.clone()).ok()?;
+            // a version 2 entry saved before Auto existed wrote every minimum move as a number: the starting value is Auto now
+            if v.get("min_move_auto").is_none() { s.min_move_auto = AutoAxes { ra: is(s.min_move_px.ra, OLD_DEFAULT_MIN_MOVE_PX), dec: is(s.min_move_px.dec, OLD_DEFAULT_MIN_MOVE_PX) }; }
+            return Some(s);
+        }
         let o: V1 = serde_json::from_value(v.clone()).ok()?;
-        let mut s = Settings { dec_mode: o.dec_mode, backlash_ms: o.backlash_ms, backlash_adjust: o.backlash_adjust, min_move_px: o.min_move_px, dec_side: o.dec_side, ..Settings::default() };
+        let auto = AutoAxes { ra: is(o.min_move_px.ra, OLD_DEFAULT_MIN_MOVE_PX), dec: is(o.min_move_px.dec, OLD_DEFAULT_MIN_MOVE_PX) };
+        let mut s = Settings { dec_mode: o.dec_mode, backlash_ms: o.backlash_ms, backlash_adjust: o.backlash_adjust, min_move_px: o.min_move_px, min_move_auto: auto, dec_side: o.dec_side, ..Settings::default() };
         let chosen = (!is(o.aggression, 0.7)).then_some(o.aggression);
         s.ra.aggression = chosen;
         s.dec.aggression = chosen;
@@ -179,10 +199,17 @@ impl Settings {
         Some(s)
     }
 
-    /// The answer of `GET /api/guide/settings`: every value in use.
-    pub fn document(&self) -> Value {
+    /// The minimum moves in use (pixels): an axis on Auto follows the image scale (0.2 while the optics are not known, as PHD2).
+    pub fn min_move(&self, scale_arcsec_px: Option<f64>) -> PerAxis {
+        let smart = smart_default_or_unknown(scale_arcsec_px);
+        PerAxis { ra: if self.min_move_auto.ra { smart } else { self.min_move_px.ra }, dec: if self.min_move_auto.dec { smart } else { self.min_move_px.dec } }
+    }
+
+    /// The answer of `GET /api/guide/settings`: every value in use. `scale_arcsec_px` is the guide camera's image scale, when its optics are set.
+    pub fn document(&self, scale_arcsec_px: Option<f64>) -> Value {
         serde_json::json!({
-            "v": 2, "dec_mode": self.dec_mode, "backlash_ms": self.backlash_ms, "backlash_adjust": self.backlash_adjust, "min_move_px": self.min_move_px,
+            "v": 2, "dec_mode": self.dec_mode, "backlash_ms": self.backlash_ms, "backlash_adjust": self.backlash_adjust, "min_move_px": self.min_move(scale_arcsec_px),
+            "min_move_auto": self.min_move_auto, "min_move_smart_px": smart_default_or_unknown(scale_arcsec_px), "scale_arcsec_px": scale_arcsec_px.filter(|s| s.is_finite() && *s > 0.0),
             "ra": self.ra.effective(), "dec": self.dec.effective(),
             "max_ra_ms": self.max_ra_ms.unwrap_or(DEFAULT_MAX_PULSE_MS), "max_dec_ms": self.max_dec_ms.unwrap_or(DEFAULT_MAX_PULSE_MS),
             "max_move_px": self.max_move_px.unwrap_or(DEFAULT_MAX_MOVE_PX),
@@ -198,6 +225,9 @@ pub struct Patch {
     pub backlash_ms: Option<f64>,
     pub backlash_adjust: Option<bool>,
     pub min_move_px: Option<PatchAxes>,
+    /// `true` puts an axis back on Auto; `false` keeps the value in use as the person's own. A number for the same axis in `min_move_px` is the
+    /// person's own and wins over a `false`, and `true` wins over a number.
+    pub min_move_auto: Option<PatchAuto>,
     pub ra: Option<PatchAxis>,
     pub dec: Option<PatchAxis>,
     pub max_ra_ms: Option<f64>,
@@ -210,6 +240,10 @@ pub struct Patch {
 #[derive(Clone, Copy, Debug, Default, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct PatchAxes { pub ra: Option<f64>, pub dec: Option<f64> }
+
+#[derive(Clone, Copy, Debug, Default, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct PatchAuto { pub ra: Option<bool>, pub dec: Option<bool> }
 
 #[derive(Clone, Copy, Debug, Default, Deserialize)]
 #[serde(default, deny_unknown_fields)]
@@ -248,7 +282,7 @@ pub fn word(mode: DecMode) -> &'static str {
 
 impl Patch {
     pub fn is_empty(&self) -> bool {
-        self.dec_mode.is_none() && self.backlash_ms.is_none() && self.backlash_adjust.is_none() && self.min_move_px.is_none() && self.ra.is_none() && self.dec.is_none()
+        self.dec_mode.is_none() && self.backlash_ms.is_none() && self.backlash_adjust.is_none() && self.min_move_px.is_none() && self.min_move_auto.is_none() && self.ra.is_none() && self.dec.is_none()
             && self.max_ra_ms.is_none() && self.max_dec_ms.is_none() && self.max_move_px.is_none() && self.aggression.is_none() && self.advanced.is_none()
     }
 
@@ -287,7 +321,7 @@ impl AxisChoice {
 
 impl Settings {
     /// The settings with the change made, or the message key of what is wrong with it. `side_now` is recorded when the Dec mode is chosen.
-    pub fn patched(&self, p: &Patch, side_now: Option<Side>) -> Result<Settings, &'static str> {
+    pub fn patched(&self, p: &Patch, side_now: Option<Side>, scale_arcsec_px: Option<f64>) -> Result<Settings, &'static str> {
         let mut s = self.clone();
         s.v = 2;
         if let Some(m) = &p.dec_mode {
@@ -297,9 +331,21 @@ impl Settings {
         }
         if let Some(v) = p.backlash_ms { s.backlash_ms = within(v, 0.0, MAX_BACKLASH_MS, "error.guide.backlash_range")?; }
         if let Some(v) = p.backlash_adjust { s.backlash_adjust = v; }
+        // a number is the person's own; Auto false alone keeps the value in use as their own; Auto true wins
+        let in_use = self.min_move(scale_arcsec_px);
         if let Some(a) = p.min_move_px {
-            if let Some(v) = a.ra { s.min_move_px.ra = within(v, 0.0, 20.0, "error.guide.min_move_range")?; }
-            if let Some(v) = a.dec { s.min_move_px.dec = within(v, 0.0, 20.0, "error.guide.min_move_range")?; }
+            if let Some(v) = a.ra { s.min_move_px.ra = within(v, 0.0, 20.0, "error.guide.min_move_range")?; s.min_move_auto.ra = false; }
+            if let Some(v) = a.dec { s.min_move_px.dec = within(v, 0.0, 20.0, "error.guide.min_move_range")?; s.min_move_auto.dec = false; }
+        }
+        if let Some(a) = p.min_move_auto {
+            if let Some(on) = a.ra {
+                if !on && self.min_move_auto.ra && p.min_move_px.and_then(|x| x.ra).is_none() { s.min_move_px.ra = in_use.ra; }
+                s.min_move_auto.ra = on;
+            }
+            if let Some(on) = a.dec {
+                if !on && self.min_move_auto.dec && p.min_move_px.and_then(|x| x.dec).is_none() { s.min_move_px.dec = in_use.dec; }
+                s.min_move_auto.dec = on;
+            }
         }
         // the version 1 names first, so the version 2 ones of the same request win
         if let Some(v) = p.aggression {
@@ -321,7 +367,7 @@ impl Settings {
         if let Some(v) = p.max_dec_ms { s.max_dec_ms = Some(within(v, PULSE_RANGE_MS.0, PULSE_RANGE_MS.1, "error.guide.pulse_range")?); }
         if let Some(v) = p.max_move_px { s.max_move_px = Some(within(v, 0.5, 20.0, "error.guide.max_move_range")?); }
         // PHD2's Resist Switch refuses a minimum move of 0 (and would silently use its default of 0.2)
-        if s.dec.algorithm == Algo::ResistSwitch && s.min_move_px.dec <= 0.0 { return Err("error.guide.min_move_resist"); }
+        if s.dec.algorithm == Algo::ResistSwitch && s.min_move(scale_arcsec_px).dec <= 0.0 { return Err("error.guide.min_move_resist"); }
         Ok(s)
     }
 
@@ -338,11 +384,12 @@ impl Settings {
     }
 
     /// The guider's parameters with these settings (the longest pulses are the person's; the engine lowers them for the link).
-    pub fn params(&self, side_now: Option<Side>, follows_pier: bool) -> GuideParams {
+    pub fn params(&self, side_now: Option<Side>, follows_pier: bool, scale_arcsec_px: Option<f64>) -> GuideParams {
         let mut p = GuideParams::default();
         let cap = self.max_move_px.unwrap_or(DEFAULT_MAX_MOVE_PX);
-        p.ra = self.ra.apply(self.min_move_px.ra, cap);
-        p.dec = self.dec.apply(self.min_move_px.dec, cap);
+        let min_move = self.min_move(scale_arcsec_px);
+        p.ra = self.ra.apply(min_move.ra, cap);
+        p.dec = self.dec.apply(min_move.dec, cap);
         p.max_ra_ms = self.max_ra_ms.unwrap_or(DEFAULT_MAX_PULSE_MS);
         p.max_dec_ms = self.max_dec_ms.unwrap_or(DEFAULT_MAX_PULSE_MS);
         p.dec_mode = self.effective_mode(side_now, follows_pier);
@@ -380,6 +427,18 @@ pub fn stored_migration_change(file: &Path, ctx: &Context) -> Option<Migrated> {
     entries(file).iter().find(|e| of(e).as_ref() == Some(ctx)).and_then(|e| migration_change(e.get("settings")?))
 }
 
+/// The minimum moves (pixels) a saved entry that was made before Auto existed has now, when moving an untouched 0.15 to Auto changed one of them by
+/// more than 0.004 px (`None` for an entry that has the Auto flag already, or nothing saved, or nothing that changed). One-time notice of plan section 9.
+pub fn stored_min_move_change(file: &Path, ctx: &Context, scale_arcsec_px: Option<f64>) -> Option<PerAxis> {
+    let entry = entries(file).into_iter().find(|e| of(e).as_ref() == Some(ctx))?;
+    let stored = entry.get("settings")?;
+    if stored.get("min_move_auto").is_some() { return None; }
+    let s = Settings::from_stored(stored)?;
+    let now = s.min_move(scale_arcsec_px);
+    let changed = |auto: bool, v: f64| auto && (v - OLD_DEFAULT_MIN_MOVE_PX).abs() > 0.004;
+    (changed(s.min_move_auto.ra, now.ra) || changed(s.min_move_auto.dec, now.dec)).then_some(now)
+}
+
 /// The settings of this camera on this mount; the defaults when none were saved.
 pub fn load(file: &Path, ctx: &Context) -> Settings {
     entries(file).iter().find(|e| of(e).as_ref() == Some(ctx)).and_then(|e| Settings::from_stored(e.get("settings")?)).unwrap_or_default()
@@ -404,13 +463,14 @@ mod tests {
     #[test]
     fn the_defaults_are_phd2s_and_a_change_is_checked() {
         let d = Settings::default();
-        let (p, was) = (d.params(None, true), GuideParams::default());
-        assert_eq!((p.dec_mode, p.dec_backlash_ms, p.ra.min_move_px, p.dec.min_move_px), (was.dec_mode, 0.0, was.ra.min_move_px, was.dec.min_move_px));
+        let (p, was) = (d.params(None, true, None), GuideParams::default());
+        // the minimum moves are on Auto: 0.2 px while the optics are not known, as PHD2
+        assert_eq!((p.dec_mode, p.dec_backlash_ms, p.ra.min_move_px, p.dec.min_move_px), (was.dec_mode, 0.0, 0.2, 0.2));
         // PHD2's defaults: RA Hysteresis 70 % and 10 %, Dec Resist Switch 100 % with fast switch, 2500 ms, and our guard of 10 px (decision D2)
         assert_eq!((p.ra.resist_switch, p.ra.aggression, p.ra.hysteresis), (false, 0.7, 0.1));
         assert_eq!((p.dec.resist_switch, p.dec.aggression, p.dec.fast_switch, p.max_ra_ms, p.max_dec_ms, p.ra.max_move_px), (true, 1.0, true, 2500.0, 2500.0, 10.0));
-        let s = d.patched(&patch(r#"{"dec_mode":"south_only","backlash_ms":3000,"min_move_px":{"dec":0.3},"max_move_px":4}"#), None).unwrap();
-        assert_eq!((s.dec_mode.as_str(), s.backlash_ms, s.min_move_px.ra, s.min_move_px.dec, s.max_move_px), ("south_only", 3000.0, d.min_move_px.ra, 0.3, Some(4.0)));
+        let s = d.patched(&patch(r#"{"dec_mode":"south_only","backlash_ms":3000,"min_move_px":{"dec":0.3},"max_move_px":4}"#), None, None).unwrap();
+        assert_eq!((s.dec_mode.as_str(), s.backlash_ms, s.min_move_auto, s.min_move_px.dec, s.max_move_px), ("south_only", 3000.0, AutoAxes { ra: true, dec: false }, 0.3, Some(4.0)));
         for (j, key) in [
             (r#"{"dec_mode":"north"}"#, "error.guide.dec_mode"), (r#"{"backlash_ms":3001}"#, "error.guide.backlash_range"), (r#"{"aggression":0}"#, "error.guide.aggression_resist_range"),
             (r#"{"min_move_px":{"ra":21}}"#, "error.guide.min_move_range"), (r#"{"min_move_px":{"dec":0}}"#, "error.guide.min_move_resist"),
@@ -419,7 +479,7 @@ mod tests {
             (r#"{"ra":{"slope_weight":20.5}}"#, "error.guide.slope_range"), (r#"{"ra":{"aggressiveness":100.5}}"#, "error.guide.aggressiveness_range"), (r#"{"ra":{"exp_factor":0.9}}"#, "error.guide.exp_factor_range"),
             (r#"{"max_ra_ms":49}"#, "error.guide.pulse_range"), (r#"{"max_dec_ms":8001}"#, "error.guide.pulse_range"),
         ] {
-            assert_eq!(d.patched(&patch(j), None), Err(key), "{j}");
+            assert_eq!(d.patched(&patch(j), None, None), Err(key), "{j}");
         }
         assert!(serde_json::from_str::<Patch>(r#"{"backlash":1}"#).is_err(), "a misspelt name is not silently ignored");
         assert!(serde_json::from_str::<Patch>(r#"{"ra":{"algorithm":"median"}}"#).is_err());
@@ -427,15 +487,15 @@ mod tests {
 
     #[test]
     fn each_axis_chooses_its_algorithm_and_only_that_ones_values_reach_the_guider() {
-        let s = Settings::default().patched(&patch(r#"{"ra":{"algorithm":"low_pass_2","aggressiveness":60},"dec":{"algorithm":"z_filter","exp_factor":3.5},"max_dec_ms":1200}"#), None).unwrap();
-        let p = s.params(None, true);
+        let s = Settings::default().patched(&patch(r#"{"ra":{"algorithm":"low_pass_2","aggressiveness":60},"dec":{"algorithm":"z_filter","exp_factor":3.5},"max_dec_ms":1200}"#), None, None).unwrap();
+        let p = s.params(None, true, None);
         assert_eq!((p.ra.algorithm, p.ra.aggressiveness, p.dec.algorithm, p.dec.exp_factor, p.dec.resist_switch, p.max_dec_ms), (AxisAlgo::LowPass2, 60.0, AxisAlgo::ZFilter, 3.5, false, 1200.0));
         // a value of another algorithm is kept for when it is chosen again; an aggression its range refuses is not
-        let s = s.patched(&patch(r#"{"ra":{"algorithm":"hysteresis","aggression":1.6}}"#), None).unwrap();
+        let s = s.patched(&patch(r#"{"ra":{"algorithm":"hysteresis","aggression":1.6}}"#), None, None).unwrap();
         assert_eq!((s.ra.algorithm, s.ra.aggressiveness, s.ra.aggression), (Algo::Hysteresis, Some(60.0), Some(1.6)));
-        let d = s.patched(&patch(r#"{"dec":{"algorithm":"hysteresis","aggression":1.6}}"#), None).unwrap().patched(&patch(r#"{"dec":{"algorithm":"resist_switch"}}"#), None).unwrap();
+        let d = s.patched(&patch(r#"{"dec":{"algorithm":"hysteresis","aggression":1.6}}"#), None, None).unwrap().patched(&patch(r#"{"dec":{"algorithm":"resist_switch"}}"#), None, None).unwrap();
         assert_eq!((d.dec.algorithm, d.dec.aggression, d.dec.aggression_now()), (Algo::ResistSwitch, None, 1.0));
-        let doc = s.document();
+        let doc = s.document(None);
         assert_eq!((doc["ra"]["algorithm"].as_str(), doc["dec"]["algorithm"].as_str(), doc["ra"]["aggression"].as_f64(), doc["max_ra_ms"].as_f64()), (Some("hysteresis"), Some("z_filter"), Some(1.6), Some(2500.0)));
     }
 
@@ -445,16 +505,25 @@ mod tests {
         let m = |j: &str| Settings::from_stored(&serde_json::from_str(j).unwrap()).unwrap();
         let all_default = m(r#"{"dec_mode":"both","backlash_ms":0,"backlash_adjust":true,"min_move_px":{"ra":0.15,"dec":0.15},"aggression":0.7,"advanced":{"ra_hysteresis":0.1,"dec_resist_switch":true,"max_move_px":5},"dec_side":null}"#);
         assert_eq!(all_default, Settings::default());
-        assert_eq!(all_default.params(None, true).dec.aggression, 1.0);
+        assert_eq!(all_default.params(None, true, None).dec.aggression, 1.0);
         let custom = m(r#"{"aggression":0.4,"advanced":{"ra_hysteresis":0.3,"dec_resist_switch":true,"max_move_px":5}}"#);
         assert_eq!((custom.ra.aggression, custom.dec.aggression, custom.ra.hysteresis, custom.dec.algorithm), (Some(0.4), Some(0.4), Some(0.3), Algo::ResistSwitch));
         let no_resist = m(r#"{"advanced":{"ra_hysteresis":0.1,"dec_resist_switch":false,"max_move_px":5}}"#);
-        let p = no_resist.params(None, true);
+        let p = no_resist.params(None, true, None);
         assert_eq!((no_resist.dec.algorithm, p.dec.resist_switch, p.dec.hysteresis, p.dec.aggression), (Algo::Hysteresis, false, 0.0, 0.7));
-        assert_eq!(m(r#"{"min_move_px":{"ra":0.4,"dec":0.25}}"#).min_move_px, PerAxis { ra: 0.4, dec: 0.25 });
+        let own = m(r#"{"min_move_px":{"ra":0.4,"dec":0.25}}"#);
+        assert_eq!((own.min_move_px, own.min_move_auto), (PerAxis { ra: 0.4, dec: 0.25 }, AutoAxes { ra: false, dec: false }));
+        // only the axis that still holds the old starting value goes to Auto
+        assert_eq!(m(r#"{"min_move_px":{"ra":0.15,"dec":0.25}}"#).min_move_auto, AutoAxes { ra: true, dec: false });
         assert_eq!(m(r#"{"advanced":{"ra_hysteresis":0.1,"dec_resist_switch":true,"max_move_px":8}}"#).max_move_px, Some(8.0));
         let unknown = m(r#"{"dec_mode":"north_only","something_new":1}"#);
         assert_eq!((unknown.dec_mode.as_str(), unknown.v), ("north_only", 2));
+        // a version 2 entry of stage 2.4, saved before Auto existed, wrote every minimum move as a number: 0.15 was the starting value
+        let v2 = |j: &str| Settings::from_stored(&serde_json::from_str(j).unwrap()).unwrap();
+        assert_eq!(v2(r#"{"v":2,"min_move_px":{"ra":0.15,"dec":0.15}}"#).min_move_auto, AutoAxes { ra: true, dec: true });
+        assert_eq!(v2(r#"{"v":2,"min_move_px":{"ra":0.15,"dec":0.3}}"#).min_move_auto, AutoAxes { ra: true, dec: false });
+        // one that has the flag is taken as it is: a person who typed 0.15 after Auto existed keeps it
+        assert_eq!(v2(r#"{"v":2,"min_move_px":{"ra":0.15,"dec":0.15},"min_move_auto":{"ra":false,"dec":true}}"#).min_move_auto, AutoAxes { ra: false, dec: true });
         // a version 2 entry is read as it is, and it is what is written back
         let again = Settings::from_stored(&serde_json::to_value(&custom).unwrap()).unwrap();
         assert_eq!(again, custom);
@@ -500,5 +569,74 @@ mod tests {
         save(&f, &a, &Settings { backlash_ms: 700.0, ..Settings::default() }).unwrap();
         assert_eq!((load(&f, &a).backlash_ms, load(&f, &a).dec_mode.as_str(), load(&f, &b).dec_mode.as_str()), (700.0, "both", "off"));
         assert_eq!(entries(&f).len(), 2);
+    }
+    /// Stage 4: Auto is a state that follows the image scale; a typed number stays whatever the optics do.
+    #[test]
+    fn auto_follows_the_scale_and_a_typed_number_stays() {
+        let d = Settings::default();
+        assert_eq!(d.min_move_auto, AutoAxes { ra: true, dec: true });
+        // PHD2's smart default: max(0.1515 + 0.1548 / scale, 0.15)
+        let at = |scale: Option<f64>| d.min_move(scale);
+        assert!((at(Some(1.2)).ra - 0.2805).abs() < 1e-12 && (at(Some(1.2)).dec - 0.2805).abs() < 1e-12);
+        assert_eq!(at(None).ra, 0.2);
+        assert!(at(Some(4.0)).ra < at(Some(1.2)).ra);
+        // the guider gets the number in use, and it follows the scale when the optics change
+        assert_eq!(d.params(None, true, Some(1.2)).ra.min_move_px, at(Some(1.2)).ra);
+        assert_eq!(d.params(None, true, Some(4.0)).dec.min_move_px, at(Some(4.0)).dec);
+        // typing a number leaves Auto for that axis only; the other still follows
+        let s = d.patched(&patch(r#"{"min_move_px":{"dec":0.35}}"#), None, Some(1.2)).unwrap();
+        assert_eq!(s.min_move_auto, AutoAxes { ra: true, dec: false });
+        let m = s.min_move(Some(4.0));
+        assert_eq!((m.dec, m.ra), (0.35, at(Some(4.0)).ra));
+        // back to Auto; or "not Auto" alone keeps the number that was in use as the person's own
+        let back = s.patched(&patch(r#"{"min_move_auto":{"dec":true}}"#), None, Some(1.2)).unwrap();
+        assert_eq!(back.min_move_auto, AutoAxes { ra: true, dec: true });
+        let frozen = d.patched(&patch(r#"{"min_move_auto":{"ra":false}}"#), None, Some(1.2)).unwrap();
+        assert_eq!((frozen.min_move_auto.ra, frozen.min_move(Some(4.0)).ra), (false, at(Some(1.2)).ra));
+        // in one request Auto true wins over a number (what the Guiding Assistant sends when its estimate fell back to the smart default)
+        let both = d.patched(&patch(r#"{"min_move_px":{"ra":0.4},"min_move_auto":{"ra":true}}"#), None, Some(1.2)).unwrap();
+        assert!(both.min_move_auto.ra);
+        // the answer says what is in use, whether it is Auto, and what Auto gives
+        let doc = s.document(Some(1.2));
+        assert_eq!((doc["min_move_px"]["dec"].as_f64(), doc["min_move_auto"]["ra"].as_bool(), doc["scale_arcsec_px"].as_f64()), (Some(0.35), Some(true), Some(1.2)));
+        assert!((doc["min_move_smart_px"].as_f64().unwrap() - 0.2805).abs() < 1e-12);
+        assert!(s.document(None)["scale_arcsec_px"].is_null());
+        // Resist Switch needs a minimum move above 0: an own 0 is refused, Auto never is
+        assert_eq!(d.patched(&patch(r#"{"min_move_px":{"dec":0}}"#), None, None), Err("error.guide.min_move_resist"));
+    }
+
+    /// What is written keeps a number for a version before Auto (0.15, the old default) and the flag; reading it back is the same.
+    #[test]
+    fn auto_is_saved_as_a_flag_beside_a_number_an_older_version_can_read() {
+        let v = serde_json::to_value(Settings::default()).unwrap();
+        assert_eq!((v["min_move_px"]["ra"].as_f64(), v["min_move_auto"]["dec"].as_bool()), (Some(0.15), Some(true)));
+        assert_eq!(Settings::from_stored(&v).unwrap(), Settings::default());
+    }
+
+    /// The one-time notice about the minimum move: only an entry from before Auto, only when moving 0.15 to Auto changed it.
+    #[test]
+    fn the_min_move_notice_is_for_an_entry_from_before_auto_that_changes() {
+        let d = std::env::temp_dir().join(format!("skyctl-starset-mm-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(&d).unwrap();
+        let f = d.join("cfg.json");
+        let c = |n: &str| Context::new(n, Some(240.0), Some(3.75), 1, "Mount X");
+        let raw = |ctx: &Context, settings: Value| {
+            let mut all = entries(&f);
+            all.push(serde_json::json!({ "context": ctx, "settings": settings }));
+            crate::config::set(&f, KEY, Value::Array(all)).unwrap();
+        };
+        raw(&c("a"), serde_json::json!({ "v": 2, "min_move_px": { "ra": 0.15, "dec": 0.15 } }));
+        raw(&c("b"), serde_json::json!({ "v": 2, "min_move_px": { "ra": 0.3, "dec": 0.4 } }));
+        raw(&c("c"), serde_json::json!({ "min_move_px": { "ra": 0.15, "dec": 0.15 } }));
+        raw(&c("e"), serde_json::to_value(Settings::default()).unwrap());
+        let m = stored_min_move_change(&f, &c("a"), Some(1.2)).unwrap();
+        assert!((m.ra - 0.2805).abs() < 1e-12);
+        assert!(stored_min_move_change(&f, &c("b"), Some(1.2)).is_none(), "own numbers are kept, nothing to say");
+        assert!(stored_min_move_change(&f, &c("c"), Some(1.2)).is_some(), "a version 1 entry too");
+        assert!(stored_min_move_change(&f, &c("e"), Some(1.2)).is_none(), "it has the flag: nothing is being changed");
+        assert!(stored_min_move_change(&f, &c("z"), Some(1.2)).is_none(), "nothing saved");
+        // at a scale where Auto is the old 0.15 there is nothing to say either
+        assert!(stored_min_move_change(&f, &c("a"), Some(1000.0)).is_none());
     }
 }

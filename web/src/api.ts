@@ -33,7 +33,7 @@ export interface StarGuideStatus {
 export type DecModeWord = 'both' | 'north_only' | 'south_only' | 'off'
 export type GuideAlgoWord = 'hysteresis' | 'resist_switch' | 'low_pass' | 'low_pass_2' | 'z_filter'
 export interface GuideAxisDoc { algorithm: GuideAlgoWord; hysteresis: number; aggression: number; slope_weight: number; aggressiveness: number; exp_factor: number; fast_switch: boolean }
-export interface GuideSettingsDoc { v: 2; dec_mode: DecModeWord; backlash_ms: number; backlash_adjust: boolean; min_move_px: { ra: number; dec: number }; ra: GuideAxisDoc; dec: GuideAxisDoc; max_ra_ms: number; max_dec_ms: number; max_move_px: number; effective_dec_mode: DecModeWord; backlash_in_use_ms: number; measured_backlash_ms: number | null; link_cap_ms: number; can_save: boolean }
+export interface GuideSettingsDoc { v: 2; dec_mode: DecModeWord; backlash_ms: number; backlash_adjust: boolean; min_move_px: { ra: number; dec: number }; min_move_auto: { ra: boolean; dec: boolean }; min_move_smart_px: number; scale_arcsec_px: number | null; ra: GuideAxisDoc; dec: GuideAxisDoc; max_ra_ms: number; max_dec_ms: number; max_move_px: number; effective_dec_mode: DecModeWord; backlash_in_use_ms: number; measured_backlash_ms: number | null; link_cap_ms: number; can_save: boolean }
 export interface AssistNumbers { frames: number; seconds: number; seeing_arcsec: number; hf_ra_arcsec: number; hf_dec_arcsec: number; ra_drift_arcsec_min: number; dec_drift_arcsec_min: number; dec_pull: 'north' | 'south'; ra_peak_arcsec: number; ra_rate_arcsec_s: number; polar_arcmin: number | null; dec_deg: number }
 export interface AssistTracePoint { leg: 'start' | 'clear' | 'north' | 'south' | 'return'; dec_arcsec: number }
 export interface AssistResult extends AssistNumbers {
@@ -41,7 +41,8 @@ export interface AssistResult extends AssistNumbers {
   backlash: { ms: number; at_least: boolean; arcsec: number } | null
   backlash_note: 'not_asked' | 'stopped' | 'no_motion' | 'south_weak' | 'star_lost' | null
   trace: AssistTracePoint[]; dots: [number, number][]
-  recommended: { min_move_px: { ra: number; dec: number }; dec_mode: DecModeWord; backlash_ms: number }
+  /** `min_move_auto` is absent in a result saved before the minimum move had an Auto state. */
+  recommended: { min_move_px: { ra: number; dec: number }; min_move_auto?: { ra: boolean; dec: boolean }; dec_mode: DecModeWord; backlash_ms: number }
 }
 export interface AssistDoc {
   state: 'idle' | 'measuring' | 'backlash' | 'done' | 'failed'

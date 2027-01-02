@@ -894,3 +894,32 @@ fn image_world_baseline() {
         std::fs::write(p, &table).unwrap();
     }
 }
+
+/// Stage 4: a minimum move on Auto (PHD2's smart default of the image scale) against the old fixed 0.15 px, in the image world at 1.2, 2.5 and 4 "/px,
+/// five seeds each, both axes. The total RMS with Auto must not be worse than with 0.15 px by more than 3 % (the mean of the seeds).
+/// `PHD2_BASELINE_OUT=<file> cargo test --release -p skyctl-tracking --test phd2_closed_loop image_world_auto_min_move -- --ignored --nocapture`
+#[test]
+#[ignore = "a few minutes in release: the numbers for the PR body"]
+fn image_world_auto_min_move() {
+    use skyctl_tracking::phd2::smartmove::smart_default_min_move;
+    use skyctl_tracking::starguide::AxisParams;
+    const SEEDS: [u64; 5] = [1, 2, 3, 4, 5];
+    let mut table = String::from("| scenario | scale \"/px | Auto min move px | 0.15 px total RMS \" | Auto total RMS \" | change | 0.15 px RA / Dec \" | Auto RA / Dec \" | 0.15 px pulses/min | Auto pulses/min |\n|---|---|---|---|---|---|---|---|---|---|\n");
+    for sc in phd2_scenarios().into_iter().filter(|s| ["scale-1.2", "default", "scale-4"].contains(&s.name)) {
+        let smart = smart_default_min_move(sc.scale_arcsec_px);
+        let with = |mm: f64| GuideParams { ra: AxisParams { min_move_px: mm, ..AxisParams::ra() }, dec: AxisParams { min_move_px: mm, ..AxisParams::dec() }, ..GuideParams::default() };
+        let mean = |mm: f64| {
+            let runs: Vec<Metrics> = SEEDS.iter().map(|&s| image_run_params(&sc, s, 600.0, true, true, false, with(mm))).collect();
+            let k = runs.len() as f64;
+            Metrics { total_rms: runs.iter().map(|m| m.total_rms).sum::<f64>() / k, ra_rms: runs.iter().map(|m| m.ra_rms).sum::<f64>() / k, dec_rms: runs.iter().map(|m| m.dec_rms).sum::<f64>() / k, pulses_per_min: runs.iter().map(|m| m.pulses_per_min).sum::<f64>() / k, ..Metrics::default() }
+        };
+        let (old, auto) = (mean(0.15), mean(smart));
+        let change = (auto.total_rms / old.total_rms - 1.0) * 100.0;
+        let _ = writeln!(table, "| {} | {} | {:.3} | {:.3} | {:.3} | {:+.1} % | {:.2} / {:.2} | {:.2} / {:.2} | {:.1} | {:.1} |", sc.name, sc.scale_arcsec_px, smart, old.total_rms, auto.total_rms, change, old.ra_rms, old.dec_rms, auto.ra_rms, auto.dec_rms, old.pulses_per_min, auto.pulses_per_min);
+        assert!(change <= 3.0, "{}: Auto is {change:.1} % worse than 0.15 px", sc.name);
+    }
+    println!("{table}");
+    if let Ok(p) = std::env::var("PHD2_BASELINE_OUT") {
+        std::fs::write(p, &table).unwrap();
+    }
+}

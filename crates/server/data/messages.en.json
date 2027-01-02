@@ -1088,6 +1088,7 @@
   "notice.guide.settings_migrated_both": "Guiding now uses PHD2's settings: Dec aggressiveness {dec} %, largest move a frame {max} px. Your own values were kept.",
   "notice.guide.settings_migrated_dec": "Guiding now uses PHD2's settings: Dec aggressiveness {dec} %. Your own values were kept.",
   "notice.guide.settings_migrated_max": "Guiding now uses PHD2's settings: largest move a frame {max} px. Your own values were kept.",
+  "notice.guide.min_move_auto": "The minimum move now follows the guide camera's image scale (Auto): {ra} px for RA and {dec} px for Dec at {scale}″/px. Type a number to use your own.",
   "notice.guide.calibration_restored": "The star guider's calibration from {when} is in use. If the guide camera was turned since, calibrate again.",
   "notice.guide.calibration_restored_turned": "The star guider's calibration from {when} is in use, turned over because the mount is on the other side of the pier than when it was made (a meridian flip since).",
   "notice.guide.calibration_too_little_motion": "The star guider's calibration failed: the star moved too little when the mount was guided. Check that the mount is tracking, the guide scope's focal length and the exposure.",

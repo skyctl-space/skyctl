@@ -23,10 +23,15 @@
     "max_move_px": "float",
     "max_ra_ms": "float",
     "measured_backlash_ms": "null",
+    "min_move_auto": {
+      "dec": "bool",
+      "ra": "bool"
+    },
     "min_move_px": {
       "dec": "float",
       "ra": "float"
     },
+    "min_move_smart_px": "float",
     "ra": {
       "aggression": "float",
       "aggressiveness": "float",
@@ -36,6 +41,7 @@
       "hysteresis": "float",
       "slope_weight": "float"
     },
+    "scale_arcsec_px": "null",
     "v": "int"
   },
   "status": 200

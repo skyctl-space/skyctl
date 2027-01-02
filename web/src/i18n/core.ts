@@ -17,6 +17,12 @@ export function formatNumber(lang: Lang, n: number, opts?: Intl.NumberFormatOpti
   return new Intl.NumberFormat(lang === 'qps' ? 'en' : lang, { useGrouping: false, maximumFractionDigits: 20, ...opts }).format(n)
 }
 
+/** What a person typed in a number field: a comma or a point as the decimal mark, whatever the language (NaN when it is not a number). */
+export function parseNumber(text: string): number {
+  const s = text.trim().replace(',', '.')
+  return /^[+-]?(\d+\.?\d*|\.\d+)$/.test(s) ? Number(s) : NaN
+}
+
 /** Which form of a term a placeholder asks for: `{body}` the bare word, `{body_the}` with its article (`{body_The}`: the same capitalised). */
 export type TermForm = 'bare' | 'the'
 /** Gives the text of a term (`sun`) in a form, in the page's language, or undefined for a term nobody knows. */

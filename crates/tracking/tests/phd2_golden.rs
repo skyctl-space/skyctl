@@ -567,6 +567,7 @@ fn the_committed_vectors_match_their_digests() {
         ("calcheck.csv", "misc-calcheck"),
         ("zfilter-coeffs.csv", "misc-zfilter-coeffs"),
         ("zfilter-loops.csv", "misc-zfilter-loops"),
+        ("hpf.csv", "misc-hpf"),
     ] {
         let text = read(&d.join("misc").join(file));
         check_digest(name, &text, dg.get(name).unwrap_or_else(|| panic!("no digest for {name}")), None).unwrap();
@@ -578,8 +579,8 @@ fn the_committed_vectors_match_their_digests() {
     for (prefix, n) in [("output-transform-", 200), ("output-move-", 200), ("output-lockreflect-", 200), ("misc-minmove-", 121), ("output-limit-", 16), ("output-rounding", 1)] {
         assert_eq!(outputs.keys().filter(|k| k.starts_with(prefix)).count(), n, "{prefix}");
     }
-    // one digest per vector: the closed loops, the boundary files, the eight misc ones and PR 1.1b's
-    assert_eq!(dg.len(), 1200 + files.len() + 8 + outputs.len());
+    // one digest per vector: the closed loops, the boundary files, the nine misc ones and PR 1.1b's
+    assert_eq!(dg.len(), 1200 + files.len() + 9 + outputs.len());
     // the copies of the harness's expected files have not drifted (only when the tools directory is there)
     let tools = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tools/phd2-golden/expected");
     if tools.is_dir() {
@@ -1167,5 +1168,142 @@ fn the_ported_calibration_distance_and_step_calculator_reproduce_their_vectors()
         n += 1;
     }
     assert_eq!(n, 60);
+    assert!(bad.is_empty(), "{}", bad.join("\n"));
+}
+
+// ---------------------------------------------------------------------------------------------------------------------------
+// stage 4: the smart default min move and the Guiding Assistant's recommendation
+
+/// The harness's min-move case (`vectors_output.h`, `minmove_run`): a Dec series from the seeded generator, the rounding of the values to 6
+/// and of the times to 3 decimals, and PHD2's answer in the vector.
+struct MinMoveCase {
+    focal: i32,
+    pixel_um: f64,
+    binning: i32,
+    seconds: i32,
+    dt: f64,
+    sigma: f64,
+    drift_px_min: f64,
+    multi: bool,
+    enc: bool,
+}
+
+fn minmove_series(k: &MinMoveCase, r: &mut Rng) -> Vec<(f64, f64)> {
+    let per = 40.0 + 200.0 * r.uni();
+    let amp = 0.3 * k.sigma * 4.0 * r.uni();
+    let ph0 = r.uni();
+    let mut t = 0.0_f64;
+    let mut out = Vec::new();
+    while t <= k.seconds as f64 {
+        let pos = amp * psin(t / per + ph0) + k.drift_px_min * t / 60.0 + k.sigma * r.gauss();
+        let pos: f64 = format!("{pos:.6}").parse().unwrap();
+        out.push((t, pos));
+        t += k.dt * (0.8 + 0.4 * r.uni());
+        t = format!("{t:.3}").parse().unwrap();
+    }
+    out
+}
+
+/// The rows of `misc-minmove-*`: every case of the harness regenerated here and the recommendation compared as `%.17g` text.
+#[test]
+fn the_ported_min_move_recommendation_reproduces_phd2s_on_every_vector() {
+    use skyctl_tracking::phd2::calcheck::pixel_scale;
+    use skyctl_tracking::phd2::smartmove::{min_move_recs, smart_default_min_move, MinMoveContext};
+    let files = output_files();
+    let check = |k: &MinMoveCase, series: &[(f64, f64)], want: &str, bad: &mut Vec<String>| {
+        let f: Vec<&str> = want.split(',').collect();
+        let scale = pixel_scale(k.pixel_um, k.focal, k.binning);
+        // PHD2's `GetCameraPixelScale` says 1.0 when the focal length is unknown, while the smart default divides by the real (infinite) scale
+        let ga_scale = if k.focal == 0 || k.pixel_um == 0.0 { 1.0 } else { scale };
+        let r = min_move_recs(series, MinMoveContext { scale_arcsec_px: ga_scale, multistar: k.multi, hp_encoders: k.enc }, smart_default_min_move(scale));
+        assert_eq!(f[4].parse::<usize>().unwrap(), series.len(), "{want}: the series has PHD2's length");
+        if g17(r.ra) != f[11] || g17(r.dec) != f[12] {
+            bad.push(format!("{}: PHD2 {} {}, here {} {}", f[0], f[11], f[12], g17(r.ra), g17(r.dec)));
+        }
+    };
+    let mut bad = Vec::new();
+    let mut n = 0;
+    for s in 0..120u64 {
+        let mut r = Rng::new(0x3314000 + s);
+        const FOC: [i32; 7] = [400, 600, 800, 1000, 1200, 2000, 0];
+        const SECS: [i32; 11] = [30, 60, 100, 120, 143, 144, 145, 200, 300, 600, 1200];
+        let pixel_um = 2.4 + 6.6 * r.uni();
+        let dt = 1.0 + 2.0 * r.uni();
+        let sigma = if s % 13 == 12 { 2.0 + 3.0 * r.uni() } else { 0.05 + 0.9 * r.uni() };
+        let drift_px_min = if s % 4 == 0 { 0.0 } else { 0.5 * (r.uni() - 0.5) * (s % 4) as f64 };
+        let k = MinMoveCase { focal: FOC[(s % 7) as usize], pixel_um, binning: 1 + (s % 3 == 2) as i32, seconds: SECS[(s % 11) as usize], dt, sigma, drift_px_min, multi: s % 5 == 0, enc: s % 9 == 0 };
+        let series = minmove_series(&k, &mut r);
+        let text = &files[&format!("misc-minmove-{s:03}")];
+        check(&k, &series, text.lines().find(|l| !l.starts_with('#')).unwrap(), &mut bad);
+        n += 1;
+    }
+    // the edges: one generator for all 28 scale and noise cases and the four short runs
+    let mut r = Rng::new(0x3314ED6);
+    let edges: Vec<&str> = files["misc-minmove-edges"].lines().filter(|l| !l.starts_with('#')).collect();
+    let mut e = edges.iter();
+    for scale in [1.4999, 1.5, 1.5001, 1.24, 1.26, 0.3, 6.0] {
+        for sigma in [0.05, 0.3, 0.6, 1.1] {
+            let k = MinMoveCase { focal: 1000, pixel_um: scale * 1000.0 / 206.265, binning: 1, seconds: 100, dt: 2.0, sigma, drift_px_min: 0.0, multi: false, enc: false };
+            let series = minmove_series(&k, &mut r);
+            check(&k, &series, e.next().unwrap(), &mut bad);
+            n += 1;
+        }
+    }
+    for secs in [0, 1, 2, 3] {
+        let k = MinMoveCase { focal: 800, pixel_um: 3.75, binning: 1, seconds: secs, dt: 1.0, sigma: 0.3, drift_px_min: 0.0, multi: false, enc: false };
+        let series = minmove_series(&k, &mut r);
+        check(&k, &series, e.next().unwrap(), &mut bad);
+        n += 1;
+    }
+    assert!(e.next().is_none());
+    assert_eq!(n, 152);
+    assert!(bad.is_empty(), "{} of {n} differ from PHD2:\n{}", bad.len(), bad.join("\n"));
+}
+
+/// The smart default at the 20 scales of `smartmove.csv` (PHD2's `SmartDefaultMinMove`), and at unknown optics (0.2).
+#[test]
+fn the_ported_smart_default_min_move_reproduces_its_vectors() {
+    use skyctl_tracking::phd2::calcheck::pixel_scale;
+    use skyctl_tracking::phd2::smartmove::{smart_default_min_move, smart_default_or_unknown};
+    let sm = read(&golden_dir().join("misc/smartmove.csv"));
+    let mut n = 0;
+    for line in sm.lines().filter(|l| !l.starts_with('#')) {
+        let f: Vec<&str> = line.split(',').collect();
+        let scale = pixel_scale(f[1].parse().unwrap(), f[0].parse().unwrap(), f[2].parse().unwrap());
+        assert_eq!(g17(smart_default_min_move(scale)), f[4], "{line}");
+        n += 1;
+    }
+    assert_eq!(n, 20);
+    let u = read(&golden_dir().join("misc/smartmove-unknown-optics.csv"));
+    assert_eq!(g17(smart_default_or_unknown(None)), u.trim());
+}
+
+/// PHD2's `HighPassFilter` (1 s cutoff) and the sigma of its output at five exposures, `misc-hpf` (stage 4): every value as `%.17g` text.
+#[test]
+fn the_ported_high_pass_filter_reproduces_its_vectors() {
+    use skyctl_tracking::phd2::smartmove::{DescriptiveStats, HighPassFilter};
+    let text = read(&golden_dir().join("misc/hpf.csv"));
+    let mut filters: BTreeMap<String, (HighPassFilter, DescriptiveStats)> = BTreeMap::new();
+    let (mut rows, mut sigmas, mut bad) = (0, 0, Vec::new());
+    for line in text.lines().filter(|l| !l.starts_with('#')) {
+        let f: Vec<&str> = line.split(',').collect();
+        if f[0] == "sigma" {
+            let (_, st) = &filters[f[1]];
+            if g17(st.sigma()) != f[2] {
+                bad.push(format!("sigma at {} s: PHD2 {}, here {}", f[1], f[2], g17(st.sigma())));
+            }
+            sigmas += 1;
+            continue;
+        }
+        let exposure: f64 = f[0].parse().unwrap();
+        let e = filters.entry(f[0].to_string()).or_insert_with(|| (HighPassFilter::new(1.0, exposure), DescriptiveStats::default()));
+        let out = e.0.add(f[2].parse().unwrap());
+        e.1.add(out);
+        if g17(out) != f[3] {
+            bad.push(format!("{line}: here {}", g17(out)));
+        }
+        rows += 1;
+    }
+    assert_eq!((rows, sigmas), (1500, 5));
     assert!(bad.is_empty(), "{}", bad.join("\n"));
 }

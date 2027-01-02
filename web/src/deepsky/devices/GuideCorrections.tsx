@@ -3,25 +3,49 @@
 import { useEffect, useState } from 'react'
 import { api, type AssistDoc, type AssistResult, type DecModeWord, type GuideAlgoWord, type GuideAxisDoc, type GuideSettingsDoc, type Status } from '../../api'
 import { ErrorLine, Switch, ToneIcon, useAction } from '../../components/ui'
-import { t } from '../../i18n'
+import { fmtNumber, parseNumber, t } from '../../i18n'
 import { formatTime } from '../../timeofday'
+
+/** A minimum move on Auto is a number that follows the scale: two decimals are shown (and a typed value is compared with them). */
+const px2 = (v: number) => Math.round(v * 100) / 100
 
 const MODES: DecModeWord[] = ['both', 'north_only', 'south_only', 'off']
 
 /** A number that is sent when the person leaves the field or presses Enter; a value the box refuses goes back to what it holds. */
-function Num({ label, value, min, max, step, disabled, describedBy, testid, save }: { label: string; value: number; min: number; max: number; step: number; disabled?: boolean; describedBy?: string; testid: string; save: (v: number) => void }) {
-  const [text, setText] = useState(String(value))
-  useEffect(() => setText(String(value)), [value])
+function Num({ label, value, min, max, step, disabled, describedBy, testid, save, tag }: { label: string; value: number; min: number; max: number; step: number; disabled?: boolean; describedBy?: string; testid: string; save: (v: number) => void; tag?: string }) {
+  // a text field, not type=number: a number field shows the browser's own decimal mark (a comma on a French machine) whatever the page's language
+  const [text, setText] = useState(fmtNumber(value))
+  useEffect(() => setText(fmtNumber(value)), [value])
   const send = () => {
-    const v = Number(text)
-    if (text.trim() === '' || !Number.isFinite(v)) return setText(String(value))
+    const v = parseNumber(text)
+    if (!Number.isFinite(v)) return setText(fmtNumber(value))
     if (v !== value) save(v)
   }
   return (
     <label>{label}
-      <input type="number" inputMode="decimal" min={min} max={max} step={step} value={text} disabled={disabled} aria-describedby={describedBy} data-testid={testid}
-        onChange={(e) => setText(e.target.value)} onBlur={send} onKeyDown={(e) => { if (e.key === 'Enter') send() }} />
+      <span className={tag ? 'eq-auto-box' : undefined}>
+        {tag && <span className="eq-auto-tag" data-testid={`${testid}-auto`}>{tag}</span>}
+        <input type="text" inputMode="decimal" autoComplete="off" data-min={min} data-max={max} data-step={step} value={text} disabled={disabled} aria-describedby={describedBy} data-testid={testid}
+          onChange={(e) => setText(e.target.value)} onBlur={send} onKeyDown={(e) => { if (e.key === 'Enter') send() }} />
+      </span>
     </label>
+  )
+}
+
+/** What the minimum moves follow, one sentence for the state they are in, with a way back to Auto for an axis that is the person's own. */
+function MinMoveWhy({ doc, save, locked }: { doc: GuideSettingsDoc; save: (p: Record<string, unknown>) => void; locked: boolean }) {
+  const { ra, dec } = doc.min_move_auto
+  const scale = doc.scale_arcsec_px
+  const smart = px2(doc.min_move_smart_px)
+  const sc = scale != null ? scale.toFixed(2) : ''
+  const key = ra && dec ? (scale != null ? 'auto' : 'auto_no_scale') : ra ? 'ra_auto' : dec ? 'dec_auto' : 'both_own'
+  return (
+    <p className="hint-text" id="eq-min-why" data-testid="eq-min-why">
+      {t(`deepsky.corr.min_move_why_${key}`, { scale: sc, ra: px2(doc.min_move_px.ra), dec: px2(doc.min_move_px.dec) })}{' '}
+      {!ra && <button type="button" className="linklike" disabled={locked} data-testid="eq-min-ra-back" onClick={() => save({ min_move_auto: { ra: true } })}>{t('deepsky.corr.back_to_auto_ra', { px: smart })}</button>}{' '}
+      {!dec && <button type="button" className="linklike" disabled={locked} data-testid="eq-min-dec-back" onClick={() => save({ min_move_auto: { dec: true } })}>{t('deepsky.corr.back_to_auto_dec', { px: smart })}</button>}{' '}
+      <Phd2 name={t('deepsky.corr.phd2_min_move')} />
+    </p>
   )
 }
 
@@ -66,9 +90,10 @@ export function GuideCorrections({ status, c }: { status: Status; c: Corrections
       </div>
       <p className="hint-text" id="eq-lash-why" data-why={oneWay ? '' : undefined}>{oneWay ? t('deepsky.corr.lash_one_way') : doc.backlash_ms > 0 ? t('deepsky.corr.lash_on') : t('deepsky.corr.lash_off')}</p>
       <div className="eq-corr-two">
-        <Num label={t('deepsky.corr.min_move_ra_px')} value={doc.min_move_px.ra} min={0} max={20} step={0.05} disabled={locked} testid="eq-min-ra" save={(v) => save({ min_move_px: { ra: v } })} />
-        <Num label={t('deepsky.corr.min_move_dec_px')} value={doc.min_move_px.dec} min={0} max={20} step={0.05} disabled={locked} testid="eq-min-dec" save={(v) => save({ min_move_px: { dec: v } })} />
+        <Num label={t('deepsky.corr.min_move_ra_px')} value={px2(doc.min_move_px.ra)} min={0} max={20} step={0.05} disabled={locked} describedBy="eq-min-why" testid="eq-min-ra" tag={doc.min_move_auto.ra ? t('deepsky.corr.auto_tag') : undefined} save={(v) => save({ min_move_px: { ra: v } })} />
+        <Num label={t('deepsky.corr.min_move_dec_px')} value={px2(doc.min_move_px.dec)} min={0} max={20} step={0.05} disabled={locked} describedBy="eq-min-why" testid="eq-min-dec" tag={doc.min_move_auto.dec ? t('deepsky.corr.auto_tag') : undefined} save={(v) => save({ min_move_px: { dec: v } })} />
       </div>
+      <MinMoveWhy doc={doc} save={save} locked={locked || c.busy} />
       {status.guide?.dec?.drifting_against && <p className="ga-moves" role="status"><ToneIcon tone="warn" size={12} /> {t('deepsky.corr.drifting')}</p>}
       {last && (
         <p className="eq-measured" data-testid="eq-measured">
