@@ -33,7 +33,7 @@ colors:
   red-raised: "#160000"
   red-line: "#5c0000"
   red-ink: "#ff0000"
-  red-ink-dim: "#e00000"
+  red-ink-dim: "#f40000"
   red-control-line: "#c00000"
 typography:
   body:
@@ -146,7 +146,7 @@ Every target has its number AND a colour, the same in every view: `--target-1` o
 **The No Literal Colour Rule.** Components use the CSS variables only. A fixed colour that cannot be avoided gets its red override in the red block at the end of `styles.css`.
 
 ### The red night theme (`data-theme="red"`)
-Strict red, **green = blue = 0 in every colour** (owner, 2026-12-16): two ink levels (`#ff0000` text, `#e00000` dim), near-black red grounds. There is no orange, green, blue, grey or white anywhere in the chrome. Rank comes from size, weight and outline: a primary or selected control is a 2 px outline, a greyed one is dashed, a danger is a double line, and **STOP / Stop motion is the only filled control** (bars that show a quantity excepted). The sky map and pictures are drawn in red (multiply over grayscale). Checked by `web/scripts/check-theme-contrast.mjs` and `web/e2e/theme-red.spec.ts`. Picture: `docs/project/deep-sky/cohesion/shots/01-monitor-red.png`.
+Strict red, **green = blue = 0 in every colour** (owner, 2026-12-16): two ink levels (`#ff0000` text, `#f40000` dim and greyed text; owner's decision of 2027-01-02: raised from `#e00000` 4.1:1 and `#c00000` 3.2:1 to 4.5:1 or more on every ground, selected rows included; `#c00000` stays the control line and track, which are not text), near-black red grounds. There is no orange, green, blue, grey or white anywhere in the chrome. Rank comes from size, weight and outline: a primary or selected control is a 2 px outline, a greyed one is dashed, a danger is a double line, and **STOP / Stop motion is the only filled control** (bars that show a quantity excepted). The sky map and pictures are drawn in red (multiply over grayscale). Checked by `web/scripts/check-theme-contrast.mjs` and `web/e2e/theme-red.spec.ts`. Picture: `docs/project/deep-sky/cohesion/shots/01-monitor-red.png`.
 
 ### Day theme (`data-theme="day"`)
 Light grounds (`#f6f3ef`, `#ffffff`), dark ink, ember darkened to `#b03d0b`. For sunlight on the solar side; checked once on main, not in every pull request.
